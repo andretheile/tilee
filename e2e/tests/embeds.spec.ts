@@ -52,7 +52,7 @@ test('an embed waits for consent, is allowed, shown, and never framed for anothe
     // The consent dialog says what the site will see; allowing it loads the page again.
     await tile.getByRole('button', { name: `Allow ${site.host}…` }).click();
     const dialog = page.getByRole('dialog', { name: `Show ${site.host} on your board?` });
-    await expect(dialog).toContainText('sees the address of everyone who sees this tile');
+    await expect(dialog).toContainText('can see the internet address of everyone who sees this tile');
     await expect(dialog.locator('.embed-address')).toHaveText(`${site.url}hello`);
     const reloaded = page.waitForEvent('load');
     await dialog.getByRole('button', { name: `Allow ${site.host}` }).click();
@@ -66,7 +66,7 @@ test('an embed waits for consent, is allowed, shown, and never framed for anothe
     const policy = (await page.request.get('/')).headers()['content-security-policy'] ?? '';
     expect(policy).toMatch(new RegExp(`frame-src ${server.widgetOrigin} https://${site.host.replace('.', '\\.')}(;|$)`));
     expect(await page.locator(`${pinned('site')} iframe`).getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-forms allow-popups');
-    await expect(page.locator(`${pinned('site')} .tile-embed-note`)).toHaveAttribute('title', new RegExp(`does not allow being shown inside another page`));
+    await expect(page.locator(`${pinned('site')} .tile-embed-note`)).toHaveAttribute('title', new RegExp(`doesn’t allow other pages to show it`));
 
     // The redirecting embed is on an allowed host, but it sends the frame to one that is not: the
     // browser never asks for it.

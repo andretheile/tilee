@@ -50,7 +50,7 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
         )}
       </div>
       {whom.people.length === 0 ? (
-        <p className="share-hint">{t('There is nobody here you can ask: the tile is shared with nobody by name.')}</p>
+        <p className="share-hint">{t('There’s nobody you can ask, because this tile isn’t shared with anyone by name.')}</p>
       ) : (
         <ul className="share-options ask-people">
           {whom.people.map((person) => (

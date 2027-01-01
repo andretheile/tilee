@@ -287,8 +287,8 @@ async fn somebody_new_is_greeted_with_what_they_could_ask_for() {
     let greeting = &hub.reads("builder").await["messages"][0];
     assert_eq!((&greeting["notice"], &greeting["textSaid"]["code"]), (&json!("welcome"), &json!("welcome.greeting")));
     assert_eq!(greeting["text"], "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.");
-    assert_eq!(greeting["suggestions"], json!(["Show the weather where I live", "A list of things to do this week", "Make the colours warmer"]));
-    assert_eq!(greeting["suggestionsSaid"], json!([{ "code": "welcome.weather" }, { "code": "welcome.todo" }, { "code": "welcome.colours" }]));
+    assert_eq!(greeting["suggestions"], json!(["A list of what’s in the freezer", "Whose turn it is to bring cake", "Make the colours warmer"]));
+    assert_eq!(greeting["suggestionsSaid"], json!([{ "code": "welcome.freezer" }, { "code": "welcome.cake" }, { "code": "welcome.colours" }]));
 }
 
 #[tokio::test]

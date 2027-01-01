@@ -73,8 +73,8 @@ export function NoticesBell({ wordsOf, problems }: Props) {
 
 function labelOf(dot: Dot, waiting: number): string {
   if (dot === 'problem') return t('Notifications: a problem');
-  if (waiting > 0) return t('Notifications: {n} thing waits for you|Notifications: {n} things wait for you', { n: waiting });
-  return dot === 'waits' ? t('Notifications: something waits for you') : t('Notifications');
+  if (waiting > 0) return t('Notifications: {n} thing needs your answer|Notifications: {n} things need your answer', { n: waiting });
+  return dot === 'waits' ? t('Notifications: something needs your answer') : t('Notifications');
 }
 
 /** A number while something waits for the person, otherwise a dot where there is anything to see. */

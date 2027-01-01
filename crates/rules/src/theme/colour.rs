@@ -96,6 +96,19 @@ impl Colour {
         shade(far)
     }
 
+    /// From 0 to 1, in OKLCH.
+    pub(crate) fn lightness(self) -> f64 {
+        Oklch::of(self).lightness
+    }
+
+    /// The colour of the same hue with the lightness and the chroma that `to` makes of its own. A grey has no hue to keep, so
+    /// its chroma is none.
+    pub(crate) fn reshaded(self, to: impl FnOnce(f64, f64) -> (f64, f64)) -> Self {
+        let own = Oklch::of(self);
+        let (lightness, chroma) = to(own.lightness, if own.chroma < 0.004 { 0.0 } else { own.chroma });
+        Oklch { lightness, chroma, ..own }.colour()
+    }
+
     /// What one sees of this colour, `opacity` solid, over a grey from 0 to 1.
     pub(crate) fn over_grey(self, opacity: f64, grey: f64) -> Self {
         self.over_channels(opacity, [grey; 3])

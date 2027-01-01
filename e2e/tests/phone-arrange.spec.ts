@@ -418,9 +418,11 @@ test('on a phone: pressing on at one place moves the same tile on, to the end an
     return y;
   };
   // The page goes along with the tile: its arrow is still where the finger is.
-  const y = await press('Move Echo down', 3);
-  expect((await column(page)).indexOf('echo')).toBe(7);
+  const y = await press('Move Echo down', 2);
+  expect((await column(page)).indexOf('echo')).toBe(6);
   expect(Math.abs((await button(page, 'Move Echo down').boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+  await press('Move Echo down', 1);
+  expect((await column(page)).indexOf('echo')).toBe(7);
   // At the top the page cannot go along; the presses still mean the same tile, and one too many means none.
   await page.evaluate(() => window.scrollTo(0, 0));
   await press('Move Charlie up', 4);

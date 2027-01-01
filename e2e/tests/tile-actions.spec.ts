@@ -66,7 +66,7 @@ async function allow(page: Page) {
 
 test('its buttons wait for one yes that says what they may do; then a press does it, and the answer comes back to the tile', async ({ world }) => {
   const { page, runner } = await ready(world, 'act');
-  await expect(waits(page)).toContainText('The buttons of this tile wait for your yes.');
+  await expect(waits(page)).toContainText('The buttons of this tile work once you allow them.');
   await expect(music(page).locator('#title')).toHaveText('Not switched on yet');
   await inBoth(page, 'actions-wait', tile(page));
   // A press on a button brings the question up too, and does nothing else.
@@ -171,7 +171,7 @@ test('switched off in the tile\'s menu, and on again; asked for once more when i
   await expect(tile(page).locator('.tile-title')).toHaveText('My music');
   await expect(waits(page)).toHaveCount(0);
   await upload({ ...MANIFEST, actions: { ...MANIFEST.actions, hosts: [...MANIFEST.actions.hosts, 'other.example.net'], can: { ...MANIFEST.actions.can, buy: { title: 'Buy the song' } } } });
-  await expect(waits(page)).toContainText('This tile asks for more than you allowed. Its buttons wait for your yes.');
+  await expect(waits(page)).toContainText('This tile asks for more than you allowed. Its buttons work again once you allow it.');
   await waits(page).getByRole('button', { name: 'Look and allow' }).click();
   await expect(asked(page).locator('[data-action="buy"] .tile-does-new')).toBeVisible();
   await expect(asked(page).locator('.tile-does-new')).toHaveCount(1);

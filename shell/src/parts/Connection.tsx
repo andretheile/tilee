@@ -49,14 +49,14 @@ export function ReachBanner() {
   return (
     <div className="reach-banner" role="status" aria-live="polite">
       <SpinnerIcon size={13} />
-      <span>{t('The server is not reachable right now. Waiting for it to come back…')}</span>
+      <span>{t('The server isn’t reachable right now. Waiting for it to come back…')}</span>
     </div>
   );
 }
 
 /** The words of the notice that the page is older than the one the hub serves, with the app's name. */
 function outdatedSentence(app: string): string {
-  return t('{app} was updated. Reload this page to go on with the new version.', { app });
+  return t('{app} was updated. Reload this page to use the new version.', { app });
 }
 
 function OutdatedNotice({ app, className }: { app: string; className: string }) {

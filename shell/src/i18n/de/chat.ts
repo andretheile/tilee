@@ -10,17 +10,17 @@ export const chat = {
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'Next steps': 'Nächste Schritte',
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
-  'The chat could not be loaded. Check your connection, or reload the page.': 'Der Chat konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
+  'The chat couldn’t be loaded. Check your connection, or reload the page.': 'Der Chat konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   'Chat: {state}': 'Chat: {state}',
   'Answer ready': 'Antwort da',
-  'Did not work': 'Hat nicht geklappt',
-  'A routine wrote to you': 'Eine Routine hat dir geschrieben',
+  'Didn’t work': 'Hat nicht geklappt',
+  'A message from a routine': 'Eine Nachricht von einer Routine',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'New conversation with the builder: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Builder: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'Your AI: connect, sign out, or choose who answers': 'Deine KI: verbinden, abmelden oder wählen, wer antwortet',
-  'This conversation has grown long, so each step takes the builder longer. A new one starts fresh; earlier messages stay here.':
+  'This is a long conversation, so each step takes the builder longer. A new one starts fresh. Earlier messages stay here.':
     'Diese Unterhaltung ist lang geworden, deshalb braucht der Builder für jeden Schritt länger. Eine neue beginnt von vorn, frühere Nachrichten bleiben hier.',
   'Close the chat': 'Chat schließen',
   Conversations: 'Unterhaltungen',
@@ -57,17 +57,17 @@ export const chat = {
   'Another AI…': 'Andere KI …',
   // --- Chat: the state above the input -------------------------------------------------------------
   "The chat works with your own AI, and you haven't connected one yet.": 'Der Chat arbeitet mit deiner eigenen KI, und du hast noch keine verbunden.',
-  '{agent} is still fetching its model, which can take an hour. It answers after that.':
-    '{agent} holt noch das Modell, das kann eine Stunde dauern. Danach kommen Antworten.',
+  '{agent} is still downloading its model, which can take an hour. You can chat after that.':
+    '{agent} lädt noch sein Modell, das kann eine Stunde dauern. Danach kannst du chatten.',
   'Your AI is offline. You can send messages once it is back.':
     'Deine KI ist offline. Nachrichten lassen sich senden, sobald sie wieder da ist.',
-  '{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.':
+  '{agent} is being checked, which usually takes a minute or two. Messages you send now are answered after that.':
     '{agent} wird geprüft. Nachrichten, die du jetzt sendest, warten, bis die Prüfung fertig ist, meist ein bis zwei Minuten.',
-  '{agent} is paused until you resume it. The chat and routines wait; refresh scripts keep running.':
+  'You paused {agent}. The chat and routines wait until you resume it. Refresh scripts keep running.':
     '{agent} ist pausiert, bis du weitermachst. Chat und Routinen warten, Aktualisierungsskripte laufen weiter.',
-  '{agent} is paused until {until}. The chat and routines wait; refresh scripts keep running.':
+  '{agent} is paused until {until}. The chat and routines wait. Refresh scripts keep running.':
     '{agent} ist pausiert bis {until}. Chat und Routinen warten, Aktualisierungsskripte laufen weiter.',
-  'The time you chose for {agent} was up {when}, so it is being signed out. Sign in again to go on.':
+  'The time you chose for {agent} was up {when}, so it is being signed out. To continue, sign in again.':
     'Die Zeit, die du für {agent} gewählt hast, ist {when} abgelaufen, deshalb wird {agent} abgemeldet. Melde dich neu an, um weiterzumachen.',
   '{agent} was signed out {when}, when the time you chose was up.': '{agent} wurde {when} abgemeldet, als die von dir gewählte Zeit abgelaufen war.',
   'Your sign-in to {agent} has expired.': 'Deine Anmeldung bei {agent} ist abgelaufen.',
@@ -86,7 +86,7 @@ export const chat = {
   'Ask the builder#input': 'Frag den Builder',
   Send: 'Senden',
   'Waiting for the files to arrive': 'Warte, bis die Dateien angekommen sind',
-  'Remove the files that could not be attached first': 'Entferne zuerst die Dateien, die sich nicht anhängen ließen',
+  'Remove the files that couldn’t be attached first': 'Entferne zuerst die Dateien, die sich nicht anhängen ließen',
   Speak: 'Sprechen',
   'Stop listening': 'Nicht mehr zuhören',
   'Opening the microphone…': 'Mikrofon wird geöffnet …',
@@ -98,26 +98,26 @@ export const chat = {
   'Reading aloud': 'Liest vor',
   'Read answers aloud': 'Antworten vorlesen',
   'Stop talking': 'Gespräch beenden',
-  'This page may not use your microphone. Allow it in the browser, then try again.': 'Diese Seite darf dein Mikrofon nicht benutzen. Erlaube es im Browser und versuch es dann nochmal.',
+  'This page may not use your microphone. Allow it in the browser, then try again.': 'Diese Seite darf dein Mikrofon nicht benutzen. Erlaube es im Browser und versuch es dann noch einmal.',
   'This device has no microphone.': 'Dieses Gerät hat kein Mikrofon.',
   'Another program is using your microphone.': 'Ein anderes Programm benutzt gerade dein Mikrofon.',
   '{n} waiting|{n} waiting': '{n} wartet|{n} warten',
-  'At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.':
+  'At most {max} files per message: one wasn’t attached.|At most {max} files per message: {n} weren’t attached.':
     'Höchstens {max} Dateien pro Nachricht: Eine wurde nicht angehängt.|Höchstens {max} Dateien pro Nachricht: {n} wurden nicht angehängt.',
   // --- Chat: commands ------------------------------------------------------------------------------
   'Chat commands': 'Chat-Befehle',
-  'Not a board command: it goes to your AI as it is.': 'Kein Board-Befehl: Er geht so, wie er ist, an deine KI.',
+  'This isn’t a board command, so it goes to your AI as it is.': 'Kein Board-Befehl: Er geht so, wie er ist, an deine KI.',
   // --- Chat: why a message did not go --------------------------------------------------------------
-  'The server is restarting. Your message was not sent yet; it goes as soon as the server is back.':
+  'The server is restarting. Your message hasn’t been sent yet. It goes out as soon as the server is back.':
     'Der Server startet neu. Deine Nachricht ist noch nicht gesendet, sie geht los, sobald der Server wieder da ist.',
-  'The server is back. Your message goes as soon as your AI is back too.':
+  'The server is back. Your message goes out as soon as your AI is back too.':
     'Der Server ist wieder da. Deine Nachricht geht los, sobald auch deine KI wieder da ist.',
   'Five messages are already waiting. Send this one when your AI has caught up.':
     'Es warten schon fünf Nachrichten. Schick diese ab, wenn deine KI aufgeholt hat.',
   'Your AI is offline. Send the message again once it is back.':
-    'Deine KI ist offline. Schick die Nachricht nochmal, sobald sie wieder da ist.',
-  'Your AI could not be woken, so your message was not sent. Try again in a moment.':
-    'Deine KI konnte nicht geweckt werden, deshalb wurde deine Nachricht nicht gesendet. Versuch es gleich nochmal.',
+    'Deine KI ist offline. Schick die Nachricht noch einmal, sobald sie wieder da ist.',
+  'Your AI couldn’t be woken, so your message wasn’t sent. Try again in a moment.':
+    'Deine KI konnte nicht geweckt werden, deshalb wurde deine Nachricht nicht gesendet. Versuch es gleich noch einmal.',
   'Waiting for your AI… Your message goes as soon as it is awake.': 'Warte auf deine KI … Deine Nachricht geht los, sobald sie wach ist.',
   'Connect {agent} again first.': 'Verbinde zuerst {agent} wieder.',
   'A message may have at most {max} characters.': 'Eine Nachricht darf höchstens {max} Zeichen haben.',
@@ -126,12 +126,12 @@ export const chat = {
     'Dein Platz für Dateien und Datenbank ist voll. Schaff Platz, bevor du Dateien anhängst.',
   'Your AI is offline. You can attach files once it is back.':
     'Deine KI ist offline. Dateien lassen sich anhängen, sobald sie wieder da ist.',
-  'Larger than {size}, so it cannot be attached.': 'Größer als {size}, deshalb lässt sie sich nicht anhängen.',
+  'Larger than {size}, so it can’t be attached.': 'Größer als {size}, deshalb lässt sie sich nicht anhängen.',
   'Too many files are waiting already. Send what is attached first.':
     'Es warten schon zu viele Dateien. Schick zuerst ab, was angehängt ist.',
-  'It did not arrive whole. Remove it and attach it again.': 'Sie ist nicht vollständig angekommen. Entferne sie und häng sie nochmal an.',
-  'It could not be sent: can\'t reach the server. Remove it and attach it again.':
-    'Sie konnte nicht gesendet werden: Der Server ist nicht erreichbar. Entferne sie und häng sie nochmal an.',
+  'It didn’t upload completely. Remove it and attach it again.': 'Sie ist nicht vollständig angekommen. Entferne sie und häng sie noch einmal an.',
+  'It couldn’t be sent: can\'t reach the server. Remove it and attach it again.':
+    'Sie konnte nicht gesendet werden: Der Server ist nicht erreichbar. Entferne sie und häng sie noch einmal an.',
   // --- Settings: Look ------------------------------------------------------------------------------
   'Ask, or say what to change': 'Frag, oder sag, was sich ändern soll',
   'Board controls': 'Board-Steuerung',
@@ -156,24 +156,24 @@ export const chat = {
   'Chat about': 'Chat über',
   'Whole board': 'Ganzes Board',
   'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
-  'Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it; its Telegram topic stays, marked as removed, for you to delete there if you like.':
+  'Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier und seine wartenden und laufenden Antworten enden, und deine KI vergisst ihn; sein Thema in Telegram bleibt, als entfernt gekennzeichnet, und du kannst es dort löschen, wenn du möchtest.',
-  'This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.':
+  'This tile is no longer on your board. Its chat stays. If the tile comes back, the chat continues here.':
     'Diese Kachel ist nicht mehr auf deinem Board. Ihr Chat bleibt; kommt die Kachel zurück, geht er hier weiter.',
   'not on the board': 'nicht auf dem Board',
-  'Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it.':
+  'Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier und seine wartenden und laufenden Antworten enden, und deine KI vergisst ihn.',
-  'Send again': 'Nochmal senden',
+  'Send again': 'Noch einmal senden',
   'Use another AI': 'Andere KI nehmen',
-  'Sends it again to {agent}, which answers from then on': 'Sendet es nochmal an {agent}; ab dann antwortet {agent}',
-  'What the builder had changed by then is still there.': 'Was der Builder bis dahin geändert hatte, ist noch da.',
-  'The files went with the first try. Attach them again, then send.': 'Die Dateien gingen mit dem ersten Versuch mit. Hänge sie nochmal an und sende dann.',
+  'Sends it again to {agent}, which answers from now on': 'Sendet es noch einmal an {agent}; ab dann antwortet {agent}',
+  'Anything the builder had already changed is still there.': 'Was der Builder bis dahin geändert hatte, ist noch da.',
+  'The files were sent with the first try. Attach them again, then send.': 'Die Dateien gingen mit dem ersten Versuch mit. Hänge sie noch einmal an und sende dann.',
   'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
   'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
   'Chat of the tile {title}': 'Chat der Kachel {title}',
   'Ask about {title}': 'Frag zu {title}',
-  'What it noted about you stays, and a new chat of this tile finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieser Kachel findet es wieder.',
-  'What it noted about you stays, and a new chat of this folder finds it.': 'Was er sich notiert hat, bleibt, und ein neuer Chat dieses Ordners findet es wieder.',
+  'What it noted about you stays. A new chat of this tile will know it.': 'Was er sich über dich notiert hat, bleibt. Ein neuer Chat dieser Kachel kennt es.',
+  'What it noted about you stays. A new chat of this folder will know it.': 'Was er sich über dich notiert hat, bleibt. Ein neuer Chat dieses Ordners kennt es.',
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',
   '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
     '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
@@ -184,6 +184,6 @@ export const chat = {
   'Not changed: {settings}': 'Nicht geändert: {settings}',
   'There is a newer suggestion: {settings}': 'Dafür gibt es einen neueren Vorschlag: {settings}',
   'This can no longer be changed.': 'Das lässt sich nicht mehr ändern.',
-  'This changed meanwhile. Look at it again.': 'Das hat sich inzwischen geändert. Sieh es dir noch einmal an.',
+  'This has changed. Look at it again.': 'Das hat sich inzwischen geändert. Sieh es dir noch einmal an.',
   'Sent from {app}': 'Gesendet aus {app}',
 } as const satisfies Record<string, string>;

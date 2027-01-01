@@ -86,9 +86,9 @@ function useHeldContents(name: string, now: number) {
         setSaid({
           error:
             code === 'changed'
-              ? t('The tile changed just now, so nothing was put back. The list below is up to date again.')
+              ? t('The tile has just changed, so nothing was put back. The list below is up to date again.')
               : code === 'not_kept'
-                ? t('What was there before is no longer kept.')
+                ? t('The earlier contents are no longer kept.')
                 : errorSentence(failure),
         });
       }
@@ -151,7 +151,7 @@ export function TileContents({ name, title }: { name: string; title: string }) {
           {loadError === null ? t('Loading the history…') : errorSentence(loadError)}
         </p>
       ) : data.earlier.length === 0 ? (
-        <p className="share-hint">{t('Nothing earlier is kept. Once something in this tile changes, what was there before is here.')}</p>
+        <p className="share-hint">{t('When something in this tile changes, you can get the old contents back here.')}</p>
       ) : (
         <ol className="commits" aria-label={t('Contents of “{title}”', { title })}>
           {shown.map((one) => (
@@ -208,9 +208,9 @@ function ContentsHeading() {
       about={t('Contents')}
       hint={
         <>
-          <p>{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
+          <p>{t('What was in this tile before. You can put it back, and undo that here too.')}</p>
           <p>
-            {t('Kept for {days} days, at most {n} changes. What is in your database is not part of this.', {
+            {t('Kept for {days} days, at most {n} changes. Your database isn’t part of this.', {
               days: formatNumber(EARLIER_CONTENTS_DAYS),
               n: EARLIER_CONTENTS_PER_TILE,
             })}
@@ -228,7 +228,7 @@ function ContentsHeading() {
 function DeleteQuestion({ title, sends, onDelete, onCancel }: { title: string; sends: boolean; onDelete: () => void; onCancel: () => void }) {
   return (
     <div className="commit-confirm" role="group" aria-label={t('Delete earlier contents')}>
-      <p>{t('Delete all earlier contents of “{title}”? What is in the tile now stays. This cannot be undone.', { title })}</p>
+      <p>{t('Delete all earlier contents of “{title}”? The current contents stay. This can’t be undone.', { title })}</p>
       <div className="commit-confirm-actions">
         <button type="button" className="button button-danger" disabled={sends} onClick={onDelete}>
           {t('Delete earlier contents')}
@@ -278,12 +278,12 @@ function HeldLine({ one, now, acting, sending, asking, onPutBack, onCancel }: Li
           <div className="commit-confirm" role="group" aria-label={t('Put this back')}>
             <p className="commit-data-note">
               <AlertIcon size={13} />
-              <span>{t('What was there before has another form than the tile reads now. It may not show it correctly.')}</span>
+              <span>{t('The tile stores its data differently now. It may not show the old contents correctly.')}</span>
             </p>
             <div className="commit-confirm-actions">
               <button type="button" className="button" autoFocus disabled={sending !== null} onClick={() => onPutBack(true)}>
                 {sending === id && <SpinnerIcon size={13} />}
-                {t('Put it back all the same')}
+                {t('Put it back anyway')}
               </button>
               <button type="button" className="button" onClick={onCancel}>
                 {t('Cancel')}

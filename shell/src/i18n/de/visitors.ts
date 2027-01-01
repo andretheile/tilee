@@ -5,22 +5,23 @@ export const visitors = {
   'The server answered {status}.': 'Der Server hat mit {status} geantwortet.',
   'Your page is off': 'Deine Seite ist aus',
   'No page here': 'Keine Seite hier',
-  'There is no page here': 'Hier gibt es keine Seite',
-  'This address has no page, or its owner switched it off.': 'Unter dieser Adresse gibt es keine Seite, oder ihr Besitzer hat sie ausgeschaltet.',
+  'There’s no page at this address': 'Unter dieser Adresse gibt es keine Seite',
+  'Perhaps its owner switched it off.': 'Vielleicht hat ihr Besitzer sie ausgeschaltet.',
+  'To the front page': 'Zur Startseite',
   'Too many requests': 'Zu viele Anfragen',
-  'Wait a minute, then try again.': 'Warte eine Minute und versuch es dann nochmal.',
+  'Wait a minute, then try again.': 'Warte eine Minute und versuch es dann noch einmal.',
   'Nothing here yet': 'Hier ist noch nichts',
   'Put a tile on your page from its share dialog.': 'Leg eine Kachel über ihren Teilen-Dialog auf deine Seite.',
-  '{name} has not put anything on this page yet.': '{name} hat noch nichts auf diese Seite gelegt.',
+  '{name} hasn’t put anything on this page yet.': '{name} hat noch nichts auf diese Seite gelegt.',
   "{name}'s page": 'Seite von {name}',
   'Back to your board': 'Zurück zu deinem Board',
-  'This page stands for a thing, managed by people on this server':
-    'Diese Seite steht für eine Sache und wird von Leuten auf diesem Server verwaltet',
+  'This page belongs to a project or a thing. People on this server look after it.':
+    'Diese Seite gehört zu einem Projekt oder einer Sache. Leute auf diesem Server kümmern sich darum.',
   'Made by a user of {app}': 'Erstellt von jemandem auf {app}',
-  'Nobody else can see it: to everyone else, this address has no page.':
+  'Only you can see it. To everyone else, there is no page at this address.':
     'Niemand sonst kann sie sehen: Für alle anderen gibt es unter dieser Adresse keine Seite.',
-  '{n} tile is marked “On my page” and waits there.|{n} tiles are marked “On my page” and wait there.':
-    '{n} Kachel ist als „Auf meiner Seite“ markiert und wartet dort.|{n} Kacheln sind als „Auf meiner Seite“ markiert und warten dort.',
+  '{n} tile is marked “On my page” and will show once the page is on.|{n} tiles are marked “On my page” and will show once the page is on.':
+    '{n} Kachel ist mit „Auf meiner Seite“ markiert und erscheint, sobald die Seite eingeschaltet ist.|{n} Kacheln sind mit „Auf meiner Seite“ markiert und erscheinen, sobald die Seite eingeschaltet ist.',
   'Open page settings': 'Seiteneinstellungen öffnen',
   'View your page as': 'Deine Seite ansehen als',
   'You see your page as {who} would see it.': 'Du siehst deine Seite so, wie {who} sie sehen würde.',
@@ -37,8 +38,8 @@ export const visitors = {
   'Shared by {name}, a user of {app}': 'Geteilt von {name}, auf {app}',
   // --- Explore (visitors/) -----------------------------------------------------------------------
   Explore: 'Entdecken',
-  'Explore is not on here': 'Entdecken ist hier nicht eingeschaltet',
-  'This server does not list its pages.': 'Dieser Server listet seine Seiten nicht auf.',
-  'Pages of this server whose owners chose to be listed here.': 'Seiten dieses Servers, deren Besitzer hier aufgeführt werden möchten.',
+  'Explore is switched off on this server': 'Entdecken ist auf diesem Server ausgeschaltet',
+  'This server doesn’t list its pages.': 'Dieser Server listet seine Seiten nicht auf.',
+  'Pages on this server whose owners want to be found.': 'Seiten auf diesem Server, deren Besitzer gefunden werden wollen.',
   'No pages listed yet': 'Noch keine Seiten aufgeführt',
 } as const satisfies Record<string, string>;

@@ -20,14 +20,14 @@ export async function makeAddress(widget: string): Promise<void> {
 export const useAddressAction = (title: string) =>
   useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” is not finished yet. You can make a push address when the builder has finished the tile.', { title })
+      ? t('“{title}” isn’t finished yet. You can make a push address when the builder has finished the tile.', { title })
       : errorSentence(failure),
   );
 
 export const whoeverHasIt = (receives: WidgetReceives | undefined) =>
   receives
-    ? t('Whoever has the address can send data to this tile’s script, and so change what the tile shows, also to the people you share it with.')
-    : t('Whoever has the address can replace this tile’s data, also what the people you share it with see.');
+    ? t('Anyone who has the address can change what this tile shows, including to the people you share it with.')
+    : t('Anyone who has the address can replace this tile’s data, including what the people you share it with see.');
 
 /** The button that makes the first address of a tile. */
 export function CreateAddress({ tile, act: { busy, run }, small }: { tile: string; act: Action; small?: boolean }) {
@@ -87,7 +87,7 @@ export function FromAppleHealth({ url, title }: { url: string; title: string }) 
     <>
       {onIos() ? (
         <>
-          <p>{t('The app Health Auto Export sends the health data of this iPhone here. Install it, then press the two other buttons: each opens the app with one export filled in. To send by itself, the app needs its paid version.')}</p>
+          <p>{t('The app Health Auto Export sends this iPhone’s health data here. Install it and then press the two other buttons. Each one opens the app with an export filled in. Only the paid version sends by itself.')}</p>
           <div className="first-step-actions">
             <a className="button button-small" href={HEALTH_APP} target="_blank" rel="noopener noreferrer">
               <ExternalIcon size={12} />
@@ -102,9 +102,9 @@ export function FromAppleHealth({ url, title }: { url: string; title: string }) 
           </div>
         </>
       ) : (
-        <p>{t('Open your board on the iPhone that has the health data. This place shows there how the iPhone sends it.')}</p>
+        <p>{t('Open your board on the iPhone that has the health data. You’ll find the next steps there.')}</p>
       )}
-      <p className="share-hint">{t('Health data goes to this server and to this tile’s script; whoever runs the server can read it. You choose on the iPhone which values are sent.')}</p>
+      <p className="share-hint">{t('The health data goes to this server. Whoever runs the server can read it. You choose on the iPhone which values are sent.')}</p>
     </>
   );
 }

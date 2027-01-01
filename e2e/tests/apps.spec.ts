@@ -116,7 +116,7 @@ test('signed out, the page signs in in place, shows the app and where it returns
   await expect(page.getByTestId('authorize-name')).toContainText('It gave this name itself: nothing confirms it.');
   await expect(page.getByTestId('authorize-name')).not.toHaveAttribute('data-confirmed', '');
   await expect(page.getByTestId('authorize-returns')).toContainText('claude.ai');
-  await expect(page.getByTestId('authorize-warning')).toContainText('Go on only if you started this yourself');
+  await expect(page.getByTestId('authorize-warning')).toContainText('Go on only if you just started this yourself');
 
   // Reading is fixed on; what the app asked for is ticked, and a right it did not ask for is not offered.
   const read = page.getByRole('checkbox', { name: /^Read your tiles/ });
@@ -197,7 +197,7 @@ test('an app the server does not know is shown, and the page offers no way to it
   const handle = await account(world, server);
   const page = await world.page(handle);
   await page.goto(authorizeAddress(server, 'mc_nobodyregisteredthis').path);
-  await expect(page.getByTestId('authorize-problem')).toHaveText('This server does not know this app: it did not register here, or its address names no app.');
+  await expect(page.getByTestId('authorize-problem')).toHaveText('This server doesn’t know this app: it didn’t register here, or its address names no app.');
   await expect(page.getByRole('button', { name: 'Back to the app' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to the board' }).click();
   await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();

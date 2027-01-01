@@ -1,6 +1,6 @@
-// A list of steps, each with its number or a check, its title, its state in words and what it needs:
-// the First steps card's (FirstSteps.tsx) and a tile's set-up card's (workbench/SetupSteps.tsx). The list is an
-// ordered list of the class first-steps-list; the next step stands out and is the list's current one.
+// A list of steps, each with its number or a check, its title, its state in words and what it needs, such as those of a
+// tile's set-up card (workbench/SetupSteps.tsx). The list is an ordered list of the class first-steps-list; the next step
+// stands out and is the list's current one.
 // And the First steps card's button that goes on, which has to look like none of a step's answers.
 
 import { t } from '../i18n/index.ts';

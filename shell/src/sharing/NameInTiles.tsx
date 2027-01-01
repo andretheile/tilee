@@ -48,7 +48,7 @@ export function NameInTiles() {
       )}
       {stops.length > 0 && (
         <section className="settings-section" aria-labelledby={stopsId} data-testid="ask-stops">
-          <WithHint about={t('No more questions and wishes')} hint={t('People who share a tile with you can ask you something about it, and those you share one with can wish for a change. From whom you want no more of it stands here.')}>
+          <WithHint about={t('No more questions and wishes')} hint={t('People who share a tile with you can ask you something about it, and people you share one with can wish for a change. Anyone you don’t want to hear from is listed here.')}>
             <h3 className="settings-heading" id={stopsId}>
               {t('No more questions and wishes')}
             </h3>
@@ -128,7 +128,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
       </div>
       <p className="secret-meta">{own ? t('Your own tile') : t('{name}’s (@{handle})', { name: row.owner.name, handle: row.owner.handle })}</p>
       <p className="secret-meta" title={fullTime(row.at)}>
-        {yes ? t('It shows your name.') : t('It does not show your name.')}
+        {yes ? t('It shows your name.') : t('It doesn’t show your name.')}
       </p>
       {row.marks.length > 0 && (
         <div className="people-marks" data-testid="own-marks">

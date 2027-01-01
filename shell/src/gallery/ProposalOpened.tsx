@@ -83,7 +83,7 @@ function Standing({ full }: { full: AdminProposalFull }) {
           {projectSentence(full.project)}
         </p>
       )}
-      {checkFailedAt && <p className="field-hint">{t('The gallery has not answered since {when}; this is what it said before.', { when: fullTime(checkFailedAt) })}</p>}
+      {checkFailedAt && <p className="field-hint">{t('The gallery hasn’t answered since {when}; this is what it said before.', { when: fullTime(checkFailedAt) })}</p>}
       {state === 'declined' && reason && <p className="field-hint">{t('Your sentence: “{reason}”', { reason })}</p>}
       {failure && state === 'waiting' && (
         <p className="dialog-notice" role="alert" data-testid="proposal-failure">
@@ -107,7 +107,7 @@ function projectSentence({ kind, name, from, to }: NonNullable<AdminProposalFull
     case 'there':
       return t('It runs the project {name}, which the gallery has as it is: only the tile goes.', { name });
     case 'new':
-      return t('It runs the project {name}, which the gallery does not have: projects/{name}/ goes with it, version {version}.', { name, version: to });
+      return t('It runs the project {name}, which the gallery doesn’t have: projects/{name}/ goes with it, version {version}.', { name, version: to });
     case 'changed':
       return t('It runs the project {name}, which the gallery has at another lock or with other hosts: projects/{name}/ goes with it as version {version}, replacing version {from}, for every tile that names it.', { name, version: to, from: from ?? 0 });
   }

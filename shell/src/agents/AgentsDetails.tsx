@@ -41,8 +41,8 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
           <p className="agents-separation-off" data-testid="separation-off">
             <LockIcon size={12} />{' '}
             {ownMachine
-              ? t('Your AI runs on your own computer and has not said that it is kept from its own sign-in. It is only in the container of compose.workspace.yaml: start it that way.')
-              : t('It cannot be checked yet whether each AI is kept from its own sign-in: this server needs an update first. Ask your administrator.')}
+              ? t('Your AI runs on your own computer, and its sign-in isn’t protected there. Start it with compose.workspace.yaml.')
+              : t('This server needs an update before it can check whether each AI is kept away from its own sign-in. Ask your administrator.')}
           </p>
         )}
         {ownMachine && (

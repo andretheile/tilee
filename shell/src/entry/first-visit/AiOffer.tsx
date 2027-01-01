@@ -45,7 +45,7 @@ interface Props {
 
 /** What the person gets with an AI of their own, in one sentence. */
 const whatForText = (noBuilder: boolean): string =>
-  noBuilder ? t('The assistant answers about your data and your day, and can change your data and what is in Today.') : t("Say what you'd like to see, and your own AI builds it.");
+  noBuilder ? t('Ask the assistant about your day and your data. It can also change them for you.') : t("Say what you'd like to see, and your own AI builds it.");
 
 const notMade = (workspace: WorkspaceStep) => workspace.kind === 'making' && workspace.setup.state === 'failed';
 
@@ -114,8 +114,8 @@ function Connected({ onWrite }: Props) {
     <>
       <p>
         {noBuilder
-          ? t('The assistant answers about your data and your day, and can change your data and what is in Today.')
-          : t('The builder builds what you describe in your own words and puts it on your board.')}
+          ? t('Ask the assistant about your day and your data. It can also change them for you.')
+          : t('Tell the builder what you’d like on your board.')}
       </p>
       <div className="first-step-actions">
         <Onward onClick={onWrite}>{noBuilder ? t('Write to the assistant') : t('Write to the builder')}</Onward>
@@ -186,7 +186,7 @@ function Offer(props: Props & { headingId: string }) {
     case 'full':
       return (
         <>
-          <p>{t('{app} has no place left for your own AI right now. Ready-made tiles work without one.', { app })}</p>
+          <p>{t('{app} has no room for your own AI right now. You can still use ready-made tiles.', { app })}</p>
           <div className="first-step-actions">
             <a className="button button-primary" href="/gallery" onClick={linkTo('/gallery')}>
               {t('Open the gallery')}
@@ -201,7 +201,7 @@ function Offer(props: Props & { headingId: string }) {
       return (
         <>
           <p>{lead}</p>
-          <p>{t('On {app}, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.', { app })}</p>
+          <p>{t('With {app}, your AI runs on your own computer, and it needs Docker there. You can use ready-made tiles without it.', { app })}</p>
           <div className="first-step-actions">
             <Onward onClick={() => onWorkspaceSettings()}>{t('Show me the steps')}</Onward>
             <NotNow onNotNow={onNotNow} />
@@ -211,7 +211,7 @@ function Offer(props: Props & { headingId: string }) {
     case 'none':
       return (
         <>
-          <p>{t('{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.', { app })}</p>
+          <p>{t('{app} has no room for your own AI on this account at the moment. Ask the person who runs it. You can still use ready-made tiles.', { app })}</p>
           <div className="first-step-actions">
             <NotNow alone onNotNow={onNotNow} />
           </div>
@@ -274,10 +274,10 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
       }}
     >
       <p>{isServers && me?.noBuilder !== true ? t("Say what you'd like to see, and it builds it.") : lead}</p>
-      {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
+      {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up didn’t work last time. You can try again.')}</p>}
       {isServers ? (
         <>
-          <p>{t('{agent} is {model} here. It needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: calledHere(serverAi) })}</p>
+          <p>{t('{agent} is {model} here. You don’t need a subscription or a sign-in.', { agent: AGENT_SERVICES.server, model: calledHere(serverAi) })}</p>
           <p>{whoReads(serverAi)}</p>
         </>
       ) : (

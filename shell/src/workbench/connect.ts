@@ -54,7 +54,7 @@ function after(now: Connecting, step: Step): Connecting {
       return { ...now, phase: now.phase === 'need-code' ? 'need-code' : 'link', url: step.url, note: step.note };
     case 'need-code': {
       // It asks again for what it was just given.
-      const codeError: Told | null = now.phase === 'checking' ? () => t('That did not work. Copy it again from the site and paste it here.') : now.codeError;
+      const codeError: Told | null = now.phase === 'checking' ? () => t('That didn’t work. Copy it again from the site and paste it here.') : now.codeError;
       return { ...now, phase: 'need-code', publicKey: step.publicKey, label: step.label, codeError };
     }
     case 'done':
@@ -86,7 +86,7 @@ hear<TriggerOutcome>('trigger', (outcome) => {
   if (outcome.type !== 'connect-code' || !shown || shown.id !== outcome.connect) return;
   const checking = shown.phase === 'sending-code' || shown.phase === 'checking';
   if (!outcome.ok) {
-    const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('What you pasted could not be used.');
+    const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('What you pasted couldn’t be used.');
     show({ ...shown, phase: checking ? 'waiting' : shown.phase, codeError });
   } else if (shown.phase === 'sending-code') show({ ...shown, phase: 'checking', codeError: null });
 });
@@ -178,7 +178,7 @@ function connectErrorText(error: unknown): string {
     case 'no_connect_script':
       return t('This tile has no connect script now. Ask the builder to add one.');
     case 'not_waiting_for_code':
-      return t('The connection is not waiting for anything to be pasted right now.');
+      return t('The connection isn’t waiting for anything to be pasted right now.');
     case 'code_too_large':
       return t('That is too long. Paste only what the site showed.');
     case 'unknown_connect':

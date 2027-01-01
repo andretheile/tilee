@@ -94,7 +94,7 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
         <div className="panel-notice" role="status" data-testid="gallery-newer">
           <AlertIcon size={14} />
           <p>
-            {t('The gallery has version {version} of “{name}” already. Yours takes its place as version {next}, without what was changed there. Propose it again if you want that.', { version: raised.version - 1, name: raised.name, next: raised.version })}
+            {t('The gallery already has version {version} of “{name}”. Yours replaces it as version {next}, without what was changed there. Propose it again if you want that.', { version: raised.version - 1, name: raised.name, next: raised.version })}
             {!card?.nameFixed && ` ${t('Or give it another name.')}`}
           </p>
         </div>
@@ -111,7 +111,7 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
 function RefusedFiles({ refused: { problems, files }, working, onPin }: { refused: Refused; working: boolean; onPin: () => void }) {
   return (
     <div className="offer-problems" data-testid="contribute-problems">
-      <p className="copy-subhead">{t('The gallery would not take it as it is')}</p>
+      <p className="copy-subhead">{t('The gallery won’t take it the way it is')}</p>
       <ProblemList problems={problems} />
       <p className="share-hint">{t('Change the card’s texts, or have the builder change the copy and offer it again; then try once more.')}</p>
       {problems.some(isPinFault) && (

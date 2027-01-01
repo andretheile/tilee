@@ -293,7 +293,7 @@ describe('the todo widget with board.update', () => {
     const { hub, frame, inFrame } = await open({ ann: { user: ANN } });
     const empty = () => inFrame('ann', "document.body.classList.contains('is-empty')");
     expect(await hub('fakeHub.data')).toBeNull();
-    await poll(() => frame('ann').locator('#empty-title').textContent()).toBe('No tasks yet');
+    await poll(() => frame('ann').locator('#empty-title').textContent()).toBe('What must not be forgotten?');
     expect(await empty()).toBe(false);
     await addTask(frame('ann'), 'Milk');
     await poll(() => storedTexts(hub)).toEqual(['Milk']);

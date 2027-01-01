@@ -1,4 +1,10 @@
 {
+  "tilee": [
+    {"w":3,"h":3,"frames":{"Computer, on the board":[295.5,236],"Computer, opened":[758,594],"Phone, on the board":[328,232],"Phone, opened":[360,590]}},
+    {"w":6,"h":2,"frames":{"Computer, on the board":[597,142],"Phone, on the board":[328,138]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1200,142],"Computer, opened":[1178,594],"Phone, on the board":[328,138],"Phone, opened":[360,590]}},
+    {"w":4,"h":5,"frames":{"Computer, on the board":[396,424],"Phone, on the board":[328,420]}}
+  ],
   "day": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,254],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,150],"Phone, on the board":[326,146]}},

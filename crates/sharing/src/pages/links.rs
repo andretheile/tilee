@@ -94,7 +94,7 @@ async fn behind(State(this): State<Arc<Sharing>>, Path(token): Path<String>) -> 
     let Behind { owner, manifest, look, theme } = this.behind(&link).await?.ok_or_else(gone)?;
     let held = this.boards.contents(&look.tile, false).await?;
     let url = this.shows(&manifest, &look, Address::Linked { link });
-    let (app_name, theme) = (this.kit.settings.name.clone(), theme.for_visitors());
+    let (app_name, theme) = (this.kit.settings.name.clone(), theme.for_link(&look.tile.name));
     Ok(Json(Linked { app_name, owner: Owner { name: owner }, manifest, revision: look.revision, url, theme, held }))
 }
 

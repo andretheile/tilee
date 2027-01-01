@@ -461,7 +461,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect.poll(async () => (await commits(page))[0]?.message, { timeout: 60_000 }).toMatch(/^Put a to-do list on my board/);
       await closeChat(page);
       // Nothing was ever stored: the fresh list stays open and invites.
-      await expect(frame(page, 'todo').getByText('No tasks yet')).toBeVisible({ timeout: 60_000 });
+      await expect(frame(page, 'todo').getByText('What must not be forgotten?')).toBeVisible({ timeout: 60_000 });
 
       // The user adds a task in the to-do tile: data for the assistant to read. Its field is
       // the opened tile's: its title opens it, and its close button closes it again.
@@ -643,7 +643,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const bad = page.locator(pinned('badlink'));
       await (await tileMenuEntry(bad, 'Connect Badlink')).click();
       const refused = page.getByRole('dialog', { name: 'Connect Badlink' });
-      await expect(refused.getByText('The connection did not finish')).toBeVisible({ timeout: 60_000 });
+      await expect(refused.getByText('The connection didn’t finish')).toBeVisible({ timeout: 60_000 });
       await expect(refused.locator('.signin-outcome-text')).toHaveText('The connect script showed a link that is not an https address, so it is not shown.');
       await expect(refused.getByRole('link')).toHaveCount(0);
       await expect(refused.getByTestId('connect-host')).toHaveCount(0);
@@ -686,7 +686,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         let agents = await openAgents(page);
         let section = await agentChecks(agents, 'claude');
         await section.getByRole('button', { name: 'Check', exact: true }).click();
-        await expect(section.getByRole('group', { name: 'Check Claude' })).toContainText('They use a little of your own model allowance.');
+        await expect(section.getByRole('group', { name: 'Check Claude' })).toContainText('This uses a little of your plan.');
         await section.getByRole('button', { name: 'Start the check' }).click();
         await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude', { timeout: 30_000 });
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
@@ -694,7 +694,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await until('the check\'s first run', () => procs(W.container).some((p) => p.user === 'claude' && p.args.includes('/opt/fake-cli/claude -p')), 60_000);
 
         const panel = await openChat(page);
-        await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked. Messages you send now wait until the check is done');
+        await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked, which usually takes a minute or two. Messages you send now are answered after that.');
         const input = page.getByLabel('Message to the assistant');
         await input.fill('Are you there? [fake:say Yes, after the check.]');
         await input.press('Enter');
@@ -712,7 +712,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         agents = await openAgents(page);
         section = await agentChecks(agents, 'claude');
         for (const point of ['commands', 'tools', 'network']) await expect(section.locator(`[data-point="${point}"]`), point).toHaveAttribute('data-state', 'confirmed', { timeout: 60_000 });
-        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools cannot read its sign-in.');
+        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools can’t read its sign-in.');
         await expect(section.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         const steps = section.getByTestId('separation-steps').locator('tbody tr');
@@ -815,7 +815,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await banner.getByRole('button', { name: 'Resume' }).click();
       await until('the resume in the runner\'s record', () => (JSON.parse(readAs(W.container, 'runner', '/home/runner/.board/agent-access.json')) as { agents: Record<string, { paused?: boolean }> }).agents.claude?.paused === false, 30_000);
       const said = await ask(page, 'assistant', 'Anything new? [fake:say Nothing new]');
-      await expect(said).toHaveText('Nothing new');
+      await expect(said).toHaveText('There’s nothing you need to do.');
       await closeChat(page);
     });
 
@@ -823,7 +823,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const said = await ask(page, 'assistant', 'Keep an eye on who runs things [fake:run /opt/board-e2e/propose.sh]');
       await expect(said).toContainText('/opt/board-e2e/propose.sh: exit 0');
       const panel = await openChat(page);
-      const card = panel.getByRole('group', { name: 'Routine “Who runs”: waiting for you' });
+      const card = panel.getByRole('group', { name: 'Routine “Who runs”: needs your answer' });
       await expect(card).toBeVisible({ timeout: 30_000 });
       await expect(card.locator('.routine-proposal-prompt')).toHaveText('Say who runs your commands. [fake:run /opt/board-e2e/who.sh]');
       const routine = (await apiJson<{ routines: Array<{ id: string; title: string; approved: boolean }> }>(page, '/api/routines')).routines.find((r) => r.title === 'Who runs')!;

@@ -9,6 +9,7 @@ mod colour;
 mod css;
 mod looks;
 mod own;
+mod paints;
 mod parts;
 mod tokens;
 mod values;
@@ -32,6 +33,7 @@ use css::Css;
 use looks::Preset;
 
 use own::Worn;
+use paints::Paints;
 use parts::Parts;
 
 pub use own::{Looks, MAX_BYTES as LOOK_MAX_BYTES, OwnLook, Taken as LookTaken};
@@ -70,6 +72,9 @@ pub struct Theme {
     palette: Option<Plate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     accent: Option<Colour>,
+    /// The colours of the tiles, in a look that gives each tile one of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    paints: Option<Paints>,
     #[serde(skip_serializing_if = "Option::is_none")]
     radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,6 +89,9 @@ pub struct Theme {
     look: Option<TileName>,
     #[serde(skip)]
     wears: Option<Arc<OwnLook>>,
+    /// It is for a tile of another account, in such a look: whether that is written on in white while it is light.
+    #[serde(skip)]
+    another_is_deep: Option<bool>,
 }
 
 /// A theme as a page gets it: with what is drawn of a look of the person's own, which is in no table of the page's.
@@ -132,8 +140,7 @@ struct Softened {
 impl Default for Theme {
     /// The standard look: it shows where nobody chose one.
     fn default() -> Self {
-        let background = Background::Gradient { preset: Gradient::Mist, softened: Softened::default() };
-        Self { mode: Mode::Light, background, ..Self::of(Style::Day) }
+        Self { mode: Mode::Light, ..Self::of(Style::Tilee) }
     }
 }
 
@@ -154,12 +161,14 @@ impl Theme {
             pattern: None,
             palette: None,
             accent: None,
+            paints: None,
             radius: None,
             font: None,
             parts: None,
             css: None,
             look: None,
             wears: None,
+            another_is_deep: None,
         }
     }
 
@@ -188,13 +197,31 @@ impl Theme {
 
     /// What a tile of another account gets of it: light or dark, the style, and the size of the text, which the person
     /// may need to read it. A tile can tell its owner what it is given, and the free values (an accent, a radius)
-    /// would tell those who look at it apart, and make one known again in every tile.
-    pub fn for_another_account(&self) -> Self {
-        Self { mode: self.mode, variant: self.variant, font_size: self.font_size, ..Self::of(self.style) }
+    /// would tell those who look at it apart, and make one known again in every tile. In a look whose tiles have colours of
+    /// their own, the tile learns only whether it is written on in ink or in white, and lets through what the board paints
+    /// behind it. `tile`: what the board calls it, `@sam/chores`.
+    pub fn for_another_account(&self, tile: &str) -> Self {
+        let another_is_deep = self.style.look().paints.then(|| paints::painted(self.mix(), self.paint_of(tile), Scheme::Light).deep);
+        Self { mode: self.mode, variant: self.variant, font_size: self.font_size, another_is_deep, ..Self::of(self.style) }
     }
 
+    /// What the board itself is drawn in.
     pub fn tokens(&self) -> Tokens {
-        Tokens::of(self)
+        Tokens::of(self, None)
+    }
+
+    /// What the tile of this name is drawn in, which has a colour of its own in some looks.
+    pub fn tokens_of(&self, tile: &str) -> Tokens {
+        Tokens::of(self, Some(tile))
+    }
+
+    fn mix(&self) -> &paints::Mix {
+        self.paints.as_ref().map_or(&paints::STANDARD, Paints::mix)
+    }
+
+    /// The number of a tile's colour in the mix.
+    fn paint_of(&self, tile: &str) -> u8 {
+        self.paints.as_ref().map_or_else(|| paints::own(tile), |paints| paints.number(tile))
     }
 
     /// For its owner's page.
@@ -202,10 +229,18 @@ impl Theme {
         ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(|look| Cow::Borrowed(look.wears())) }
     }
 
-    /// For somebody else's page, who sees the look and does not learn what its owner calls it. CSS is for its owner's page alone.
-    pub fn for_visitors(&self) -> ForPage<'static> {
+    /// For somebody else's page, who sees the look and does not learn what its owner calls it, nor the names of tiles that
+    /// are not `shown` there. CSS is for its owner's page alone.
+    pub fn for_visitors(&self, shown: impl Fn(&str) -> bool) -> ForPage<'static> {
+        let paints = self.paints.as_ref().and_then(|paints| paints.without_hidden(shown));
         let wears = self.wears.as_deref().map(|look| Cow::Owned(Worn { preset: look.wears().preset.clone(), css: None }));
-        ForPage { theme: Cow::Owned(Self { look: None, css: None, ..self.clone() }), wears }
+        ForPage { theme: Cow::Owned(Self { look: None, css: None, paints, ..self.clone() }), wears }
+    }
+
+    /// The same for the page of a public link, which shows one tile and is not told its name: its colour has the empty one.
+    pub fn for_link(&self, tile: &str) -> ForPage<'static> {
+        let paints = self.style.look().paints.then(|| Paints::of_one(self.paints.as_ref(), self.paint_of(tile)));
+        Self { paints, ..self.clone() }.for_visitors(str::is_empty)
     }
 
     /// The CSS that the person's own tiles get on their board, after that of the look. A tile that anybody else sees gets none.
@@ -255,6 +290,7 @@ impl Theme {
                 "pattern",
                 "palette",
                 "accent",
+                "paints",
                 "radius",
                 "font",
                 "parts",
@@ -289,6 +325,7 @@ impl Theme {
         fields.choose("accent", &mut theme.accent, &format!("{own}, {}", quoted(preset.accent.get(Scheme::Light))), |value| {
             value.as_str().and_then(Colour::read).ok_or_else(|| "must be a hex colour such as \"#4f7cff\"".to_owned().into())
         });
+        fields.choose("paints", &mut theme.paints, own, Paints::read);
         fields.choose("radius", &mut theme.radius, &format!("{own}, {}", quoted(&preset.radius)), |value| from_to(value, 0.0, RADIUS_MAX));
         fields.choose("font", &mut theme.font, &format!("{own}, {}", quoted(&preset.font)), word(&Font::ALL));
         fields.choose("parts", &mut theme.parts, own, |value| Parts::read(value).map(Box::new).map_err(Fault::from));
@@ -453,6 +490,10 @@ mod tests {
             assert_eq!(hash::sha256(tokens.tile_css_in(false)), case["css"], "{}", case["file"]);
             let in_the_dark = case.get("cssDark").unwrap_or(&case["css"]);
             assert_eq!(hash::sha256(tokens.tile_css_in(true)), *in_the_dark, "{}", case["file"]);
+            for (tile, given) in case.get("tiles").and_then(Value::as_object).into_iter().flatten() {
+                let [own, anothers] = [theme.tokens_of(tile), theme.for_another_account(tile).tokens()].map(|tokens| json!(tokens));
+                assert!(json::same(&json!({ "own": own, "anothers": anothers }), given), "{tile} of {}: {own} {anothers}", case["file"]);
+            }
         }
     }
 
@@ -496,7 +537,7 @@ mod tests {
         assert!(theme.shows_picture() && !theme.without_background().shows_picture());
         assert_eq!(theme.without_background().accent, theme.accent);
         let plain = read(&json!({ "style": "day", "variant": "soft", "mode": "dark", "fontSize": "large" })).0;
-        assert_eq!(theme.for_another_account(), plain);
+        assert_eq!(theme.for_another_account("@sam/chores"), plain);
     }
 
     #[test]
@@ -516,11 +557,11 @@ mod tests {
         let (theme, _) = wearing(&case["file"], &case["looks"]);
         assert_eq!(json!(theme)["look"], "cookbook");
         assert!(json!(theme).get("wears").is_none(), "the file has the name alone");
-        let (own, visitors) = (json!(theme.for_page()), json!(theme.for_visitors()));
+        let (own, visitors) = (json!(theme.for_page()), json!(theme.for_visitors(|_| true)));
         assert_eq!((&own["look"], &own["wears"]), (&json!("cookbook"), &visitors["wears"]));
         assert!(visitors.get("look").is_none() && !visitors.to_string().to_lowercase().contains("cook"), "{visitors}");
         // A tile of another account could tell its owner whose look this is.
-        assert_eq!(theme.for_another_account(), Theme::of(Style::Day));
+        assert_eq!(theme.for_another_account("@sam/chores"), Theme::of(Style::Day));
     }
 
     #[test]
@@ -536,7 +577,13 @@ mod tests {
             assert_eq!((theme.css_for_own_tiles(), problems), (tiles, vec![]), "{file}");
             assert_eq!(json!(theme.for_page())["wears"]["css"]["page"], "body { color: teal }");
             // Somebody else's page, a tile that they see, and the tile of another account on the person's own.
-            let seen = json!([theme.for_visitors(), theme.tokens(), theme.tokens().tile_css(), theme.for_another_account(), theme.for_another_account().css_for_own_tiles()]);
+            let seen = json!([
+                theme.for_visitors(|_| true),
+                theme.tokens(),
+                theme.tokens().tile_css(),
+                theme.for_another_account("@sam/chores"),
+                theme.for_another_account("@sam/chores").css_for_own_tiles()
+            ]);
             assert!(!seen.to_string().contains("teal") && !seen.to_string().contains("olive"), "{seen}");
         }
     }
@@ -560,6 +607,32 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Whatever seven colours a person mixes, their own tiles and those of others, which see none of them, can be read.
+    #[test]
+    fn a_tile_reads_on_every_colour_of_a_mix() {
+        let channels = [0x00, 0x40, 0x80, 0xa0, 0xc0, 0xff];
+        let channel = |n: usize| channels[n % channels.len()];
+        let colours: Vec<_> = (0..216).map(|n| format!("#{:02x}{:02x}{:02x}", channel(n / 36), channel(n / 6), channel(n))).collect();
+        for mix in colours.chunks_exact(7) {
+            for number in 1..=7 {
+                let (theme, problems) = read(&json!({ "style": "tilee", "paints": { "mix": mix, "of": { "todo": number, "@sam/chores": number } } }));
+                assert_eq!(problems, [""; 0]);
+                theme.tokens().check_contrast(7.0);
+                theme.tokens_of("todo").check_contrast(7.0);
+                // The page paints this one: what it is written in has to read on that.
+                theme.for_another_account("@sam/chores").tokens().check_on(&theme.tokens_of("todo"), 4.5);
+            }
+        }
+    }
+
+    #[test]
+    fn a_visitor_learns_of_no_tile_that_they_do_not_see() {
+        let (theme, _) = read(&json!({ "style": "tilee", "paints": { "of": { "todo": 3, "therapy": 7 } } }));
+        assert_eq!(json!(theme.for_visitors(|name| name == "todo"))["paints"], json!({ "of": { "todo": 3 } }));
+        assert!(json!(theme.for_visitors(|_| false)).get("paints").is_none());
+        assert_eq!(json!(theme.for_link("therapy"))["paints"], json!({ "of": { "": 7 } }));
     }
 
     #[test]

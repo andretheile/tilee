@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { adjustLook, openSetting } from '../support/menu.ts';
+import { themeBase } from '../../shell/src/shared/theme.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -55,7 +56,7 @@ const WATCH_LOOK = () => {
 };
 
 for (const [name, theme, scheme, look] of [
-  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'day:dark:'],
+  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'tilee:dark:'],
   ['a board with the first version of Calm, the standard before', { version: 1, mode: 'light', style: 'calm', background: { kind: 'gradient', preset: 'mist' }, accent: '#57534e' }, 'light', 'calm:light:'],
   ['a dark atelier board on a dark system', { version: 1, mode: 'dark', style: 'atelier' }, 'dark', 'atelier:dark:'],
   ['a board that names clean', { version: 1, mode: 'light', style: 'clean' }, 'light', 'clean:light:'],
@@ -88,7 +89,7 @@ test('the reveal plays for a change the person makes in the Look settings, and f
   await page.evaluate(WATCH_LOOK);
   const reveals = () => page.evaluate(() => (window as unknown as { __reveals: number }).__reveals);
   // From the hub: the builder changes theme.json; the board shows it at once.
-  await runner.edit({ ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, mode: 'dark' }) });
+  await runner.edit({ ...boardFiles(1), 'theme.json': JSON.stringify({ ...themeBase('day'), mode: 'dark' }) });
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   await page.waitForTimeout(500);
   expect(await reveals()).toBe(0);

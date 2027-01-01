@@ -48,7 +48,7 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
       case 'already_verified':
         return t('This code was used already.');
       case 'address_taken':
-        return where === 'account' ? t('This address already belongs to another board on {app}.', { app }) : t('This address already has a board. Sign in instead.');
+        return where === 'account' ? t('This address already belongs to another account on {app}.', { app }) : t('This address already has an account. Sign in instead.');
       case 'same_address':
         return t('This is your address already.');
       case 'bad_credentials':
@@ -57,7 +57,7 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
       case 'invalid_password':
         return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
       case 'invalid_name':
-        return t('That name cannot be used: up to 40 characters, without “@” or brackets.');
+        return t('That name can’t be used: up to 40 characters, without “@” or brackets.');
       // An open sign-up refused for lack of room (MAX_ACCOUNTS), at its
       // code or at its last step, says what the sign-in page says with none left.
       case 'accounts_full':
@@ -81,10 +81,10 @@ const FEW_BOARDS_LEFT = 20;
  * make one; null otherwise.
  */
 export function boardsLeft(n: number | null): string | null {
-  return n !== null && n < FEW_BOARDS_LEFT ? t('{n} board is left on this server.|{n} boards are left on this server.', { n }) : null;
+  return n !== null && n < FEW_BOARDS_LEFT ? t('{n} account is left on this server.|{n} accounts are left on this server.', { n }) : null;
 }
 
 /** The same with none left: the sign-in page, the sign-up page, and a sign-up refused for lack of room (`accounts_full`). */
 export function noBoardLeft(): string {
-  return t('No board is left on this server right now.');
+  return t('No account is left on this server right now.');
 }

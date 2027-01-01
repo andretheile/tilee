@@ -1528,8 +1528,8 @@ function validateTheme(problems) {
     warn(`"style" is "${t.style}", which this workspace does not know yet. A style chosen on the board page is right as it stands: leave it. Written by hand it is one of ${THEME_STYLES.map((v) => `"${v}"`).join(', ')}`);
   } else {
     oneOf('style', THEME_STYLES);
-    // A variant belongs to its style; a file without a style has the standard look, "day".
-    const style = t.style === undefined ? 'day' : t.style;
+    // A variant belongs to its style; a file without a style has the standard look, "tilee".
+    const style = t.style === undefined ? 'tilee' : t.style;
     const variants = THEME_VARIANTS[style] ?? [];
     if (t.variant !== undefined && THEME_STYLES.includes(style) && !variants.includes(t.variant)) {
       bad(variants.length > 0 ? `"variant" of the style "${style}" must be one of ${variants.map((v) => `"${v}"`).join(', ')}` : `"variant" does not go with the style "${style}", which has none`);
@@ -1547,8 +1547,14 @@ function validateTheme(problems) {
   oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded', 'plain']);
   oneOf('fontSize', ['small', 'medium', 'large', 'xlarge']);
   oneOf('density', ['comfortable', 'compact']);
-  if (t.accent !== undefined && !(typeof t.accent === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(t.accent))) {
-    bad('"accent" must be a hex colour such as "#c44628"');
+  const isColour = (v) => typeof v === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v);
+  if (t.accent !== undefined && !isColour(t.accent)) bad('"accent" must be a hex colour such as "#c44628"');
+  // The colours of the tiles.
+  if (t.paints !== undefined) {
+    const { mix, of } = isObj(t.paints) ? t.paints : {};
+    if (!isObj(t.paints) || Object.keys(t.paints).some((key) => !['mix', 'of'].includes(key))) bad('"paints" must be { "mix": [seven hex colours], "of": { "todo": 3 } }');
+    else if (mix !== undefined && !(Array.isArray(mix) && mix.length === 7 && mix.every(isColour))) bad('"paints.mix" must be seven hex colours such as "#a4bacd"');
+    else if (of !== undefined && !(isObj(of) && Object.values(of).every((n) => Number.isInteger(n) && n >= 1 && n <= 7))) bad('"paints.of" must give the names of tiles numbers from 1 to 7');
   }
   if (t.radius !== undefined && !inRange(t.radius, 0, 24)) bad('"radius" must be a number from 0 to 24');
   if (t.tileOpacity !== undefined && !inRange(t.tileOpacity, 0.6, 1)) bad('"tileOpacity" must be a number from 0.6 to 1');
@@ -1564,8 +1570,8 @@ function validateTheme(problems) {
   }
 }
 
-const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'parts', 'css', 'look', 'fontSize', 'density', 'background', 'tileOpacity'];
-const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
+const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'paints', 'radius', 'font', 'parts', 'css', 'look', 'fontSize', 'density', 'background', 'tileOpacity'];
+const THEME_STYLES = ['tilee', 'day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
 const THEME_VARIANTS = {
   day: ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon'],
   lines: ['mint', 'butter', 'sky', 'stone'],

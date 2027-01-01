@@ -178,7 +178,7 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   await expect(dialog.getByRole('combobox', { name: 'What Friends may do' })).toHaveValue('view');
   await expect(dialog.getByTestId('share-edit-hint')).toContainText('their name shows with their change');
   // What that lets the tile know stands behind the "?" beside it.
-  expect(await readHint(dialog, 'Can tick and add')).toContain('so it can learn who its editors are');
+  expect(await readHint(dialog, 'Can tick and add')).toContain('so it can learn who changes it');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   const audience = (await (await alice.page.request.get('/api/shares')).json()).widgets.todo;
   expect(audience.lists).toEqual([

@@ -39,7 +39,7 @@ export function askedNote(ask: Ask): string {
         ? t('{n} of {asked} answered.', { n: answered, asked: ask.asked })
         : t('{n} of {need} so far.', { n: ask.counts[0] ?? 0, need: ask.need }),
     seesText(ask),
-    ask.change && entersName(ask.change.values) ? t('If yours is the first yes, your name is entered in the tile.') : null,
+    ask.change && entersName(ask.change.values) ? t('If you’re the first to say yes, your name goes into the tile.') : null,
   ]
     .filter(Boolean)
     .join(' ');

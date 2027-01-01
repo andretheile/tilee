@@ -7,7 +7,7 @@ import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentThe
 import type { OwnLook } from '../src/server/index.ts';
 import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '../src/shared/index.ts';
 
-const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
+const day: ThemeFile = { ...themeBase('day'), mode: 'auto', fontSize: 'large', background: { kind: 'gradient', preset: 'mist' } };
 const earlier = THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf);
 
 /** What the person sees of a theme, light and dark: the colours, corners and font, Today and the chat. */
@@ -104,8 +104,10 @@ describe('the other choices of a look', () => {
   });
 
   it('make a board one whose look somebody has chosen', () => {
-    expect(isStandardLook(day)).toBe(true);
-    for (const own of [{ variant: 'paper' }, { today: 'card' }, { chat: 'float' }, { pattern: 'none' }] as const) expect(isStandardLook({ ...day, ...own })).toBe(false);
+    const standard: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
+    expect(isStandardLook(standard)).toBe(true);
+    expect(isStandardLook(day)).toBe(false);
+    for (const own of [{ variant: 'paper' }, { paints: { of: { todo: 3 } } }, { today: 'card' }, { chat: 'float' }, { pattern: 'none' }] as const) expect(isStandardLook({ ...standard, ...own })).toBe(false);
   });
 });
 

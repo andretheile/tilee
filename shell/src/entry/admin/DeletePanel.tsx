@@ -3,6 +3,7 @@
 // has no "Delete": the hub refuses it.
 
 import { useEffect, useState } from 'react';
+import { hasBoards } from '../../parts/has-boards.ts';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
 import { ask, askOnce, HubError, type AccountDeletion, type AdminAccount } from '../../server/index.ts';
@@ -106,8 +107,10 @@ export function DeletePanel({ account, onCancel, onDeleted }: { account: AdminAc
     <div className="account-delete" role="group" aria-label={t('Delete the account {handle}', { handle: `@${handle}` })} data-testid="account-delete">
       <p className="field-hint">
         {account.kind === 'page'
-          ? t('Deleting the page account {handle} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.', { handle: `@${handle}` })
-          : t('Deleting {handle} cannot be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.', { handle: `@${handle}` })}
+          ? t('Deleting the page account {handle} can’t be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.', { handle: `@${handle}` })
+          : !hasBoards
+            ? t('Deleting {handle} can’t be undone: the conversations, the e-mail address and passkeys go. Nobody can take the handle for 12 months.', { handle: `@${handle}` })
+            : t('Deleting {handle} can’t be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.', { handle: `@${handle}` })}
       </p>
       <WhatGoes account={account} preview={preview} />
       {preview.pageAccounts.length > 0 && <PageAccountsToo handle={handle} pages={preview.pageAccounts} chosen={withPages} onChoose={setWithPages} />}

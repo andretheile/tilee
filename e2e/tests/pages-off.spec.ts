@@ -55,7 +55,7 @@ test('with pages off, nothing offers a page, and every page address has none', a
     const stranger = await browser.newContext({ baseURL: hub.url });
     const visitor = await stranger.newPage();
     await visitor.goto('/nora');
-    await expect(visitor.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
+    await expect(visitor.getByRole('heading', { name: 'There’s no page at this address' })).toBeVisible();
     expect((await visitor.request.get('/api/pages/nora')).status()).toBe(404);
     await stranger.close();
   } finally {

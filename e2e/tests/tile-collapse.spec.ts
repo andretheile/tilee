@@ -76,9 +76,12 @@ async function gridHeight(page: Page): Promise<number> {
   return Math.round((await page.locator('.zone-pinned .grid').boundingBox())!.height);
 }
 
-/** The top of row `y` and the height of `h` rows of the wide grid, in pixels (88 px a row, 16 between). */
-const row = (y: number) => y * 104;
-const rows = (h: number) => h * 88 + (h - 1) * 16;
+/** Between two tiles of the standard look, in pixels. */
+const GAP = 6;
+
+/** The top of row `y` and the height of `h` rows of the wide grid, in pixels (88 px a row). */
+const row = (y: number) => y * (88 + GAP);
+const rows = (h: number) => h * 88 + (h - 1) * GAP;
 
 /** The free height between a tile and the tile below it, as drawn. */
 async function between(page: Page, upper: string, lower: string): Promise<number> {
@@ -110,8 +113,8 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   expect(bar).toBeLessThan(50);
   // Below follows one gap under the bar, beside the open Side; its columns and size stay.
   const own = await drawnAt(page, 'below');
-  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + 16);
-  expect(await drawnAt(page, 'below')).toEqual({ ...own, top: bar + 16, height: rows(2) });
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + GAP);
+  expect(await drawnAt(page, 'below')).toEqual({ ...own, top: bar + GAP, height: rows(2) });
   // The tiles beside it keep their place and size.
   expect(await drawnAt(page, 'side')).toMatchObject({ top: 0, height: rows(2) });
   expect(await drawnAt(page, 'corner')).toMatchObject({ top: 0, height: rows(2) });
@@ -132,7 +135,7 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   await expect(tileOf(page, 'notes').locator('.tile-quiet-note')).toHaveCount(0);
-  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + 16);
+  await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(bar + GAP);
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
   expect(pinnedOf(runner).slice(1)).toEqual(PINNED.slice(1));
   await page.reload();
@@ -145,7 +148,7 @@ test('on a wide screen: an empty tile starts collapsed and opens when data comes
   await other.goto('/');
   await expect(tileOf(other, 'side')).toBeVisible();
   await expect(tileOf(other, 'notes')).toHaveAttribute('data-collapsed', '');
-  await expect.poll(async () => (await drawnAt(other, 'below')).top).toBe(bar + 16);
+  await expect.poll(async () => (await drawnAt(other, 'below')).top).toBe(bar + GAP);
 
   // Arranging shows every tile at its full size, at its place, without the arrow; Done collapses it again.
   await chooseInMenu(page, 'Arrange');
@@ -213,23 +216,23 @@ test('on a wide screen: a bar is followed one gap below, also beside an open til
   // Three bars on top: what stood under each follows one gap below it.
   const bar = Math.round((await tileOf(page, 'notes').boundingBox())!.height);
   expect(bar).toBeLessThan(50);
-  for (const [upper, lower] of [['notes', 'below'], ['side', 'under'], ['corner', 'under']]) await expect.poll(() => between(page, upper!, lower!)).toBeCloseTo(16, 0);
+  for (const [upper, lower] of [['notes', 'below'], ['side', 'under'], ['corner', 'under']]) await expect.poll(() => between(page, upper!, lower!)).toBeCloseTo(GAP, 0);
   expect((await drawnAt(page, 'notes')).height).toBe(bar);
-  expect(await drawnAt(page, 'below')).toMatchObject({ top: bar + 16, height: rows(2) });
-  expect(await drawnAt(page, 'under')).toMatchObject({ top: bar + 16, height: rows(2) });
-  expect(await gridHeight(page)).toBe(bar + 16 + rows(2));
+  expect(await drawnAt(page, 'below')).toMatchObject({ top: bar + GAP, height: rows(2) });
+  expect(await drawnAt(page, 'under')).toMatchObject({ top: bar + GAP, height: rows(2) });
+  expect(await gridHeight(page)).toBe(bar + GAP + rows(2));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'stack-1-bars-1280.png'), animations: 'disabled' });
 
   // Corner opens: Under stands under the bar of Side and the open Corner, so it stays below Corner; Below
   // stays one gap under the bar of Notes beside the open Corner; the grid ends with Under.
   await button(page, 'Expand Corner').click();
   await expect(tileOf(page, 'corner')).not.toHaveAttribute('data-collapsed');
-  await expect.poll(async () => (await drawnAt(page, 'under')).top).toBe(rows(2) + 16);
-  expect(await between(page, 'corner', 'under')).toBeCloseTo(16, 0);
-  expect(await between(page, 'side', 'under')).toBeCloseTo(rows(2) - bar + 16, 0);
-  expect(await between(page, 'notes', 'below')).toBeCloseTo(16, 0);
+  await expect.poll(async () => (await drawnAt(page, 'under')).top).toBe(rows(2) + GAP);
+  expect(await between(page, 'corner', 'under')).toBeCloseTo(GAP, 0);
+  expect(await between(page, 'side', 'under')).toBeCloseTo(rows(2) - bar + GAP, 0);
+  expect(await between(page, 'notes', 'below')).toBeCloseTo(GAP, 0);
   expect(await drawnAt(page, 'corner')).toMatchObject({ top: 0, height: rows(2) });
-  expect(await gridHeight(page)).toBe(rows(2) + 16 + rows(2));
+  expect(await gridHeight(page)).toBe(rows(2) + GAP + rows(2));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'stack-2-beside-open-1280.png'), animations: 'disabled' });
 
   // Notes opens too: Below goes back to its row; the bar of Side still lets nothing up past Corner.
@@ -239,8 +242,8 @@ test('on a wide screen: a bar is followed one gap below, also beside an open til
   // Collapsed again: the bars again.
   await button(page, 'Collapse Corner').click();
   await button(page, 'Collapse Notes').click();
-  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
-  await expect.poll(() => between(page, 'corner', 'under')).toBeCloseTo(16, 0);
+  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(GAP, 0);
+  await expect.poll(() => between(page, 'corner', 'under')).toBeCloseTo(GAP, 0);
 
   // Arranging: every tile at its full size, in full rows.
   await chooseInMenu(page, 'Arrange');
@@ -250,7 +253,7 @@ test('on a wide screen: a bar is followed one gap below, also beside an open til
   expect(await drawnAt(page, 'below')).toMatchObject({ top: row(3), height: rows(2) });
   expect(await drawnAt(page, 'under')).toMatchObject({ top: row(2), height: rows(2) });
   await button(page, 'Done').click();
-  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
+  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(GAP, 0);
 
   // Every frame is the one it was, and board.json keeps its places (Notes and Corner as the person left them).
   expect(await kept()).toEqual([true, true, true, true, true]);
@@ -316,7 +319,7 @@ test('an empty tile whose refresh failed is not collapsed by itself and shows wh
   await button(page, 'Collapse Notes').click();
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   await expect(tileOf(page, 'notes').locator('.tile-refresh-error')).toBeHidden();
-  await expect(tileOf(page, 'notes').getByRole('img', { name: 'Something is wrong with Notes. The notifications say what.' })).toBeVisible();
+  await expect(tileOf(page, 'notes').getByRole('img', { name: 'Something is wrong with Notes. Look in the notifications.' })).toBeVisible();
   await expect.poll(() => pinnedOf(runner)[0]).toEqual({ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: true });
 });
 
@@ -333,7 +336,7 @@ test('in a folder its tiles collapse as on the board; the folder on the board ha
   await expect(page).toHaveURL(/\/folder\/home$/);
   await expect(tileOf(page, 'notes')).toHaveAttribute('data-collapsed', '');
   // Below follows one gap under the bar.
-  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(16, 0);
+  await expect.poll(() => between(page, 'notes', 'below')).toBeCloseTo(GAP, 0);
   await button(page, 'Expand Notes').click();
   await expect.poll(() => pinnedOf(runner)[0]).toMatchObject({ folder: 'home', subTiles: [{ widget: 'notes', x: 0, y: 0, w: 4, h: 3, collapsed: false }, { widget: 'below', x: 0, y: 3, w: 4, h: 2 }] });
   await expect.poll(async () => (await drawnAt(page, 'below')).top).toBe(row(3));

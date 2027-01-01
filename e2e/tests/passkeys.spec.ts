@@ -81,7 +81,7 @@ async function addPasskey(page: Page, name: string): Promise<void> {
   await settings.getByLabel('Name of the passkey').fill(name);
   await settings.getByLabel('Your password').fill(PASSWORD);
   await settings.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(settings.getByText(`Added: ${name}. It signs you in on this board from now on.`)).toBeVisible();
+  await expect(settings.getByText(`Added: ${name}. It signs you in here from now on.`)).toBeVisible();
   await expect(settings.getByTestId('passkey').filter({ hasText: name })).toBeVisible();
 }
 
@@ -113,7 +113,7 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
     const [credential] = await one.credentials();
     expect(credential).toMatchObject({ isResidentCredential: true, rpId: 'localhost' });
     const told = await nthMail(mail.relay, address, 2);
-    expect(told.subject).toBe('A passkey was added to your Example board');
+    expect(told.subject).toBe('A passkey was added to your Example account');
 
     await signOut(one.page);
     // Offered, with the field's autofill, where the server has passkeys on.
@@ -181,7 +181,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await signOut(two.page);
     await two.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(two.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
-    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example board');
+    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example account');
 
     // Renamed.
     await one.page.getByTestId('passkey').filter({ hasText: 'Laptop' }).getByRole('button', { name: 'Rename Laptop' }).click();
@@ -231,7 +231,7 @@ test('after a sign-in with the password, the page says why a passkey no longer w
     const notice = one.page.getByTestId('passkey-notice');
     await expect(notice.getByRole('heading', { name: 'A passkey of yours no longer works here' })).toBeVisible();
     await expect(notice).toContainText('Old phone');
-    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this board is at localhost now.');
+    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this server is at localhost now.');
     await notice.getByRole('button', { name: 'Open Passkeys' }).click();
     await expect(one.page.getByTestId('passkey').filter({ hasText: 'Old phone' })).toContainText('Made for old.example');
   } finally {

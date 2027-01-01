@@ -3,6 +3,7 @@
 
 import { identities, useAccount } from '../entry/index.ts';
 import { useSigninOptions, type BoardResponse, type Me, type SigninOptions } from '../server/index.ts';
+import { hasBoards } from '../parts/has-boards.ts';
 import { offersOwnWorkspace, partsOf, type SettingsEntry, type SettingsSpot } from '../words/settings-place.ts';
 
 /** What decides which entries there are, and what some of them say: null where it is not known yet. */
@@ -45,8 +46,16 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'proposals',
 ];
 
+/** All that there is to set where the plain chat is all there is: the person's account, and the server for who runs it. */
+const WITHOUT_BOARDS: ReadonlySet<SettingsSpot> = new Set<SettingsSpot>([
+  ...(['account', 'name', 'language', 'timezone', 'sign-out', 'delete-account'] as const),
+  ...(['signing-in', 'address', 'password', 'passkeys', 'sign-ins'] as const),
+  ...(['server-ai', 'accounts', 'new-accounts'] as const),
+]);
+
 /** Whether this session is offered `spot`. An entry that only holds parts is there with any of them. */
 export function isOffered(spot: SettingsSpot, here: Here): boolean {
+  if (!hasBoards && !WITHOUT_BOARDS.has(spot)) return false;
   const { board, me, options } = here;
   const server = board?.mode === 'server';
   const admin = me?.admin === true;

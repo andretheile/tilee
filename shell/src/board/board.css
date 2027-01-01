@@ -1196,6 +1196,8 @@ button.tile-collapse:disabled {
   border-radius: var(--radius-m);
   background: var(--board-accent);
   color: var(--board-accent-fg);
+  /* It stands on tiles of any colour. */
+  box-shadow: 0 0 0 1px var(--board-accent-fg);
   cursor: nwse-resize;
   touch-action: none;
 }
@@ -1292,7 +1294,7 @@ button.tile-collapse:disabled {
 
 /* ---------------------------------------------------------------- an empty board */
 
-/* The empty board's one main button: step 1 of the First steps card, its two questions. */
+/* The empty board's one main button: the First steps card's first step. */
 .empty-suggest {
   margin: 4px 0;
 }

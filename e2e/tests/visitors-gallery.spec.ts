@@ -57,7 +57,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await expect(todo.locator('.gallery-card-title')).toHaveText('To-do');
     await todo.scrollIntoViewIfNeeded();
     await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Ring the landlord about the radiator' })).toBeVisible();
-    await expect(todo.getByRole('button', { name: 'Sign up to take it' })).toBeVisible();
+    await expect(todo.getByRole('button', { name: 'Sign up to use it' })).toBeVisible();
     await expect(todo.getByRole('button', { name: 'Add to my board' })).toHaveCount(0);
     await fitsWidth(page);
 
@@ -70,7 +70,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('');
 
     // The one action: register, with the chosen tile kept in this browser.
-    await todo.getByRole('button', { name: 'Sign up to take it' }).click();
+    await todo.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     const address = `visitor-${Date.now()}@example.org`;
@@ -117,8 +117,8 @@ test('the visitor\'s gallery in German, at a phone\'s width', async ({ browser }
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(todo.locator('.gallery-card-title')).toHaveText('Aufgaben');
     await todo.scrollIntoViewIfNeeded();
-    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Vermieterin wegen der Heizung anrufen' })).toBeVisible();
-    await expect(todo.getByRole('button', { name: G('Sign up to take it') })).toBeVisible();
+    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Paket zur Post zurückbringen' })).toBeVisible();
+    await expect(todo.getByRole('button', { name: G('Sign up to use it') })).toBeVisible();
     await expect(page.getByRole('link', { name: G('Sign up'), exact: true })).toBeVisible();
     await fitsWidth(page);
   } finally {
@@ -177,7 +177,7 @@ test('"Try it" in the visitor\'s gallery opens the tile whole: milk is added to 
     await openCard(shopping);
     await expect(whole.getByRole('textbox', { name: 'New item' })).toBeVisible();
     await expect(milk).toHaveCount(0);
-    await opened.getByRole('button', { name: 'Sign up to take it' }).click();
+    await opened.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(opened).toHaveCount(0);
   } finally {
@@ -216,7 +216,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.getByRole('heading', { name: 'Try a few tiles' })).toBeInViewport({ ratio: 1 });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
+    await expect(part.getByText('You don’t need an AI to use tiles. To build your own, connect one you already have, such as Claude or ChatGPT.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);
@@ -240,7 +240,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     await expect(chores.locator('iframe')).toHaveCount(1);
     await fitsWidth(page);
 
-    await chores.getByRole('button', { name: 'Sign up to take it' }).click();
+    await chores.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     await expect(page.locator('article.gallery-card')).toHaveCount(0);

@@ -8,7 +8,7 @@ import { settingsPlace } from '../words/settings-place.ts';
 /** Why it did not start or did not happen, by the hub's code; `own`: what the take, or the update, says of its own codes. */
 function refusal(error: unknown, own: Readonly<Record<string, () => string>>): string {
   if (notWoken(error) || !(error instanceof HubError)) return errorSentence(error);
-  if (error.status === 429) return t('You took many tiles in the last hour, the most there may be. Try again later.');
+  if (error.status === 429) return t('You took a lot of tiles in the last hour, so this has to wait. Try again later.');
   switch (error.code) {
     case 'workspace_offline':
       return offlineSentence(error);
@@ -27,12 +27,12 @@ export const takeErrorText = (error: unknown): string =>
   refusal(error, {
     unknown_entry: () => t('This is no longer in the gallery.'),
     changed: () => t('This changed since you looked at it. Look at it again, then take it.'),
-    too_many_projects: () => t('There is no free place for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') }),
+    too_many_projects: () => t('There is no room for this tile’s project. Remove a project in {place}, then take the tile again.', { place: settingsPlace('projects') }),
   });
 
 export const updateErrorText = (error: unknown): string =>
   refusal(error, {
-    no_source: () => t('This tile has no record of where it was taken from, so it cannot be updated.'),
+    no_source: () => t('This tile has no record of where it was taken from, so it can’t be updated.'),
     nothing_newer: () => t('This tile has the newest version already.'),
     source_gone: () => t('What this tile was taken from is no longer in the gallery.'),
     needs_workspace: () => t('Updating a tile needs an AI of your own; this board has none.'),

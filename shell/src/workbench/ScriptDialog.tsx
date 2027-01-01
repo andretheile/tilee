@@ -72,7 +72,7 @@ export function ScriptDialog({ tile, title, onClose, onAdded }: { tile?: string;
         />
         {leaving && (
           <div className="dialog-notice script-leaving" role="alert">
-            <p>{t('What you wrote is not saved.')}</p>
+            <p>{t('What you wrote isn’t saved.')}</p>
             <button type="button" className="button button-small" onClick={() => setLeaving(false)}>
               {t('Go on writing')}
             </button>

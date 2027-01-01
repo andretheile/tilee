@@ -43,7 +43,7 @@ export function AppsSettings() {
           hint={
             <>
               <p>{t('In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.')}</p>
-              <p>{t('An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.')}</p>
+              <p>{t('An app can do on your board what your assistant can, and no more. It never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.')}</p>
             </>
           }
         >
@@ -142,7 +142,7 @@ function GrantRow({ grant }: { grant: AppGrant }) {
             setError(null);
           }}
         >
-          {t('{app} can then do nothing more on your board, at once. To use it again, let it in again from the app.', { app: grant.app })}
+          {t('{app} loses access to your board at once. To use it again, let it in again from the app.', { app: grant.app })}
         </AskFirst>
       )}
       {error && (

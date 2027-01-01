@@ -42,7 +42,7 @@ export const consentHint = (which: ChoiceProps['which'], version: string): strin
 
 /** To this server's gallery. `problems`: something of the copy has to change first; `blocked`: it cannot be offered now, for that or another reason. */
 export function ServerConsent({ offer: { consent, agreed, setAgreed }, blocked, problems }: { offer: Offer; blocked: boolean; problems: boolean }) {
-  const hint = problems ? t('It can be offered once nothing has to change any more.') : consentHint('server', consent?.version ?? LIBRARY_CONSENT_VERSION);
+  const hint = problems ? t('You can offer it when everything above is fixed.') : consentHint('server', consent?.version ?? LIBRARY_CONSENT_VERSION);
   return (
     <>
       {consent && <NewerConsent />}

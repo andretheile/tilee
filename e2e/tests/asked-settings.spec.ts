@@ -79,23 +79,39 @@ test('changes of the settings wait for a press, which sets exactly what the card
   const models = async () => (await get(page, '/api/agents/models')).settings.claude.assistant;
   expect(await models()).toEqual({ model: null, effort: null });
   const waiting = noticeOf(await openNotices(page), 'settings-proposal');
-  await expect(waiting.locator('.notice-title')).toHaveText('A change of your settings waits for your yes');
+  await expect(waiting.locator('.notice-title')).toHaveText('Allow the change to your settings?');
   await expect(waiting.locator('.notice-sentence')).toHaveText('Language and Model of the assistant');
   await waiting.getByRole('button', { name: 'Look at it' }).click();
   await expect(card).toBeInViewport();
 
   await card.getByRole('button', { name: 'Change' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await expect(card).toHaveText('Sprache: Deutsch und Modell des Assistenten: sonnet');
-  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(card.getByRole('status')).toHaveText('Sprache: Deutsch und Modell des Assistenten: sonnet');
   expect(await models()).toEqual({ model: 'sonnet', effort: null });
   expect(await get(page, '/api/me')).toMatchObject({ language: 'de' });
   expect((await get(page, '/api/me')).timezone).not.toBe('Europe/Vienna');
   // It stays so after a reload, and the bell is quiet.
   await page.reload();
   await expect(page.getByTestId('asked-settings').nth(2)).toHaveAttribute('data-became', 'set');
+  await expect(page.getByTestId('asked-settings').nth(2).getByRole('button')).toHaveCount(0);
   expect((await get(page, '/api/notices')).notices.filter(({ kind }: { kind: string }) => kind === 'settings-proposal')).toEqual([]);
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
+});
+
+test('a change of the settings can be taken back where it was allowed', async ({ world }) => {
+  const { page } = await asking(world, 'askundo', {
+    'think harder': { asks: [[SETTINGS, { set: { 'thinking.assistant': 'high', timezone: 'Europe/Vienna' } }]], says: 'I suggest this.' },
+  });
+  const panel = await openChat(page);
+  const zone = (await get(page, '/api/me')).timezone;
+  await say(page, 'Please think harder');
+  const card = panel.getByTestId('asked-settings');
+  await card.getByRole('button', { name: 'Change' }).click();
+  await expect(card.getByRole('status')).toHaveText('Time zone: Vienna and Thinking level of the assistant: high');
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(card).toHaveText('Not changed: Time zone and Thinking level of the assistant');
+  expect((await get(page, '/api/agents/models')).settings.claude.assistant).toEqual({ model: null, effort: null });
+  expect((await get(page, '/api/me')).timezone).toBe(zone);
 });
 
 test('a key is typed into a field of the page and is nowhere in the chat', async ({ world, server }) => {
@@ -118,7 +134,7 @@ test('a key is typed into a field of the page and is nowhere in the chat', async
   await say(page, 'Please set up the weather');
   const card = panel.getByTestId('asked-key').first();
   await expect(card).toContainText('The key WEATHER_API_KEY for Weather');
-  await expect(card).toContainText('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.');
+  await expect(card).toContainText('This is encrypted on this page. The server can’t read it, and nobody can see it here again.');
   // It stands on the page itself, in no tile's frame.
   const field = page.mainFrame().getByLabel('Value of WEATHER_API_KEY');
   await expect(field).toHaveAttribute('type', 'password');

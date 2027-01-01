@@ -48,7 +48,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   const addId = await ask(runner, { kind: 'add', source: 'packages', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, hosts: ['connect.garmin.com'], purpose: 'Syncs the watch <b>now</b>' });
   // A person reads the project by its package, in the notice and on the card, never by its name in the workspace.
   const waits = noticeOf(await openNotices(page), 'project-request');
-  await expect(waits.locator('.notice-title')).toHaveText('A project waits for your yes: garmin-sync');
+  await expect(waits.locator('.notice-title')).toHaveText('Allow the project garmin-sync?');
   await page.keyboard.press('Escape');
   const dialog = await openProjects(page);
   const card = dialog.locator('.project-update-card').first();
@@ -79,7 +79,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await expect(update).toContainText('garmin-sync from 1.0.0 to 1.1.0');
   await expect(update).toContainText('fitparse 1.2.0, new');
   await expect(update).toContainText('urllib3 2.2.0, no longer');
-  await expect(update).toContainText('Until your yes the packages in use stay; if the new ones cannot be installed, those stay in use.');
+  await expect(update).toContainText('Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.');
   await expect(update).not.toContainText('this code will be able to read');
   await update.getByRole('button', { name: 'Decline' }).click();
   await expect(update).toContainText('Declined.');

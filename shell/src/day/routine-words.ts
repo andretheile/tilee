@@ -37,7 +37,7 @@ export function errorText(error: unknown): string {
       case 'not_signed_in':
         return t('Connect your AI again first.');
       case 'not_approved':
-        return t('This routine waits for you: allow it first.');
+        return t('Allow this routine first.');
       case 'on_event_needs_widget':
         return t('Choose the tile it keeps current first: only that tile can ask for it.');
       default:

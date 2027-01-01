@@ -36,7 +36,7 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, ofOthers: SharedW
     }
     const manifest = board.widgets[widget]?.manifest;
     const title = shownTitle(manifest) ?? widget;
-    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It is for you alone.') });
+    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('Only you can see it.') });
     else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
     else if (finished !== null && !finished.has(widget)) out.left.push({ widget, title, why: t('The builder is still working on it.') });
     else out.own.push({ widget, title });
@@ -94,7 +94,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
   return (
     <dialog {...modal} className="dialog folder-dialog folder-share-dialog" aria-labelledby={titleId} data-testid="folder-share">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.')}</p><p>{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.')}</p></>} onClose={onClose} />
+        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself isn’t shared.')}</p><p>{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.')}</p></>} onClose={onClose} />
         <section className="dialog-part" aria-label={t('People')}>
           {done === null && (
             // Only chosen here: whether a handle typed by hand is somebody's is said when it is shared.

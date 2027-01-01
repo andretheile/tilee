@@ -44,7 +44,7 @@ export function SiteList({ sites, used }: { sites: string[]; used: boolean }) {
       >
         <h4 className="settings-heading">{t('Your sites')}</h4>
       </WithHint>
-      {used && sites.length === 0 && <p className="field-hint">{t('The list is empty: until you add a site, a run at this level can only search.')}</p>}
+      {used && sites.length === 0 && <p className="field-hint">{t('The list is empty. Until you add a site, a run at this level can only search.')}</p>}
       {!used && <p className="field-hint">{t('No level uses the list now.')}</p>}
       {sites.length > 0 && (
         <ul className="internet-site-list" aria-label={t('Your sites')}>

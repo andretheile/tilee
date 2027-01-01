@@ -120,7 +120,7 @@ test('the tile\'s Start: a day in the browser\'s date field, within its span; th
   // No default: nothing starts until a day is picked.
   await expect(item.getByRole('button', { name: 'Start' })).toBeDisabled();
   await field.fill('2009-12-31');
-  await expect(item.getByText('The job does not take this day. Pick another one.')).toBeVisible();
+  await expect(item.getByText('The job doesn’t take this day. Pick another one.')).toBeVisible();
   await expect(item.getByRole('button', { name: 'Start' })).toBeDisabled();
   await field.fill('2024-03-15');
   await expect(item.getByRole('button', { name: 'Start' })).toBeEnabled();

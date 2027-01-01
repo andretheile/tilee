@@ -62,7 +62,7 @@ function ProposalRow({ proposal: { id, of, state, title, handle, madeAt, checkFa
         </span>
         <span className="inv-sub">
           {proposalStateText(state, true)}
-          {checkFailedAt && ` ${t('The gallery has not answered since {when}.', { when: fullTime(checkFailedAt) })}`}
+          {checkFailedAt && ` ${t('The gallery hasn’t answered since {when}.', { when: fullTime(checkFailedAt) })}`}
         </span>
       </span>
       <button type="button" className="button button-small" onClick={() => openProposal.set(id)}>

@@ -811,6 +811,19 @@
   color: var(--board-muted);
 }
 
+/* A wall of plain tiles with one missing (MissingTile.tsx). */
+.missing-tile {
+  margin-bottom: 8px;
+  fill: color-mix(in srgb, var(--board-muted) 26%, var(--board-bg));
+}
+
+.missing-tile-gap {
+  fill: none;
+  stroke: color-mix(in srgb, var(--board-muted) 60%, var(--board-bg));
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
 /* One's own page that is off: what it is, and the way to switch it on. */
 .own-page-off {
   display: grid;

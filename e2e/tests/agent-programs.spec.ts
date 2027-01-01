@@ -41,7 +41,7 @@ test('an AI that the server does not have: installed at the settings, signed in,
 
   // Whose program it is, whose terms apply and where they are stand there before anything is fetched.
   const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
-  await expect(dialog).toContainText('Claude works through Claude Code, a program from Anthropic that is not here yet.');
+  await expect(dialog).toContainText('Claude works through Claude Code, a program from Anthropic that isn’t here yet.');
   await expect(dialog).toContainText("Anthropic's terms apply, and you sign in with your own account.");
   const terms = dialog.getByRole('link', { name: 'Terms of Anthropic' });
   await expect(terms).toHaveAttribute('href', /^https:\/\/code\.claude\.com\//);

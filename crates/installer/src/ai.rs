@@ -38,7 +38,7 @@ impl<'a> Ai<'a> {
     pub async fn answer(&mut self, wanted: ForAi, said: &Said<'_>) -> String {
         let done = match wanted {
             ForAi::Choose { version } => self.choose(&version, said).await,
-            ForAi::Offer { version } => self.offer(&version, said).await,
+            ForAi::Offer { version, of } => self.offer(&version, of == "chat", said).await,
             ForAi::Connect { version, model, code } => self.connect(&version, &model, &code, said).await,
             ForAi::Remove { version, server } => self.remove(&version, &server, said).await,
             ForAi::Unknown => None,
@@ -98,8 +98,8 @@ impl<'a> Ai<'a> {
     }
 
     /// The same while the server is set up: one question whether this computer is to be the AI, with the model that fits it
-    /// best. Nobody is asked where no model runs.
-    async fn offer(&mut self, version: &str, said: &Said<'_>) -> Option<String> {
+    /// best. Nobody is asked where no model runs. In the plain chat alone (`is_chat`) nobody has an AI of their own.
+    async fn offer(&mut self, version: &str, is_chat: bool, said: &Said<'_>) -> Option<String> {
         let Some(looks) = said.step("Looking whether this computer can be the AI, too", "Sehe nach, ob dieser Rechner auch die KI sein kann", self.looks(version, said)).await
         else {
             said.say(
@@ -109,10 +109,17 @@ impl<'a> Ai<'a> {
             return None;
         };
         let (Some(card), Some(best), false) = (&looks.card, looks.models.first(), looks.slow) else {
-            said.say(
-                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Server AI.",
-                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Server AI.",
-            );
+            if is_chat {
+                said.say(
+                    "This computer has no graphics card with enough free memory for a model. You choose the AI of the chat later on the page, in Settings, Server AI: another computer, or a paid model of a provider.",
+                    "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Die KI des Chats wählst du später auf der Seite, in den Einstellungen unter Server AI: einen anderen Rechner oder ein bezahltes Modell eines Anbieters.",
+                );
+            } else {
+                said.say(
+                    "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Server AI.",
+                    "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Server AI.",
+                );
+            }
             return None;
         };
         if let Some(server) = &looks.serves {
@@ -133,13 +140,18 @@ impl<'a> Ai<'a> {
                 gigabytes(best, true)
             ),
         );
-        let mut answers = vec![
-            (own.0.as_str(), own.1.as_str()),
+        let other = if is_chat {
+            (
+                "Another one: you choose it later on the page, such as a paid model of a provider. This computer can still become the AI later.",
+                "Eine andere: Du wählst sie später auf der Seite, etwa ein bezahltes Modell eines Anbieters. Dieser Rechner kann auch später noch die KI werden.",
+            )
+        } else {
             (
                 "One of their own: everybody connects theirs on the page. This computer can still become the AI later.",
                 "Jeder eine eigene: Alle verbinden ihre auf der Seite. Dieser Rechner kann auch später noch die KI werden.",
-            ),
-        ];
+            )
+        };
+        let mut answers = vec![(own.0.as_str(), own.1.as_str()), other];
         if looks.models.len() > 1 {
             answers.push((
                 "This computer's own, with another model: smaller ones answer faster and know less.",

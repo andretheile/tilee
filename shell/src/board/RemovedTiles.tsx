@@ -104,7 +104,7 @@ function Ended({ task, title }: { task: Task; title: string }) {
   return (
     <div className="panel-notice" data-tone={ok ? 'success' : 'danger'} role={ok ? 'status' : 'alert'}>
       {ok ? <CheckIcon size={14} /> : <AlertIcon size={14} />}
-      <p>{!ok ? t('Could not bring back “{title}”: {reason}', { title, reason }) : placed ? t('“{title}” is back on your board.', { title }) : reason}</p>
+      <p>{!ok ? t('Couldn’t bring back “{title}”: {reason}', { title, reason }) : placed ? t('“{title}” is back on your board.', { title }) : reason}</p>
       <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => putAway(task.id)}>
         <CloseIcon size={12} />
       </button>

@@ -128,7 +128,7 @@ function Waiting({ failed, onRetry }: { failed: boolean; onRetry: () => void }) 
   if (!failed) return <LoadingRows />;
   return (
     <p className="help-loading" role="alert">
-      {t('The help could not be loaded. Check your connection, or reload the page.')}{' '}
+      {t('The help couldn’t be loaded. Check your connection, or reload the page.')}{' '}
       <button type="button" className="link-button" onClick={onRetry} data-testid="help-retry">
         {t('Try again')}
       </button>

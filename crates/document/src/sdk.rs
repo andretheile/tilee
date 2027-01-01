@@ -282,13 +282,13 @@ mod tests {
         assert_eq!(settings("https://board.example", &tile), r#"{"name":"\u003c/script\u003e\u003cb\u003e","shellOrigin":"https://board.example","theme":"\u2028\u0026"}"#);
     }
 
-    /// A little over what it has. Every tile carries it, so to let it grow is a decision. The last one was for what a tile's buttons
-    /// do, and took 700 bytes as it is sent.
+    /// A little over what it has. Every tile carries it, so to let it grow is a decision. The last one was for the blank form of an
+    /// empty tile (t-blank), and took 250 bytes as it is sent.
     #[test]
     fn the_script_has_at_most_so_many_bytes() {
         let (before, after) = &*SCRIPT;
         let bytes = before.len() + SETTINGS.len() + after.len();
-        assert!(bytes <= 62_500, "{bytes}");
+        assert!(bytes <= 63_300, "{bytes}");
     }
 
     /// And so is what the few with pages carry beside it.

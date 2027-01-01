@@ -11,6 +11,7 @@
   }
 
   .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .bar:has(#tabs:empty) { display: none; }
   /* One of a few, as the page draws it: a slab, and the chosen one raised on it. Square in a look without round corners. */
   .tabs { display: flex; min-width: 0; padding: 2px; overflow: hidden; border-radius: min(10px, 2 * var(--board-radius, 14px)); background: color-mix(in srgb, var(--board-fg) 6%, transparent); }
   .tab, .icon {
@@ -58,7 +59,6 @@
   .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .last { flex: 1; min-width: 0; color: var(--board-muted); }
   .add { flex: none; }
-  .empty .add { margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 2; overflow-y: auto; margin: 0;
@@ -79,7 +79,7 @@
 
   @media (max-height: 300px) { .legend, .method { display: none; } }
   @media (max-height: 230px) { .chart, .tip { display: none; } }
-  @media (max-height: 170px) { .bar, .foot, .empty span, .empty svg { display: none; } }
+  @media (max-height: 170px) { .bar, .foot { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 0; }
     .empty .add { display: none; }
@@ -94,6 +94,10 @@
     .icon { min-width: 44px; }
     .icon svg { margin: 0 auto; }
   }
+  /* Twelve months without a reading, and this one. */
+  .t-blank .year { height: 100%; max-height: 120px; display: flex; align-items: flex-end; gap: 4px; border-bottom: 1.5px solid color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); }
+  .t-blank .year b { flex: 1; border: 1.5px dashed color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); border-bottom: 0; }
+  .t-blank .year b:last-child { border-style: solid; border-color: var(--board-fg); }
 </style>
 </head>
 <body>
@@ -113,9 +117,12 @@
 </div>
 <div class="legend t-detail" id="legend"><span class="l-now">{{t.thisYear}}</span><span class="l-before" id="legend-before">{{t.lastYear}}</span></div>
 <div class="empty t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5 7 3.5M16 5.5l1-2"/></svg>
-  <strong id="empty-title"></strong>
-  <span id="empty-text"></span>
+  <strong class="t-lead" id="empty-title"></strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="year"><b style="height: 78%"></b><b style="height: 84%"></b><b style="height: 78%"></b><b style="height: 70%"></b><b style="height: 58%"></b><b style="height: 50%"></b><b style="height: 44%"></b><b style="height: 42%"></b><b style="height: 48%"></b><b style="height: 58%"></b><b style="height: 68%"></b><b style="height: 74%"></b></div>
+  </div>
+  <span class="t-button t-cover" id="empty-start"></span>
+  <span class="t-detail" id="empty-text"></span>
   <button class="add t-button t-detail" id="empty-add" type="button"></button>
 </div>
 <div class="foot t-detail" id="foot">
@@ -372,9 +379,10 @@
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', empty && board.data !== null);
     if (empty) {
-      $('empty-title').textContent = meter ? T.noReadings : T.noMeters;
-      $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadingsText : T.noMetersText;
-      $('empty-add').textContent = meter ? T.addReading : T.addMeter;
+      $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadings : T.noMeters;
+      $('empty-text').textContent = meter ? T.noReadingsText : T.noMetersText;
+      $('empty-text').hidden = board.readOnly === true;
+      $('empty-add').textContent = $('empty-start').textContent = meter ? T.addReading : T.addMeter;
       $('empty-add').hidden = board.readOnly === true;
       return;
     }

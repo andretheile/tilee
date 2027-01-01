@@ -13,7 +13,7 @@ import { databaseError, KEPT_PAGE, loadKept, removeKept, useLookedUp, useTablesA
 
 const KEPT_REASONS: Record<NoKeptFiles, () => string> = {
   workspace_offline: () => t('Your AI is offline. The kept originals show once it is back.'),
-  not_protected: () => t('This server does not keep originals yet: it needs an update first.'),
+  not_protected: () => t('This server doesn’t keep originals yet: it needs an update first.'),
   no_file_space: () => t('There is no space for files here, so no originals are kept.'),
   unavailable: () => t('There was no answer just now. Try again in a moment.'),
 };
@@ -104,7 +104,7 @@ function Originals({ page, offset, onOffset, busy: loading, error, onAgain }: Or
     const stayed = await removeKept([...chosen]);
     setChosen(new Set());
     setConfirming(false);
-    if (stayed > 0) throw new RefusedError(t('{n} could not be removed.|{n} could not be removed.', { n: stayed }));
+    if (stayed > 0) throw new RefusedError(t('{n} couldn’t be removed.|{n} couldn’t be removed.', { n: stayed }));
   };
   const said = act.error ?? error;
   return (
@@ -123,7 +123,7 @@ function Originals({ page, offset, onOffset, busy: loading, error, onAgain }: Or
           <span>{t('The last check found {n} original changed or missing.|The last check found {n} originals changed or missing.', { n: page.lastCheck.changed + page.lastCheck.missing })}</span>
         </p>
       )}
-      {page.unrecorded > 0 && <p className="field-hint">{t('{n} file in the folder is not in its ledger (put there by hand, as by a restore).|{n} files in the folder are not in its ledger (put there by hand, as by a restore).', { n: page.unrecorded })}</p>}
+      {page.unrecorded > 0 && <p className="field-hint">{t('{n} file in the folder isn’t in its ledger (put there by hand, as by a restore).|{n} files in the folder aren’t in its ledger (put there by hand, as by a restore).', { n: page.unrecorded })}</p>}
       {said && (
         <p className="form-error" role="alert">
           {said}

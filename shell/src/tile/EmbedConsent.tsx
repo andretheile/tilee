@@ -54,12 +54,12 @@ export function EmbedConsentDialog({ embed, onClose }: { embed: EmbedInfo; onClo
         </p>
         <ul className="embed-facts">
           <li>
-            {tx('{host} sees the address of everyone who sees this tile: you, the people you share it with, and the visitors of your page when it is on your page.', {
+            {tx('{host} can see the internet address of everyone who sees this tile: you, the people you share it with, and the visitors of your page if it is on your page.', {
               host: <strong>{embed.host}</strong>,
             })}
           </li>
-          <li>{t('It runs its own scripts inside the tile and can keep its own cookies there. It cannot reach your board, your data or your other tiles.')}</li>
-          <li>{t('The builder can add embeds, but only you can allow a site. You can take it back in the same way.')}</li>
+          <li>{t('It runs its own scripts inside the tile and can keep its own cookies there. It can’t reach your board, your data or your other tiles.')}</li>
+          <li>{t('The builder can add embeds, but only you can allow a site. You can undo this in the same way.')}</li>
         </ul>
         {error && (
           <p className="form-error" role="alert">

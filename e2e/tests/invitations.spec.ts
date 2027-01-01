@@ -74,7 +74,7 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     const about = await openHint(dialog, 'New invitation');
     await expect(about).toContainText('Only people with an invitation can make an account.');
     await expect(about.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
-    await expect(about).toContainText('Only you see this note. It helps you remember whom you sent the link to.');
+    await expect(about).toContainText('Only you see this note. It reminds you who the link is for.');
     await page.keyboard.press('Escape');
     await expect(dialog.getByText('2 of 3 left')).toHaveCount(0);
     // Whether new accounts get the builder: on, until an administrator says otherwise (no-builder.spec.ts switches it).
@@ -120,7 +120,7 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
       const visitor = await stranger.newPage();
       await visitor.goto(benLink);
       await expect(visitor.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
-      await expect(visitor.getByText('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')).toBeVisible();
+      await expect(visitor.getByText('It may have been used already, withdrawn, or expired. Ask the person who sent it for a new one.')).toBeVisible();
 
       // Anna uses hers; the open tab follows without a reload.
       await visitor.goto(annaLink);
@@ -291,7 +291,7 @@ test('with every place taken, and with registration closed, the entry says so', 
     const page = await context.newPage();
     const dialog = await openNewAccounts(page);
     await expect(dialog.getByTestId('invitations-closed')).toHaveText(
-      'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.',
+      'Nobody can make a new account now, not even with an invitation. People who have an account can still sign in.',
     );
     await expect(dialog.getByRole('button', { name: 'Create invitation' })).toHaveCount(0);
     // The open one stays listed and can be withdrawn; its link cannot be used meanwhile.
@@ -302,7 +302,7 @@ test('with every place taken, and with registration closed, the entry says so', 
     await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('late');
     await visitor.getByLabel('Password').fill(PASSWORD);
     await visitor.getByRole('button', { name: 'Create my board' }).click();
-    await expect(visitor.getByRole('alert')).toHaveText("New boards can't be made on this server right now. Ask the person who sent you the link.");
+    await expect(visitor.getByRole('alert')).toHaveText("New accounts can't be made on this server right now. Ask the person who sent you the link.");
     await visitor.close();
     const row = dialog.locator('.inv', { hasText: 'Made before' });
     await row.getByRole('button', { name: 'Withdraw the invitation for Made before' }).click();

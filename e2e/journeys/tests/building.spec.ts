@@ -9,7 +9,7 @@ test('a list asked for in the chat comes to the board, and is the same one on la
   const mira = await journey.arrives('Mira');
   await expect(await mira.ask('builder', 'I need a list for shopping', 'builds-a-list.sh')).toContainText('Your list is on the board.');
   await mira.closeChat();
-  await expect(mira.inside('todo').getByText('No tasks yet')).toBeVisible();
+  await expect(mira.inside('todo').getByText('What must not be forgotten?')).toBeVisible();
 
   const phone = await journey.alsoOn(mira, devices['Pixel 7']);
   await phone.live();
@@ -41,12 +41,12 @@ test('the assistant changes a list and says so in Today; what it proposes to do 
   await mira.ask('assistant', 'Remind me of milk all day', 'proposes-a-routine.sh');
   await mira.closeChat();
   const waiting = noticeOf(await openNotices(mira.page), 'routine-proposed');
-  await expect(waiting).toContainText('Milk every hour waits for your yes');
+  await expect(waiting).toContainText('Allow the routine “Milk every hour”?');
   await waiting.getByRole('button', { name: 'Look at it' }).click();
   const settings = settingsWindow(mira.page);
   const run = settings.getByRole('button', { name: 'Run Milk every hour now' });
   await expect(run).toHaveCount(0);
-  await settings.getByRole('group', { name: 'Routine “Milk every hour”: waiting for you' }).getByRole('button', { name: 'Allow' }).click();
+  await settings.getByRole('group', { name: 'Routine “Milk every hour”: needs your answer' }).getByRole('button', { name: 'Allow' }).click();
   await run.click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(mira.inside('todo').getByRole('checkbox', { name: 'Milk' })).toHaveCount(2, { timeout: 60_000 });

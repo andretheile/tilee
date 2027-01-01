@@ -202,7 +202,9 @@
       if (!isIts(document.elementFromPoint(x, y))) continue;
       measured.add(element);
       const around = [-20, -10, 0, 10, 20].flatMap((across) => [-20, -10, 0, 10, 20].map((down) => [x + across, y + down]));
-      const its = around.filter(([x, y]) => x < 0 || y < 0 || x >= W || y >= H || isIts(document.elementFromPoint(x, y)));
+      // What a list has scrolled away comes with a scroll, as what is outside the frame does.
+      const list = [...upFrom(element)].find((around) => around !== element && /auto|scroll/.test(styleOf(around).overflowY))?.getBoundingClientRect();
+      const its = around.filter(([x, y]) => x < 0 || y < 0 || x >= W || y >= H || y < list?.top || y >= list?.bottom || isIts(document.elementFromPoint(x, y)));
       const name = element.innerText || element.getAttribute('aria-label') || element.placeholder || element.type || '';
       if (its.length < 15) found('small_to_press', element, Math.min(width, height), { words: words(name) });
     }

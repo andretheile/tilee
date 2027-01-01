@@ -425,6 +425,10 @@ free_range() {
 }
 
 # What every way shares. Settings that are there stay, as the operator may have changed them.
+# Whether this Tilee has boards, or is the plain chat alone (BOARDS=off): nobody has a workspace there then, and neither the
+# program that makes them nor their image is on this machine.
+has_boards() { [[ "$(env_setting BOARDS)" != off ]]; }
+
 common_settings() {
   local memory range
   if [[ -z "$(env_setting HUB_NETWORK_SUBNET)" ]]; then
@@ -436,7 +440,7 @@ common_settings() {
     range="$(free_range 16 10.84.0.0/16 10.128.0.0/9 172.24.0.0/13)" || range=10.84.0.0/16
     set_setting PROVISION_SUBNETS "$range"
   fi
-  if [[ -z "$(env_setting PROVISIONER_SOCKET)" ]]; then
+  if has_boards && [[ -z "$(env_setting PROVISIONER_SOCKET)" ]]; then
     set_setting PROVISIONER_SOCKET /run/board-provision/hub.sock
     set_setting PROVISION_SLEEP on
     set_setting PROVISION_REMOVE on
@@ -458,14 +462,35 @@ newer_of() { printf '%s\n' "$1" "$2" | tr '-' '~' | sort -V | tail -n 1 | tr '~'
 
 # The images, from the files in $1: signed ones of the release, unless this machine's own were asked for.
 fetch_images() {
+  local parts=(hub)
+  if has_boards; then parts+=(provisioner workspace); fi
   if [[ "${TILEE_IMAGES:-}" == here ]]; then
-    docker image inspect board-hub:latest board-provisioner:latest board-workspace:latest >/dev/null
+    docker image inspect "${parts[@]/#/board-}" >/dev/null
   else
-    "$1/scripts/official-build" get hub provisioner workspace
+    "$1/scripts/official-build" get "${parts[@]}"
   fi
 }
 
 # ---------------------------------------------------------------- the questions
+
+# Whether it is to have boards. The answer stands in .env at once: what comes next asks for it there.
+ask_what() {
+  local total
+  total="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)"
+  choose "What do you want to set up?" "Was möchtest du einrichten?" "$(if ! has_boards || ((total < 3500)); then echo 2; else echo 1; fi)" \
+    "Chat and boards: beside the chat everybody has a board, with tiles such as lists, calendars and small apps, and an assistant that builds them. For each person who is at it, Tilee plans about 1.5 GB of memory." \
+    "Chat und Boards: Neben dem Chat haben alle ein Board, mit Kacheln wie Listen, Kalendern und kleinen Apps, und einen Assistenten, der sie baut. Für jede Person, die gerade daran ist, plant Tilee etwa 1,5 GB Speicher ein." \
+    "Just the chat: everybody talks with an AI, in conversations that only they see. It needs little memory, and you can add the boards later." \
+    "Nur der Chat: Alle reden mit einer KI, in Unterhaltungen, die nur sie selbst sehen. Er braucht wenig Speicher, und die Boards kannst du später dazunehmen."
+  if [[ "$ANSWER" == 2 ]]; then
+    set_setting BOARDS off
+    return
+  fi
+  set_setting BOARDS ""
+  if ((total < 3500)); then
+    tell "This machine has $total MB of memory. That is enough for one person at a time; with less than 4 GB it can get tight." "Dieser Rechner hat $total MB Speicher. Das reicht für eine Person auf einmal; unter 4 GB kann es eng werden."
+  fi
+}
 
 # A name as people type it, without https:// and what follows it.
 clean_name() { tr '[:upper:]' '[:lower:]' <<<"$1" | sed 's#^https\{0,1\}://##; s#[/:].*$##; s#\.$##'; }
@@ -564,8 +589,11 @@ ask_way() {
       ask_name "The name" "Der Name" "$before" "$address"
       NAME="$ANSWER"
       TILES="$NAME:8443"
-      ask "A second name for the tiles, which keeps them further apart from the board (Enter: the same name with port 8443)" \
-        "Ein zweiter Name für die Kacheln, der sie weiter vom Board trennt (Enter: derselbe Name mit Port 8443)"
+      ANSWER=""
+      if has_boards; then
+        ask "A second name for the tiles, which keeps them further apart from the board (Enter: the same name with port 8443)" \
+          "Ein zweiter Name für die Kacheln, der sie weiter vom Board trennt (Enter: derselbe Name mit Port 8443)"
+      fi
       if [[ -n "$ANSWER" ]]; then
         TILES="$(clean_name "$ANSWER")"
         is_name "$TILES" && [[ "$TILES" != "$NAME" ]] || TILES="$NAME:8443"
@@ -717,7 +745,7 @@ on_its_computer() {
 # Into MODEL: the open model that the computer somebody sits at is to have, or nothing.
 MODEL=""
 choose_model() {
-  on_its_computer "$1"
+  on_its_computer "$@"
   MODEL=""
   if [[ "$ANSWER" =~ ^[A-Za-z0-9._-]{1,100}$ ]]; then MODEL="$ANSWER"; fi
 }
@@ -963,7 +991,9 @@ check() {
     { docker logs --tail 8 "$HUB_CONTAINER" 2>&1 || true; } | sed 's/^/    /' | show
     bad=1
   fi
-  if container_running "$PROVISIONER_CONTAINER" && ! container_restarting "$PROVISIONER_CONTAINER"; then
+  if ! has_boards; then
+    say "✓ It is just the chat, without boards" "✓ Es ist nur der Chat, ohne Boards"
+  elif container_running "$PROVISIONER_CONTAINER" && ! container_restarting "$PROVISIONER_CONTAINER"; then
     say "✓ Workspaces are made by themselves" "✓ Arbeitsbereiche entstehen von selbst"
   else
     say "✗ The part that makes workspaces does not run$([[ -n "$TALK" ]] || echo "; start it with: shell scripts/up --no-build")" "✗ Der Teil, der die Arbeitsbereiche macht, läuft nicht$([[ -n "$TALK" ]] || echo "; starte ihn mit: shell scripts/up --no-build")"
@@ -1013,7 +1043,7 @@ way_back() {
 }
 
 setup() {
-  local working before again_now=0 link handle="" who total said
+  local working before again_now=0 link handle="" who said
   # A server somebody set up from a checkout is theirs to run from there.
   if container_exists "$HUB_CONTAINER"; then
     working="$(container_label "$HUB_CONTAINER" com.docker.compose.project.working_dir)"
@@ -1025,10 +1055,6 @@ setup() {
   else
     tell "This sets up a Tilee of your own on this machine: a few questions, then everything is fetched and started. Nothing leaves Docker, and you can start over at any time." \
       "Das richtet dein eigenes Tilee auf diesem Rechner ein: ein paar Fragen, dann wird alles geholt und gestartet. Nichts davon liegt außerhalb von Docker, und du kannst jederzeit neu anfangen."
-    total="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)"
-    if ((total < 3500)); then
-      tell "This machine has $total MB of memory. That is enough for one person at a time; with less than 4 GB it can get tight." "Dieser Rechner hat $total MB Speicher. Das reicht für eine Person auf einmal; unter 4 GB kann es eng werden."
-    fi
     place_files
   fi
   alone
@@ -1040,6 +1066,10 @@ setup() {
   who="$(env_setting ADMINS)"
   if [[ -z "$who" ]]; then who="$(tr '[:upper:]' '[:lower:]' <<<"${TILEE_PERSON:-}" | sed 's/[^a-z0-9_-]//g; s/^[-_]*//' | cut -c1-40)"; fi
   while :; do
+    if ((again_now == 0)); then
+      stage what
+      ask_what
+    fi
     stage way
     ask_way
     if ((again_now == 0)); then
@@ -1052,7 +1082,7 @@ setup() {
       done
       if brings_ai; then
         stage ai
-        choose_model offer
+        if has_boards; then choose_model offer; else choose_model offer of chat; fi
       fi
     fi
     case "$WAY" in
@@ -1064,7 +1094,7 @@ setup() {
           tell "So: http://$NAME:4400, in the home network only." "Also: http://$NAME:4400, nur im Heimnetz."
         fi
         ;;
-      *) tell "So: https://$NAME, with the tiles at https://$TILES." "Also: https://$NAME, mit den Kacheln unter https://$TILES." ;;
+      *) if has_boards; then tell "So: https://$NAME, with the tiles at https://$TILES." "Also: https://$NAME, mit den Kacheln unter https://$TILES."; else tell "So: https://$NAME." "Also: https://$NAME."; fi ;;
     esac
     if [[ -n "$MODEL" ]]; then tell "The AI: $MODEL, on this computer." "Die KI: $MODEL, auf diesem Rechner."; fi
     # Behind clicks alone there is nothing to look over once more, and all of it can be changed later.
@@ -1140,7 +1170,14 @@ setup() {
       "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn auf dem Handy mit ausgeschaltetem WLAN, dann siehst du auch, dass es von außen geht, und wähle ein Passwort."
   fi
   show_link "$link"
-  if [[ -n "$own_ai" ]]; then
+  if ! has_boards; then
+    if [[ -n "$own_ai" ]]; then
+      tell "This computer's AI answers everybody in the chat, as soon as its model is here." "Die KI dieses Rechners antwortet im Chat allen, sobald ihr Modell da ist."
+    else
+      tell "The chat still needs an AI that answers: choose it on the page, in Settings, Server AI. That can be a computer with a good graphics card, without any key, or a paid model of a provider such as OpenRouter." \
+        "Der Chat braucht noch eine KI, die antwortet: Wähle sie auf der Seite, in den Einstellungen unter Server AI. Das kann ein Rechner mit einer guten Grafikkarte sein, ganz ohne Schlüssel, oder ein bezahltes Modell eines Anbieters wie OpenRouter."
+    fi
+  elif [[ -n "$own_ai" ]]; then
     tell "Nobody has to connect an AI there: this computer's own answers everybody, as soon as its model is here. Whoever wants another one connects it in Settings, Your AI." \
       "Dort muss niemand eine KI verbinden: Die eigene dieses Rechners antwortet allen, sobald ihr Modell da ist. Wer eine andere will, verbindet sie in den Einstellungen unter Deine KI."
   else
@@ -1216,6 +1253,7 @@ ai() {
   local running provider from
   [[ -n "${1:-}" ]] || stop "Whose AI? Name the user name: ai ann" "Wessen KI? Nenne den Benutzernamen: ai anna"
   check_handle "$1"
+  has_boards || stop "An AI of one's own works on a board, and here is just the chat. Its AI is for everybody: you choose it on the page, in Settings, Server AI." "Eine eigene KI arbeitet an einem Board, und hier gibt es nur den Chat. Dessen KI ist für alle da: Du wählst sie auf der Seite, in den Einstellungen unter Server AI."
   set_names "$1"
   container_exists "$CONTAINER" || stop "$1 has no workspace yet. It is made when the invitation is accepted." "$1 hat noch keinen Arbeitsbereich. Er entsteht, wenn die Einladung angenommen wird."
   container_running "$CONTAINER" || step "Waking the workspace" "Wecke den Arbeitsbereich" hub_admin wake "$1" || exit 1
@@ -1273,12 +1311,12 @@ backup() {
     IFS= read -r ANSWER || ANSWER=""
     rm -rf "$target"
     [[ -n "$ANSWER" ]] || exit 1
-    tell "The backup is in $ANSWER. Keep it readable by you alone: it holds everybody's boards and data." "Die Sicherung liegt in $ANSWER. Halte sie so, dass nur du sie lesen kannst: Darin sind die Boards und Daten aller."
+    tell "The backup is in $ANSWER. Keep it readable by you alone: it holds the data of everybody." "Die Sicherung liegt in $ANSWER. Halte sie so, dass nur du sie lesen kannst: Darin sind die Daten aller."
     return
   fi
   step "Backing up" "Sichere" "$FOLDER/scripts/backup" "$target" --files || exit 1
   if [[ -n "${1:-}" ]]; then
-    tell "The backup is in $target. Keep it readable by you alone: it holds everybody's boards and data." "Die Sicherung liegt in $target. Halte sie so, dass nur du sie lesen kannst: Darin sind die Boards und Daten aller."
+    tell "The backup is in $target. Keep it readable by you alone: it holds the data of everybody." "Die Sicherung liegt in $target. Halte sie so, dass nur du sie lesen kannst: Darin sind die Daten aller."
   else
     tell "The backup is in $target, on the same disk as Tilee. It helps after a mistake, not when the disk breaks: name a folder on another disk, such as backup /mnt/usb/tilee." \
       "Die Sicherung liegt in $target, auf derselben Platte wie Tilee. Das hilft nach einem Fehler, nicht wenn die Platte kaputtgeht: Nenne einen Ordner auf einer anderen, etwa backup /mnt/usb/tilee."
@@ -1516,7 +1554,7 @@ update() {
     tell "This server has version $old, and what was fetched is older: $new. Nothing was changed." "Dieser Server hat Version $old, und geholt wurde eine ältere: $new. Nichts wurde geändert."
     return 0
   fi
-  tell "From version $old to $new. Everybody can go on using their board meanwhile; it reloads by itself." "Von Version $old auf $new. Alle können ihr Board weiter benutzen; es lädt sich von selbst neu."
+  tell "From version $old to $new. Everybody can go on meanwhile; the page reloads by itself." "Von Version $old auf $new. Alle können solange weitermachen; die Seite lädt sich von selbst neu."
   gap
   # Only the backup before the last update is kept, in a folder of its own.
   rm -rf "$FOLDER/before-update.new"
@@ -1532,7 +1570,7 @@ update() {
   start_nights
   rm -f "$FOLDER/.updating"
   # 4: some were in use and stay as they are until the next time.
-  step "Bringing the workspaces up to date" "Bringe die Arbeitsbereiche auf den Stand" "$FOLDER/scripts/update-workspaces" || code=$?
+  if has_boards; then step "Bringing the workspaces up to date" "Bringe die Arbeitsbereiche auf den Stand" "$FOLDER/scripts/update-workspaces" || code=$?; fi
   if ((code == 4)); then
     tell "Some workspaces were in use and were left as they are. $([[ -n "$TALK" ]] && echo "The next update brings them along." || echo "Run update-workspaces later: shell scripts/update-workspaces")" "Einige Arbeitsbereiche wurden gerade benutzt und blieben, wie sie sind. $([[ -n "$TALK" ]] && echo "Die nächste Aktualisierung holt sie nach." || echo "Hol es später nach: shell scripts/update-workspaces")"
   elif ((code != 0)); then
@@ -1627,11 +1665,17 @@ restart_it() {
 # ---- its settings
 
 # Those that can be changed here; docker/README.md has them all, and what each means.
-SETTINGS="APP_NAME ADMINS MAX_WORKSPACES PROVISION_MEMORY_BUDGET PASSKEYS MCP MAILBOXES PAGES SERVERS"
+SETTINGS="BOARDS APP_NAME ADMINS MAX_WORKSPACES PROVISION_MEMORY_BUDGET PASSKEYS MCP MAILBOXES PAGES SERVERS"
 # Stops unless the setting $1 can have the value $2.
 need_fitting() {
   local name="$1" value="$2" one people total
   case "$name" in
+    BOARDS)
+      [[ "$value" == on || "$value" == off ]] || stop "$name is on or off." "$name ist on oder off."
+      if [[ "$value" == off ]] && has_boards; then
+        stop "Boards can be added, and not taken away again: people have tiles and files there." "Boards kann man dazunehmen, aber nicht wieder wegnehmen: Dort liegen Kacheln und Dateien von Leuten."
+      fi
+      ;;
     APP_NAME)
       # Compose reads the file too, and these mean something to it.
       [[ ${#value} -le 40 && "$value" != *[\"\\\$\`\#]* && ! "$value" =~ [[:cntrl:]] ]] \
@@ -1665,7 +1709,7 @@ need_fitting() {
   esac
 }
 change_settings() {
-  local one name value
+  local one name value new_boards=""
   [[ $# -gt 0 ]] || stop "Which setting, and what is it to be? For example: set APP_NAME=\"Our Tilee\". There are: $SETTINGS" "Welche Einstellung, und wie soll sie sein? Zum Beispiel: set APP_NAME=\"Unser Tilee\". Es gibt: $SETTINGS"
   alone
   for one in "$@"; do
@@ -1677,6 +1721,13 @@ change_settings() {
   for one in "$@"; do
     name="${one%%=*}" value="${one#*=}"
     case "$name" in
+      BOARDS)
+        if [[ "$value" == on ]] && ! has_boards; then
+          new_boards=1
+          set_setting BOARDS ""
+          common_settings
+        fi
+        ;;
       APP_NAME) set_setting APP_NAME "${value:+\"$value\"}" ;;
       # The hub counts places, and the provisioner the containers of the same.
       MAX_WORKSPACES)
@@ -1686,6 +1737,10 @@ change_settings() {
       *) set_setting "$name" "$value" ;;
     esac
   done
+  if [[ -n "$new_boards" ]] && ! step "Fetching what boards need and checking its signature" "Hole, was Boards brauchen, und prüfe die Signatur" fetch_images "$FOLDER"; then
+    mv "$FOLDER/.env.before" "$FOLDER/.env"
+    exit 1
+  fi
   if [[ "$(runs_now)" == stopped ]]; then
     rm -f "$FOLDER/.env.before"
     tell "Saved. It holds from the next start on." "Gespeichert. Es gilt ab dem nächsten Start."
@@ -1695,6 +1750,11 @@ change_settings() {
   step "Starting it with that" "Starte es damit" "$FOLDER/scripts/up" --no-build || exit 1
   trap - EXIT
   rm -f "$FOLDER/.env.before"
+  if [[ -n "$new_boards" ]]; then
+    tell "There are boards now: $(url_now). Everybody gets theirs when they open it for the first time; the chat and its conversations stay as they are." \
+      "Jetzt gibt es Boards: $(url_now). Alle bekommen ihres, wenn sie es das erste Mal öffnen; der Chat und die Unterhaltungen bleiben, wie sie sind."
+    return
+  fi
   tell "Saved." "Gespeichert."
 }
 
@@ -1905,13 +1965,14 @@ delete_all() {
 }
 
 remove() {
-  local people computers way name backup_first="" word
+  local people computers way name backup_first="" word what="the boards, files, chats and tiles of everybody" was="die Boards, Dateien, Chats und Kacheln von allen" theirs="their workspaces, " ihre="ihre Arbeitsbereiche "
+  has_boards || what="the accounts and conversations of everybody" was="die Konten und Unterhaltungen von allen" theirs="" ihre=""
   alone
   way="$(way_now)"
   name="$(url_now)"
   people="$(hub_admin users 2>/dev/null | awk '$1 != "HANDLE" { print $1 }' | paste -sd ',' - | sed 's/,/, /g' || true)"
-  tell "This deletes your Tilee from this machine, for good: the server, the boards, files, chats and tiles of everybody${people:+ ($people)}, their workspaces, and Tilee's programs. Docker and everything else in it stay as they are$([[ -n "$TALK" ]] && echo ", and so do the backups in your folder \"Tilee Backups\"" || echo ". The backups beside the server go with it")." \
-    "Das löscht dein Tilee von diesem Rechner, für immer: den Server, die Boards, Dateien, Chats und Kacheln von allen${people:+ ($people)}, ihre Arbeitsbereiche und die Programme von Tilee. Docker und alles andere darin bleiben, wie sie sind$([[ -n "$TALK" ]] && echo ", ebenso die Sicherungen in deinem Ordner „Tilee Backups“" || echo ". Die Sicherungen neben dem Server gehen mit")."
+  tell "This deletes your Tilee from this machine, for good: the server, $what${people:+ ($people)}, ${theirs}and Tilee's programs. Docker and everything else in it stay as they are$([[ -n "$TALK" ]] && echo ", and so do the backups in your folder \"Tilee Backups\"" || echo ". The backups beside the server go with it")." \
+    "Das löscht dein Tilee von diesem Rechner, für immer: den Server, $was${people:+ ($people)}, ${ihre}und die Programme von Tilee. Docker und alles andere darin bleiben, wie sie sind$([[ -n "$TALK" ]] && echo ", ebenso die Sicherungen in deinem Ordner „Tilee Backups“" || echo ". Die Sicherungen neben dem Server gehen mit")."
   if [[ -n "$TALK" ]]; then
     choose "Back up before that?" "Vorher sichern?" 1 "Back up first" "Erst sichern" "No backup" "Keine Sicherung" "Keep Tilee: nothing is deleted" "Tilee behalten: Nichts wird gelöscht"
     if [[ "$ANSWER" == 1 ]]; then backup_first=1; fi
@@ -2011,7 +2072,7 @@ menu() {
   offer invite "Invite somebody" "Jemanden einladen"
   offer password "Somebody forgot their password" "Jemand hat das Passwort vergessen"
   if brings_ai && [[ -z "$new" ]]; then offer computer "This computer as the AI" "Dieser Rechner als KI"; fi
-  offer ai "Connect an AI for somebody" "Für jemanden eine KI verbinden"
+  if has_boards; then offer ai "Connect an AI for somebody" "Für jemanden eine KI verbinden"; else offer boards "Add boards" "Boards dazunehmen"; fi
   offer setup "Change how people get to it" "Ändern, wie alle hierher kommen"
   offer backup "Back up now" "Jetzt sichern"
   if [[ -z "$new" ]]; then offer copies "Copies of the backups in another place" "Kopien der Sicherungen an einem anderen Ort"; fi
@@ -2036,6 +2097,7 @@ menu() {
       ask "Whose? Their user name" "Für wen? Der Benutzername" "$(env_setting ADMINS)"
       ai "$ANSWER"
       ;;
+    boards) change_settings BOARDS=on ;;
     setup) setup ;;
     backup) backup ;;
     copies) copies ;;

@@ -55,7 +55,7 @@
 //   gallery          Galerie; explore: Entdecken
 //   Cancel, Save, Delete, Close, Remove, Edit, Done, Back, Try again
 //                    Abbrechen, Speichern, Löschen, Schließen, Entfernen, Bearbeiten, Fertig,
-//                    Zurück, Nochmal versuchen
+//                    Zurück, Noch einmal versuchen
 
 import { agents } from './de/agents.ts';
 import { board } from './de/board.ts';

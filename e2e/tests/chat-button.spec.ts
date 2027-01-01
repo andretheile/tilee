@@ -25,7 +25,7 @@ for (const size of [
   { width: 1440, height: 900, touch: false },
   { width: 390, height: 844, touch: true },
 ]) {
-  test(`at ${size.width}: closed, the chat's button says "Working…", then "Answer ready" or "Did not work", to a screen reader too, until the chat opens`, async ({ world }) => {
+  test(`at ${size.width}: closed, the chat's button says "Working…", then "Answer ready" or "Didn’t work", to a screen reader too, until the chat opens`, async ({ world }) => {
     const waiting: (() => void)[] = [];
     let ok = true;
     const { page } = await claudeReady(world, `cbwords${size.width}`, {
@@ -60,8 +60,8 @@ for (const size of [
     await close();
     await expect.poll(() => waiting.length).toBe(1);
     waiting.shift()!();
-    await expect(button).toHaveText(/Did not work/);
-    await expect(button).toHaveAccessibleName('Chat: Did not work');
+    await expect(button).toHaveText(/Didn’t work/);
+    await expect(button).toHaveAccessibleName('Chat: Didn’t work');
     const box = (await button.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   });

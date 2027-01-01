@@ -106,7 +106,7 @@ function MadeToken({ made, onDone }: { made: ConnectorToken; onDone: () => void 
         {t('The key of “{name}”', { name: made.name })}
       </h3>
       <p className="dialog-notice" role="status">
-        {t('This key is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their keys and passwords.')}
+        {t('This key is shown only once. Copy it now and give it to your connector. Keep it secret: anyone who has it can run the tiles you allow at home, with their keys and passwords.')}
       </p>
       <CopyField value={made.token} label={t('The connector’s key')} />
       <p className="field-hint">

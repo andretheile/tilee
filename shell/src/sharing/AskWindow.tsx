@@ -112,7 +112,7 @@ export function AskWindow({ dataKey, title, start, earlier, onEarlier, onClose }
         <footer className="dialog-foot">
           {prepared ? (
             <button type="button" className="link-button ask-earlier" disabled={busy !== null} onClick={() => void run(() => dropPrepared(prepared.id), 'drop').then((gone) => gone && onClose())}>
-              {t('Do not ask this')}
+              {t('Don’t ask this')}
             </button>
           ) : (
             earlier > 0 && (
@@ -182,7 +182,7 @@ function Answers({ answers, onChange }: { answers: string[]; onChange: (answers:
         <div key={i} className="ask-answer-row">
           <input
             className="input"
-            aria-label={i === 0 ? t('The yes') : t('Answer {n}', { n: i + 1 })}
+            aria-label={i === 0 ? t('The answer that counts as “yes”') : t('Answer {n}', { n: i + 1 })}
             maxLength={ASK_ANSWER_MAX}
             value={answer}
             onChange={(event) => onChange(answers.map((was, at) => (at === i ? event.target.value : was)))}
@@ -194,7 +194,7 @@ function Answers({ answers, onChange }: { answers: string[]; onChange: (answers:
           )}
         </div>
       ))}
-      <p className="field-hint">{t('The first one is the yes.')}</p>
+      <p className="field-hint">{t('The top answer counts as “yes”.')}</p>
       {answers.length < ASK_ANSWERS_MAX && (
         <button type="button" className="button button-small ask-more" onClick={() => onChange([...answers, ''])}>
           <PlusIcon size={12} /> {t('Another answer')}
@@ -209,7 +209,7 @@ function Settled({ need, count, yes, until, onChange, id }: { need: number; coun
   return (
     <div className="ask-pair">
       <label className="field">
-        <span className="field-label">{t('Settled when')}</span>
+        <span className="field-label">{t('When is it decided?')}</span>
         <select className="input" value={need} onChange={(event) => onChange({ need: Number(event.target.value) })}>
           {Array.from({ length: Math.max(1, count) }, (_, i) => (
             <option key={i + 1} value={i + 1}>
@@ -224,7 +224,7 @@ function Settled({ need, count, yes, until, onChange, id }: { need: number; coun
         <input className="input" type="datetime-local" min={localField(Date.now())} value={until} aria-describedby={`${id}-until`} onChange={(event) => onChange({ until: event.target.value })} />
       </label>
       <p className="field-hint ask-pair-hint" id={`${id}-until`}>
-        {t('Without a time it ends after {n} days.', { n: ASK_DAYS })} {t('Whoever does not answer is reminded once.')}
+        {t('Without a time, it ends after {n} days.', { n: ASK_DAYS })} {t('Anyone who hasn’t answered gets one reminder.')}
       </p>
     </div>
   );

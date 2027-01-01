@@ -49,7 +49,7 @@ export function unavailableText(reason: Uploads['reason']): string | null {
   }
 }
 
-const tooLarge = () => t('Larger than {size}, so it cannot be attached.', { size: sizeText(UPLOAD_MAX_BYTES) });
+const tooLarge = () => t('Larger than {size}, so it can’t be attached.', { size: sizeText(UPLOAD_MAX_BYTES) });
 
 /** An upload's refusal, in plain words. */
 function uploadErrorText(error: unknown): string {
@@ -65,12 +65,12 @@ function uploadErrorText(error: unknown): string {
       case 'workspace_offline':
         return unavailableText(error.code) ?? error.message;
       case 'upload_incomplete':
-        return t('It did not arrive whole. Remove it and attach it again.');
+        return t('It didn’t upload completely. Remove it and attach it again.');
       default:
         return errorSentence(error);
     }
   }
-  return t("It could not be sent: can't reach the server. Remove it and attach it again.");
+  return t("It couldn’t be sent: can't reach the server. Remove it and attach it again.");
 }
 
 /** Whether the page makes a preview of this file: a picture the browser draws, never SVG. */
@@ -168,7 +168,7 @@ export function useAttachments(): Attachments {
       ]);
       for (const { file, key, isTooLarge } of added) if (!isTooLarge) goes(conversation, key, file);
       return list.length > room
-        ? t('At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.', { n: list.length - room, max: UPLOADS_PER_MESSAGE })
+        ? t('At most {max} files per message: one wasn’t attached.|At most {max} files per message: {n} weren’t attached.', { n: list.length - room, max: UPLOADS_PER_MESSAGE })
         : null;
     },
     remove: (conversation, keys) => {

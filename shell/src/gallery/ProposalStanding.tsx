@@ -18,7 +18,7 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
       </p>
       {proposal.galleryHas !== null && (
         <p className="gallery-proposal-reason" data-testid="gallery-has">
-          {t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}
+          {t('It couldn’t be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}
         </p>
       )}
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}

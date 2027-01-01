@@ -2,6 +2,9 @@
 //! that is to work there, or goes on without one. Where the server has an AI of its own that they may use, it is that one
 //! without a question: they connect another in the settings if they like. Once they have signed in to one, or the server's own
 //! is there for them, it is over, and they are greeted. An account that was made in another way has none.
+//!
+//! Whoever was invited while the server was the plain chat alone (`BOARDS=off`) has theirs put off. Once there are boards, it
+//! begins when they open their own, and their workspace is made only then: whoever goes on with the chat alone never needs one.
 
 use std::sync::Arc;
 
@@ -17,6 +20,7 @@ use tilee_kit::typed::{Body, get};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
 use tilee_model::{Models, OfferChanged, Offers};
 use tilee_rules::agents::Agent;
+use tilee_storage::WorkspaceMode;
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
 use crate::entry::{Entry, not_signed_in};
@@ -94,7 +98,17 @@ pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Rou
     Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all))
 }
 
-/// Where this account is with its first visit.
+/// The first visit of a new account is for when the server has boards.
+pub(crate) fn put_off(everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+    everyone.db().execute("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'later', ?)", params![account, everyone.now().to_string()])?;
+    Ok(())
+}
+
+fn is_put_off(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
+    Ok(everyone.db().prepare_cached("SELECT 1 FROM onboarding WHERE user_id = ? AND state = 'later'")?.exists([account])?)
+}
+
+/// Where this account is with its first visit. One that is put off has not begun.
 pub(crate) fn stage(everyone: &Everyone<'_>, account: &str) -> Answer<Stage> {
     let is_ahead = everyone.db().prepare_cached("SELECT 1 FROM onboarding WHERE user_id = ? AND state = 'agent'")?.exists([account])?;
     Ok(if is_ahead { Stage::Agent } else { Stage::Done })
@@ -103,7 +117,12 @@ pub(crate) fn stage(everyone: &Everyone<'_>, account: &str) -> Answer<Stage> {
 impl FirstVisits {
     async fn show(State(this): State<Arc<Self>>, caller: Caller) -> Answer<Json<Visit>> {
         let (looks, account) = (Arc::clone(&this), Arc::clone(&caller.account));
-        let visit = this.kit.look_at_all(move |everyone| looks.of(everyone, &caller.account)).await?;
+        let asked = Arc::clone(&account);
+        let (mut visit, is_put_off) = this.kit.look_at_all(move |everyone| Ok((looks.of(everyone, &asked)?, is_put_off(everyone, &asked)?))).await?;
+        if is_put_off && this.workspaces.making().for_the_invited() {
+            let begins = Arc::clone(&this);
+            visit = this.kit.change_all(move |everyone| begins.begins(everyone, &caller)).await?;
+        }
         if visit.state == Stage::Agent && visit.agent == Some(Agent::Server) {
             this.ends_if_there(account).await?;
         }
@@ -145,6 +164,27 @@ impl FirstVisits {
             self.kit.work.begin(Arc::clone(&self).is_signed_in(SignedIn { account, agent: Agent::Server, on_page: false }));
         }
         Ok(())
+    }
+
+    /// Somebody whose first visit was put off opens their board. It begins with a workspace for them: while the server has no
+    /// place for one it stays put off, and they have their board on the hub until then.
+    fn begins(&self, everyone: &Everyone<'_>, caller: &Caller) -> Answer<Visit> {
+        caller.still(everyone)?;
+        let person = everyone.account(&caller.account)?.ok_or_else(not_signed_in)?;
+        // They may have connected one of their own meanwhile.
+        let state = if person.workspace_mode != WorkspaceMode::Hub {
+            Some("done")
+        } else if self.workspaces.give(everyone, &person)? {
+            Some("agent")
+        } else {
+            None
+        };
+        if let Some(state) = state {
+            everyone.db().execute("UPDATE onboarding SET state = ? WHERE user_id = ? AND state = 'later'", [state, &person.id])?;
+            let live = self.kit.live.clone();
+            everyone.after(move || tell_operators(&live));
+        }
+        self.of(everyone, &caller.account)
     }
 
     fn of(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Visit> {

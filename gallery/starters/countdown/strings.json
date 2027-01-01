@@ -15,10 +15,10 @@
     "setNew": "How did it go? Set the next date.",
     "overdue": "overdue since {date}",
     "change": "Change",
-    "setDate": "Set a date",
+    "setDate": "Pick the day",
     "addMilestone": "Add milestone",
-    "emptyTitle": "No date yet",
-    "emptyText": "Pick a day to count down to: a trip, a move, a due date.",
+    "emptyTitle": "What are you looking forward to?",
+    "emptyText": "Pick the day of the trip, the move or the birth.",
     "emptyReadOnly": "Nothing to count down to yet.",
     "eventTitle": "What are you counting down to?",
     "fieldTitle": "Name",
@@ -40,7 +40,8 @@
     "couldNotSave": "Could not save: {reason}",
     "more": "+ {n} more",
     "nowDue": "Due today: {text}",
-    "nowOverdue": "Overdue: {text}"
+    "nowOverdue": "Overdue: {text}",
+    "blankDays": "days to go"
   },
   "de": {
     "progress": "Wie viel Zeit seit dem Start vergangen ist",
@@ -58,10 +59,10 @@
     "setNew": "Wie war’s? Setz das nächste Datum.",
     "overdue": "überfällig seit {date}",
     "change": "Ändern",
-    "setDate": "Datum setzen",
+    "setDate": "Tag wählen",
     "addMilestone": "Meilenstein eintragen",
-    "emptyTitle": "Noch kein Datum",
-    "emptyText": "Such dir einen Tag aus, auf den du hinzählst: eine Reise, einen Umzug, einen Geburtstermin.",
+    "emptyTitle": "Worauf freust du dich?",
+    "emptyText": "Wähle den Tag der Reise, des Umzugs oder der Geburt.",
     "emptyReadOnly": "Hier wird noch nichts heruntergezählt.",
     "eventTitle": "Worauf zählst du hin?",
     "fieldTitle": "Name",
@@ -83,6 +84,7 @@
     "couldNotSave": "Nicht gespeichert: {reason}",
     "more": "+ {n} weitere",
     "nowDue": "Heute fällig: {text}",
-    "nowOverdue": "Überfällig: {text}"
+    "nowOverdue": "Überfällig: {text}",
+    "blankDays": "Tage"
   }
 }

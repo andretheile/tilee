@@ -57,7 +57,7 @@ function PreparedAskCard({ prepared }: { prepared: PreparedAsk }) {
   const stops = preparedStops(prepared, now);
   const yes = prepared.answers[0]!;
   return (
-    <div className="routine-proposal prepared-ask" data-state="waiting" data-prepared={prepared.id} data-testid="prepared-ask" role="group" aria-label={t('A question ready to send: {text}', { text: prepared.text })}>
+    <div className="routine-proposal prepared-ask" data-state="waiting" data-prepared={prepared.id} data-testid="prepared-ask" role="group" aria-label={t('Ready to send: {text}', { text: prepared.text })}>
       <p className="routine-proposal-head">
         <HelpIcon size={13} />
         <span>
@@ -78,11 +78,11 @@ function PreparedAskCard({ prepared }: { prepared: PreparedAsk }) {
         </dd>
         <dt>{t('The answers')}</dt>
         <dd>{prepared.answers.join(', ')}</dd>
-        <dt>{t('Settled when')}</dt>
+        <dt>{t('When is it decided?')}</dt>
         <dd>
           {needText(prepared.need, yes)}.{' '}
           {prepared.until === null
-            ? t('Without a time it ends after {n} days.', { n: ASK_DAYS })
+            ? t('Without a time, it ends after {n} days.', { n: ASK_DAYS })
             : t('Ends {until}.', { until: formatDate(prepared.until, { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}
         </dd>
         <dt>{t('Tile#ask')}</dt>
@@ -94,7 +94,7 @@ function PreparedAskCard({ prepared }: { prepared: PreparedAsk }) {
       {stops && (
         <p className="routine-proposal-internet">
           <WarningIcon size={13} />
-          <span>{stops === 'time' ? t('Its time is over. Press Change to give it another.') : t('None of them can be asked now.')}</span>
+          <span>{stops === 'time' ? t('The time is up. Press Change to set another.') : t('None of them can be asked now.')}</span>
         </p>
       )}
       <div className="routine-proposal-actions">

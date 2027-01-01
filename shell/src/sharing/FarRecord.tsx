@@ -25,7 +25,7 @@ function endedBy(share: GivenAway | TakenIn, given: boolean): string {
     case 'blocked':
       return t('the administrator ended it');
     case 'refused':
-      return t('the other server did not take it');
+      return t('the other server didn’t take it');
     case 'replaced':
     case null:
       return t('it was replaced by a newer one');

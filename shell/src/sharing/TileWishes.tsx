@@ -116,7 +116,7 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
     if (differs) {
       return {
         what: t('Only you have the new version'),
-        note: canGoBack ? t('The others still have the one before.') : t('The others still have the one before. It is in the tile’s history.'),
+        note: canGoBack ? t('The others still have the previous one.') : t('The others still have the previous one. It is in the tile’s history.'),
         buttons: (
           <>
             {give(t('Give it to everybody'))}
@@ -125,7 +125,7 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
         ),
       };
     }
-    if (taken.length === 0) return { what: t('What changes in this tile is only yours until you give it to everybody.'), buttons: give(t('Everybody gets changes at once')) };
+    if (taken.length === 0) return { what: t('Changes to this tile are only for you until you give them to everybody.'), buttons: give(t('Everybody gets changes at once')) };
     return {
       what: t('Your builder has the wish'),
       note: t('You see the new version first. The others get it when you say so.'),

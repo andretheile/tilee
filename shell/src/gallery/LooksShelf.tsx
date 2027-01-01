@@ -30,7 +30,6 @@ export function LooksShelf({ filter, q }: { filter: GalleryFilter; q: string }) 
     <Shelf
       heading={t('Looks')}
       alone={alone}
-      hint={t('Colours, corners and a font for your whole board. Trying one changes nothing: your board has its own look again once you go back.')}
       empty={q ? t('No look fits “{q}”.', { q }) : t('Nobody has shared a look yet. You can share one of yours in the settings, under Look.')}
       count={looks.length}
       id="gallery-looks"
@@ -153,7 +152,7 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
             setAsking(false);
           }}
         >
-          {t('You changed this look. Version {version} takes the place of yours, and your changes are gone.', { version })}
+          {t('You changed this look. Version {version} replaces yours, and your changes are lost.', { version })}
         </AskFirst>
       )}
       <Failed>{error}</Failed>
@@ -183,7 +182,7 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
         )}
         {open === 'withdraw' && (
           <AskFirst about={t('Withdraw “{title}”?', { title: look.title })} yes={t('Withdraw')} busy={busy !== null} onYes={() => void run(() => withdrawLook(look.id))} onNo={() => setOpen(null)}>
-            {t('Withdraw “{title}” from the gallery? Whoever took it keeps theirs, and yours stays on your board.', { title: look.title })}
+            {t('Withdraw “{title}” from the gallery? Anyone who took it keeps theirs, and yours stays on your board.', { title: look.title })}
           </AskFirst>
         )}
       </div>

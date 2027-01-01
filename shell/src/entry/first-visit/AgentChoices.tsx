@@ -43,7 +43,7 @@ export function AgentChoices({ agents, serverAi, picked, name, labelledBy, onPic
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
             {agent === 'opencode' && <span className="choice-note">{t('With your own key from OpenRouter, Mistral or another provider.')}</span>}
-            {agent === 'server' && <span className="choice-note">{t('{model}. It needs no subscription and no sign-in.', { model: serverAi ? calledHere(serverAi) : '' })}</span>}
+            {agent === 'server' && <span className="choice-note">{t('{model}. You don’t need a subscription or a sign-in.', { model: serverAi ? calledHere(serverAi) : '' })}</span>}
           </span>
           <span className="choice-radio" aria-hidden="true" />
         </label>

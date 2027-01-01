@@ -71,7 +71,7 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   // The host is on screen before the link is opened, and the code to enter there.
   await expect(dialog.getByTestId('signin-host')).toHaveText('auth.openai.com');
   await expect(dialog.getByLabel('Code to enter')).toHaveText('WXYZ-1234');
-  await expect(dialog.getByText('Nothing comes back through this page')).toBeVisible();
+  await expect(dialog.getByText('When you’re done there, come back here.')).toBeVisible();
   await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
   const link = dialog.getByRole('link', { name: 'Open auth.openai.com' });
   await expect(link).toHaveAttribute('target', '_blank');
@@ -159,7 +159,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   const field = dialog.getByLabel('Code from claude.ai');
   await expect(field).toBeEnabled();
   // One sentence says where the code goes.
-  await expect(dialog.locator('.signin-where')).toHaveText(/encrypted here in your browser so that only your AI can read it/);
+  await expect(dialog.locator('.signin-where')).toHaveText(/Only your AI can read this code/);
 
   await field.fill('first-made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -333,7 +333,7 @@ test('after a takeover the chat says so and offers the choice; routines wait unt
   // The routines panel says why routines wait, and offers the same choice.
   await openSetting(page, 'Routines');
   const routines = page.locator('dialog.settings-dialog');
-  await expect(routines.getByTestId('routines-took-over')).toContainText('ChatGPT took over the chat by itself when the AI you chose was signed out. Routines that come due are skipped until you choose the AI for them.');
+  await expect(routines.getByTestId('routines-took-over')).toContainText('The AI you chose was signed out, so ChatGPT took over the chat. Routines are skipped until you choose an AI for them.');
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
   // The user chooses Codex in the chat: the choice is the user's now, and routines go on with it.
   await page.getByRole('button', { name: 'Chat' }).click();
@@ -437,14 +437,14 @@ for (const [size, viewport, touch] of [
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('href', ANTIGRAVITY_LINK);
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('rel', /noopener/);
     await expect(dialog.getByText("Paste the code that page shows")).toBeVisible();
-    await expect(dialog.getByTestId('signin-code-note')).toHaveText('Each link takes one code. If the code is not accepted, start again for a new link.');
+    await expect(dialog.getByTestId('signin-code-note')).toHaveText('Each link takes one code. If the code isn’t accepted, start again for a new link.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
     // A code that is not accepted ends this attempt: the dialog says why and offers to start again.
     const field = dialog.getByLabel('Code from antigravity.google');
     await field.fill('a wrong code');
     await dialog.getByRole('button', { name: 'Continue' }).click();
-    await expect(dialog.getByText('The sign-in did not finish')).toBeVisible();
+    await expect(dialog.getByText('The sign-in didn’t finish')).toBeVisible();
     await expect(dialog.getByTestId('signin-failed-note')).toHaveText('Each link takes one code: start again for a new link and a new code.');
     expect(runner.codes).toEqual(['a wrong code']);
     await dialog.getByRole('button', { name: 'Try again' }).click();
@@ -461,11 +461,11 @@ for (const [size, viewport, touch] of [
     await expect(row.getByRole('radio', { name: 'Chat' })).toBeChecked();
     await expect(row).not.toContainText('Sign-in state unknown');
     const signOut = row.getByRole('button', { name: 'Sign out now' });
-    await expect(signOut).toHaveAttribute('title', "Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
+    await expect(signOut).toHaveAttribute('title', "This removes the sign-in of Google AI here. You stay signed in at Google. Sign out there too if you want to.");
     await signOut.click();
     await row.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(row).toHaveAttribute('data-signed-in', 'false');
-    await expect(row.getByTestId('agent-signed-out')).toHaveText("Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
+    await expect(row.getByTestId('agent-signed-out')).toHaveText("This removes the sign-in of Google AI here. You stay signed in at Google. Sign out there too if you want to.");
     expect(runner.received.filter((t: Trigger) => t.type === 'logout').map((t) => t.agent)).toEqual(['antigravity']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
@@ -632,10 +632,10 @@ test('a login that ends within three days waits in the notices, and leads to the
   await page.keyboard.press('Escape');
   await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * day).toISOString() });
   const bell = page.getByTestId('notices-button');
-  await expect(bell).toHaveAccessibleName('Notifications: 1 thing waits for you', { timeout: 10_000 });
+  await expect(bell).toHaveAccessibleName('Notifications: 1 thing needs your answer', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'signin');
   await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude ends soon');
-  await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+, so that the chat keeps working\.$/);
+  await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+ to keep using the chat\.$/);
   await notice.getByRole('button', { name: 'Sign in again' }).click();
   await startSignIn(page, 'Claude');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });

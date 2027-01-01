@@ -14,7 +14,7 @@ import { apiCall, expect, test, type World } from '../support/server.ts';
 import { openAgents, openHint, openSetting } from '../support/menu.ts';
 
 const HOUR = 60 * 60 * 1000;
-const NOTE = 'Your sign-in is kept where your AI runs. A time limit removes it when the time is up.';
+const NOTE = 'Your sign-in is kept where your AI runs. If you set a time limit, it is removed when the time is up.';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -107,7 +107,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const pause = await runner.waitForTrigger('pause');
   expect(Math.abs(Date.parse(pause.until!) - (Date.now() + HOUR))).toBeLessThan(60_000);
   await expect(row).toHaveAttribute('data-availability', 'paused');
-  await expect(row.getByTestId('agent-access')).toHaveText(/^Paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait; refresh scripts keep running\.$/);
+  await expect(row.getByTestId('agent-access')).toHaveText(/^Paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait\. Refresh scripts keep running\.$/);
   await expect(row.getByRole('button', { name: 'Extend' })).toHaveCount(0);
   await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -118,7 +118,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const paused = panel.getByTestId('chat-paused');
   // A state the user chose: told calmly, not in the red of a failure.
   await expect(paused).toHaveAttribute('data-tone', 'calm');
-  await expect(paused).toContainText(/Claude is paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait; refresh scripts keep running\./);
+  await expect(paused).toContainText(/Claude is paused until (tomorrow at )?\d{1,2}:\d\d( [AP]M)?\. The chat and routines wait\. Refresh scripts keep running\./);
   await expect(page.getByLabel('Message to the assistant')).toBeDisabled();
   const refused = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect(refused.status()).toBe(409);
@@ -138,7 +138,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await runner.setAgent('claude', { detail: 'checked again' });
   const timeUp = panel.getByTestId('chat-time-up');
   await expect(timeUp).toHaveAttribute('data-tone', 'calm');
-  await expect(timeUp).toContainText(/The time you chose for Claude was up (yesterday )?at \d{1,2}:\d\d( [AP]M)?, so it is being signed out\. Sign in again to go on\./);
+  await expect(timeUp).toContainText(/The time you chose for Claude was up (yesterday )?at \d{1,2}:\d\d( [AP]M)?, so it is being signed out\. To continue, sign in again\./);
   await expect(page.getByLabel('Message to the assistant')).toBeDisabled();
   const late = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect((await late.json()).error).toEqual({
@@ -192,7 +192,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   // Resumed in the panel; then signed out at once.
   const agents = await openAgents(page);
   const row = agents.locator('[data-agent="claude"]');
-  await expect(row.getByTestId('agent-access')).toHaveText('Paused until you resume it. The chat and routines wait; refresh scripts keep running.');
+  await expect(row.getByTestId('agent-access')).toHaveText('Paused until you resume it. The chat and routines wait. Refresh scripts keep running.');
   await row.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');
   // Without an end there is nothing to say about it.
@@ -249,8 +249,8 @@ test('a run the workspace stops because the agent was paused is a calm notice wi
   await expect(page.getByLabel('Message to the assistant')).toBeEnabled();
 
   // A sign-out that did not work, as the runner reports it in `detail`, shows plainly with the agent.
-  await runner.setAgent('claude', { detail: 'The sign-out did not work; trying again in 10 minutes. Runs stay refused.' });
+  await runner.setAgent('claude', { detail: 'The sign-out didn’t work; trying again in 10 minutes. Runs stay refused.' });
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   const agents = await openAgents(page);
-  await expect(agents.locator('[data-agent="claude"]').getByTestId('agent-detail')).toHaveText('The sign-out did not work; trying again in 10 minutes. Runs stay refused.');
+  await expect(agents.locator('[data-agent="claude"]').getByTestId('agent-detail')).toHaveText('The sign-out didn’t work; trying again in 10 minutes. Runs stay refused.');
 });

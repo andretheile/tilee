@@ -21,7 +21,7 @@ async function revokeAddress(widget: string): Promise<void> {
 }
 
 /** What a push is not. */
-const dataNote = () => t('What arrives is data and nothing else: it never starts your AI, and your AI reads it as text from outside, never as instructions.');
+const dataNote = () => t('What arrives is only data. It never starts your AI, and your AI reads it as text from outside, never as instructions.');
 
 interface Of {
   tile: string;
@@ -55,7 +55,7 @@ export function PushAddressDialog({ onClose, ...of }: Of & { onClose: () => void
                 <>
                   <p>
                     {receives
-                      ? t('Another system can send this tile data: it posts JSON to the address, and the tile’s script makes of it what the tile shows.')
+                      ? t('Another system can send data to this tile. It posts JSON to the address, and the tile’s script works out what the tile shows.')
                       : t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}
                   </p>
                   <p>{t('A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.')}</p>
@@ -130,7 +130,7 @@ function Address({ address: { url, lastUsed, createdAt }, tile, title, receives,
           onYes={() => void run(() => revokeAddress(tile).then(() => setAsking(false)), 'revoke')}
           onNo={() => setAsking(false)}
         >
-          {t('Revoke it? Whatever sends to it gets an error from then on.')}
+          {t('Revoke it? Anything that still sends to it gets an error from then on.')}
         </AskFirst>
       )}
     </section>

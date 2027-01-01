@@ -142,7 +142,7 @@ test('a builder’s conversation that has grown long: its newest answer offers a
   await say('Larger letters');
   await say('A blue frame');
   await expect(hint).toHaveCount(1);
-  await expect(hint).toContainText('This conversation has grown long');
+  await expect(hint).toContainText('This is a long conversation');
   await shot(page, 'long', chat);
   if (SHOTS) {
     // On a phone, in German, light and dark.

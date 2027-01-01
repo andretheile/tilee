@@ -1,10 +1,10 @@
 // The First steps card at the top of a person's own board. It looks like a tile, but the page draws it: it is not in
-// board.json, not handed to a workspace, not shared and not on a page. It has two steps: the first tiles (two questions
-// and tiles suggested from them, `FirstTiles`) and the board's look (`FirstLook`). It shows the one that is next, and how
-// far along that is ("Step 1 of 2"). Then the board is ready, and the card makes one offer, which the person may leave: to
-// connect their own AI for tiles made just for them (AiOffer.tsx). What that needs, a workspace, is asked for with the
-// same press. The help says how the board works. What is done comes from what the page already knows of the account
-// (card.ts).
+// board.json, not handed to a workspace, not shared and not on a page. It has two steps: the first tiles (two sentences to
+// complete, and the tiles they come to, `FirstTiles`) and the board's look (`FirstLook`), and shows the one that is next.
+// The first is no card: its sentences and its tiles stand on the board itself. Then the board is ready, and the card makes
+// one offer, which the person may leave: to connect their own AI for tiles made just for them (AiOffer.tsx). What that
+// needs, a workspace, is asked for with the same press. The help says how the board works. What is done comes from what
+// the page already knows of the account (card.ts).
 //
 // While the server still makes the workspace of an account (an invited person's), the first step is there already: what the
 // person picks is added once the workspace is ready. Nothing is offered that cannot be added: a board that waits for the
@@ -15,7 +15,6 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
-import { Step } from '../../parts/Steps.tsx';
 import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { HELP_PATH } from '../../parts/Foot.tsx';
@@ -46,9 +45,6 @@ export const FirstLook = place<{ onDone: (look: string | null) => void }>();
 
 /** What the card shows: one of its two steps, the offer to connect an AI, or that everything is done. */
 type View = 'tiles' | 'look' | 'ai' | 'end';
-
-/** The steps in their order; the offer after them is none, as nobody has to take it. */
-const STEPS: readonly View[] = ['tiles', 'look'];
 
 /** What a step brought in this load (tiles, a look): said above the next thing the card shows, and only there. */
 function useBrought(view: View): [string | null, (text: string, from: View) => void] {
@@ -152,7 +148,8 @@ interface StepProps {
 function TilesStep({ card, bring, setChoosing }: StepProps & { setChoosing: (choosing: boolean) => void }) {
   const { kind } = card.steps.workspace;
   return (
-    <Step n={null} state="open" next title={t('Choose your first tiles')}>
+    <div className="first-step">
+      <h3 className="sr-only">{t('Choose your first tiles')}</h3>
       <FirstTiles
         workspaceReady={kind === 'ready' || kind === 'making'}
         making={kind === 'making'}
@@ -167,13 +164,14 @@ function TilesStep({ card, bring, setChoosing }: StepProps & { setChoosing: (cho
           card.leave('tiles');
         }}
       />
-    </Step>
+    </div>
   );
 }
 
 function LookStep({ card, bring, onDone }: StepProps & { onDone: () => void }) {
   return (
-    <Step n={null} state="open" next title={t('Choose your look')}>
+    <div className="first-step">
+      <h3 className="first-step-title">{t('Choose your look')}</h3>
       <FirstLook
         onDone={(look) => {
           if (look) bring(t('Your board has the look {look} now.', { look }), 'look');
@@ -181,7 +179,7 @@ function LookStep({ card, bring, onDone }: StepProps & { onDone: () => void }) {
           onDone();
         }}
       />
-    </Step>
+    </div>
   );
 }
 
@@ -200,19 +198,17 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
   const headingId = useId();
   const { heading, offer } = useFocusWhenAsked(card.focus, covered);
   const { view, stepsDone, setChoosing } = useView(card);
-  const step = STEPS.indexOf(view);
   const [brought, bring] = useBrought(view);
   const reachable = canReach(useWorkspace());
   useSignInWhenReady(workspace, isStuck(workspace), reachable, card.steps.agent);
   const toHeading = () => heading.current?.focus();
 
   return (
-    <section className="first-steps" aria-labelledby={headingId} data-testid="first-steps">
+    <section className="first-steps" aria-labelledby={headingId} data-view={view} data-testid="first-steps">
       <div className="tile-bar first-steps-bar">
         <h2 className="tile-title" id={headingId} tabIndex={-1} ref={heading}>
           {t('First steps')}
         </h2>
-        {step >= 0 && <span className="first-steps-count">{t('Step {n} of {total}', { n: step + 1, total: STEPS.length })}</span>}
         <button type="button" className="button button-small" title={t('First steps, in the account menu, brings it back.')} onClick={card.hide}>
           {t('Hide')}
         </button>
@@ -244,12 +240,8 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
             onWrite={onBuilder}
           />
         )}
-        {step >= 0 && (
-          <ol className="first-steps-list" aria-label={t('Steps')} start={step + 1}>
-            {view === 'tiles' && <TilesStep card={card} bring={bring} setChoosing={setChoosing} />}
-            {view === 'look' && <LookStep card={card} bring={bring} onDone={toHeading} />}
-          </ol>
-        )}
+        {view === 'tiles' && <TilesStep card={card} bring={bring} setChoosing={setChoosing} />}
+        {view === 'look' && <LookStep card={card} bring={bring} onDone={toHeading} />}
         <a className="first-steps-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
           {t('How it works')}
         </a>

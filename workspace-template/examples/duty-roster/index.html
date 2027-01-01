@@ -26,6 +26,7 @@
     .code .from { grid-column: 2; }
     .day { width: 5.5em; }
   }
+  .t-blank b { flex: none; width: 7.5em; font-weight: 400; }
   .error { font-size: var(--t-s); color: var(--board-danger); }
   body.read-only .own { display: none; }
   @media (max-height: 130px) { #next, #more { display: none; } }
@@ -35,7 +36,16 @@
 <p class="lead t-lead" id="lead" hidden></p>
 <ul class="t-cover" id="next" aria-label="Next duties"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
-<div class="t-empty" id="empty" hidden><strong id="empty-title"></strong><span class="t-cover">Open it to say whose duties it shows.</span><span class="t-detail" id="empty-hint"></span></div>
+<div class="t-empty" id="empty" hidden>
+  <strong class="t-lead" id="empty-title"></strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="t-row"><b></b><i style="width: 30%"></i></div>
+    <div class="t-row"><b></b><i style="width: 20%"></i></div>
+    <div class="t-row"><b></b><i style="width: 36%"></i></div>
+  </div>
+  <span class="t-button t-cover" id="empty-start">Write the name</span>
+  <span class="t-detail" id="empty-hint"></span>
+</div>
 <label class="own t-detail"><span class="t-label">Whose line of the roster</span>
   <input class="t-field" id="name" maxlength="80" placeholder="Robin Sommer" autocomplete="off"></label>
 <div class="error" id="error" role="status" hidden></div>
@@ -136,7 +146,9 @@
     $('days').replaceChildren(...days.map((d) => row(d, codes, true)));
     $('month').hidden = days.length === 0;
     $('empty').hidden = days.length > 0;
-    $('empty-title').textContent = 'No duties yet';
+    $('empty-title').textContent = board.readOnly ? 'No duties yet' : name ? `When does ${name} work?` : 'Whose duties do you want to see?';
+    $('empty-start').hidden = name !== '';   // the roster is added from the tile's menu, which the hint says
+    $('empty-hint').className = name ? '' : 't-detail';
     $('empty-hint').textContent = name ? 'Now add the roster with "Add from a file…" in this tile\'s menu.' : 'Type whose line of the roster it should read, then add the file from this tile\'s menu.';
     document.body.classList.toggle('is-empty', data !== null && days.length === 0 && name !== '');
   }

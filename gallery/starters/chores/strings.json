@@ -1,9 +1,9 @@
 {
   "en": {
     "chores": "Chores",
-    "emptyTitle": "No chores yet",
-    "emptyText": "Add one and who takes turns; the rota moves on by itself.",
-    "emptyNobody": "Nobody here yet",
+    "emptyTitle": "What has to be done every week?",
+    "emptyText": "Say who takes turns with it. After that it moves on by itself.",
+    "emptyNobody": "Who lives here?",
     "emptyNobodyText": "First add the people who share the chores.",
     "emptyReadOnly": "Nothing here yet.",
     "addChore": "Add chore",
@@ -63,9 +63,9 @@
   },
   "de": {
     "chores": "Aufgaben",
-    "emptyTitle": "Noch keine Aufgaben",
-    "emptyText": "Trag eine ein und wer sich abwechselt; der Plan dreht sich von selbst weiter.",
-    "emptyNobody": "Noch niemand da",
+    "emptyTitle": "Was muss jede Woche gemacht werden?",
+    "emptyText": "Sag, wer sich dabei abwechselt. Danach wandert es von selbst weiter.",
+    "emptyNobody": "Wer wohnt hier?",
     "emptyNobodyText": "Trag zuerst ein, wer mitmacht.",
     "emptyReadOnly": "Hier steht noch nichts.",
     "addChore": "Aufgabe eintragen",

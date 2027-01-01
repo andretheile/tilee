@@ -116,10 +116,10 @@ describe('adding one', () => {
     const { browser, device } = await world.owner('anna', 'anna@example.org');
     const { passkey } = (await world.adds(browser, device, {}, 'Click http://evil.example')).body;
     const [added] = await world.mailsTo('anna@example.org');
-    expect([added!.subject, added!.text]).toEqual(['A passkey was added to your Example board', expect.stringContaining('A passkey was added to the Example board @anna just now.')]);
+    expect([added!.subject, added!.text]).toEqual(['A passkey was added to your Example account', expect.stringContaining('A passkey was added to the Example account @anna just now.')]);
     expect(added!.text).not.toContain('evil');
     expect((await browser.api('DELETE', `/api/passkeys/${passkey.id}`)).status).toBe(200);
-    expect((await world.mailsTo('anna@example.org')).map((mail) => mail.subject)).toEqual([added!.subject, 'A passkey was removed from your Example board']);
+    expect((await world.mailsTo('anna@example.org')).map((mail) => mail.subject)).toEqual([added!.subject, 'A passkey was removed from your Example account']);
   });
 
   it('gives each a name, kept as the text it is', async () => {
@@ -285,7 +285,7 @@ describe('the administrator', () => {
     // Her sessions stay, as the command said.
     expect(await world.passkeysOf(browser)).toEqual([]);
     expect(said(await world.signsIn(device))).toEqual(NOT_SIGNED_IN);
-    expect((await world.mailsTo('anna@example.org')).slice(-2).map((mail) => mail.subject)).toEqual(['A passkey was removed from your Example board', 'The passkeys of your Example board were removed']);
+    expect((await world.mailsTo('anna@example.org')).slice(-2).map((mail) => mail.subject)).toEqual(['A passkey was removed from your Example account', 'The passkeys of your Example account were removed']);
     expect((await removed('anna', 'nonsense'))[0]).toBe(2);
     expect((await removed('nobody'))[0]).toBe(1);
   });

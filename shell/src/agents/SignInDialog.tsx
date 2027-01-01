@@ -18,7 +18,7 @@ import { SIGN_IN_TEXT } from './words.ts';
 /** Where the login is kept, beside "Stay signed in"; an element, so that it is in the page's language wherever it is shown. */
 function StayNote() {
   useLanguage();
-  return t('Your sign-in is kept where your AI runs. A time limit removes it when the time is up.');
+  return t('Your sign-in is kept where your AI runs. If you set a time limit, it is removed when the time is up.');
 }
 
 export const STAY_NOTE = <StayNote />;
@@ -117,7 +117,7 @@ function Outcome({ login }: { login: LoginView }) {
     <div className="signin-outcome" data-ok={login.ok ? '' : undefined} role={login.ok ? 'status' : 'alert'}>
       <span className="signin-outcome-icon">{login.ok ? <CheckIcon size={16} /> : <AlertIcon size={16} />}</span>
       <div>
-        <p className="signin-outcome-title">{login.ok ? t('{agent} is connected', { agent: AGENT_SERVICES[login.agent] }) : t('The sign-in did not finish')}</p>
+        <p className="signin-outcome-title">{login.ok ? t('{agent} is connected', { agent: AGENT_SERVICES[login.agent] }) : t('The sign-in didn’t finish')}</p>
         {login.message && <p className="signin-outcome-text">{saidText(login.message, login.messageSaid)}</p>}
         {!login.ok && own && <p className="signin-outcome-text" data-testid="signin-failed-note">{own.failedNote}</p>}
       </div>

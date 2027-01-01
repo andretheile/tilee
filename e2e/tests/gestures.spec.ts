@@ -101,7 +101,7 @@ test('the owner\'s own widget saves when it loads and on a timer; for an editor 
   const shared = frame(bob.page, ref);
   await expect(shared.locator('#load')).toHaveText(new RegExp(`^${escape(REFUSED)}`));
   // The tile tells the editor.
-  await expect(bob.page.locator(pinned(ref)).locator('.tile-alert')).toHaveAttribute('aria-label', /^Error: A change was not saved\. The board did not save this change/);
+  await expect(bob.page.locator(pinned(ref)).locator('.tile-alert')).toHaveAttribute('aria-label', /^Error: A change wasn’t saved\. The board didn’t save this change/);
 
   // A click: saved, as his change. Another account's widget is put to use first.
   await putToUse(bob.page.locator(pinned(ref)));

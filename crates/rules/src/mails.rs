@@ -185,8 +185,8 @@ impl Mail<'_> {
                     En => {
                         let what = match purpose {
                             Purpose::SignUp => format!("to confirm your e-mail address for {app}"),
-                            Purpose::NewPassword => format!("to set a new password for your {app} board"),
-                            Purpose::Address => format!("to confirm this address for your {app} board"),
+                            Purpose::NewPassword => format!("to set a new password for your {app} account"),
+                            Purpose::Address => format!("to confirm this address for your {app} account"),
                         };
                         let kept = if purpose == Purpose::NewPassword { " Your password stays as it is." } else { "" };
                         mail!(
@@ -202,8 +202,8 @@ impl Mail<'_> {
                     De => {
                         let what = match purpose {
                             Purpose::SignUp => format!("deine E-Mail-Adresse für {app} bestätigst"),
-                            Purpose::NewPassword => format!("ein neues Passwort für dein Board bei {app} festlegst"),
-                            Purpose::Address => format!("diese Adresse für dein Board bei {app} bestätigst"),
+                            Purpose::NewPassword => format!("ein neues Passwort für dein Konto bei {app} festlegst"),
+                            Purpose::Address => format!("diese Adresse für dein Konto bei {app} bestätigst"),
                         };
                         let kept = if purpose == Purpose::NewPassword { " Dein Passwort bleibt, wie es ist." } else { "" };
                         mail!(
@@ -222,22 +222,22 @@ impl Mail<'_> {
             Mail::AddressTaken { by_invitation: true } => match language {
                 En => mail!(
                     "About your {app} invitation",
-                    "Someone used a {app} invitation to register with this address, which already belongs to a board. If that was you, sign in with this address and your password, or choose \"Forgot your password?\" on the sign-in page. If it wasn't you, you can ignore this e-mail.",
+                    "Someone used a {app} invitation to register with this address, which already belongs to an account. If that was you, sign in with this address and your password, or choose \"Forgot your password?\" on the sign-in page. If it wasn't you, you can ignore this e-mail.",
                 ),
                 De => mail!(
                     "Deine Einladung zu {app}",
-                    "Jemand hat eine Einladung zu {app} benutzt, um sich mit dieser Adresse zu registrieren. Zu dieser Adresse gibt es aber schon ein Board. Warst du das, dann melde dich mit dieser Adresse und deinem Passwort an, oder wähle auf der Anmeldeseite „Passwort vergessen?“. Wenn nicht, kannst du diese E-Mail ignorieren.",
+                    "Jemand hat eine Einladung zu {app} benutzt, um sich mit dieser Adresse zu registrieren. Zu dieser Adresse gibt es aber schon ein Konto. Warst du das, dann melde dich mit dieser Adresse und deinem Passwort an, oder wähle auf der Anmeldeseite „Passwort vergessen?“. Wenn nicht, kannst du diese E-Mail ignorieren.",
                 ),
             },
 
             Mail::AddressTaken { by_invitation: false } => match language {
                 En => mail!(
                     "About your {app} account",
-                    "Someone tried to create a {app} account with this address, which already belongs to a board. If that was you, sign in with this address and your password, or choose \"Forgot your password?\" on the sign-in page. If it wasn't you, you can ignore this e-mail.",
+                    "Someone tried to create a {app} account with this address, which already belongs to an account. If that was you, sign in with this address and your password, or choose \"Forgot your password?\" on the sign-in page. If it wasn't you, you can ignore this e-mail.",
                 ),
                 De => mail!(
                     "Dein Konto bei {app}",
-                    "Jemand hat versucht, mit dieser Adresse ein Konto bei {app} zu erstellen. Zu dieser Adresse gibt es aber schon ein Board. Warst du das, dann melde dich mit dieser Adresse und deinem Passwort an, oder wähle auf der Anmeldeseite „Passwort vergessen?“. Wenn nicht, kannst du diese E-Mail ignorieren.",
+                    "Jemand hat versucht, mit dieser Adresse ein Konto bei {app} zu erstellen. Zu dieser Adresse gibt es aber schon ein Konto. Warst du das, dann melde dich mit dieser Adresse und deinem Passwort an, oder wähle auf der Anmeldeseite „Passwort vergessen?“. Wenn nicht, kannst du diese E-Mail ignorieren.",
                 ),
             },
 
@@ -265,11 +265,11 @@ impl Mail<'_> {
                 let (subject, mut paragraphs) = match language {
                     En => mail!(
                         "Your {app} password was changed",
-                        "The password of the {app} board @{handle} was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs {app} for help at once.",
+                        "The password of the {app} account @{handle} was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs {app} for help at once.",
                     ),
                     De => mail!(
                         "Dein Passwort für {app} wurde geändert",
-                        "Das Passwort des Boards @{handle} bei {app} wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.",
+                        "Das Passwort des Kontos @{handle} bei {app} wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.",
                     ),
                 };
                 if let Some(ended) = ended {
@@ -287,12 +287,12 @@ impl Mail<'_> {
                 match language {
                     En => mail!(
                         "Your {app} password was set anew",
-                        "The password of the {app} board @{handle} was set anew just now, with a link from the person who runs {app}. Its {what} were removed with it, as with every new password: add them again in {place} if you want them.",
+                        "The password of the {app} account @{handle} was set anew just now, with a link from the person who runs {app}. Its {what} were removed with it, as with every new password: add them again in {place} if you want them.",
                         "If that wasn't you, ask the person who runs {app} for help at once.",
                     ),
                     De => mail!(
                         "Dein Passwort für {app} wurde neu festgelegt",
-                        "Das Passwort des Boards @{handle} bei {app} wurde gerade neu festgelegt, mit einem Link von der Person, die {app} betreibt. Seine {what} wurden dabei entfernt, wie bei jedem neuen Passwort: Füge sie unter {place} wieder hinzu, wenn du sie möchtest.",
+                        "Das Passwort des Kontos @{handle} bei {app} wurde gerade neu festgelegt, mit einem Link von der Person, die {app} betreibt. Seine {what} wurden dabei entfernt, wie bei jedem neuen Passwort: Füge sie unter {place} wieder hinzu, wenn du sie möchtest.",
                         "Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.",
                     ),
                 }
@@ -301,77 +301,77 @@ impl Mail<'_> {
             Mail::PasswordSet { handle, with: SetWith::TheOldOne } => match language {
                 En => mail!(
                     "Your {app} password was changed",
-                    "The password of the {app} board @{handle} was changed just now, in its settings.",
+                    "The password of the {app} account @{handle} was changed just now, in its settings.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
                 De => mail!(
                     "Dein Passwort für {app} wurde geändert",
-                    "Das Passwort des Boards @{handle} bei {app} wurde gerade geändert, in seinen Einstellungen.",
+                    "Das Passwort des Kontos @{handle} bei {app} wurde gerade geändert, in seinen Einstellungen.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
             },
 
             Mail::PasskeyAdded { handle } => match language {
                 En => mail!(
-                    "A passkey was added to your {app} board",
-                    "A passkey was added to the {app} board @{handle} just now. It signs in to the board without a password, on the device that holds it.",
+                    "A passkey was added to your {app} account",
+                    "A passkey was added to the {app} account @{handle} just now. It signs in without a password, on the device that holds it.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
                 De => mail!(
-                    "Zu deinem Board bei {app} wurde ein Passkey hinzugefügt",
-                    "Zum Board @{handle} bei {app} wurde gerade ein Passkey hinzugefügt. Mit ihm meldet man sich ohne Passwort beim Board an, auf dem Gerät, auf dem er liegt.",
+                    "Zu deinem Konto bei {app} wurde ein Passkey hinzugefügt",
+                    "Zum Konto @{handle} bei {app} wurde gerade ein Passkey hinzugefügt. Mit ihm meldet man sich ohne Passwort an, auf dem Gerät, auf dem er liegt.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
             },
 
             Mail::PasskeyRemoved { handle } => match language {
                 En => mail!(
-                    "A passkey was removed from your {app} board",
-                    "A passkey was removed from the {app} board @{handle} just now. You sign in with your password, or with another passkey.",
+                    "A passkey was removed from your {app} account",
+                    "A passkey was removed from the {app} account @{handle} just now. You sign in with your password, or with another passkey.",
                     somebody(Somebody::IsSignedIn, app, language),
                 ),
                 De => mail!(
-                    "Von deinem Board bei {app} wurde ein Passkey entfernt",
-                    "Vom Board @{handle} bei {app} wurde gerade ein Passkey entfernt. Du meldest dich mit deinem Passwort an, oder mit einem anderen Passkey.",
+                    "Von deinem Konto bei {app} wurde ein Passkey entfernt",
+                    "Vom Konto @{handle} bei {app} wurde gerade ein Passkey entfernt. Du meldest dich mit deinem Passwort an, oder mit einem anderen Passkey.",
                     somebody(Somebody::IsSignedIn, app, language),
                 ),
             },
 
             Mail::PasskeysRemoved { handle } => match language {
                 En => mail!(
-                    "The passkeys of your {app} board were removed",
-                    "The person who runs {app} removed the passkeys of the board @{handle} just now. You sign in with your password; add a passkey again in Settings, Signing in, if you want one.",
+                    "The passkeys of your {app} account were removed",
+                    "The person who runs {app} removed the passkeys of the account @{handle} just now. You sign in with your password; add a passkey again in Settings, Signing in, if you want one.",
                     "If you didn't ask for this, ask the person who runs {app} why.",
                 ),
                 De => mail!(
-                    "Die Passkeys deines Boards bei {app} wurden entfernt",
-                    "Die Person, die {app} betreibt, hat gerade die Passkeys des Boards @{handle} entfernt. Du meldest dich mit deinem Passwort an; füge unter Einstellungen, Anmelden, wieder einen hinzu, wenn du einen möchtest.",
+                    "Die Passkeys deines Kontos bei {app} wurden entfernt",
+                    "Die Person, die {app} betreibt, hat gerade die Passkeys des Kontos @{handle} entfernt. Du meldest dich mit deinem Passwort an; füge unter Einstellungen, Anmelden, wieder einen hinzu, wenn du einen möchtest.",
                     "Hast du nicht darum gebeten, dann frag die Person, die {app} betreibt, warum.",
                 ),
             },
 
             Mail::SignInAdded { handle, provider } => match language {
                 En => mail!(
-                    "Sign-in with {provider} was added to your {app} board",
-                    "Sign-in with {provider} was added to the {app} board @{handle} just now. Whoever signs in to that {provider} account can sign in to the board without a password.",
+                    "Sign-in with {provider} was added to your {app} account",
+                    "Sign-in with {provider} was added to the {app} account @{handle} just now. Whoever signs in to that {provider} account can sign in to {app} without a password.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
                 De => mail!(
-                    "Zu deinem Board bei {app} wurde die Anmeldung mit {provider} hinzugefügt",
-                    "Zum Board @{handle} bei {app} wurde gerade die Anmeldung mit {provider} hinzugefügt. Wer bei diesem Konto von {provider} angemeldet ist, kann sich ohne Passwort beim Board anmelden.",
+                    "Zu deinem Konto bei {app} wurde die Anmeldung mit {provider} hinzugefügt",
+                    "Zum Konto @{handle} bei {app} wurde gerade die Anmeldung mit {provider} hinzugefügt. Wer bei diesem Konto von {provider} angemeldet ist, kann sich ohne Passwort bei {app} anmelden.",
                     somebody(Somebody::KnowsThePassword, app, language),
                 ),
             },
 
             Mail::SignInRemoved { handle, provider } => match language {
                 En => mail!(
-                    "Sign-in with {provider} was removed from your {app} board",
-                    "Sign-in with {provider} was removed from the {app} board @{handle} just now. You sign in with your password, or another way you added.",
+                    "Sign-in with {provider} was removed from your {app} account",
+                    "Sign-in with {provider} was removed from the {app} account @{handle} just now. You sign in with your password, or another way you added.",
                     somebody(Somebody::IsSignedIn, app, language),
                 ),
                 De => mail!(
-                    "Von deinem Board bei {app} wurde die Anmeldung mit {provider} entfernt",
-                    "Vom Board @{handle} bei {app} wurde gerade die Anmeldung mit {provider} entfernt. Du meldest dich mit deinem Passwort an, oder auf einem anderen Weg, den du hinzugefügt hast.",
+                    "Von deinem Konto bei {app} wurde die Anmeldung mit {provider} entfernt",
+                    "Vom Konto @{handle} bei {app} wurde gerade die Anmeldung mit {provider} entfernt. Du meldest dich mit deinem Passwort an, oder auf einem anderen Weg, den du hinzugefügt hast.",
                     somebody(Somebody::IsSignedIn, app, language),
                 ),
             },
@@ -379,11 +379,11 @@ impl Mail<'_> {
             Mail::AddressChanged { handle, masked } => match language {
                 En => mail!(
                     "Your {app} sign-in address was changed",
-                    "The e-mail address of the {app} board @{handle} was changed to {masked}. If you did this, there is nothing to do. If you didn't, ask the person who runs {app} for help at once.",
+                    "The e-mail address of the {app} account @{handle} was changed to {masked}. If you did this, there is nothing to do. If you didn't, ask the person who runs {app} for help at once.",
                 ),
                 De => mail!(
                     "Deine Anmeldeadresse bei {app} wurde geändert",
-                    "Die E-Mail-Adresse des Boards @{handle} bei {app} wurde in {masked} geändert. Wenn du das warst, musst du nichts tun. Wenn nicht, bitte sofort die Person, die {app} betreibt, um Hilfe.",
+                    "Die E-Mail-Adresse des Kontos @{handle} bei {app} wurde in {masked} geändert. Wenn du das warst, musst du nichts tun. Wenn nicht, bitte sofort die Person, die {app} betreibt, um Hilfe.",
                 ),
             },
 
@@ -416,7 +416,7 @@ impl Mail<'_> {
                     De => (
                         "von deinem Assistenten",
                         format!(
-                            "Gesendet von deinem {app}-Board, weil du unter Einstellungen, Benachrichtigungen, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten."
+                            "Gesendet von deinem {app}-Board, weil du unter Einstellungen, Mitteilungen, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten."
                         ),
                     ),
                 };
@@ -550,15 +550,15 @@ fn somebody(who: Somebody, app: &str, language: Language) -> String {
     let who = match (who, language) {
         (Somebody::KnowsThePassword, En) => "someone knows your password",
         (Somebody::KnowsThePassword, De) => "kennt jemand dein Passwort",
-        (Somebody::IsSignedIn, En) => "someone is signed in to your board",
-        (Somebody::IsSignedIn, De) => "ist jemand bei deinem Board angemeldet",
+        (Somebody::IsSignedIn, En) => "someone is signed in to your account",
+        (Somebody::IsSignedIn, De) => "ist jemand bei deinem Konto angemeldet",
     };
     match language {
         En => format!(
-            "If that wasn't you, {who}: choose \"Forgot your password?\" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help."
+            "If that wasn't you, {who}: choose \"Forgot your password?\" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the account. Or ask the person who runs {app} for help."
         ),
         De => format!(
-            "Warst du das nicht, dann {who}: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe."
+            "Warst du das nicht, dann {who}: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Konto. Oder bitte die Person, die {app} betreibt, um Hilfe."
         ),
     }
 }
@@ -611,7 +611,7 @@ mod tests {
         assert_eq!(letter.subject, "1234 5678 is your Tilee code");
         assert_eq!(
             letter.text,
-            "Hello,\n\nhere is the code to set a new password for your Tilee board:\n\n    1234 5678\n\nEnter it on the page where you asked for it. It works for 10 minutes.\n\nIf you didn't ask for it, you can ignore this e-mail. Your password stays as it is.\n\nNever give this code to anyone. Tilee will never ask you for it, not by phone, not in a chat and not by e-mail.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Tilee.\n"
+            "Hello,\n\nhere is the code to set a new password for your Tilee account:\n\n    1234 5678\n\nEnter it on the page where you asked for it. It works for 10 minutes.\n\nIf you didn't ask for it, you can ignore this e-mail. Your password stays as it is.\n\nNever give this code to anyone. Tilee will never ask you for it, not by phone, not in a chat and not by e-mail.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Tilee.\n"
         );
     }
 

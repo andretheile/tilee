@@ -45,7 +45,7 @@ export function PasskeysSettings() {
           ))}
         </ul>
       )}
-      {supported && (full ? <p className="field-hint">{t('A board has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
+      {supported && (full ? <p className="field-hint">{t('An account has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
     </div>
   );
 }
@@ -158,7 +158,7 @@ function AddPasskey() {
       <div className="passkey-add">
         {added && (
           <p className="field-hint" role="status">
-            {t('Added: {name}. It signs you in on this board from now on.', { name: added })}
+            {t('Added: {name}. It signs you in here from now on.', { name: added })}
           </p>
         )}
         <button type="button" className="button" onClick={() => setOpen(true)}>
@@ -205,7 +205,7 @@ function AddPasskey() {
       }}
     >
       <h4 className="settings-heading">{t('Add a passkey')}</h4>
-      <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
+      <Field label={t('Name of the passkey')}>
         {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>
       {asked.without ? (

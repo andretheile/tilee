@@ -93,8 +93,8 @@ function OnComputer({ all, onAdded, onClose }: Props) {
       ) : (
         <p className="field-hint">
           {hasOne
-            ? t('For a computer where Ollama, LM Studio, vLLM or llama.cpp runs already. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.')
-            : t('For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.')}
+            ? t('For a computer that already runs Ollama, LM Studio, vLLM or llama.cpp. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.')
+            : t('For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.')}
         </p>
       )}
       {error && (
@@ -143,13 +143,13 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
         </Step>
         <Step n={2} state="open" next={false} level={4} title={t('Paste this line and press Enter')}>
           <CopyField value={LINE[system](hasOne ? `${code} --mine` : code)} label={t('The line for that computer')} says={t('Copy line')} />
-          <p>{t('It works once, until {time}. It is only for you: whoever has it can put their own computer there.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
+          <p>{t('It works once, until {time}. Keep it to yourself. Anyone who has it can connect their own computer in its place.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
         </Step>
         <Step n={3} state="open" next={false} level={4} title={t('Let it work')}>
           <p>
             {hasOne
-              ? t('It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.')
-              : t('It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.')}
+              ? t('It finds the models you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one to use, and connects. The AI is available while the program runs and the computer is awake.')
+              : t('It picks a model that fits, downloads it (3 to 16 GB) and connects. You can watch the progress here. The AI is available while the program runs and the computer is awake.')}
           </p>
         </Step>
       </ol>
@@ -284,7 +284,7 @@ function Paid({ all, onAdded, onClose }: Props) {
       {!all.hasKey && <KeyField value={key} onChange={setKey} />}
       <PickModel offers={offers} picked={picked} onPick={setPicked} />
       <LimitField text={limit} onChange={setLimit} />
-      <p className="field-hint">{t('You pay for everyone who uses it. At the limit it stops for that person until the next month.')}</p>
+      <p className="field-hint">{t('You pay for everyone who uses it. When someone reaches the limit, it stops for them until the next month.')}</p>
       {adds.error && (
         <p className="form-error" role="alert">
           {adds.error}

@@ -15,8 +15,8 @@ type Reason = 'offline' | 'timeout' | 'failed';
 /** Why the workspace's files cannot be had (the hub's 409 `workspace_unreachable` and its `reason`). */
 const REASONS: Record<Reason, () => string> = {
   offline: () => t('Your AI is offline, so not all files can be gathered now.'),
-  timeout: () => t('The files did not come in time.'),
-  failed: () => t('The files could not be read.'),
+  timeout: () => t('The files didn’t come in time.'),
+  failed: () => t('The files couldn’t be read.'),
 };
 
 interface Failure {

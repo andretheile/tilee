@@ -717,7 +717,7 @@ describe('the photos tile', () => {
 
   it('without photos: an invitation, photos on their way, an empty album, an album that cannot be read', async (t) => {
     const cases = [
-      ['fresh', null, false, /^No album yet Connect an iCloud shared album .*whoever sees this tile sees the photos in it/],
+      ['fresh', null, false, /^Which photos do you want to see every day\? “Connect an album” .*whoever sees this tile sees the photos in it/],
       ['on their way', data({ photos: [], loading: true }), false, /^The photos are on their way The first ones appear in a moment\.$/],
       ['pictures not here yet', data(), false, /^The photos are on their way/],
       ['an empty album', data({ photos: [], album: { title: 'Summer', count: 0, readAt: '2026-11-27T08:00:00Z', problem: null } }), true, /^No photos in the album yet New ones appear here within half an hour\.$/],

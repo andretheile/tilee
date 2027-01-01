@@ -81,7 +81,7 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
           </p>
         )}
         <p role="status" className="share-hint">
-          {sent ? t('{name} has your wish. You hear when it is in the tile.', { name: owner }) : ''}
+          {sent ? t('{name} has your wish. You’ll hear when it is in the tile.', { name: owner }) : ''}
         </p>
         {wishes.length > 0 && (
           <section className="dialog-part" aria-labelledby={`${id}-yours`}>
@@ -111,7 +111,7 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
 
 /** How far a wish is, for whoever has it. */
 const FAR: Record<TileWish['state'], (name: string) => string> = {
-  open: (name) => t('{name} has not answered yet.', { name }),
+  open: (name) => t('{name} hasn’t answered yet.', { name }),
   taken: (name) => t('{name} is having it built.', { name }),
   in: () => t('It is in the tile.'),
   declined: (name) => t('{name} says: not now.', { name }),

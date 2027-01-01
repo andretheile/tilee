@@ -58,7 +58,8 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
     expect(empty).toContain('/tmp/board/builder/see/paint.png shows "paint" on a phone and on a computer, on the board and opened. It has no data yet');
     expect(empty).toMatch(/Computer, opened: nothing is drawn\n[^]*exit 1/);
     const { tile, width } = await picture();
-    expect(tile).toEqual([255, 255, 255]);
+    // The colour that a tile of this name has in the standard look.
+    expect(tile).toEqual([226, 214, 195]);
     expect(width).toBeGreaterThan(1500);
 
     await asAlice(world, 'PUT', '/api/data/paint', { colour: '#2060c0' });
@@ -110,7 +111,7 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
   });
 
   test('names what a person could not read, also in the dark and in the other language', async () => {
-    await workspace.sh(`echo '{ "version": 1, "mode": "auto" }' > theme.json`);
+    await workspace.sh(`echo '{ "version": 1, "mode": "auto", "style": "day" }' > theme.json`);
     await writes('widget.json', manifest({ en: { title: 'Paint' }, de: { title: 'Farbe' } }));
     await writes('index.html', `<!doctype html><style>.pale { color: #bbb; } .dark { color: #111; } .short { width: 90px; overflow: hidden; white-space: nowrap; } .day { width: 60px; overflow-wrap: anywhere; }</style>
 <p class="pale">4 open</p><p class="dark">Bins out</p><p class="short"></p><p class="day">Tue Physiotherapy</p>

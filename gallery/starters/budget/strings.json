@@ -12,8 +12,8 @@
     "categoryOver": "{name}: {spent} of {limit}, over the limit",
     "other": "Other",
     "recent": "This month",
-    "emptyTitle": "No budget yet",
-    "emptyText": "Add what you want to spend a month on groceries, eating out and the rest, then each expense as it happens.",
+    "emptyTitle": "How much may a month cost?",
+    "emptyText": "Say what you want to spend on groceries, eating out and the rest. Then enter each expense when it happens.",
     "emptyReadOnly": "Nothing here yet.",
     "addExpense": "Add expense",
     "editExpense": "Change expense",
@@ -38,7 +38,8 @@
     "deleteSure": "Delete for good?",
     "couldNotSave": "Could not save: {reason}",
     "nowAhead": "{name} ahead of pace: {percent} spent on day {day}",
-    "nowOver": "{name}: {amount} over budget"
+    "nowOver": "{name}: {amount} over budget",
+    "plan": "Plan the month"
   },
   "de": {
     "leftOf": "übrig von {budget}",
@@ -53,8 +54,8 @@
     "categoryOver": "{name}: {spent} von {limit}, über dem Limit",
     "other": "Sonstiges",
     "recent": "Diesen Monat",
-    "emptyTitle": "Noch kein Budget",
-    "emptyText": "Trag ein, was du im Monat für Lebensmittel, Essen gehen und den Rest ausgeben willst, und dann jede Ausgabe, wenn sie anfällt.",
+    "emptyTitle": "Was darf ein Monat kosten?",
+    "emptyText": "Sag, was du für Lebensmittel, Essen gehen und den Rest ausgeben willst. Dann trägst du jede Ausgabe ein, wenn sie anfällt.",
     "emptyReadOnly": "Hier steht noch nichts.",
     "addExpense": "Ausgabe eintragen",
     "editExpense": "Ausgabe ändern",
@@ -79,6 +80,7 @@
     "deleteSure": "Wirklich löschen?",
     "couldNotSave": "Nicht gespeichert: {reason}",
     "nowAhead": "{name} schneller als geplant: {percent} ausgegeben am {day}. Tag",
-    "nowOver": "{name}: {amount} über dem Budget"
+    "nowOver": "{name}: {amount} über dem Budget",
+    "plan": "Monat planen"
   }
 }

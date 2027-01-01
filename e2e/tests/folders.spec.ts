@@ -577,10 +577,10 @@ test("a tile of a folder whose file is broken: its line on the cover the page ma
   // The broken tile's line: its name and the sign, nothing of a page; the other lines have none.
   const owes = family.locator('.folder-line[data-line="owes"]');
   await expect(owes.locator('.folder-line-title')).toHaveText('owes');
-  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. The notifications say what.' })).toBeVisible();
+  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. Look in the notifications.' })).toBeVisible();
   await expect(family.locator('.folder-line[data-line="weather"] .folder-line-mark, .folder-line[data-line="linker"] .folder-line-mark')).toHaveCount(0);
   // The folder's bar carries the one mark; the other folder none.
-  await expect(family.getByRole('img', { name: 'Something is wrong with Family. The notifications say what.' })).toBeVisible();
+  await expect(family.getByRole('img', { name: 'Something is wrong with Family. Look in the notifications.' })).toBeVisible();
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // The notice says what.
   const panel = await openNotices(page);

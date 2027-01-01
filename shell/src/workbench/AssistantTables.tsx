@@ -20,15 +20,15 @@ const rightsText = (rights: readonly string[]) => rights.map((r) => RIGHTS[r]?.(
 const NOT_HELD: Record<string, () => string> = {
   gone: () => t('The table is no longer there.'),
   changed: () => t('The table is another one now than the one you allowed; the builder asks again.'),
-  not_a_table: () => t('It is not a plain table, so it cannot be opened.'),
-  has_rule: () => t('It has a rule, whose action would run with more rights, so it cannot be opened.'),
-  has_children: () => t('Tables are below it, which would be written through it, so it cannot be opened.'),
+  not_a_table: () => t('It isn’t a plain table, so it can’t be opened.'),
+  has_rule: () => t('It has a rule, whose action would run with more rights, so it can’t be opened.'),
+  has_children: () => t('Tables are below it, which would be written through it, so it can’t be opened.'),
   cascade: () => t('Another table changes with it; allow that table for the same too, or neither is opened.'),
   no_database: () => t('There is no database yet; it holds once there is one.'),
   database_starting: () => t('The database is starting; it holds once it is ready.'),
   over_allowance: () => t('Your space is full; the assistant writes nothing until there is room again.'),
-  failed: () => t('The change could not be applied.'),
-  invalid: () => t('The change could not be applied.'),
+  failed: () => t('The change couldn’t be applied.'),
+  invalid: () => t('The change couldn’t be applied.'),
 };
 
 const answerError = (error: unknown): string =>
@@ -48,7 +48,7 @@ export function AssistantTables() {
       <h3 className="settings-heading">{t('Tables the assistant may write')}</h3>
       {unconfirmed && (
         <p className="field-hint" role="status" data-unconfirmed="">
-          {t('Your AI has not confirmed the last change yet; it takes effect once it is back.')}
+          {t('Your AI hasn’t confirmed the last change yet; it takes effect once it is back.')}
         </p>
       )}
       {error && (
@@ -130,7 +130,7 @@ function Question({ grant, busy, act }: GrantProps) {
       {facts && ((facts.rules ?? 0) > 0 || (facts.children?.length ?? 0) > 0 || (facts.kind && facts.kind !== 'table')) && (
         <p className="database-kept-warning">
           <WarningIcon size={13} />
-          <span>{t('This table has a rule, tables below it, or is not a plain table: it would not be opened.')}</span>
+          <span>{t('This table has a rule, tables below it, or isn’t a plain table: it wouldn’t be opened.')}</span>
         </p>
       )}
       <div className="database-grant-actions">

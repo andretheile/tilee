@@ -150,7 +150,7 @@ export function Wall() {
       {signedIn === 'signed-in' ? oldSince !== null && <Old since={oldSince} /> : <ReachBanner />}
       {signedIn === 'signed-out' && (
         <p className="wall-signed-out" role="status">
-          {t('This screen is not signed in. Somebody has to sign in here, then it shows the board again.')}
+          {t('This screen is signed out. Sign in here to see the board again.')}
         </p>
       )}
       {open && !black && <WayOut awake={awake} onClose={() => setOpen(false)} />}

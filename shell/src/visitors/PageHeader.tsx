@@ -33,7 +33,7 @@ export function PageHeader({ page, full, connection }: { page: AccountPage; full
         <h1 className="page-name">
           {owner.name} <span className="page-handle">@{owner.handle}</span>
           {owner.kind === 'page' && (
-            <span className="page-kind" title={t('This page stands for a thing, managed by people on this server')}>
+            <span className="page-kind" title={t('This page belongs to a project or a thing. People on this server look after it.')}>
               <FlagIcon size={11} />
               {t('Page')}
             </span>

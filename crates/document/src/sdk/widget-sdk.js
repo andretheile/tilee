@@ -139,25 +139,36 @@
      at the end of the list a spacer lifts the last row clear of the fade. */
   .t-fade { mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); }
   .t-fade::after { content: ''; display: block; height: 18px; }
+  /* A tile with nothing in it yet asks what it would like to know. Under the question stands its own form, still blank
+     (t-blank: rows, boxes and lines as they will be, each <i> a line to write on), and one button. */
   .t-empty {
-    flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px;
-    text-align: center; color: var(--board-muted);
+    flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+    text-align: start; color: var(--board-muted);
   }
-  .t-empty strong { color: var(--board-fg); font-weight: 600; }
+  .t-empty strong { flex: none; color: var(--board-fg); font-weight: 600; }
+  .t-empty > .t-button { flex: none; margin-top: auto; }
+  .t-empty > .t-button:not(.t-primary) { color: var(--board-fg); }
+  /* What has no room for the whole of it begins a column of its own, outside of what shows: no row is cut. */
+  .t-blank { flex: 1 1 0; align-self: stretch; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; overflow: hidden; }
+  .t-blank > * { flex: none; box-sizing: border-box; width: 100%; }
+  .t-blank i { display: block; height: 0; border-top: 1.5px solid color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); }
+  :root[data-read-only] .t-blank, :root[data-read-only] .t-empty > .t-button, :root[data-view='open'] .t-blank { display: none; }
   /* In a frame of one line the empty title stays on that line and ends with an ellipsis. */
   @media (max-height: 100px) {
     .t-figure { font-size: 22px; }
     .t-lead { font-size: var(--t-l); }
-    .t-empty { grid-template-columns: minmax(0, 1fr); }
-    .t-empty strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-blank, .t-empty > .t-button { display: none; }
+    .t-empty { justify-content: center; }
+    .t-empty strong { display: block; max-width: 100%; font-size: var(--t-m); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
-  .t-empty svg {
+  .t-empty > svg {
     width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
     stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
   }
-  /* Opened, an empty tile says so in the upper third of its sheet, not in the middle of it. */
-  :root[data-view='open'] .t-empty { flex: none; margin: 15vh auto 0; max-width: 32em; gap: 8px; }
-  :root[data-view='open'] .t-empty svg { width: 48px; height: 48px; }
+  /* Opened, the question stands at the top, where the tile's contents will begin. */
+  :root[data-view='open'] .t-empty { flex: none; margin: 8px 0 0; max-width: 32em; }
+  :root[data-view='open'] .t-empty > .t-button { margin-top: 4px; }
+  :root[data-view='open'] .t-empty > svg { width: 48px; height: 48px; }
   /* <pages> */
   /* An opened tile with pages of its own: its menu, and beside it the page. On a phone the menu is a list behind
      the page's name (.t-where, which the SDK adds). */
@@ -1780,6 +1791,7 @@
         if (state.initialized) return;
         state.initialized = true;
         state.readOnly = message.readOnly === true;
+        if (state.readOnly) root.setAttribute('data-read-only', '');
         receiveLook(message.look);
         receiveTheme(message.theme);
         // Given only where the tile knows its people; listeners hear it after the data.

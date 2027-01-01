@@ -268,7 +268,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   const german = dialog.getByLabel('What the project run_sync is for, in German (optional)');
   await expect(en).toHaveValue(OWN_PURPOSE);
   await expect(german).toHaveValue('');
-  await expect(purpose).toContainText('In English: everyone who takes this tile reads it before they say yes to the project.');
+  await expect(purpose).toContainText('In English. Everyone who takes this tile reads it before they allow the project.');
   await dialog.getByTestId('everyone-consent').locator('input').check();
   // Without English it cannot be proposed.
   const button = dialog.getByRole('button', { name: 'Propose it for everyone' });
@@ -295,7 +295,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
     const row = settings.locator('.proposal-row').filter({ hasText: owner.handle });
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = settings.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-project')).toHaveText('It runs the project run_sync, which the gallery does not have: projects/run_sync/ goes with it, version 1.');
+    await expect(opened.getByTestId('proposal-project')).toHaveText('It runs the project run_sync, which the gallery doesn’t have: projects/run_sync/ goes with it, version 1.');
     await expect(opened.getByTestId('proposal-project-files').locator('details.code-file summary code')).toHaveText(['projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json', 'job.py', 'refresh.py', 'projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await shot(settings, 'admin-proposal-files');

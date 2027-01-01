@@ -4,7 +4,6 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useAction } from '../parts/action.ts';
-import { WithHint } from '../parts/Hint.tsx';
 import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
 import type { AccountUser, NotesFromOthers, ShownToPerson } from '../server/index.ts';
@@ -76,11 +75,9 @@ function ShownToMe({ now: { offers, from, never }, busy, onLook, onNo, onOpen, o
   const headingId = useId();
   return (
     <section className="sub-section notes-shared" aria-labelledby={headingId} data-testid="notes-shown-me">
-      <WithHint about={t('Notes others show you')} hint={(offers.length > 0 || from.length > 0) && t('Pages of what their assistant knows, as far as they show you them. Only to look.')}>
-        <h2 className="sub-heading" id={headingId}>
-          {t('Notes others show you')}
-        </h2>
-      </WithHint>
+      <h2 className="sub-heading" id={headingId}>
+        {t('Notes others show you')}
+      </h2>
       {offers.map(({ owner, pages }) => (
         <div key={owner.handle} className="notes-shared-person" data-owner={owner.handle}>
           <Person who={owner} />
@@ -132,11 +129,9 @@ function ShownByMe({ mine, busy, onStop }: { mine: readonly ShownToPerson[]; bus
   const headingId = useId();
   return (
     <section className="sub-section notes-shared" aria-labelledby={headingId} data-testid="notes-i-show">
-      <WithHint about={t('Notes you show others')} hint={t('Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.')}>
-        <h2 className="sub-heading" id={headingId}>
-          {t('Notes you show others')}
-        </h2>
-      </WithHint>
+      <h2 className="sub-heading" id={headingId}>
+        {t('Notes you show others')}
+      </h2>
       {mine.map((person) => (
         <div key={person.handle} className="notes-shared-person" data-reader={person.handle}>
           <Person who={person}>

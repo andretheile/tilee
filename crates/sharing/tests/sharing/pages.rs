@@ -442,6 +442,8 @@ async fn a_link_shows_one_tile_and_names_nobody() {
     // What is behind her tiles stays on her own board.
     let mut theme = hub.does("anna", "GET", "/api/board?view=published", NOTHING).await["theme"].clone();
     theme["background"] = json!({ "kind": "none" });
+    // Her tile keeps its colour there, without its name.
+    theme["paints"] = json!({ "of": { "": 1 } });
     assert!(shown["url"].as_str().unwrap().contains("/p/"));
     assert_eq!(
         shown,
