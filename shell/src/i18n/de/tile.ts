@@ -304,6 +304,6 @@ export const tile = {
   'Ask the others…': 'Die anderen fragen …',
   'A question wasn’t opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.':
     'Eine Frage wurde nicht geöffnet. Das Board öffnet eine nur direkt nachdem die Person, die hinschaut, in dieser Kachel geklickt, getippt oder geschrieben hat. Frag als Antwort auf das, was sie tut, in einem click- oder submit-Handler.',
-  'Wish for a change…': 'Änderung wünschen …',
+  'Request a change…': 'Änderung wünschen …',
   'Tell its owner what should be different': 'Sag, wem sie gehört, was anders werden soll',
 } as const satisfies Record<string, string>;

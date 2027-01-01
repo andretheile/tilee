@@ -254,10 +254,7 @@ mod tests {
         let mut one = ask();
         one.change = Some(carried(&change(serde_json::json!({ "who": "$name" })), "x"));
         let said = question(&one, How::Reminded, De).unwrap().text;
-        assert_eq!(
-            said,
-            "Erinnerung. Anna fragt: Who can drive?\n\nKachel „Rides“ von Anna. Anna sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel."
-        );
+        assert_eq!(said, "Erinnerung. Anna fragt: Who can drive?\n\nKachel „Rides“ von Anna. Anna sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.");
     }
 
     #[test]
