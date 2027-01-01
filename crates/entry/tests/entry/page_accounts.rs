@@ -62,7 +62,7 @@ async fn a_person_makes_one_and_is_its_owner() {
 
     let renamed = anna.asks("PATCH", "/api/page-accounts/garden", json!({ "name": "Our garden" })).await;
     assert_eq!((renamed.status, &renamed.body["name"]), (200, &json!("Our garden")));
-    assert_eq!(anna.asks("PATCH", "/api/page-accounts/garden", json!({ "name": "\u{202e}x" })).await.code(), "invalid_body");
+    assert_eq!(anna.asks("PATCH", "/api/page-accounts/garden", json!({ "name": "\u{202e}x" })).await.code(), "invalid_name");
     assert_eq!(world.finds::<String>("SELECT name FROM users WHERE handle = 'garden'"), "Our garden");
 }
 

@@ -130,9 +130,9 @@ export const board = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   'Back to the board: {title}': 'Zurück zum Board: {title}',
   // --- Settings: Look ------------------------------------------------------------------------------
-  'In this look the day stands at the top left. What it covers moves down.': 'In diesem Aussehen steht der Tag oben links. Was er verdeckt, rückt nach unten.',
+  'In this look the day stands at the top left. What it covers moves down.': 'In diesem Look steht der Tag oben links. Was er verdeckt, rückt nach unten.',
   'Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
-    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Stile auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
+    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Looks auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
   // --- /welcome, the first visit -------------------------------------------------------------------
   'The private place on the server where your AI builds your board. This usually takes less than a minute.':
     'Der private Ort auf dem Server, an dem deine KI dein Board baut. Das dauert meist weniger als eine Minute.',

@@ -358,7 +358,7 @@ test('the agent settings show the agent that answers the chat, follow it, and ke
   await choose('codex');
   await openSetting(page, 'Look');
   const dialog = page.locator('dialog.settings-dialog');
-  await openSetting(dialog.page(), 'Models and internet');
+  await openSetting(dialog.page(), 'Models');
   const picker = dialog.getByRole('combobox', { name: 'For', exact: true });
   await expect(picker).toHaveValue('codex');
   await expect(dialog.getByRole('list', { name: 'Models of ChatGPT' })).toBeVisible();

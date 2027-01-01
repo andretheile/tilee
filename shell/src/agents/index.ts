@@ -2,8 +2,9 @@
 // model and how much internet it runs. Every area may know them: which one answers, and what that one can do now.
 
 export { agentOf, agents, chooseAgent, isOffered, models, resumeAgent, setModel } from './agents.ts';
-export { AgentSettings } from './AgentSettings.tsx';
 export { AgentsPanel } from './AgentsPanel.tsx';
+export { InternetHint, InternetSettings } from './Internet.tsx';
+export { ModelSettings, ModelsHint } from './ModelSettings.tsx';
 export { InstallButton, InstallStep } from './Program.tsx';
 export { beginAtOnce, beginLogin, chooseForLater, closeLogin, hasEnded, runs, startLogin, useSignIn, signIn, whenConnected, type LoginView } from './sign-in.ts';
 export { atText, availability, canRun, deadlines, STAY_LABELS, untilText, type Availability } from './availability.ts';

@@ -119,8 +119,8 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The page switched off in the settings: the open page says there is none, like an unknown handle.
-  await openSetting(alice.page, 'Page settings');
-  const settings = alice.page.getByRole('dialog', { name: 'Page settings' });
+  await openSetting(alice.page, 'Your page');
+  const settings = alice.page.getByRole('dialog', { name: 'Your page' });
   await expect(settings.getByRole('switch', { name: 'Show my page' })).toBeChecked();
   await settings.getByRole('switch', { name: 'Show my page' }).uncheck();
   await expect(stranger.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
@@ -300,7 +300,7 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
 
   // The button opens the page settings, where the page is switched on.
   await off.getByRole('link', { name: 'Open page settings' }).click();
-  const settings = alice.page.getByRole('dialog', { name: 'Page settings' });
+  const settings = alice.page.getByRole('dialog', { name: 'Your page' });
   await expect(settings.getByRole('switch', { name: 'Show my page' })).not.toBeChecked();
   await settings.getByRole('switch', { name: 'Show my page' }).check();
   await expect(settings.getByRole('switch', { name: 'Show my page' })).toBeChecked();

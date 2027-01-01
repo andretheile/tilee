@@ -539,6 +539,7 @@ const fn page_of(place: Place) -> &'static str {
         Place::Workspace => "/settings/workspace",
         Place::Connectors => "/settings/connectors",
         Place::Address => "/settings/e-mail-address",
+        Place::Password => "/settings/password",
         Place::Passkeys => "/settings/passkeys",
         Place::SignIns => "/settings/sign-ins",
         Place::PageAccounts => "/settings/page-accounts",

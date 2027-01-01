@@ -139,9 +139,9 @@ test('switched off, the person works with the assistant only, without a reload; 
     await page.getByLabel('Message to the assistant').press('Enter');
     await expect(panel.getByText('Nothing is on your list today.')).toBeVisible();
 
-    // Models and internet: no row for the builder.
-    await openSetting(page, 'Models and internet');
-    const models = page.getByRole('dialog', { name: 'Models and internet' });
+    // Models: no row for the builder.
+    await openSetting(page, 'Models');
+    const models = page.getByRole('dialog', { name: 'Your AI' });
     await expect(models.locator('.model-rows')).toBeVisible();
     await expect(models.locator('.model-rows')).not.toContainText('Builder');
     await models.getByRole('button', { name: 'Close', exact: true }).click();

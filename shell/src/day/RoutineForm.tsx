@@ -240,7 +240,7 @@ function InternetField({ internet, routineLevel, levelNote, onChange }: Internet
   const level = internet || routineLevel;
   const note = level && levelNote(level);
   return (
-    <Field label={t('Internet for this routine')} hint={t('Your level for routines is in {place}.', { place: settingsPlace('agent') })}>
+    <Field label={t('Internet for this routine')} hint={t('Your level for routines is in {place}.', { place: settingsPlace('internet') })}>
       {(id) => (
         <>
           <select id={id} className="input" value={internet} onChange={(e) => onChange(e.target.value as InternetLevel | '')}>

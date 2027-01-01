@@ -27,7 +27,7 @@ toBoard.fill({ showTile, putOnBoard });
 const loadSettings = chunk(() => import('./settings.tsx'));
 
 /** The settings window; its frame alone until the rest is there. */
-function Settings(props: Omit<SettingsWindowProps, 'contents' | 'frame'>) {
+function Settings(props: Omit<SettingsWindowProps, 'contents' | 'frame' | 'onAsk'>) {
   const { part, failed, retry } = useChunk(loadSettings);
   return (
     <SettingsFrame onClose={props.onClose}>
@@ -57,7 +57,7 @@ export function BoardPage({ board, tokens }: Props) {
       {settings && (
         <Settings
           board={board}
-          asked={settings.entry}
+          asked={settings.at}
           focus={focus}
           onChoose={openSettings}
           onClose={closeSettings}

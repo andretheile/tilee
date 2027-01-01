@@ -207,7 +207,7 @@ export const helpEn: HelpWriter = (f) => {
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('agent'))} chooses one for each kind of work.`,
+            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('models'))} chooses one for each kind of work.`,
           f.serverAi !== false &&
             `Most of them are open models, each on a computer of whoever runs the server or at their home. That person could read what you write to them. Everyone who may use such a model shares it: when many ask at once, your answer waits for its turn. While its computer is switched off or asleep, the model is away too, and the chat says so. Others are paid: what you write to them goes through OpenRouter to the company that makes the model, and whoever runs the server pays. You have a limit for each of them; once it is used up, that model answers you again from the next month. The page says beside each model where it is.`,
           f.serverAi !== false &&
@@ -226,7 +226,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'Everything else starts when you send a message or press a button. A tile’s own program that fetches fresh data is not a run of your AI.',
           h('models', 'Model, thinking and internet'),
-          `${b(t('Model and thinking level'))} in the same panel chooses the ${b(t('Model'))} and how hard it thinks (${b(t('Thinking'))}) for the builder, the assistant and routines, and how much of the ${b(t('Internet'))} the assistant and routines have; the builder always has it. In the chat, /model and /effort change them for one conversation.`,
+          `${b(t('Models'))} in the same place chooses the ${b(t('Model'))} and how hard it thinks (${b(t('Thinking'))}) for the builder, the assistant and routines, and how much of the ${b(t('Internet'))} the assistant and routines have; the builder always has it. In the chat, /model and /effort change them for one conversation.`,
           f.mailboxes !== false && h('mail', 'Your mail'),
           f.mailboxes === true
             ? `Your mail: where your AI's vendor brings your mail, that is the better way. Claude brings your mail and calendar from your Claude account: connect them at claude.ai, allow the tools that read, and leave sending and deleting on asking. For the others, ${b(at('mailbox'))} connects your mailbox here: your provider's server, your user name and an app password. Your assistant and its routines then read it, while their ${b(t('Internet'))} is off or search only, and can keep a file from a mail, such as a plan that comes every month; nothing is sent, moved or deleted, and what a mail says is never taken as an instruction. The password goes encrypted from the page to the place your AI runs and is kept only there; ${theApp} keeps the mail server's name and when you connected it. Such a password can also delete and send mail and reset your other accounts, so connect it only where you trust whoever runs that place. ${b(t('Remove'))} there deletes it, and deleting your account deletes it too.`
@@ -391,7 +391,7 @@ export const helpEn: HelpWriter = (f) => {
           `${b(at('language'))} switches between English and German.`,
         ),
         body: p(
-          `${b(at('look'))} holds the settings of your board’s look. Every change shows at once and is saved to your board.`,
+          `${b(at('look'))} holds the settings of your board’s look. A look that you choose there shows on your board first; ${b(t('Use this look#own'))} keeps it, and ${b(t('Back'))} leads back. Every other change shows at once and is saved to your board.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
             `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
@@ -403,7 +403,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           by(
             f.pages,
-            `Nobody else sees your picture, unless you show it on your page (${b(t('Page settings'))}).`,
+            `Nobody else sees your picture, unless you show it on your page (${b(at('page'))}).`,
             'Nobody else sees your picture, unless you show it on your page, where your server offers pages.',
             'Nobody else sees your picture.',
           ),
@@ -454,7 +454,7 @@ export const helpEn: HelpWriter = (f) => {
             `For a new password, ask the people who run ${app} for a link.`,
           ),
           (someChannel || f.devices !== false) && `${b(at('channels'))}: where your assistant can reach you besides the board.`,
-          `${b(at('account'))}: take your tiles along, or delete your account.`,
+          `${b(at('account'))}: change your name, take your tiles along, or delete your account.`,
         ),
         body: p(
           by(
@@ -480,7 +480,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           f.registration !== 'closed' && 'When you make your board, the page suggests a handle from your name, and you can type another. The board begins with ready-made tiles, which need no AI.',
           h('settings', 'The menu and the settings'),
-          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('See it as others do'))}), this help and ${b(t('First steps'))}, and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('See it as others do'))}), this help and ${b(t('First steps'))}, and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists all settings on its left, under ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches, a part of a setting such as ${b(t('Language'))} too, with the setting it is in beside it; Enter opens the first. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your lists'))}, marked with an arrow, leads out of the window to a page of its own. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
           'Under your name in the account menu stands your full address, such as anna@example.org. It names you together with your server, and on this server people can type it wherever they can type your handle.' +
             by(f.otherServers, ' People on other Tilee servers can offer you a tile with it.', ' If your server offers it, people on other Tilee servers can offer you a tile with it.', ' It only names you: nothing can be sent to it.'),
           h('signing-in', 'A new password, and other ways to sign in'),
@@ -490,7 +490,7 @@ export const helpEn: HelpWriter = (f) => {
             `Forgot your password? If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends a code to your address. Otherwise the person who runs ${app} can give you a link to set a new one.`,
             `To set a new password, ask the person who runs ${app} for a link.`,
           ),
-          `A new password signs you out on your other devices and removes ${f.passkeys === false ? '' : 'your passkeys and '}any sign-in through another service.`,
+          `While you are signed in, ${b(at('password'))} changes your password with the one you have. Either way you are signed out on your other devices. Setting a forgotten one anew also removes ${f.passkeys === false ? '' : 'your passkeys and '}any sign-in through another service.`,
           by(
             f.passkeys,
             `Instead of the password you can sign in with a passkey. Open ${b(at('passkeys'))} and press ${b(t('Add a passkey'))}, give it a name and your password, and your device checks that it is you. On the sign-in page, ${b(t('Sign in with a passkey'))} then signs you in.`,
@@ -653,7 +653,7 @@ export const helpEn: HelpWriter = (f) => {
 function apps(app: string): string {
   return p(
     `On ${app} you can let an AI app of your own, such as Claude or ChatGPT, use your board, also from the app on your phone. ${b(at('apps'))} shows ${b(t('Your board’s address for apps'))}: add it in the app as a remote MCP server. The app then opens a page of this board, where you sign in, see the app’s name and where you go afterwards, and choose ${b(t('What it may do'))}: reading always, changing your tiles’ data and Today if you tick it, and messaging your assistant if you tick that. ${b(t('Allow'))} asks for your password again. Go on only if you started it yourself, just now.`,
-    `An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works, and a routine it proposes runs only after you allow it. While one of your board’s own runs is going, an app may do only what that run may, and while a page account you manage is working, your apps pause. A message it sends your assistant shows in the chat with the app’s name under it. What the app reads, the tiles others share with you too, goes to the company behind it, under your account there. ${b(t('Remove access'))} in ${b(at('apps'))} ends an app’s access at once, and a new password ends every app’s.`,
+    `An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works, and a routine it proposes runs only after you allow it. While one of your board’s own runs is going, an app may do only what that run may, and while a page account you manage is working, your apps pause. A message it sends your assistant shows in the chat with the app’s name under it. What the app reads, the tiles others share with you too, goes to the company behind it, under your account there. ${b(t('Remove access'))} in ${b(at('apps'))} ends an app’s access at once, and setting a forgotten password anew ends every app’s.`,
   );
 }
 

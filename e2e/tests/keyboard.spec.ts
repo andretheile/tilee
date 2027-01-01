@@ -921,7 +921,7 @@ test('on a page and a public link: a visitor not signed in uses another account\
 test('Settings opened at an entry by its address: that entry is the chosen one and has the focus, not the first entry', async ({ world }) => {
   const { page } = await person(world, 'tabs-');
   for (const [slug, name] of [
-    ['your-name-in-tiles', 'Your name in tiles'],
+    ['account', 'Your account'],
     ['secrets', 'Keys and passwords'],
     ['messages', 'Notifications'],
   ] as const) {

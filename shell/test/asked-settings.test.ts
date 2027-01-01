@@ -75,9 +75,10 @@ describe('the pages of the settings', () => {
   it('have the names an agent knows them by', () => {
     const all = [...vector.pages, ...vector.neverNamed];
     for (const page of all) {
-      const entry = settingsOfPath(`/settings/${page}`)?.entry ?? null;
-      expect(entry, page).not.toBeNull();
-      expect(settingsPath(entry)).toBe(`/settings/${page}`);
+      const at = settingsOfPath(`/settings/${page}`)?.at ?? null;
+      expect(at, page).not.toBeNull();
+      // The lists are a page of their own, and the name in tiles stands on it: their addresses here lead there.
+      expect(settingsPath(at!)).toBe(at === 'lists' ? '/lists' : at === 'people' ? '/lists#your-name-in-tiles' : `/settings/${page}`);
     }
     // And there is none that neither list has: a new page is to be named there, or left out on purpose.
     const source = fs.readFileSync(new URL('../src/words/settings-place.ts', import.meta.url), 'utf8');

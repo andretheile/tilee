@@ -1,4 +1,4 @@
-// Settings, "Passkeys": add one with the password, name it, remove it after asking.
+// Settings, Signing in, "Passkeys": add one with the password, name it, remove it after asking.
 
 import { useState } from 'react';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
@@ -29,7 +29,6 @@ function suggestedName(): string {
   return system || browser || t('My passkey');
 }
 
-/** Settings, "Passkeys". */
 export function PasskeysSettings() {
   const { value: list, error } = useLoaded(passkeys);
   if (!list) return error ? <p className="share-hint settings-body">{passkeyErrorText(error)}</p> : <LoadingRows />;
@@ -213,7 +212,7 @@ function AddPasskey() {
         })();
       }}
     >
-      <h3 className="settings-heading">{t('Add a passkey')}</h3>
+      <h4 className="settings-heading">{t('Add a passkey')}</h4>
       <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
         {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>

@@ -138,7 +138,7 @@ async fn set_mail(State(channels): State<Channels>, caller: Caller, sent: Body<M
             return Ok(Link::delete(everyone, account, Channel::Mail)?);
         }
         if everyone.address(account)?.is_none() {
-            return Err(Refusal::conflict("no_address", "confirm an e-mail address for your account first, in Settings, E-mail address"));
+            return Err(Refusal::conflict("no_address", "confirm an e-mail address for your account first, in Settings, Signing in"));
         }
         Link::make(everyone, account, Channel::Mail)?;
         if let Some(assistant) = assistant {

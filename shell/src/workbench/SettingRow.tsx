@@ -3,34 +3,28 @@
 // a field. Under a switch for health data stands the platform's sentence about it.
 
 import { useId, type ReactNode } from 'react';
-import { navigate, SETTINGS_ENTRY } from '../parts/hooks.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import type { ProjectSetting } from '../server/index.ts';
-import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../words/settings-place.ts';
+import { settingsPath, settingsPlace } from '../words/settings-place.ts';
 import { changeLine, packageWords, settingName } from './setting-words.ts';
-
-/** Opens the settings at an entry: in place where the window is open, else as the window. */
-function openSettingsAt(entry: ShownEntry): void {
-  if (settingsOfPath(window.location.pathname) !== null) navigate(settingsPath(entry), { replace: true, state: window.history.state, scroll: false });
-  else navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
-}
 
 /** The account's value, and where it is changed. */
 function AccountLine({ type, value }: ProjectSetting) {
   const zone = type === 'time_zone';
-  const entry: ShownEntry = zone ? 'timezone' : 'language';
+  const spot = zone ? 'timezone' : 'language';
   return (
     <p className="project-setting-account" data-testid="project-setting-account">
       <span>{t('Your account’s: {value}', { value: zone ? value.replace(/_/g, ' ') : (LANGUAGE_NAMES[value as Language] ?? value) })}</span>{' '}
       <a
-        href={settingsPath(entry)}
+        href={settingsPath(spot)}
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          openSettingsAt(entry);
+          openSettings(spot);
         }}
       >
-        {t('Change it in {place}', { place: settingsPlace(entry) })}
+        {t('Change it in {place}', { place: settingsPlace(spot) })}
       </a>
     </p>
   );

@@ -78,7 +78,8 @@ function Origin({ look: { by, gallery, after } }: { look: GalleryLook }) {
 function TryIt({ look, titleId }: { look: GalleryLook; titleId: string }) {
   const { board, theme } = useSurroundings();
   const has = asItIs(look);
-  const trying = useTriedLook(board)?.name === (has?.name ?? look.id);
+  const tried = useTriedLook(board);
+  const trying = tried !== null && 'name' in tried && tried.name === (has?.name ?? look.id);
   if (has && theme.look === has.name) {
     return (
       <p className="look-worn">

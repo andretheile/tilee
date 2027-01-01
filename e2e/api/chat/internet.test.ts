@@ -399,7 +399,7 @@ describe('/web', () => {
     expect(await command('/web')).toBe(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
     expect(await command('/web off')).toBe(`The assistant now has “off”. ${INTERNET_LEVEL_TEXT.off}`);
     expect((await models()).internet.assistant).toBe('off');
-    expect(await command('/web SITES')).toMatch(/^The assistant now has “sites”\. .+ Your list of sites is empty: add sites in Settings, Models and internet\.$/);
+    expect(await command('/web SITES')).toMatch(/^The assistant now has “sites”\. .+ Your list of sites is empty: add sites in Settings, Your AI\.$/);
     await setInternet({ sites: ['example.org'] });
     expect(await command('/web')).toMatch(/^The assistant has “sites”\. .+ Levels: off, search, sites, open\.$/);
     expect(await command('/web everything')).toBe('“everything” is not a level. Levels: off, search, sites, open.');

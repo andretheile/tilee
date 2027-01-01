@@ -57,7 +57,6 @@ export const agents = {
   'Prefer a terminal? On your computer, in the AI\'s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI\'s user> --workdir /home/<the AI\'s user> workspace <its command>.':
     'Lieber ein Terminal? Auf deinem Computer, im eigenen Ordner der KI und nie in /workspace: docker compose -f compose.workspace.yaml exec --user <Benutzer der KI> --workdir /home/<Benutzer der KI> workspace <ihr Befehl>.',
   'Prefer a terminal? Your administrator can open one for you.': 'Lieber ein Terminal? Dein Admin kann eins für dich öffnen.',
-  'Model and thinking level': 'Modell und Denkstufe',
   'Connect this AI first.': 'Verbinde diese KI zuerst.',
   // --- Agents: a program that the person has put here (Program.tsx) --------------------------------
   '{agent} works through {program}, a program from {vendor} that is not here yet. Installing gets it straight from {vendor}, unchanged and for you alone.':

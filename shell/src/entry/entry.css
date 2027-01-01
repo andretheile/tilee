@@ -306,12 +306,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 4px 0 6px;
+  margin: 0 0 10px;
   overflow-wrap: anywhere;
-}
-
-.address-panel .auth-form {
-  margin-top: 4px;
 }
 
 .auth-card-wide .md {

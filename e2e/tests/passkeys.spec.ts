@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import { newBrowserContext, nthMail, registered, startMailHub, type MailHub } from '../support/mail.ts';
+import { settingsEntry } from '../support/menu.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
 
@@ -74,8 +75,8 @@ async function addPasskey(page: Page, name: string): Promise<void> {
   await page.goto('/settings/passkeys');
   const settings = page.getByTestId('passkeys-settings');
   await expect(settings).toBeVisible();
-  // Opened at its entry by the address, that entry has the focus.
-  await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Passkeys', exact: true })).toBeFocused();
+  // Opened at a part of an entry by the address, that part has the focus.
+  await expect(page.getByRole('dialog', { name: 'Signing in' }).getByRole('region', { name: 'Passkeys' })).toBeFocused();
   await settings.getByRole('button', { name: 'Add a passkey' }).click();
   await settings.getByLabel('Name of the passkey').fill(name);
   await settings.getByLabel('Your password').fill(PASSWORD);
@@ -283,11 +284,13 @@ test('a server without passkeys offers none: no button, no autofill, no challeng
   expect(asked).toEqual([]);
 });
 
-test('/settings/passkeys opens the settings at Look where passkeys are off, and no Passkeys entry is there', async ({ world }) => {
+test('/settings/passkeys opens Signing in where passkeys are off, and nothing there or in the search speaks of them', async ({ world }) => {
   const { page } = await world.user('nopk');
   await page.goto('/settings/passkeys');
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: 'Look', level: 2 })).toBeVisible();
-  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Passkeys' })).toHaveCount(0);
+  await expect(dialog.getByRole('heading', { name: 'Signing in', level: 2 })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/signing-in$/);
+  await expect(dialog.getByRole('heading', { name: 'Passkeys' })).toHaveCount(0);
+  await expect(await settingsEntry(page, 'Passkeys')).toHaveCount(0);
   await expect(page.getByTestId('passkeys-settings')).toHaveCount(0);
 });

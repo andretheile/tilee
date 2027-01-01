@@ -120,7 +120,7 @@ for (const [kind, viewport, touch] of [
     await page.getByRole('button', { name: touch ? 'Back to the board' : 'Close the chat' }).click();
     await openSetting(page, 'Look');
     const settings = page.locator('dialog.settings-dialog');
-    await openSetting(settings.page(), 'Models and internet');
+    await openSetting(settings.page(), 'Models');
     expect(await readHint(settings, 'Internet')).toContain(
       'GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.',
     );

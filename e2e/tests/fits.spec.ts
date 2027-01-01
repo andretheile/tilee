@@ -66,7 +66,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
   await expect(line).toHaveCount(0);
   await card.getByRole('button', { name: 'Watch this' }).click();
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('watches this: Every match has four cars. You find it in Settings, What must fit.');
+  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('watches this: Every match has four cars. You find it in Settings, Rules and instructions, What must fit.');
   await page.keyboard.press('Escape');
   await expect(line).toContainText('2 matches: too few cars');
 

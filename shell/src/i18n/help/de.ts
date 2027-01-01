@@ -198,7 +198,7 @@ export const helpDe: HelpWriter = (f) => {
           `${f.serverAi ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, der KI dieses Servers, wenn dein Konto sie nutzen darf, oder mit deiner eigenen KI` : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner`}, etwa Claude oder ChatGPT, angemeldet mit deinem eigenen Abo oder Schlüssel. Deine KI tut, was der Builder und der Assistent im Chat tun. Sie hat einen eigenen Ort auf dem Server oder auf deinem Computer, an dem auch die Skripte deiner Kacheln laufen.`,
           `${f.serverAi ? 'Ohne eine von beiden' : 'Solange du keine verbindest,'} hat dein Board keinen Builder, keinen Assistenten und keine Routinen.`,
           h('connecting', 'Deine KI verbinden'),
-          `Am schnellsten geht es mit ${b(t('First steps'))} auf deinem Board. Nach den Fragen zu deinen ersten Kacheln und deinem Aussehen kannst du unter ${b(t('Connect your AI'))} die KI wählen, die du schon nutzt, und machst weiter, etwa mit ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
+          `Am schnellsten geht es mit ${b(t('First steps'))} auf deinem Board. Nach den Fragen zu deinen ersten Kacheln und deinem Look kannst du unter ${b(t('Connect your AI'))} die KI wählen, die du schon nutzt, und machst weiter, etwa mit ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
             f.managedOnRequest,
             'Der Server richtet dann den Ort für deine KI ein; das dauert etwa eine Minute. ',
             'Hat deine KI noch keinen Ort, an dem sie läuft, steht dort zuerst, wie dein Server einen anbietet. ',
@@ -209,7 +209,7 @@ export const helpDe: HelpWriter = (f) => {
           `Sind mehrere angemeldet, wählt ${b(t('Chat'))} im selben Fenster die KI, die im Chat antwortet. ${b(t('Pause'))} pausiert eine KI für eine Weile: Der Chat und die Routinen warten.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'Dieser Server hat auch eine eigene KI' : 'Manche Server haben auch eine eigene KI'}, ${b('Server AI')}. Sie braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto sie nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet sie von selbst im Chat, bis du eine eigene KI verbindest. Sie hat ein Modell oder mehrere, und du siehst die, die dein Konto nutzen darf; bei mehreren wählst du unter ${b(at('agent'))} für jede Art von Arbeit eines aus.`,
+            `${f.serverAi ? 'Dieser Server hat auch eine eigene KI' : 'Manche Server haben auch eine eigene KI'}, ${b('Server AI')}. Sie braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto sie nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet sie von selbst im Chat, bis du eine eigene KI verbindest. Sie hat ein Modell oder mehrere, und du siehst die, die dein Konto nutzen darf; bei mehreren wählst du unter ${b(at('models'))} für jede Art von Arbeit eines aus.`,
           f.serverAi !== false &&
             `Die meisten sind offene Modelle, jedes auf einem Computer der Betreiber des Servers, vielleicht bei ihnen zu Hause. Sie könnten lesen, was du dort schreibst. Alle, die so ein Modell nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Ist sein Computer ausgeschaltet oder im Ruhezustand, ist auch das Modell nicht da, und der Chat sagt es dir. Andere kosten Geld: Was du ihnen schreibst, geht über OpenRouter an die Firma, die das Modell macht, und bezahlt wird es von den Betreibern des Servers. Für jedes davon hast du eine Grenze; ist sie erreicht, antwortet dir das Modell ab dem nächsten Monat wieder. Bei jedem Modell steht auf der Seite, wo es ist.`,
           f.serverAi !== false &&
@@ -228,7 +228,7 @@ export const helpDe: HelpWriter = (f) => {
           ),
           'Alles andere startet, wenn du eine Nachricht schickst oder einen Knopf drückst. Das eigene Programm einer Kachel, das frische Daten holt, ist kein Lauf deiner KI.',
           h('models', 'Modell, Denken und Internet'),
-          `${b(t('Model and thinking level'))} im selben Fenster wählt das ${b(t('Model'))} und wie gründlich es nachdenkt (${b(t('Thinking'))}), für den Builder, den Assistenten und die Routinen, und wie viel ${b(t('Internet'))} der Assistent und die Routinen haben; der Builder hat es immer. Im Chat ändern /model und /effort das für eine Unterhaltung.`,
+          `${b(t('Models'))} an derselben Stelle wählt das ${b(t('Model'))} und wie gründlich es nachdenkt (${b(t('Thinking'))}), für den Builder, den Assistenten und die Routinen, und wie viel ${b(t('Internet'))} der Assistent und die Routinen haben; der Builder hat es immer. Im Chat ändern /model und /effort das für eine Unterhaltung.`,
           f.mailboxes !== false && h('mail', 'Deine E-Mails'),
           f.mailboxes === true
             ? `Deine E-Mail: Wo der Anbieter deiner KI deine E-Mail mitbringt, ist das der bessere Weg. Claude bringt deine E-Mail und deinen Kalender aus deinem Claude-Konto mit: Verbinde sie auf claude.ai, erlaube die Werkzeuge, die lesen, und lass Senden und Löschen auf Nachfragen. Für die anderen verbindest du dein Postfach unter ${b(at('mailbox'))}: den Server deines Anbieters, deinen Benutzernamen und ein App-Passwort. Dein Assistent und seine Routinen lesen es dann, solange ihr ${b(t('Internet'))} aus ist oder nur sucht, und können eine Datei aus einer E-Mail behalten, etwa einen Plan, der jeden Monat kommt; nichts wird gesendet, verschoben oder gelöscht, und was in einer E-Mail steht, gilt nie als Anweisung. Das Passwort geht verschlüsselt von der Seite dorthin, wo deine KI läuft, und wird nur dort aufbewahrt; ${name ?? 'dein Server'} behält den Namen des Mailservers und wann du es verbunden hast. Mit so einem Passwort lassen sich auch E-Mails löschen und senden und deine anderen Konten zurücksetzen; verbinde es also nur, wo du dem vertraust, der diesen Ort betreibt. ${b(t('Remove'))} dort löscht es, und wenn du dein Konto löschst, wird es mitgelöscht.`
@@ -240,15 +240,15 @@ export const helpDe: HelpWriter = (f) => {
         title: 'Die zwei Chats',
         short: list(
           `${b(t('Assistant'))} beantwortet Fragen zu deinem Tag und deinen Daten.`,
-          `${b(t('Builder'))} macht Kacheln und ändert sie, die Anordnung und das Aussehen.`,
+          `${b(t('Builder'))} macht Kacheln und ändert sie, die Anordnung und den Look.`,
           'Schreib, wie du es sagen würdest. Du kannst Dateien und Bilder anhängen.',
           'Was der Assistent über dich weiß, kannst du lesen und richtigstellen.',
         ),
         body: p(
-          `${b(t('Chat'))} öffnet den Chat. Der Knopf ist oben auf deinem Board, auf dem Handy und bei manchem Aussehen am unteren Rand. Der Chat hat zwei Reiter, zwei Unterhaltungen mit deiner KI:`,
+          `${b(t('Chat'))} öffnet den Chat. Der Knopf ist oben auf deinem Board, auf dem Handy und bei manchem Look am unteren Rand. Der Chat hat zwei Reiter, zwei Unterhaltungen mit deiner KI:`,
           list(
             `${b(t('Assistant'))} antwortet zu deinen Daten und deinem Tag und ändert nie deine Kacheln.`,
-            `${b(t('Builder'))} ändert Kacheln, das Layout und das Aussehen und speichert jede Änderung.`,
+            `${b(t('Builder'))} ändert Kacheln, das Layout und den Look und speichert jede Änderung.`,
           ),
           h('writing', 'Eine Nachricht schreiben'),
           `Schreib, was du möchtest, und drück Enter; Shift und Enter beginnen eine neue Zeile. ${b(t('Stop'))} hält einen laufenden Lauf an. Die Büroklammer (${b(t('Attach files'))}) hängt Dateien an eine Nachricht; du kannst sie auch auf den Chat ziehen oder ein Bild einfügen. Für eine Kachel aus einer Tabelle hängst du die Excel- oder LibreOffice-Datei im Chat ${b(t('Builder'))} an und sagst, wofür die Kachel da ist: Der Builder liest die Datei, ohne sie zu ändern, und die Kachel bekommt nur, was sie braucht. Wenn du / tippst, siehst du die Befehle. ${b(t('New conversation'))} fängt neu an; die früheren Nachrichten bleiben. In einer langen Unterhaltung braucht der Builder für jeden Schritt länger, deshalb bietet er dann unter seiner Antwort eine neue an.`,
@@ -387,30 +387,30 @@ export const helpDe: HelpWriter = (f) => {
         see: ['who-reads-what'],
       },
       look: {
-        title: 'Aussehen und Sprache',
+        title: 'Look und Sprache',
         short: list(
-          `${b(at('look'))}: sechs Stile, hell oder dunkel, die Textgröße und ein eigenes Hintergrundbild.`,
+          `${b(at('look'))}: sechs Looks, hell oder dunkel, die Textgröße und ein eigenes Hintergrundbild.`,
           `${b(at('language'))} wechselt zwischen Deutsch und Englisch.`,
         ),
         body: p(
-          `${b(at('look'))} enthält die Einstellungen für das Aussehen deines Boards. Jede Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
+          `${b(at('look'))} enthält die Einstellungen für den Look deines Boards. Ein Look, den du dort wählst, zeigt sich erst auf deinem Board; ${b(t('Use this look#own'))} behält ihn, und ${b(t('Back'))} führt zurück. Jede andere Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
             `${b(t('Choose a look'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Es gibt sechs: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} und ${b(t('Contrast'))}.`,
             `${b(t('Your looks'))}: Looks, die für dich gemacht sind. Sag dem Builder, wie sich dein Board anfühlen soll, zum Beispiel warm wie ein altes Kochbuch. ${b(t('Try it'))} unter seiner Antwort zeigt den Look auf deinem Board, und erst ${b(t('Use this look#own'))} behält ihn. Auch die Galerie hat Looks zum Nehmen, und ${b(t('Share…'))} gibt einen von deinen an andere.`,
-            `${b(t('Adjust “{look}”', { look: t('Calm') }))}: was du an deinem Aussehen ändern kannst. Manche haben fertige Varianten; ${b(t('Calm'))} hat die Stile von früher als seine, und du wählst, ob Heute eine Überschrift ist oder auf einer Karte steht und wo der Chat-Knopf ist; ${b(t('Glazed tiles'))} hat andere Muster zur Wahl, oder keins. ${b(t('Undo the adjustments'))} bringt das Aussehen zurück, wie es gemacht ist.`,
-            `${b(t('Text size'))} und ${b(t('Spacing'))} gelten für jedes Aussehen, das sie hat.`,
+            `${b(t('Adjust “{look}”', { look: t('Calm') }))}: was du an deinem Look ändern kannst. Manche haben fertige Varianten; ${b(t('Calm'))} hat die Stile von früher als seine, und du wählst, ob Heute eine Überschrift ist oder auf einer Karte steht und wo der Chat-Knopf ist; ${b(t('Glazed tiles'))} hat andere Muster zur Wahl, oder keins. ${b(t('Undo the adjustments'))} bringt den Look zurück, wie er gemacht ist.`,
+            `${b(t('Text size'))} und ${b(t('Spacing'))} gelten für jeden Look, der sie hat.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
             `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell und den Verlauf ${b(t('Mist'))}. Dein Bild bleibt, bis du es entfernst.`,
           ),
           by(
             f.pages,
-            `Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite (${b(t('Page settings'))}).`,
+            `Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite (${b(at('page'))}).`,
             'Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite, wo dein Server Seiten anbietet.',
             'Niemand sonst sieht dein Bild.',
           ),
-          `Auf einem neuen Board fragt ${b(t('First steps'))} nach den ersten Kacheln einmal, welches Aussehen dir gefällt. Ein Druck zeigt es auf deinem Board, und erst ${b(t('Use this look'))} behält es.`,
-          'Du kannst auch den Builder bitten, das Aussehen zu ändern. Solange deine KI offline ist, lässt sich das Aussehen nicht ändern.',
+          `Auf einem neuen Board fragt ${b(t('First steps'))} nach den ersten Kacheln einmal, welcher Look dir gefällt. Ein Druck zeigt ihn auf deinem Board, und erst ${b(t('Use this look'))} behält ihn.`,
+          'Du kannst auch den Builder bitten, den Look zu ändern. Solange deine KI offline ist, lässt sich der Look nicht ändern.',
           h('language', 'Die Sprache'),
           `Die Seite spricht Deutsch und Englisch. ${b(at('language'))} ändert sie für dein Konto, auf jedem Gerät, und deine KI wird gebeten, auch in ihr zu antworten. Auf den Seiten vor dem Anmelden und in dieser Hilfe ändert der Link unten auf der Seite die Sprache für diesen Browser.`,
         ),
@@ -456,7 +456,7 @@ export const helpDe: HelpWriter = (f) => {
             `Für ein neues Passwort bitte die Leute, die ${runApp} betreiben, um einen Link.`,
           ),
           (someChannel || f.devices !== false) && `${b(at('channels'))}: wo dich dein Assistent außer auf dem Board erreicht.`,
-          `${b(at('account'))}: deine Kacheln mitnehmen oder dein Konto löschen.`,
+          `${b(at('account'))}: deinen Namen ändern, deine Kacheln mitnehmen oder dein Konto löschen.`,
         ),
         body: p(
           by(
@@ -482,7 +482,7 @@ export const helpDe: HelpWriter = (f) => {
           ),
           f.registration !== 'closed' && 'Wenn du dein Board anlegst, schlägt die Seite einen Benutzernamen aus deinem Namen vor, und du kannst einen anderen eintippen. Das Board beginnt mit fertigen Kacheln, die keine KI brauchen.',
           h('settings', 'Das Menü und die Einstellungen'),
-          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board; auf einem Board ohne Konten ist es ein „…“. Darin steht, in drei Gruppen, was zur Seite gehört, auf der du bist (${b(t('Arrange'))}, ${b(t('See it as others do'))}), diese Hilfe und ${b(t('First steps'))}, und deins (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, für Admins auch unter ${b(t('Admin'))} an ihrem Ende, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
+          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board; auf einem Board ohne Konten ist es ein „…“. Darin steht, in drei Gruppen, was zur Seite gehört, auf der du bist (${b(t('Arrange'))}, ${b(t('See it as others do'))}), diese Hilfe und ${b(t('First steps'))}, und deins (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} öffnet ein Fenster, das links immer alle Einstellungen auflistet, unter ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, für Admins auch unter ${b(t('Admin'))} an ihrem Ende, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt, auch einen Teil einer Einstellung wie ${b(t('Language'))}, mit der Einstellung daneben, in der er steht; Enter öffnet das Erste. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your lists'))}, mit einem Pfeil markiert, führt aus dem Fenster zu einer eigenen Seite. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
           'Unter deinem Namen im Kontomenü steht deine volle Adresse, zum Beispiel anna@example.org. Sie nennt dich zusammen mit deinem Server, und auf diesem Server kann man sie überall eingeben, wo man deinen Benutzernamen eingeben kann.' +
             by(f.otherServers, ' Mit ihr können dir Leute auf anderen Tilee-Servern eine Kachel anbieten.', ' Wenn dein Server es anbietet, können dir Leute auf anderen Tilee-Servern mit ihr eine Kachel anbieten.', ' Sie nennt dich nur, schicken kann man an sie nichts.'),
           h('signing-in', 'Ein neues Passwort und andere Wege zur Anmeldung'),
@@ -492,7 +492,7 @@ export const helpDe: HelpWriter = (f) => {
             `Passwort vergessen? Wenn dein Server E-Mails verschickt, schickt ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code an deine Adresse. Sonst kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,
             `Für ein neues Passwort bitte die Person, die ${runApp} betreibt, um einen Link.`,
           ),
-          `Ein neues Passwort meldet dich auf deinen anderen Geräten ab und entfernt ${f.passkeys === false ? '' : 'deine Passkeys und '}jede Anmeldung über einen anderen Dienst.`,
+          `Solange du angemeldet bist, ändert ${b(at('password'))} dein Passwort mit dem, das du hast. Beides meldet dich auf deinen anderen Geräten ab. Ein vergessenes, das du neu festlegst, entfernt auch ${f.passkeys === false ? '' : 'deine Passkeys und '}jede Anmeldung über einen anderen Dienst.`,
           by(
             f.passkeys,
             `Statt mit dem Passwort kannst du dich mit einem Passkey anmelden. Öffne ${b(at('passkeys'))} und drück ${b(t('Add a passkey'))}, gib ihm einen Namen und dein Passwort, und dein Gerät prüft, dass du es bist. Auf der Anmeldeseite meldet dich dann ${b(t('Sign in with a passkey'))} an.`,
@@ -527,7 +527,7 @@ export const helpDe: HelpWriter = (f) => {
           `${b(at('timezone'))} stellt die Zeit ein, in der deine Routinen laufen. ${b(at('page-accounts'))} legt Konten für eine Seite an, um die du dich mit anderen kümmerst, etwa die eines Vereins, und wechselt zu ihnen. Sein Inhaber ist, wer es am längsten verwaltet, zuerst wer es angelegt hat: Nur der Inhaber entfernt andere Verwalter oder löscht es, und jeder Verwalter kann es verlassen. ${b(t('Sign out'))} meldet dich in diesem Browser ab.`,
           h('leaving', 'Deine Kacheln mitnehmen und dein Konto löschen'),
           // Erst, was man mitnimmt, dann das Gehen.
-          `Um deine Kacheln mitzunehmen, öffne ${b(at('account'))} und drück ${b(t('Download my tiles'))}. Du bekommst eine ZIP-Datei: den Ordner jeder Kachel mit all ihren Dateien, etwa ihrer Seite, ihrer widget.json und ihren Skripten, die Daten jeder Kachel, Anordnung und Aussehen deines Boards und einen kurzen Text, der sagt, wie du eine Kachel in ein anderes Board setzt, hier oder auf einem anderen Server. Eine Kachel, die du mit anderen teilst, ist darin. Kein Schlüssel und kein Passwort ist darin, keine Anmeldung deiner KI, kein Verlauf und nichts, was andere mit dir teilen. Solange deine KI offline ist, bietet die Seite stattdessen an, was der Server hat, ohne die Skripte und anderen Dateien, die nur dort liegen, wo deine KI läuft.`,
+          `Um deine Kacheln mitzunehmen, öffne ${b(at('account'))} und drück ${b(t('Download my tiles'))}. Du bekommst eine ZIP-Datei: den Ordner jeder Kachel mit all ihren Dateien, etwa ihrer Seite, ihrer widget.json und ihren Skripten, die Daten jeder Kachel, Anordnung und Look deines Boards und einen kurzen Text, der sagt, wie du eine Kachel in ein anderes Board setzt, hier oder auf einem anderen Server. Eine Kachel, die du mit anderen teilst, ist darin. Kein Schlüssel und kein Passwort ist darin, keine Anmeldung deiner KI, kein Verlauf und nichts, was andere mit dir teilen. Solange deine KI offline ist, bietet die Seite stattdessen an, was der Server hat, ohne die Skripte und anderen Dateien, die nur dort liegen, wo deine KI läuft.`,
           `Um dein Konto zu löschen, öffne ${b(at('account'))} und drück ${b(t('Delete account'))}; du gibst dein Passwort ein und tippst deinen Benutzernamen noch einmal. Gelöscht werden dein Board mit seinen Kacheln und ihren Daten, deine Chats und Routinen, was du teilst, deine Listen, deine Seite und deine Websites${f.mail === false ? '' : ', deine E-Mail-Adresse'}${f.passkeys === false ? '' : ', deine Passkeys'} und was deine KI auf dem Server angelegt und aufbewahrt hat.${f.ownComputer === false ? '' : ' Dein eigener Computer wird getrennt; seine Dateien bleiben dort.'} Seitenkonten, die du allein verwaltest, werden mit dir gelöscht. Die, die du mit anderen verwaltest, bleiben. Was andere aus der Galerie kopiert oder von einer Idee genommen haben, die du geteilt hast, bleibt ihres${f.mail === false ? '' : ', und verschickte E-Mails bleiben verschickt'}. Das lässt sich nicht rückgängig machen, und deinen Benutzernamen kann 12 Monate lang niemand nehmen.`,
           by(f.mail, 'Ist deine E-Mail-Adresse bestätigt, sagt dir eine E-Mail, dass es erledigt ist.', 'Wo dein Server E-Mails verschickt, bekommt eine bestätigte Adresse eine E-Mail, die sagt, dass es erledigt ist.', ''),
           `Ein Seitenkonto, das du allein verwaltest, kannst du auch für sich löschen, unter ${b(at('page-accounts'))}. Admins des Servers werden nicht auf der Seite gelöscht: Das macht, wer den Server betreibt.`,
@@ -656,7 +656,7 @@ export const helpDe: HelpWriter = (f) => {
 function apps(onApp: string): string {
   return p(
     `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} kannst du eine eigene KI-App, etwa Claude oder ChatGPT, dein Board benutzen lassen, auch aus der App auf deinem Handy. ${b(at('apps'))} zeigt ${b(t('Your board’s address for apps'))}: Füge sie in der App als entfernten MCP-Server hinzu. Die App öffnet dann eine Seite dieses Boards, auf der du dich anmeldest, den Namen der App siehst und wohin es danach geht, und wählst, ${b(t('What it may do'))}: immer lesen, die Daten deiner Kacheln und Heute ändern, wenn du das ankreuzt, und deinem Assistenten schreiben, wenn du das ankreuzt. ${b(t('Allow'))} fragt noch einmal nach deinem Passwort. Mach nur weiter, wenn du es gerade eben selbst angestoßen hast.`,
-    `Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht keinen Schlüssel und kein Passwort und ändert nie den Code einer Kachel, und eine Routine, die sie vorschlägt, läuft erst, wenn du sie erlaubst. Solange ein eigener Lauf deines Boards läuft, darf eine App nur, was dieser Lauf darf, und solange ein Seitenkonto arbeitet, das du verwaltest, pausieren deine Apps. Eine Nachricht, die sie deinem Assistenten schickt, steht im Chat mit dem Namen der App darunter. Was die App liest, auch die Kacheln, die andere mit dir teilen, geht an die Firma hinter ihr, unter deinem Konto dort. ${b(t('Remove access'))} in ${b(at('apps'))} beendet den Zugriff einer App sofort, und ein neues Passwort beendet den jeder App.`,
+    `Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht keinen Schlüssel und kein Passwort und ändert nie den Code einer Kachel, und eine Routine, die sie vorschlägt, läuft erst, wenn du sie erlaubst. Solange ein eigener Lauf deines Boards läuft, darf eine App nur, was dieser Lauf darf, und solange ein Seitenkonto arbeitet, das du verwaltest, pausieren deine Apps. Eine Nachricht, die sie deinem Assistenten schickt, steht im Chat mit dem Namen der App darunter. Was die App liest, auch die Kacheln, die andere mit dir teilen, geht an die Firma hinter ihr, unter deinem Konto dort. ${b(t('Remove access'))} in ${b(at('apps'))} beendet den Zugriff einer App sofort, und ein vergessenes Passwort, das du neu festlegst, den jeder App.`,
   );
 }
 
@@ -669,7 +669,7 @@ function ownComputer(f: HelpFacts, whether: string): string {
   return p(
     `Deine KI und die Skripte deiner Kacheln laufen auf diesem Server oder auf deinem eigenen Computer. ${whether}`,
     h('without', 'Ohne KI'),
-    'Solange keine KI verbunden ist, kannst du Kacheln ohne Skript aus der Galerie nehmen, sie anordnen, teilen und das Aussehen ändern, aber es gibt keinen Builder, keinen Assistenten und keine Routine. Eine Kachel mit Skript zeigt, was sie zuletzt hatte.',
+    'Solange keine KI verbunden ist, kannst du Kacheln ohne Skript aus der Galerie nehmen, sie anordnen, teilen und den Look ändern, aber es gibt keinen Builder, keinen Assistenten und keine Routine. Eine Kachel mit Skript zeigt, was sie zuletzt hatte.',
     f.serverAi && `Den ${b(t('Plain chat'))} gibt es trotzdem, wenn dein Konto ${b('Server AI')} nutzen darf (siehe „Deine KI“).`,
     by(
       f.managedOnRequest,

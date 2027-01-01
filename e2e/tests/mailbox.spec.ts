@@ -103,7 +103,7 @@ test.describe('switched on', () => {
     await expect(body.locator(':scope > *').first()).toHaveAttribute('data-testid', 'mailbox-vendors');
     await expect(body.getByLabel('App password')).toHaveCount(0);
     const about = await readHint(dialog, 'Mailbox');
-    expect(about).toContain('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Models and internet).');
+    expect(about).toContain('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Your AI, Internet).');
     expect(about).toContain('For your calendar, put the Calendar tile from the gallery on your board.');
     await shot(page, 'mailbox-claude-folded-1440');
     await body.getByRole('button', { name: 'Connect here anyway' }).click();

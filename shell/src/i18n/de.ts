@@ -36,7 +36,7 @@
 //   account          Konto
 //   administrator    Admin
 //   settings         Einstellungen
-//   Look             Aussehen; ein eigenes, das der Builder macht: Look (your looks: deine Looks)
+//   Look             Look (der Look; your looks: deine Looks)
 //   history          Verlauf
 //   arrange          Anordnen
 //   draft            Entwurf; publish: veröffentlichen

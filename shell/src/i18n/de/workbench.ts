@@ -44,7 +44,7 @@ export const workbench = {
   'Only you can press them. Whoever you share the tile with sees neither the buttons nor their answers.':
     'Nur du kannst sie drücken. Wer die Kachel von dir geteilt bekommt, sieht weder die Knöpfe noch ihre Antworten.',
   'You are asked again when an action, a key or an address is added, but not when the tile gets a new look or a repaired script. What a key allows at a service, a script can do there.':
-    'Du wirst wieder gefragt, wenn eine Aktion, ein Schlüssel oder eine Adresse dazukommt, aber nicht bei einem neuen Aussehen oder einem reparierten Skript. Was ein Schlüssel bei einem Dienst erlaubt, kann ein Skript dort tun.',
+    'Du wirst wieder gefragt, wenn eine Aktion, ein Schlüssel oder eine Adresse dazukommt, aber nicht bei einem neuen Look oder einem reparierten Skript. Was ein Schlüssel bei einem Dienst erlaubt, kann ein Skript dort tun.',
   '{n} h': '{n} Std.',
   '{n} min': '{n} Min.',
   'Runs#job': 'Führt aus',

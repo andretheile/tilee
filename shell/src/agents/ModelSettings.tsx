@@ -1,25 +1,30 @@
-// The settings' Models and internet: the model and thinking level for the builder, the assistant and routines, and how
-// much internet the assistant and routines have (Internet.tsx). The hub keeps them.
+// The settings' Your AI, Models: the model and thinking level for the builder, the assistant and routines. The hub keeps them.
 
 import { useCallback, useRef, useState } from 'react';
-import { WithHint } from '../parts/Hint.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, useLoaded } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES, hasSignIn, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';
 import { calledHere } from '../words/model-names.ts';
 import { agentOf, agents, models } from './agents.ts';
-import { InternetChoice } from './Internet.tsx';
 import { ModelRow, OfferRow } from './ModelRow.tsx';
 
-interface AgentSettingsProps {
-  /** An administrator switched the builder off: no row for it. */
-  noBuilder: boolean;
-  /** Opened for the internet, which is what to look at. */
-  atInternet: boolean;
-}
+/** What stands behind the "?" of the models. */
+export const ModelsHint = () => (
+  <>
+    <p>{t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}</p>
+    <p>
+      {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
+        model: <code>{'/model'}</code>,
+        effort: <code>{'/effort'}</code>,
+        help: <code>{'/help'}</code>,
+      })}
+    </p>
+  </>
+);
 
-export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
+/** `noBuilder`: an administrator switched the builder off, and there is no row for it. */
+export function ModelSettings({ noBuilder }: { noBuilder: boolean }) {
   const { value: all } = useKept(agents);
   const { value: runs } = useLoaded(models);
   const installed = AGENT_NAMES.filter((name) => agentOf(name, all)?.installed);
@@ -43,24 +48,7 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
   // With one there is nothing to choose, unless another was chosen that is no longer there: nothing runs until that is undone.
   const oneModel = offers.length < 2 && RUN_KINDS.every((kind) => [null, offers[0]?.model].includes(runs.settings[agent][kind].model));
   return (
-    <div className="settings-body">
-      <WithHint
-        about={t('Models')}
-        hint={
-          <>
-            <p>{t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}</p>
-            <p>
-              {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
-                model: <code>{'/model'}</code>,
-                effort: <code>{'/effort'}</code>,
-                help: <code>{'/help'}</code>,
-              })}
-            </p>
-          </>
-        }
-      >
-        <h3 className="settings-heading">{t('Models')}</h3>
-      </WithHint>
+    <>
       {(installed.length > 1 || (all?.active && !installed.includes(all.active))) && (
         <label className="field settings-agent">
           <span className="field-label">{t('For')}</span>
@@ -91,7 +79,6 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
           )}
         </ul>
       )}
-      <InternetChoice noBuilder={noBuilder} atInternet={atInternet} internet={runs.internet} />
-    </div>
+    </>
   );
 }

@@ -6,7 +6,7 @@ export const look = {
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
   'Your AI is offline, so the look cannot be changed now. Try again once it is back.':
-    'Deine KI ist offline, deshalb lässt sich das Aussehen gerade nicht ändern. Versuch es nochmal, sobald sie wieder da ist.',
+    'Deine KI ist offline, deshalb lässt sich der Look gerade nicht ändern. Versuch es nochmal, sobald sie wieder da ist.',
   'Light or dark': 'Hell oder dunkel',
   Automatic: 'Automatisch',
   Light: 'Hell',
@@ -34,6 +34,7 @@ export const look = {
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
   'Your looks': 'Deine Looks',
+  'You see it on your board first, and choose there whether to keep it.': 'Du siehst ihn zuerst auf deinem Board und entscheidest dort, ob du ihn behältst.',
   'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
   'Make a look with the builder': 'Look vom Builder machen lassen',
   'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
@@ -42,7 +43,7 @@ export const look = {
   'Use this look#own': 'Diesen Look nehmen',
   'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
   'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
-    '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',
+    '„{title}“ entfernen? Dein Board hat dann den Look {look}. Der Verlauf kann deinen zurückholen.',
   'As a headline': 'Als Überschrift',
   'On a card': 'Auf einer Karte',
   'Chat button': 'Chat-Knopf',
@@ -80,13 +81,13 @@ export const look = {
   Clay: 'Ton',
   Accent: 'Akzent',
   'Accent colour': 'Akzentfarbe',
-  'The look\'s own: {color}': 'Vom Aussehen: {color}',
-  'The look\'s own accent': 'Akzent des Aussehens',
+  'The look\'s own: {color}': 'Vom Look: {color}',
+  'The look\'s own accent': 'Akzent des Looks',
   'Accent {color}': 'Akzent {color}',
   'Any colour': 'Beliebige Farbe',
   'Custom accent colour': 'Eigene Akzentfarbe',
   Font: 'Schrift',
-  'From the look': 'Vom Aussehen',
+  'From the look': 'Vom Look',
   System: 'System',
   Serif: 'Serif',
   Mono: 'Mono',
@@ -123,7 +124,7 @@ export const look = {
   'PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.':
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
-  'Use this look': 'Dieses Aussehen nehmen',
+  'Use this look': 'Diesen Look nehmen',
   // --- Drawing (Look) ------------------------------------------------------------------------------
   Drawing: 'Darstellung',
   Full: 'Voll',
@@ -131,5 +132,5 @@ export const look = {
   'Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.':
     '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg und lädt eine Kachel erst, wenn sie ins Bild kommt, für langsame Geräte. Gilt in diesem Browser.',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The new look was not saved. {reason}': 'Das neue Aussehen wurde nicht gespeichert. {reason}',
+  'The new look was not saved. {reason}': 'Der neue Look wurde nicht gespeichert. {reason}',
 } as const satisfies Record<string, string>;

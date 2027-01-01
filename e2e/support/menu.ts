@@ -48,7 +48,8 @@ export async function openSettings(page: Page): Promise<Locator> {
 
 /**
  * An entry of the settings window's list, `name` as `getByRole` takes it, the window opened first
- * (and, at a phone's width, back at its list).
+ * (and, at a phone's width, back at its list). What stands in an entry beside other things ("Language") is no entry of the
+ * list: the search finds it, as a person would.
  * An entry the window does not have is returned as it is, so that `toHaveCount(0)` says so.
  */
 export async function settingsEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
@@ -59,12 +60,19 @@ export async function settingsEntry(page: Page, name: string | RegExp, options: 
     await back.click();
     await expect(window).toHaveAttribute('data-view', 'list');
   }
+  const search = window.getByRole('searchbox');
+  if ((await search.inputValue()) !== '') await search.fill('');
   // What few boards need is folded away under "Advanced".
   const advanced = settingsList(page).locator('.settings-unfold[aria-expanded="false"]');
   if (await advanced.isVisible()) await advanced.click();
   // An entry's name begins with it, and may go on with its value: "Your AI" is not "Where your AI runs".
   const begins = typeof name === 'string' && !options.exact ? new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') : name;
-  return settingsList(page).getByRole('link', { name: begins, exact: options.exact });
+  const entry = settingsList(page).getByRole('link', { name: begins, exact: options.exact });
+  if (typeof name === 'string' && (await entry.count()) === 0) {
+    await search.fill(name);
+    return settingsList(page).getByRole('link', { name: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') });
+  }
+  return entry;
 }
 
 /** Opens the settings window at the entry `name`, as a person does through the account menu. */
@@ -214,6 +222,14 @@ export async function takeOff(tile: Locator): Promise<void> {
 /** Opens the fold at the end of a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */
 export async function moreWays(dialog: Locator): Promise<void> {
   await dialog.locator('details.share-fold > summary').click();
+}
+
+/** Chooses a look in the open Look settings as a person does: its card shows it on the board, where "Use this look" keeps it. */
+export async function useLook(page: Page, name: RegExp): Promise<void> {
+  await settingsWindow(page).getByRole('radio', { name }).click();
+  await expect(settingsWindow(page)).toHaveCount(0);
+  await page.locator('.trying-look').getByRole('button', { name: 'Use this look' }).click();
+  await expect(page.locator('.trying-look')).toHaveCount(0);
 }
 
 /** Opens the fold with what belongs to the chosen look alone, in the Look settings, and returns it. */
