@@ -1,7 +1,7 @@
 // Arranging on a phone held upright (390 pixels wide, a touch screen): Arrange is in the account menu
-// and a tile's menu; each entry of the column moves up and down with buttons. A tile goes off the board
-// in its own menu, and "Taken off the board" under + puts it back at the end of the column. The order is the phone's own,
-// kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
+// and a tile's menu; each entry of the column is dragged to its place, or moves up and down with its
+// arrows. A tile goes off the board in its own menu, and "Taken off the board" under + puts it back at
+// the end of the column. The order is the phone's own, kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
 // as they were. A folder's tiles have a column of their own. Nothing scrolls sideways, in German too.
 // While arranging every entry is its bar (its title and the buttons, nothing peeks out between them), so
 // fourteen entries fit on about two screens; no frame loads again, and after Done every tile is as it was.

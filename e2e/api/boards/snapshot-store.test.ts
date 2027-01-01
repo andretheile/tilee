@@ -1,7 +1,7 @@
 // Boards' files on the server's disk: equal files are kept once, the collector against uploads, what a
 // power cut or a bad disk leaves of a file, the account's room for uploads, a write whose tile has fallen
 // out of memory meanwhile, and the edits of a board on the server beside all that. The form of these
-// folders is in docs/architecture.md.
+// folders is in docs/architecture/08-concepts.md, "Where the data is".
 
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
