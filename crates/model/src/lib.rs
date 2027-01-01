@@ -30,7 +30,7 @@ use serde_json::Value;
 use tilee_kit::limits::{Open, Opened};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
-use tilee_net::{Ask, Net, StatusCode, Url};
+use tilee_net::{Ask, Failure, Net, StatusCode, Url};
 use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
 use tokio::sync::Semaphore;
@@ -167,8 +167,12 @@ impl Models {
         let written = |body: &Value| Ok::<_, Refusal>(serde_json::to_vec(body)?);
         let (answer, held): (Told, Box<dyn std::any::Any + Send>) = match (&offer.on, &offer.needs.paid, &self.0.program) {
             (_, Some(paid), _) => {
-                let (ask, bill) = self.0.provider.question(offer, paid, account, body, turn).await?;
-                (Told::Service(self.asks(&self.0.provider.net, ask).await?, Some(Box::new(bill))), Box::new(here))
+                let (ask, mut bill) = self.0.provider.question(offer, paid, account, body, turn).await?;
+                let asked = self.0.provider.net.ask_configured(ask, WITHIN).await;
+                if asked.as_ref().is_err_and(|failure| !failure.may_have_arrived()) {
+                    bill.is_free();
+                }
+                (Told::Service(asked.map_err(|failure| self.not_there(&failure))?, Some(Box::new(bill))), Box::new(here))
             }
             (On::Computer { .. }, ..) => {
                 let (answer, place) = self.0.computers.asks(offer.id, written(&body)?).await?;
@@ -179,18 +183,17 @@ impl Models {
                 let place = Arc::clone(&program.places).acquire_owned().await.ok();
                 let mut ask = Ask::post(program.at.clone(), "application/json", written(&body)?);
                 ask.headers.extend(program.key.clone().map(|key| (header::AUTHORIZATION, key)));
-                (Told::Service(self.asks(&program.net, ask).await?, None), Box::new((here, turn, place)))
+                let asked = program.net.ask_configured(ask, WITHIN).await;
+                (Told::Service(asked.map_err(|failure| self.not_there(&failure))?, None), Box::new((here, turn, place)))
             }
             _ => return Err(away()),
         };
         Ok(Said { answer: self.begins(answer).await?, held })
     }
 
-    async fn asks(&self, net: &Net, ask: Ask) -> Answer<tilee_net::Answer> {
-        net.ask_configured(ask, WITHIN).await.map_err(|failure| {
-            self.fails(failure.code());
-            away()
-        })
+    fn not_there(&self, failure: &Failure) -> Refusal {
+        self.fails(failure.code());
+        away()
     }
 
     /// The answer, if it is one.

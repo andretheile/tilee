@@ -192,7 +192,7 @@ pub(crate) struct Bill {
 }
 
 impl Bill {
-    /// The provider refused to answer, which costs nothing.
+    /// The provider never heard the question, or refused to answer it: neither costs anything.
     pub fn is_free(&mut self) {
         self.cost = Some(0);
     }
