@@ -75,7 +75,7 @@ pub struct Theme {
     #[serde(skip_serializing_if = "Option::is_none")]
     font: Option<Font>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    parts: Option<Parts>,
+    parts: Option<Box<Parts>>,
     /// For its owner alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     css: Option<Css>,
@@ -220,7 +220,7 @@ impl Theme {
         match (&self.parts, of_the_look) {
             _ if !self.style.look().brings.is_empty() => None,
             (Some(parts), Some(under)) => Some(Cow::Owned(parts.over(&under))),
-            (Some(parts), None) => Some(Cow::Borrowed(parts)),
+            (Some(parts), None) => Some(Cow::Borrowed(&**parts)),
             (None, under) => under,
         }
     }
@@ -291,7 +291,7 @@ impl Theme {
         });
         fields.choose("radius", &mut theme.radius, &format!("{own}, {}", quoted(&preset.radius)), |value| from_to(value, 0.0, RADIUS_MAX));
         fields.choose("font", &mut theme.font, &format!("{own}, {}", quoted(&preset.font)), word(&Font::ALL));
-        fields.choose("parts", &mut theme.parts, own, |value| Parts::read(value).map_err(Fault::from));
+        fields.choose("parts", &mut theme.parts, own, |value| Parts::read(value).map(Box::new).map_err(Fault::from));
         fields.choose("css", &mut theme.css, own, |value| Css::read(value).map_err(Fault::from));
         fields.set("fontSize", &mut theme.font_size, word(&FontSize::ALL));
         fields.set("density", &mut theme.density, word(&Density::ALL));

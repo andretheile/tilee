@@ -10,7 +10,7 @@
   --tile-rim: 0 0 transparent;
 }
 
-:root[data-style][data-parts~='tile'] :is(.cell > .tile, .folder-cover, .gallery-card) {
+:root[data-style][data-parts~='tile'] :is(.cell > .tile, .folder-cover, .gallery-card, .first-steps) {
   border-width: var(--look-tile-border, var(--tile-edge));
   padding: var(--look-tile-edge, 0px);
   border-radius: var(--look-tile-corners, var(--board-radius));

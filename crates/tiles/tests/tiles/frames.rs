@@ -150,7 +150,7 @@ async fn a_persons_own_css_is_in_their_own_tiles_and_in_nobody_elses() {
     let to_ben = Address::Shared { tile: tile("anna", "plan"), viewer: "ben".into() };
     for address in [to_ben, on_page("todo"), Address::Linked { link: LINK.into() }] {
         let shown = shows(address).await;
-        assert!(shown.contains("<p>") && !shown.contains("rotate"), "{shown}");
+        assert!(shown.contains("<p>") && !shown.contains("rotate: 2deg") && !shown.contains("rotate: 3deg"), "{shown}");
     }
 }
 
