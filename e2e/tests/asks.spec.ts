@@ -385,7 +385,7 @@ test('with the keyboard alone: from the menu through the window, and the answer 
     'Ivy Example',
     'Theo Example',
     'When is it dec',
-    ...stops.slice(6, -2),
+    ...stops.slice(6, -2).map((stop) => stop.slice(0, 14)),
     'Cancel',
     'Ask 2 people',
   ]);

@@ -58,7 +58,7 @@ impl Keeper {
     async fn command(&mut self, command: &str, more: &[&str]) -> Done {
         if !matches!(command, "setup" | "watch") && !self.server.is_set_up() {
             return stop(words!(
-                "Tilee is not set up on this machine yet. Start this without a command.",
+                "Tilee isn't set up on this computer yet. Start this without a command.",
                 "Tilee ist auf diesem Rechner noch nicht eingerichtet. Starte das hier ohne Befehl."
             ));
         }
@@ -100,8 +100,8 @@ impl Keeper {
         std::fs::remove_file(self.server.mounted.join(&probe))?;
         if !is_there {
             return stop(words!(
-                "This Docker keeps its volumes where this program cannot use them. Set Tilee up from the repository instead (docker/README.md).",
-                "Dieses Docker bewahrt seine Volumes so auf, dass dieses Programm sie nicht benutzen kann. Richte Tilee stattdessen aus dem Repository ein (docker/README.md)."
+                "This program can't use the volumes of this Docker. Set up Tilee from the repository instead (docker/README.md).",
+                "Dieses Programm kann die Volumes dieses Dockers nicht benutzen. Richte Tilee stattdessen aus dem Repository ein (docker/README.md)."
             ));
         }
         set_permissions(&self.server.folder, Permissions::from_mode(0o700))?;
@@ -129,7 +129,7 @@ impl Keeper {
         }
         let lock = File::create(self.server.folder.join(".lock"))?;
         if flock(&lock, FlockOperation::NonBlockingLockExclusive).is_err() {
-            return stop(words!("Another of these is at work on this machine.", "Auf diesem Rechner arbeitet gerade noch so einer."));
+            return stop(words!("This program is already running on this computer.", "Dieses Programm läuft auf diesem Rechner schon."));
         }
         self.lock = Some(lock);
         Ok(())
@@ -178,8 +178,8 @@ impl Keeper {
         use std::os::unix::process::CommandExt as _;
         if command.is_empty() {
             self.talk.tell(&words!(
-                "You are in the server's folder. .env holds the settings; after a change: scripts/up --no-build. exit leaves.",
-                "Du bist im Ordner des Servers. In .env stehen die Einstellungen; nach einer Änderung: scripts/up --no-build. exit beendet das."
+                "You are in the server's folder. The settings are in .env. After a change, run scripts/up --no-build. To leave, type exit.",
+                "Du bist im Ordner des Servers. Die Einstellungen stehen in .env. Starte nach einer Änderung scripts/up --no-build. Mit exit kommst du hinaus."
             ));
         }
         let (name, arguments) = command.split_first().unwrap_or((&"bash", &[]));
@@ -222,7 +222,7 @@ impl Keeper {
             (true, ("invite", words!("Invite somebody", "Jemanden einladen"))),
             (true, ("password", words!("Somebody forgot their password", "Jemand hat das Passwort vergessen"))),
             (self.brings_ai && !is_newer, ("computer", words!("This computer as the AI", "Dieser Rechner als KI"))),
-            (has_boards, ("ai", words!("Connect an AI for somebody", "Für jemanden eine KI verbinden"))),
+            (has_boards, ("ai", words!("Connect an AI for somebody", "Eine KI für jemanden verbinden"))),
             (!has_boards, ("boards", words!("Add boards", "Boards dazunehmen"))),
             (true, ("setup", words!("Change how people get to it", "Ändern, wie alle hierher kommen"))),
             (true, ("backup", words!("Back up now", "Jetzt sichern"))),
@@ -235,15 +235,15 @@ impl Keeper {
         ];
         let (commands, answers): (Vec<_>, Vec<_>) = offers.into_iter().filter(|(is_offered, _)| *is_offered).map(|(_, offer)| offer).unzip();
         let url = url(&self.server.settings());
-        let is_out = words!(" Version {new} is out.", " Version {new} ist da.").only_if(is_newer);
+        let is_out = words!(" Version {new} is available.", " Version {new} ist verfügbar.").only_if(is_newer);
         let lacks = words!(" You have no account there yet.", " Du hast dort noch kein Konto.").only_if(own.is_some());
         let asks = words!("Your Tilee {old} is at {url}.{is_out}{lacks} What next?", "Dein Tilee {old} ist unter {url}.{is_out}{lacks} Was möchtest du?"; is_out, lacks);
         let (command, with) = match commands[self.talk.chooses(&asks, 0, &answers).await?] {
             "nothing" => return Ok(()),
             "update" => return self.updates_to_newest().await,
             "boards" => ("set", "BOARDS=on".to_owned()),
-            "password" => ("password", self.talk.asks(&words!("Their user name", "Der Benutzername"), "").await?),
-            "ai" => ("ai", self.talk.asks(&words!("Whose? Their user name", "Für wen? Der Benutzername"), &self.server.settings().get("ADMINS")).await?),
+            "password" => ("password", self.talk.asks(&words!("Their username", "Der Benutzername"), "").await?),
+            "ai" => ("ai", self.talk.asks(&words!("For whom? Their username", "Für wen? Der Benutzername"), &self.server.settings().get("ADMINS")).await?),
             other => return self.command(other, &[]).await,
         };
         self.command(command, &[&with]).await

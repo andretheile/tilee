@@ -108,7 +108,7 @@ test('it is changed in the same form, and only while it is the one the person sa
   runner.draft = { ...runner.draft, 'widgets/disk/refresh.sh': '#!/usr/bin/env bash\ndf -h /srv\n' };
   await code(page).fill('df -h /tmp');
   await form(page).getByRole('button', { name: 'Save' }).click();
-  await expect(form(page).getByRole('alert')).toContainText('The script changed since you opened it, so yours was not saved.');
+  await expect(form(page).getByRole('alert')).toContainText('The script has changed since you opened it, so yours wasn’t saved.');
   await expect(code(page)).toHaveValue('df -h /tmp');
   expect(runner.draft['widgets/disk/refresh.sh']).toContain('/srv');
 

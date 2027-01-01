@@ -28,8 +28,8 @@ function partWith(marker: string): string {
   return hits[0]!;
 }
 const catalog = () => partWith('Die Hilfe lässt sich nicht laden');
-const helpEnglish = () => partWith('Each topic has a page of its own');
-const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
+const helpEnglish = () => partWith('Each topic has its own page with the details');
+const helpGerman = () => partWith('Mehr zu jedem Thema steht auf seiner eigenen Seite');
 /** A class, as every sentence is in the German catalog too. */
 const conversation = () => partWith('chat-topics-when');
 const settings = () => partWith('settings-unfold');

@@ -17,15 +17,15 @@ impl Keeper {
         let all = SETTINGS.join(" ");
         if given.is_empty() {
             return stop(words!(
-                "Which setting, and what is it to be? For example: set APP_NAME=\"Our Tilee\". There are: {all}",
-                "Welche Einstellung, und wie soll sie sein? Zum Beispiel: set APP_NAME=\"Unser Tilee\". Es gibt: {all}"
+                "Which setting, and which value? For example: set APP_NAME=\"Our Tilee\". You can set: {all}",
+                "Welche Einstellung, und welcher Wert? Zum Beispiel: set APP_NAME=\"Unser Tilee\". Es gibt: {all}"
             ));
         }
         self.alone()?;
         let mut wanted = vec![];
         for one in given {
             let Some((name, value)) = one.split_once('=') else {
-                return stop(words!("A setting is given as NAME=value: {one}", "Eine Einstellung gibst du als NAME=Wert an: {one}"));
+                return stop(words!("Write a setting as NAME=value, not {one}", "Schreib eine Einstellung als NAME=Wert, nicht {one}"));
             };
             self.needs_to_fit(name, value).await?;
             wanted.push((name, value));
@@ -48,7 +48,8 @@ impl Keeper {
         }
         if gets_boards {
             let fetches = self.fetches_images(&self.server.folder);
-            if let Err(failed) = self.talk.step(&words!("Fetching what boards need and checking its signature", "Hole, was Boards brauchen, und prüfe die Signatur"), fetches).await
+            if let Err(failed) =
+                self.talk.step(&words!("Downloading what boards need and checking its signature", "Hole, was Boards brauchen, und prüfe die Signatur"), fetches).await
             {
                 self.takes_settings_back()?;
                 return Err(failed.into());
@@ -56,18 +57,18 @@ impl Keeper {
         }
         if self.server.runs_now().await == Runs::Stopped {
             self.forgets_settings()?;
-            self.talk.tell(&words!("Saved. It holds from the next start on.", "Gespeichert. Es gilt ab dem nächsten Start."));
+            self.talk.tell(&words!("Saved. It applies from the next start.", "Gespeichert. Es gilt ab dem nächsten Start."));
             return Ok(());
         }
         self.back = Some(Back::Settings);
         let up = self.talk.log.runs(self.server.script("up", &["--no-build"]));
-        self.talk.step(&words!("Starting it with that", "Starte es damit"), up).await?;
+        self.talk.step(&words!("Starting Tilee with it", "Starte Tilee damit"), up).await?;
         self.forgets_settings()?;
         let url = url(&self.server.settings());
         self.talk.tell(&if gets_boards {
             words!(
-                "There are boards now: {url}. Everybody gets theirs when they open it for the first time; the chat and its conversations stay as they are.",
-                "Jetzt gibt es Boards: {url}. Alle bekommen ihres, wenn sie es das erste Mal öffnen; der Chat und die Unterhaltungen bleiben, wie sie sind."
+                "Boards are available now: {url}. Everybody gets theirs when they first open it. The chat and its conversations stay as they are.",
+                "Jetzt gibt es Boards: {url}. Alle bekommen ihres beim ersten Öffnen. Der Chat und die Unterhaltungen bleiben, wie sie sind."
             )
         } else {
             words!("Saved.", "Gespeichert.")
@@ -81,24 +82,24 @@ impl Keeper {
         match name {
             // Compose reads the file too, and these mean something to it.
             "APP_NAME" if value.chars().count() > 40 || value.contains(['"', '\\', '$', '`', '#']) || value.chars().any(char::is_control) => {
-                stop(words!("The name has at most 40 letters, and none of these: \" \\ $ ` #", "Der Name hat höchstens 40 Zeichen, und keins davon: \" \\ $ ` #"))
+                stop(words!("The name can have at most 40 characters, and none of these: \" \\ $ ` #", "Der Name darf höchstens 40 Zeichen haben, und keins davon: \" \\ $ ` #"))
             }
             "ADMINS" => {
                 let mut admins = value.split([',', ' ']).filter(|one| !one.is_empty()).peekable();
                 if admins.peek().is_none() {
-                    return stop(words!("Somebody has to run this Tilee: name at least one.", "Jemand muss dieses Tilee verwalten: Nenne mindestens eine Person."));
+                    return stop(words!("This Tilee needs at least one admin.", "Dieses Tilee braucht mindestens einen Admin."));
                 }
                 let (people, now) = (self.server.people().await, settings.get("ADMINS"));
                 let is_here = |one: &str| {
                     now.split(',').any(|admin| admin.trim() == one) || people.as_ref().is_none_or(|people| people.is_empty() || people.iter().any(|person| person.handle == one))
                 };
                 match admins.find(|one| !is_handle(one) || !is_here(one)) {
-                    Some(one) => stop(words!("Nobody here is called {one}.", "Hier heißt niemand {one}.")),
+                    Some(one) => stop(words!("Nobody here has the username {one}.", "Niemand hier hat den Benutzernamen {one}.")),
                     None => Ok(()),
                 }
             }
             "MAX_WORKSPACES" if !number(value).is_some_and(|places| (1..=999).contains(&places)) => {
-                stop(words!("The places are a number from 1 to 999.", "Die Plätze sind eine Zahl von 1 bis 999."))
+                stop(words!("The number of places is from 1 to 999.", "Die Zahl der Plätze geht von 1 bis 999."))
             }
             "PROVISION_MEMORY_BUDGET" => {
                 let total = memory().size;
@@ -107,24 +108,26 @@ impl Keeper {
                     return Ok(());
                 }
                 stop(words!(
-                    "The memory for workspaces is from 1536m to {total}m, which is all there is.",
-                    "Der Speicher für Arbeitsbereiche liegt zwischen 1536m und {total}m, mehr ist nicht da."
+                    "The memory for workspaces is from 1536m to {total}m. This computer has no more.",
+                    "Der Speicher für Arbeitsbereiche geht von 1536m bis {total}m. Mehr hat dieser Rechner nicht."
                 ))
             }
-            "BOARDS" | "PASSKEYS" | "MCP" | "MAILBOXES" | "PAGES" | "SERVERS" if !matches!(value, "on" | "off") => stop(words!("{name} is on or off.", "{name} ist on oder off.")),
+            "BOARDS" | "PASSKEYS" | "MCP" | "MAILBOXES" | "PAGES" | "SERVERS" if !matches!(value, "on" | "off") => {
+                stop(words!("{name} can only be on or off.", "{name} kann nur on oder off sein."))
+            }
             "BOARDS" if value == "off" && self.server.has_boards() => stop(words!(
-                "Boards can be added, and not taken away again: people have tiles and files there.",
-                "Boards kann man dazunehmen, aber nicht wieder wegnehmen: Dort liegen Kacheln und Dateien von Leuten."
+                "You can add boards, but you can't remove them again. People have tiles and files there.",
+                "Boards kannst du dazunehmen, aber nicht wieder entfernen. Dort liegen Kacheln und Dateien."
             )),
             _ if value == "on" && cannot(&settings).iter().any(|one| one == name) => stop(words!(
-                "{name} needs another way to this Tilee: one with a name that is encrypted.",
-                "{name} braucht einen anderen Weg zu diesem Tilee: einen mit einem Namen, der verschlüsselt ist."
+                "{name} only works if Tilee has a name and is encrypted. Choose another way to your Tilee first.",
+                "{name} geht nur, wenn Tilee einen Namen hat und verschlüsselt ist. Wähle zuerst einen anderen Weg zu deinem Tilee."
             )),
             _ if SETTINGS.contains(&name) => Ok(()),
             _ => {
                 let all = SETTINGS.join(" ");
                 stop(words!(
-                    "There is no setting {name} here. There are: {all}. All others stand in .env, in the server's folder (docker/README.md).",
+                    "There is no setting {name} here. You can set: {all}. All others are in .env, in the server's folder (docker/README.md).",
                     "Eine Einstellung {name} gibt es hier nicht. Es gibt: {all}. Alle anderen stehen in .env, im Ordner des Servers (docker/README.md)."
                 ))
             }

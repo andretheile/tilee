@@ -589,7 +589,7 @@ test('an expired login leads from the chat to the sign-in dialog', async ({ worl
   await runner.setAgent('claude', { signedIn: true });
   await send(page, 'Hello?');
   const notice = panel.locator('.chat-notice[data-notice="auth"]');
-  await expect(notice).toContainText('You’ve been signed out of Claude.');
+  await expect(notice).toContainText('Your sign-in to Claude has ended.');
   await expect(panel.locator('.chat-state')).toContainText('Your sign-in to Claude has expired.');
   // A login that ended by itself is a failure, unlike a time the user chose: it stays red.
   await expect(panel.getByTestId('chat-signed-out')).toHaveAttribute('data-tone', 'danger');

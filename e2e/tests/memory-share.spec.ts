@@ -304,7 +304,7 @@ test('in the picture somebody else’s pages stand in a field of their own, link
   await shot(page, 'share-sky-light');
 
   // One of Jonas' pages in the middle is only looked at, and can be said to be the same as one of hers.
-  await sky.getByRole('button', { name: /^Ruth, Person, Jonas Example/ }).click();
+  await sky.getByRole('button', { name: /^Ruth, Person, Notes from Jonas Example/ }).click();
   const side = page.getByTestId('their-page');
   await expect(side).toContainText('Likes to be called before noon.');
   await expect(side.getByRole('button', { name: /^(Change|Delete)/ })).toHaveCount(0);

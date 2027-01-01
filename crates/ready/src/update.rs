@@ -27,14 +27,14 @@ impl Keeper {
         // An old release is signed too, so a registry that offers one again would pass the check.
         if old > new && self.server.repository.is_some() {
             self.talk.tell(&words!(
-                "This server has version {old}, and what was fetched is older: {new}. Nothing was changed.",
-                "Dieser Server hat Version {old}, und geholt wurde eine ältere: {new}. Nichts wurde geändert."
+                "This server has version {old}. The downloaded one is older: {new}. Nothing was changed.",
+                "Dieser Server hat Version {old}. Geholt wurde eine ältere: {new}. Es wurde nichts geändert."
             ));
             return Ok(());
         }
         self.talk.tell(&words!(
-            "From version {old} to {new}. Everybody can go on meanwhile; the page reloads by itself.",
-            "Von Version {old} auf {new}. Alle können solange weitermachen; die Seite lädt sich von selbst neu."
+            "Updating from version {old} to {new}. Everybody can keep working. The page reloads by itself.",
+            "Aktualisiere von Version {old} auf {new}. Alle können weiterarbeiten. Die Seite lädt sich von selbst neu."
         ));
         self.talk.gap();
         // Only the backup before the last update is kept, in a folder of its own.
@@ -46,11 +46,11 @@ impl Keeper {
         rename(backup, before)?;
         // The backup held the server still for some seconds, in which it answered nobody, Docker's question for its health neither.
         self.server.is_healthy_within(Duration::from_secs(60)).await;
-        self.talk.step(&words!("Fetching {new} and checking its signature", "Hole {new} und prüfe die Signatur"), self.fetches_images(&self.server.release)).await?;
+        self.talk.step(&words!("Downloading {new} and checking its signature", "Hole {new} und prüfe die Signatur"), self.fetches_images(&self.server.release)).await?;
         File::create(&begun)?;
         self.places_files().await?;
         let up = self.talk.log.runs(self.server.script("up", &["--no-build"]));
-        self.talk.step(&words!("Starting the server anew", "Starte den Server neu"), up).await?;
+        self.talk.step(&words!("Restarting the server", "Starte den Server neu"), up).await?;
         self.starts_nights().await?;
         remove_file(begun)?;
         if self.server.has_boards() {
@@ -64,15 +64,17 @@ impl Keeper {
 
     async fn updates_workspaces(&self) -> Done {
         let updates = self.talk.log.runs(self.server.script("update-workspaces", &[]));
-        match self.talk.step(&words!("Bringing the workspaces up to date", "Bringe die Arbeitsbereiche auf den Stand"), updates).await {
+        match self.talk.step(&words!("Updating the workspaces", "Aktualisiere die Arbeitsbereiche"), updates).await {
             // Some were in use, and stay as they are until the next time.
             Err(Told(Failed { code: Some(4), .. })) => {
                 let later = if self.talk.is_program {
-                    words!("The next update brings them along.", "Die nächste Aktualisierung holt sie nach.")
+                    words!("The next update includes them.", "Die nächste Aktualisierung holt das nach.")
                 } else {
-                    words!("Run update-workspaces later: shell scripts/update-workspaces", "Hol es später nach: shell scripts/update-workspaces")
+                    words!("Update them later with: shell scripts/update-workspaces", "Aktualisiere sie später mit: shell scripts/update-workspaces")
                 };
-                self.talk.tell(&words!("Some workspaces were in use and were left as they are. {later}", "Einige Arbeitsbereiche wurden gerade benutzt und blieben, wie sie sind. {later}"; later));
+                self.talk.tell(
+                    &words!("Some workspaces were in use, so they weren't updated. {later}", "Einige Arbeitsbereiche wurden gerade benutzt und nicht aktualisiert. {later}"; later),
+                );
                 Ok(())
             }
             ended => Ok(ended?),
@@ -109,17 +111,20 @@ impl Server {
     /// Fetches this program of the newest release, and gives back what that is called here once its signature is good.
     pub async fn fetches_newest(&self, talk: &Talk) -> Done<String> {
         let image = format!("{}:latest", self.official_name("server"));
-        talk.say(&words!("Looking for the newest release", "Suche nach der neuesten Version"));
+        talk.say(&words!("Looking for the newest version", "Suche nach der neuesten Version"));
         if Program::docker(&["pull", "--quiet", &image]).ends().await.is_err() {
-            return stop(words!("The newest release cannot be fetched now. Nothing was changed.", "Die neueste Version lässt sich gerade nicht holen. Nichts wurde geändert."));
+            return stop(words!(
+                "The newest version can't be downloaded right now. Nothing was changed.",
+                "Die neueste Version lässt sich gerade nicht holen. Es wurde nichts geändert."
+            ));
         }
         let version = Program::docker(&["image", "inspect", "-f", "{{with .Config.Labels}}{{index . \"org.opencontainers.image.version\"}}{{end}}", &image]).says().await?;
         let checked = self.script_in(&self.release, "official-build", &["get", "--version", &version, "server"]).says_or_why().await;
         talk.shows(checked.as_ref().unwrap_or_else(|said| said));
         if checked.is_err() {
             return stop(words!(
-                "The newest release was not taken (see above). Nothing was changed.",
-                "Die neueste Version wurde nicht übernommen (siehe oben). Nichts wurde geändert."
+                "The newest version wasn't installed (see above). Nothing was changed.",
+                "Die neueste Version wurde nicht installiert (siehe oben). Es wurde nichts geändert."
             ));
         }
         Ok(NEWEST.to_owned())

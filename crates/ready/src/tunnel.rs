@@ -57,8 +57,8 @@ impl Keeper {
             self.talk.waits_for(&words!("On to Tailscale", "Weiter zu Tailscale")).await?;
         } else {
             self.talk.tell(&words!(
-                "Now Tailscale. Open the link it shows on any device and sign in; a new account is made there too, for example with your Google, Apple or GitHub account.",
-                "Jetzt Tailscale. Öffne den Link, den es zeigt, auf irgendeinem Gerät und melde dich an; auch ein neues Konto entsteht dort, etwa mit deinem Google-, Apple- oder GitHub-Konto."
+                "Open the link from Tailscale on any device and sign in. If you have no account there, you make one in the same place, for example with your Google, Apple or GitHub account.",
+                "Öffne den Link von Tailscale auf irgendeinem Gerät und melde dich an. Hast du dort noch kein Konto, legst du es an derselben Stelle an, etwa mit deinem Google-, Apple- oder GitHub-Konto."
             ));
         }
         let up = self.talk.log.runs(self.server.compose(&["up", "--detach", "--no-deps", "tailscale"]));
@@ -77,14 +77,14 @@ impl Keeper {
             if !is_in
                 && !self
                     .talk
-                    .is_it(&words!("This machine is not signed in there yet. Try again?", "Dieser Rechner ist dort noch nicht angemeldet. Nochmal versuchen?"), true)
+                    .is_it(&words!("This computer isn't signed in there yet. Try again?", "Dieser Rechner ist dort noch nicht angemeldet. Noch einmal versuchen?"), true)
                     .await?
             {
                 return Err(Ended::Quietly);
             }
         }
         self.talk.tell(&words!(
-            "Signed in. Tailscale now has to allow that this machine is reached from the internet (it calls that Funnel). If it shows a link, open it and agree.",
+            "Signed in. Tailscale now has to allow that this computer is reached from the internet (it calls that Funnel). If it shows a link, open it and agree.",
             "Angemeldet. Jetzt muss Tailscale erlauben, dass dieser Rechner aus dem Internet erreichbar ist (dort heißt das Funnel). Zeigt es einen Link, dann öffne ihn und stimme zu."
         ));
         loop {
@@ -93,14 +93,14 @@ impl Keeper {
             if is_open().await {
                 break;
             }
-            if !self.talk.is_it(&words!("It is not allowed yet. Try again?", "Es ist noch nicht erlaubt. Nochmal versuchen?"), true).await? {
+            if !self.talk.is_it(&words!("Tailscale doesn't allow it yet. Try again?", "Tailscale erlaubt es noch nicht. Noch einmal versuchen?"), true).await? {
                 return Err(Ended::Quietly);
             }
         }
         let tunnel = self.server.tunnel().await;
         let name = tunnel["Self"]["DNSName"].as_str().unwrap_or_default().trim_end_matches('.');
         if !is_name(name) {
-            return stop(words!("Tailscale did not say what this machine is called.", "Tailscale hat nicht gesagt, wie dieser Rechner heißt."));
+            return stop(words!("Tailscale didn't say what this computer is called.", "Tailscale hat nicht gesagt, wie dieser Rechner heißt."));
         }
         Ok(Wanted::one_name(Way::Tailscale, name.to_owned()))
     }
@@ -138,35 +138,35 @@ impl Keeper {
         let pictures = [
             words!("Your Tilee is on this computer, with everything you put there.", "Dein Tilee ist auf diesem Rechner, mit allem, was ihr dort ablegt."),
             words!(
-                "Tailscale gives it an address and a tunnel to it. What goes through is encrypted: Tailscale cannot read it.",
-                "Tailscale gibt ihm eine Adresse und einen Tunnel dorthin. Was hindurchgeht, ist verschlüsselt: Tailscale kann es nicht lesen."
+                "Tailscale gives it an address and a tunnel to it. What goes through is encrypted, and Tailscale can't read it.",
+                "Tailscale gibt ihm eine Adresse und einen Tunnel dorthin. Alles geht verschlüsselt hindurch, Tailscale kann es nicht lesen."
             ),
             words!(
-                "Your family opens the link in the browser. They need no Tailscale, no account there and no app.",
-                "Deine Familie öffnet den Link im Browser. Sie braucht kein Tailscale, kein Konto dort und keine App."
+                "The others open the link in the browser. They need no account at Tailscale and no app.",
+                "Die anderen öffnen den Link im Browser. Sie brauchen kein Konto bei Tailscale und keine App."
             ),
         ];
         let steps = [
             words!(
-                "Open the link that comes next, and sign in at Tailscale, for example with your Google, Apple or GitHub account. If you are new there, that makes your account. It is free.",
-                "Öffne den Link, der gleich kommt, und melde dich bei Tailscale an, etwa mit deinem Google-, Apple- oder GitHub-Konto. Bist du dort neu, entsteht dabei dein Konto. Es ist kostenlos."
+                "Open the link that comes next and sign in at Tailscale, for example with your Google, Apple or GitHub account. If you are new there, that makes your account. It is free.",
+                "Öffne den Link, der gleich kommt, und melde dich bei Tailscale an, etwa mit deinem Google-, Apple- oder GitHub-Konto. Bist du neu dort, entsteht dabei dein Konto. Es ist kostenlos."
             ),
             words!(
-                "If it asks what you use it for, choose “Personal use”. Then press “Connect”: that lets this computer in, which is called “tilee” there.",
-                "Fragt es, wofür du es nutzt, dann wähle „Personal use“. Drücke dann auf „Connect“: Damit lässt du diesen Rechner zu, der dort „tilee“ heißt."
+                "If it asks what you use it for, choose “Personal use”. Then press “Connect”. That lets this computer in, which is called “tilee” there.",
+                "Fragt es, wofür du es nutzt, dann wähle „Personal use“. Drücke dann auf „Connect“. Damit lässt du diesen Rechner zu, der dort „tilee“ heißt."
             ),
             words!(
-                "Come back here. Often a second link follows, by which Tailscale opens the way in from the internet: agree there too.",
-                "Komm hierher zurück. Oft folgt ein zweiter Link, mit dem Tailscale den Weg aus dem Internet öffnet: Stimme auch dort zu."
+                "Come back here. Often a second link follows, with which Tailscale opens the way from the internet. Agree there too.",
+                "Komm hierher zurück. Oft folgt ein zweiter Link, mit dem Tailscale den Weg aus dem Internet öffnet. Stimme auch dort zu."
             ),
             words!(
-                "If Tailscale wants you to install something or to add devices: you need none of that.",
-                "Möchte Tailscale, dass du etwas installierst oder Geräte hinzufügst: Das brauchst du alles nicht."
+                "If Tailscale wants you to install something or to add devices, skip that.",
+                "Möchte Tailscale, dass du etwas installierst oder Geräte hinzufügst, dann überspringe das."
             ),
         ];
         Event::Explain {
             of: "tailscale".to_owned(),
-            text: self.talk.in_words(&words!("The way to your Tilee, from everywhere", "Der Weg zu deinem Tilee, von überall")),
+            text: self.talk.in_words(&words!("How people get to your Tilee from everywhere", "So kommen alle von überall zu deinem Tilee")),
             pictures: pictures.iter().map(|one| self.talk.in_words(one)).collect(),
             steps: steps.iter().map(|one| self.talk.in_words(one)).collect(),
         }
@@ -176,8 +176,8 @@ impl Keeper {
     pub async fn says_when_the_way_ends(&self) {
         if way(&self.server.settings()) == Way::Tailscale && self.server.tunnel_ends().await.is_some() {
             self.talk.tell(&words!(
-                "One thing has time, but the way in ends in half a year without it: open https://login.tailscale.com/admin/machines, press the three dots beside \"tilee\" and choose \"Disable key expiry\".",
-                "Eins hat Zeit, aber ohne das endet der Zugang in einem halben Jahr: Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“."
+                "There is one more thing for later. Without it, people can't get in any more after half a year. Open https://login.tailscale.com/admin/machines, press the three dots beside \"tilee\" and choose \"Disable key expiry\".",
+                "Eins bleibt für später. Ohne das kommt nach einem halben Jahr niemand mehr herein. Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“."
             ));
         }
     }

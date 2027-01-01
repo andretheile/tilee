@@ -36,7 +36,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   // What goes is said before it is done, with the form.
   await expect(section).toContainText('What goes');
   await expect(section).toContainText('What stays');
-  await expect(section).toContainText(`Nobody can use the handle @${quentin.handle} for 12 months, not even you.`);
+  await expect(section).toContainText(`Nobody can use the username @${quentin.handle} for 12 months, not even you.`);
   // The page account whose only manager he is goes with him, and the page names it first.
   await expect(section.getByTestId('delete-page-accounts')).toContainText(`Chess Club (@${club})`);
   await expect(section.getByTestId('delete-page-accounts')).not.toContainText('Book Club');
@@ -89,7 +89,7 @@ test('its only manager deletes a page account where page accounts are made, at a
   const card = dialog.locator(`.page-account[data-account="${garden}"]`);
   await card.getByRole('button', { name: 'Delete Community Garden' }).click();
   const form = card.getByTestId('delete-page-account');
-  await expect(form).toContainText(`Nobody can use the handle @${garden} for 12 months.`);
+  await expect(form).toContainText(`Nobody can use the username @${garden} for 12 months.`);
   await form.getByLabel('Current password').fill(PASSWORD);
   await form.getByLabel('Type the username again').fill(garden);
   // Nothing of the form is wider than the phone.

@@ -761,7 +761,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
   const ask = page.getByTestId('share-like-folder');
   await expect(ask.getByRole('heading', { level: 2 })).toHaveText('Share “Weather” too, like the rest of “Family”?');
-  await expect(ask).toContainText('That is Family.');
+  await expect(ask).toContainText('With Family.');
   await ask.getByRole('button', { name: 'Share it' }).click();
   await expect(ask).toHaveCount(0);
   expect((await call('GET', '/api/shares')).body.widgets.weather.lists).toEqual([{ id: list, name: 'Family', access: 'view' }]);

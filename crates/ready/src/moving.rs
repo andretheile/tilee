@@ -34,14 +34,14 @@ impl Keeper {
                 images.push(name);
             }
         }
-        let stays = words!("Your Tilee did not move. It runs where it was.", "Dein Tilee ist nicht umgezogen. Es läuft, wo es war.");
+        let stays = words!("Your Tilee didn't move. It still runs where it was.", "Dein Tilee ist nicht umgezogen. Es läuft weiter, wo es war.");
         if self.has_done(Question::Bring { images: images.join(" ") }).await.ok().as_deref() != Some("y") {
             self.talk.tell(&stays);
             return Err(Ended::Quietly);
         }
         let kept = self.server.folder.join(WORKSPACES);
         write(&kept, self.workspaces_as_made().await?)?;
-        self.talk.step(&words!("Stopping it for a moment", "Halte es kurz an"), self.rests()).await?;
+        self.talk.step(&words!("Stopping Tilee for a moment", "Halte Tilee kurz an"), self.rests()).await?;
         let (there, of_workspaces) = self.server.names_of("volume").await?;
         let own = OWN_VOLUMES.iter().copied().filter(|name| there.iter().any(|one| one == name));
         let volumes: Vec<&str> = own.chain(of_workspaces.iter().map(String::as_str)).chain([VOLUME]).collect();
@@ -50,7 +50,7 @@ impl Keeper {
         if is_there.is_ok_and(|answer| answer == "y") {
             return Ok(());
         }
-        self.talk.step(&words!("Starting it where it was", "Starte es, wo es war"), self.rises()).await?;
+        self.talk.step(&words!("Starting Tilee where it was", "Starte Tilee, wo es war"), self.rises()).await?;
         self.talk.tell(&stays);
         Err(Ended::Quietly)
     }
@@ -82,7 +82,7 @@ impl Keeper {
         if !self.opens_ports().await {
             return Err(Ended::Quietly);
         }
-        self.talk.step(&words!("Starting it", "Starte es"), self.rises()).await?;
+        self.talk.step(&words!("Starting Tilee", "Starte Tilee"), self.rises()).await?;
         if self.server.has_boards() {
             self.talk.step(&words!("Starting the workspaces", "Starte die Arbeitsbereiche"), self.makes_workspaces()).await?;
         }
@@ -127,7 +127,7 @@ impl Keeper {
             self.deletes_all().await
         };
         if self.talk.step(&words!("Deleting it", "Lösche es"), deletes).await.is_err() {
-            return stop(words!("Some of it is still there. Try it again.", "Ein Teil ist noch da. Versuche es noch einmal."));
+            return stop(words!("Some of it is still there. Try again.", "Ein Teil ist noch da. Versuche es noch einmal."));
         }
         Ok(self.deletes_own_volume().await?)
     }

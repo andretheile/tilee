@@ -29,8 +29,8 @@ impl Keeper {
             (chosen == 0, chosen < 2)
         } else {
             let answers = [
-                words!("I have one, or need none", "Ich habe eine oder brauche keine"),
-                words!("Not yet: make one first, with the command backup /a/folder/of/yours", "Noch nicht: Mach erst eine, mit dem Befehl backup /ein/ordner/von/dir"),
+                words!("I have one or need none", "Ich habe eine oder brauche keine"),
+                words!("Not yet: make one first with the command backup /a/folder/of/yours", "Noch nicht: Mach zuerst eine, mit dem Befehl backup /ein/ordner/von/dir"),
                 keeps,
             ];
             let chosen = self.talk.chooses(&words!("Is there a backup you want to keep?", "Gibt es eine Sicherung, die du behalten willst?"), 2, &answers).await?;
@@ -47,8 +47,8 @@ impl Keeper {
         let key = self.server.key_of_copies();
         if !key.is_empty() {
             self.talk.tell(&words!(
-                "Copies of your backups that lie elsewhere stay there. The key that opens them goes with your Tilee, so keep it now:",
-                "Kopien deiner Sicherungen, die woanders liegen, bleiben dort. Der Schlüssel, der sie öffnet, geht mit deinem Tilee, also bewahre ihn jetzt auf:"
+                "Copies of your backups in other places stay there. The key that opens them is deleted with your Tilee, so save it now:",
+                "Kopien deiner Sicherungen an anderen Orten bleiben dort. Der Schlüssel, der sie öffnet, wird mit deinem Tilee gelöscht, also speichere ihn jetzt:"
             ));
             self.talk.tell(&Words::same(key));
         }
@@ -65,7 +65,7 @@ impl Keeper {
             match &*self.takes_computer_away().await? {
                 "y" => computers = self.server.ai_computers().await,
                 "" => {
-                    let asks = words!("Go on, though the model of the AI is still on this computer?", "Weitermachen, obwohl das Modell der KI noch auf diesem Rechner ist?");
+                    let asks = words!("The model of the AI is still on this computer. Go on anyway?", "Das Modell der KI ist noch auf diesem Rechner. Trotzdem weitermachen?");
                     if !self.talk.is_it(&asks, false).await? {
                         return Err(Ended::Quietly);
                     }
@@ -75,7 +75,7 @@ impl Keeper {
         }
         self.talk.gap();
         if self.talk.step(&words!("Deleting it", "Lösche es"), self.deletes_all()).await.is_err() {
-            return stop(words!("Some of it is still there. Try it again.", "Ein Teil ist noch da. Versuche es noch einmal."));
+            return stop(words!("Some of it is still there. Try again.", "Ein Teil ist noch da. Versuche es noch einmal."));
         }
         self.deletes_own_volume().await?;
         self.talk.tell(&words!("Your Tilee is deleted.", "Dein Tilee ist gelöscht."));
@@ -95,51 +95,51 @@ impl Keeper {
         };
         let has_own_linux = self.computer.has_own_linux;
         let around = if has_own_linux {
-            words!("The small Linux that it runs in goes, too", "Auch das kleine Linux, in dem es läuft, geht mit")
+            words!("The small Linux that it runs in is deleted too", "Auch das kleine Linux, in dem es läuft, wird gelöscht")
         } else {
             words!("Docker and everything else in it stay as they are", "Docker und alles andere darin bleiben, wie sie sind")
         };
         let backups = match (self.talk.is_program, has_own_linux) {
-            (true, true) => words!(". What stays are the backups in your folder \"Tilee Backups\"", ". Es bleiben die Sicherungen in deinem Ordner „Tilee Backups“"),
-            (true, false) => words!(", and so do the backups in your folder \"Tilee Backups\"", ", ebenso die Sicherungen in deinem Ordner „Tilee Backups“"),
-            _ => words!(". The backups beside the server go with it", ". Die Sicherungen neben dem Server gehen mit"),
+            (true, true) => words!(". The backups in your folder \"Tilee Backups\" stay", ". Die Sicherungen in deinem Ordner „Tilee Backups“ bleiben"),
+            (true, false) => words!(". So do the backups in your folder \"Tilee Backups\"", ". Auch die Sicherungen in deinem Ordner „Tilee Backups“ bleiben"),
+            _ => words!(". The backups beside the server are deleted too", ". Auch die Sicherungen neben dem Server werden gelöscht"),
         };
         words!(
-            "This deletes your Tilee from this machine, for good: the server, {what}and Tilee's programs. {around}{backups}.",
-            "Das löscht dein Tilee von diesem Rechner, für immer: den Server, {what}und die Programme von Tilee. {around}{backups}."; what, around, backups
+            "This deletes your Tilee from this computer for good: the server, {what}and Tilee's programs. {around}{backups}.",
+            "Das löscht dein Tilee endgültig von diesem Rechner: den Server, {what}und die Programme von Tilee. {around}{backups}."; what, around, backups
         )
     }
 
     fn says_what_is_left(&self, way: Way, url: &str, computers: &str) {
         match way {
             Way::Tailscale => self.talk.tell(&words!(
-                "Left for you to do: at Tailscale, open https://login.tailscale.com/admin/machines, press the three dots beside \"tilee\" and choose \"Remove\".",
-                "Das bleibt für dich: Öffne bei Tailscale https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben „tilee“ und wähle „Remove“."
+                "One more thing for you to do: open https://login.tailscale.com/admin/machines, press the three dots beside \"tilee\" and choose \"Remove\".",
+                "Eins bleibt dir noch zu tun: Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben „tilee“ und wähle „Remove“."
             )),
             Way::Name | Way::Address => {
                 let name = url.trim_start_matches("https://");
-                let entry = words!(", and delete the entry for {name}", ", und lösche den Eintrag für {name}").only_if(way == Way::Name);
+                let entry = words!(". Also delete the entry for {name}", ". Lösche auch den Eintrag für {name}").only_if(way == Way::Name);
                 self.talk.tell(&words!(
-                    "Left for you to do: if you opened the ports 80, 443 and 8443 for it, close them again on your router or at your provider{entry}.",
-                    "Das bleibt für dich: Hast du dafür die Ports 80, 443 und 8443 freigegeben, dann schließe sie wieder, am Router oder beim Anbieter{entry}."; entry
+                    "One more thing for you to do: if you opened the ports 80, 443 and 8443 for Tilee, close them again on your router or at your provider{entry}.",
+                    "Eins bleibt dir noch zu tun: Hast du für Tilee die Ports 80, 443 und 8443 freigegeben, dann schließe sie wieder, am Router oder beim Anbieter{entry}."; entry
                 ));
             }
             Way::Home | Way::Untold => {}
         }
         if !computers.is_empty() {
             self.talk.tell(&words!(
-                "An AI came from {computers}. Its program is still there: tilee-ai remove deletes it, with its model.",
-                "Eine KI kam von {computers}. Ihr Programm ist noch dort: tilee-ai remove löscht es, samt Modell."
+                "{computers} ran an AI for this Tilee. Its program is still there. This command deletes it with its model: tilee-ai remove",
+                "Die KI lief auf: {computers}. Das Programm dafür ist noch dort. Dieser Befehl löscht es samt Modell: tilee-ai remove"
             ));
         }
         if !self.talk.is_program {
             let image = self.server.official_name("server");
-            return self.talk.tell(&words!("This program itself goes with: docker image rm {image}", "Dieses Programm selbst löschst du mit: docker image rm {image}"));
+            return self.talk.tell(&words!("To delete this program too, run: docker image rm {image}", "Dieses Programm selbst löschst du mit: docker image rm {image}"));
         }
         if !self.computer.has_own_linux {
             self.talk.tell(&words!(
-                "If you installed Docker only for this, uninstall it as you do with any other program.",
-                "Hast du Docker nur dafür installiert, dann deinstalliere es wie jedes andere Programm."
+                "If you installed Docker only for Tilee, uninstall it like any other program.",
+                "Hast du Docker nur für Tilee installiert, dann deinstalliere es wie jedes andere Programm."
             ));
         }
         self.talk.event(&Event::Gone);

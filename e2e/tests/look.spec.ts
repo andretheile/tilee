@@ -388,7 +388,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
   await input.press('Enter');
   expect(await runner.waitForTrigger('agent-run', (t) => t.mode === 'builder')).toMatchObject({ model: 'sonnet', effort: 'max' });
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-model')).toHaveText('claude-sonnet');
-  await expect(panel.locator('.chat-notice[data-notice="model"]')).toContainText('did not accept the thinking level “max”');
+  await expect(panel.locator('.chat-notice[data-notice="model"]')).toContainText('didn’t accept the thinking level “max”');
 
   // In the assistant's tab: typing "/" offers the six commands (`/web` among them); /model changes that conversation only.
   await panel.getByRole('tab', { name: 'Assistant' }).click();

@@ -40,7 +40,7 @@ async function speak(page: Page, language: 'de' | 'en'): Promise<void> {
 
 const exit3: Said = { code: 'run.cli_exit_output', values: { agent: 'Claude', code: '3', output: 'fatal: no network' } };
 const reduced: Said = { code: 'internet.reduced.search.off', values: { agent: 'Claude' } };
-const REDUCED = 'Claude cannot search without also opening pages; this run has no web access.';
+const REDUCED = 'Claude can’t search without opening pages.';
 
 test('the chat in German: notices of the hub and the runner, what a run is doing, a run that fails; the switch changes them at once', async ({ world }) => {
   const hold: { go?: () => void } = {};
@@ -110,7 +110,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await expect(auth).toContainText('Your sign-in to Claude has ended. Sign in again, then send your message again.');
   await chat.getByRole('tab', { name: 'Assistant' }).click();
   await expect(failed.locator('.chat-notice-text')).toHaveText('Claude exited with code 3: fatal: no network');
-  await expect(internet).toHaveText(`${lead(REDUCED)}; this run had no internet.`);
+  await expect(internet).toHaveText(`${lead(REDUCED)}. This run had no internet.`);
   expect(await isSamePage(page), 'the page was not loaded again').toBe(true);
 });
 

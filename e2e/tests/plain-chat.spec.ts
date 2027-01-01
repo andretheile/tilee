@@ -219,7 +219,7 @@ test('who may use several models chooses one for each conversation, and goes on 
         await page.screenshot({ path: testInfo.outputPath('choose.png') });
         await paid.click();
         await expect(picker).toHaveText('Large 5');
-        await expect(page.getByText('What you write goes to OpenRouter and to Acme.')).toBeVisible();
+        await expect(page.getByText('What you write goes to OpenRouter and Acme.')).toBeVisible();
 
         model.cost = 0.999;
         await asks(page, 'How do I begin a speech?');

@@ -75,15 +75,15 @@ impl Keeper {
         if let Some(hub) = self.server.container(&self.server.hub).await.filter(|hub| *hub.from != *self.server.folder) {
             let from = hub.from;
             return stop(words!(
-                "A Tilee runs on this machine already, set up from {from}. This program looks only after one it set up itself. Nothing was changed.",
-                "Auf diesem Rechner läuft schon ein Tilee, eingerichtet aus {from}. Dieses Programm kümmert sich nur um eins, das es selbst eingerichtet hat. Nichts wurde geändert."
+                "A Tilee that this program didn’t set up is already running on this computer, from {from}. Nothing was changed.",
+                "Auf diesem Rechner läuft schon ein Tilee, das dieses Programm nicht eingerichtet hat: {from}. Es wurde nichts geändert."
             ));
         }
         let is_new = !self.server.is_set_up();
         if is_new {
             self.talk.tell(&words!(
-                "This sets up a Tilee of your own on this machine: a few questions, then everything is fetched and started. Nothing leaves Docker, and you can start over at any time.",
-                "Das richtet dein eigenes Tilee auf diesem Rechner ein: ein paar Fragen, dann wird alles geholt und gestartet. Nichts davon liegt außerhalb von Docker, und du kannst jederzeit neu anfangen."
+                "This sets up your own Tilee on this computer. You answer a few questions, then everything is downloaded and started. Everything stays inside Docker, and you can start over at any time.",
+                "Hier richtest du dein eigenes Tilee auf diesem Rechner ein. Du beantwortest ein paar Fragen, dann wird alles geholt und gestartet. Alles bleibt in Docker, und du kannst jederzeit neu anfangen."
             ));
             self.places_files().await?;
         }
@@ -97,8 +97,8 @@ impl Keeper {
         let taken = if is_new || wanted.way != Way::Home { self.computer.ports_taken(&self.server, wanted.ports()).await.join(" ") } else { String::new() };
         if !taken.is_empty() {
             return stop(words!(
-                "Another program on this machine uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. A server that already has a web server in front: docker/README.md, \"Behind an existing Traefik\".",
-                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Ein Server, der schon einen Webserver davor hat: docker/README.md, „Behind an existing Traefik“."
+                "Another program on this computer uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. If this server already has a web server in front, see docker/README.md, \"Behind an existing Traefik\".",
+                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Hat dieser Server schon einen Webserver davor, hilft docker/README.md, „Behind an existing Traefik“."
             ));
         }
         self.changes_way(&wanted, person.as_deref(), is_new).await?;
@@ -107,13 +107,13 @@ impl Keeper {
             self.writes_way(&wanted)?;
         }
         self.stage("start");
-        self.talk.tell(&words!("That was all you had to do. The rest takes some minutes.", "Das war alles, was du tun musstest. Der Rest dauert ein paar Minuten."));
+        self.talk.tell(&words!("You are done. The rest takes a few minutes by itself.", "Dein Teil ist fertig. Der Rest läuft von selbst und dauert ein paar Minuten."));
         self.talk.gap();
         if is_new {
-            self.talk.step(&words!("Fetching Tilee and checking its signature", "Hole Tilee und prüfe seine Signatur"), self.fetches_images(&self.server.folder)).await?;
+            self.talk.step(&words!("Downloading Tilee and checking its signature", "Hole Tilee und prüfe die Signatur"), self.fetches_images(&self.server.folder)).await?;
         }
         let up = self.talk.log.runs(self.server.script("up", &["--no-build"]));
-        self.talk.step(&words!("Starting it", "Starte es"), up).await?;
+        self.talk.step(&words!("Starting Tilee", "Starte Tilee"), up).await?;
         File::create(self.server.folder.join(".ready"))?;
         self.forgets_settings()?;
         let gets_in = says_whether(&self.server, &self.talk, Duration::from_secs(1500)).await;
@@ -156,11 +156,15 @@ impl Keeper {
             }
             let Wanted { name, tiles, .. } = &wanted;
             self.talk.tell(&match wanted.way {
-                Way::Tailscale => words!("So: from everywhere, through Tailscale.", "Also: von überall, durch Tailscale."),
-                _ if wanted.is_this_machine_alone() => words!("So: http://localhost:4400, on this machine only.", "Also: http://localhost:4400, nur auf diesem Rechner."),
-                Way::Home => words!("So: http://{name}:4400, in the home network only.", "Also: http://{name}:4400, nur im Heimnetz."),
-                _ if has_boards => words!("So: https://{name}, with the tiles at https://{tiles}.", "Also: https://{name}, mit den Kacheln unter https://{tiles}."),
-                _ => words!("So: https://{name}.", "Also: https://{name}."),
+                Way::Tailscale => words!("People get to it from everywhere, through Tailscale.", "Alle kommen von überall hierher, durch Tailscale."),
+                _ if wanted.is_this_machine_alone() => {
+                    words!("Tilee opens at http://localhost:4400, on this computer only.", "Tilee geht unter http://localhost:4400 auf, nur auf diesem Rechner.")
+                }
+                Way::Home => words!("Tilee opens at http://{name}:4400, in your home network only.", "Tilee geht unter http://{name}:4400 auf, nur in deinem Heimnetz."),
+                _ if has_boards => {
+                    words!("Tilee opens at https://{name}, with the tiles at https://{tiles}.", "Tilee geht unter https://{name} auf, mit den Kacheln unter https://{tiles}.")
+                }
+                _ => words!("Tilee opens at https://{name}.", "Tilee geht unter https://{name} auf."),
             });
             if let Some(model) = &model {
                 self.talk.tell(&words!("The AI: {model}, on this computer.", "Die KI: {model}, auf diesem Rechner."));
@@ -179,20 +183,20 @@ impl Keeper {
         let usual = usize::from(!self.server.has_boards() || total < TIGHT);
         let answers = [
             words!(
-                "Chat and boards: beside the chat everybody has a board, with tiles such as lists, calendars and small apps, and an assistant that builds them. For each person who is at it, Tilee plans about 1.5 GB of memory.",
-                "Chat und Boards: Neben dem Chat haben alle ein Board, mit Kacheln wie Listen, Kalendern und kleinen Apps, und einen Assistenten, der sie baut. Für jede Person, die gerade daran ist, plant Tilee etwa 1,5 GB Speicher ein."
+                "Chat and boards: everybody also gets a board with tiles and an assistant that builds them. Tilee plans about 1.5 GB of memory for each person who uses it at the same time.",
+                "Chat und Boards: Alle bekommen auch ein Board mit Kacheln und einen Assistenten, der sie baut. Tilee plant etwa 1,5 GB Speicher für jede Person ein, die es gleichzeitig benutzt."
             ),
             words!(
-                "Just the chat: everybody talks with an AI, in conversations that only they see. It needs little memory, and you can add the boards later.",
-                "Nur der Chat: Alle reden mit einer KI, in Unterhaltungen, die nur sie selbst sehen. Er braucht wenig Speicher, und die Boards kannst du später dazunehmen."
+                "Just the chat: everybody writes with an AI, in conversations that only they see. It needs little memory.",
+                "Nur der Chat: Alle schreiben mit einer KI, und jeder sieht nur die eigenen Unterhaltungen. Das braucht wenig Speicher."
             ),
         ];
         let has_boards = self.talk.chooses(&words!("What do you want to set up?", "Was möchtest du einrichten?"), usual, &answers).await? == 0;
         self.server.set([("BOARDS", if has_boards { String::new() } else { "off".to_owned() })])?;
         if has_boards && total < TIGHT {
             self.talk.tell(&words!(
-                "This machine has {total} MB of memory. That is enough for one person at a time; with less than 4 GB it can get tight.",
-                "Dieser Rechner hat {total} MB Speicher. Das reicht für eine Person auf einmal; unter 4 GB kann es eng werden."
+                "This computer has {total} MB of memory. That is enough for one person at a time. With less than 4 GB it can get tight.",
+                "Dieser Rechner hat {total} MB Speicher. Das reicht für eine Person auf einmal. Unter 4 GB kann es eng werden."
             ));
         }
         Ok(())
@@ -200,12 +204,12 @@ impl Keeper {
 
     async fn asks_who(&mut self, guess: &str) -> Done<String> {
         loop {
-            let asks = words!("Your own user name here, in small letters, such as ann", "Dein eigener Benutzername hier, klein geschrieben, etwa anna");
+            let asks = words!("Your username here, in small letters, such as ann", "Dein Benutzername hier, klein geschrieben, etwa anna");
             let name = self.talk.asks(&asks, guess).await?.to_lowercase();
             if is_handle(&name) {
                 return Ok(name);
             }
-            self.talk.say(&words!("Only a to z, 0 to 9, - and _, please.", "Bitte nur a bis z, 0 bis 9, - und _."));
+            self.talk.say(&words!("Use only a to z, 0 to 9, - and _.", "Nur a bis z, 0 bis 9, - und _ gehen."));
         }
     }
 
@@ -219,10 +223,10 @@ impl Keeper {
             true
         } else {
             let answers = [
-                words!("At home: a small computer, a NAS, a PC that stays on", "Zu Hause: ein kleiner Rechner, ein NAS, ein PC, der anbleibt"),
-                words!("At a provider: a rented server that can be called from the internet", "Bei einem Anbieter: ein gemieteter Server, der aus dem Internet erreichbar ist"),
+                words!("At home: a small computer, a NAS or a PC that stays on", "Zu Hause: ein kleiner Rechner, ein NAS oder ein PC, der anbleibt"),
+                words!("At a provider: a rented server with its own address on the internet", "Bei einem Anbieter: ein gemieteter Server mit eigener Adresse im Internet"),
             ];
-            self.talk.chooses(&words!("Where is this machine?", "Wo steht dieser Rechner?"), usize::from(public.is_some()), &answers).await? == 0
+            self.talk.chooses(&words!("Where is this computer?", "Wo steht dieser Rechner?"), usize::from(public.is_some()), &answers).await? == 0
         };
         if is_at_home { self.asks_way_at_home(address, &before).await } else { self.asks_way_at_a_provider(public, &before, has_boards).await }
     }
@@ -230,20 +234,20 @@ impl Keeper {
     async fn asks_way_at_home(&mut self, address: Option<Ipv4Addr>, before: &str) -> Done<Wanted> {
         let answers = [
             words!(
-                "From everywhere, through Tailscale's tunnel (recommended). Nothing to change on your router, and it works with every internet connection. You need a free account there, the others need nothing. Tailscale passes everything on encrypted and cannot read it.",
-                "Von überall, durch den Tunnel von Tailscale (empfohlen). Am Router ist nichts zu ändern, und es geht mit jedem Internetanschluss. Du brauchst dort ein kostenloses Konto, die anderen brauchen nichts. Tailscale leitet alles verschlüsselt weiter und kann es nicht lesen."
+                "From everywhere, through Tailscale's tunnel (recommended). You need a free account there, the others need nothing. What goes through is encrypted, and Tailscale can't read it.",
+                "Von überall, durch den Tunnel von Tailscale (empfohlen). Du brauchst dort ein kostenloses Konto, die anderen brauchen nichts. Alles geht verschlüsselt hindurch, Tailscale kann es nicht lesen."
             ),
             words!(
-                "From everywhere, through your own router. No other company is in between. You open three ports there and need a name that follows your connection, such as MyFRITZ! or DynDNS.",
-                "Von überall, durch deinen eigenen Router. Keine andere Firma ist dazwischen. Du gibst dort drei Ports frei und brauchst einen Namen, der deinem Anschluss folgt, etwa von MyFRITZ! oder DynDNS."
+                "From everywhere, through your own router. No other company is in between. You open three ports there and need a name for your connection, such as one from MyFRITZ! or DynDNS.",
+                "Von überall, durch deinen eigenen Router. Keine andere Firma ist dazwischen. Du gibst dort drei Ports frei und brauchst einen Namen für deinen Anschluss, etwa von MyFRITZ! oder DynDNS."
             ),
             words!(
-                "Only in your home network, to try it out. It is not encrypted, so browsers refuse some things: on the page nobody can sign in to their AI, and there is no microphone and no notifications.",
-                "Nur in deinem Heimnetz, zum Ausprobieren. Es ist nicht verschlüsselt, deshalb verweigern Browser manches: Auf der Seite kann niemand die eigene KI anmelden, und es gibt kein Mikrofon und keine Mitteilungen."
+                "Only in your home network, to try it out. It isn't encrypted, so browsers refuse some things: signing in to your own AI on the page, the microphone and notifications.",
+                "Nur in deinem Heimnetz, zum Ausprobieren. Es ist nicht verschlüsselt, deshalb sperren Browser manches: die Anmeldung bei der eigenen KI auf der Seite, das Mikrofon und Mitteilungen."
             ),
             words!(
-                "Only on this machine, to try it out: no account, no router, and everything works, but nobody opens it from another device. You can change that later.",
-                "Nur auf diesem Rechner, zum Ausprobieren: ohne Konto und ohne Router, und alles geht, aber von keinem anderen Gerät aus. Du kannst das später ändern."
+                "Only on this computer, to try it out. You need no account and no router, and everything works. Nobody can open it from another device.",
+                "Nur auf diesem Rechner, zum Ausprobieren. Du brauchst kein Konto und keinen Router, und alles funktioniert. Von anderen Geräten kann es niemand öffnen."
             ),
         ];
         match self.talk.chooses(&words!("How do people get to your Tilee?", "Wie kommen alle zu deinem Tilee?"), 0, &answers).await? {
@@ -252,10 +256,10 @@ impl Keeper {
             1 => {
                 let this = address.map(|address| format!(", {address}")).unwrap_or_default();
                 self.talk.tell(&words!(
-                    "On your router, open the ports 80, 443 and 8443 (TCP) to this machine{this}. On a FRITZ!Box: Internet, Permit Access, Port Sharing. The name is there under Internet, MyFRITZ! Account. If your provider gives you no IPv4 address of your own (DS-Lite, common with cable and fibre), take Tailscale's tunnel instead.",
-                    "Gib an deinem Router die Ports 80, 443 und 8443 (TCP) für diesen Rechner frei{this}. An einer FRITZ!Box: Internet, Freigaben, Portfreigaben. Den Namen findest du dort unter Internet, MyFRITZ!-Konto. Gibt dir dein Anbieter keine eigene IPv4-Adresse (DS-Lite, häufig bei Kabel und Glasfaser), dann nimm den Tunnel von Tailscale."
+                    "On your router, open the ports 80, 443 and 8443 (TCP) to this computer{this}. On a FRITZ!Box you find that under Internet, Permit Access, Port Sharing. The name is under Internet, MyFRITZ! Account. Some cable and fibre providers give you no IPv4 address of your own (DS-Lite). Then choose Tailscale's tunnel instead.",
+                    "Gib an deinem Router die Ports 80, 443 und 8443 (TCP) für diesen Rechner frei{this}. An einer FRITZ!Box geht das unter Internet, Freigaben, Portfreigaben. Den Namen findest du unter Internet, MyFRITZ!-Konto. Manche Kabel- und Glasfaseranbieter geben dir keine eigene IPv4-Adresse (DS-Lite). Nimm dann den Tunnel von Tailscale."
                 ));
-                let name = self.asks_name(&words!("The name that leads to your connection", "Der Name, der zu deinem Anschluss führt"), before, None).await?;
+                let name = self.asks_name(&words!("The name of your connection", "Der Name deines Anschlusses"), before, None).await?;
                 Ok(Wanted::one_name(Way::Name, name))
             }
             2 => {
@@ -263,9 +267,9 @@ impl Keeper {
                 // A window's program knows it, and the person seldom does.
                 let mut name = if self.talk.is_program { known.clone() } else { String::new() };
                 while name.is_empty() {
-                    name = self.talk.asks(&words!("This machine's address in your home network", "Die Adresse dieses Rechners in deinem Heimnetz"), &known).await?.to_lowercase();
+                    name = self.talk.asks(&words!("This computer's address in your home network", "Die Adresse dieses Rechners in deinem Heimnetz"), &known).await?.to_lowercase();
                     if name != "localhost" && !is_name(&name) && name.parse::<Ipv4Addr>().is_err() {
-                        self.talk.say(&words!("That is no address, such as 192.168.1.20.", "Das ist keine Adresse wie 192.168.1.20."));
+                        self.talk.say(&words!("This isn't an address. It looks like 192.168.1.20.", "Das ist keine Adresse. Sie sieht aus wie 192.168.1.20."));
                         name.clear();
                     }
                 }
@@ -279,29 +283,29 @@ impl Keeper {
         let answers = [
             words!(
                 "Yes, such as tilee.example.org, with an entry at my provider that leads to this server",
-                "Ja, etwa tilee.example.org, mit einem Eintrag bei meinem Anbieter, der zu diesem Server führt"
+                "Ja, etwa tilee.example.org, und mein Anbieter leitet ihn zu diesem Server"
             ),
             words!(
-                "No: people open it by the server's address, such as https://203.0.113.10. It is encrypted too. Passkeys and sharing with other servers need a name; you can add one later.",
-                "Nein: Alle öffnen es über die Adresse des Servers, etwa https://203.0.113.10. Verschlüsselt ist es auch. Passkeys und das Teilen mit anderen Servern brauchen einen Namen; den kannst du später ergänzen."
+                "No: people open it at the server's address, such as https://203.0.113.10. It is encrypted too. Passkeys and sharing with other servers need a name, which you can add later.",
+                "Nein: Alle öffnen es über die Adresse des Servers, etwa https://203.0.113.10. Auch das ist verschlüsselt. Passkeys und das Teilen mit anderen Servern brauchen einen Namen, den du später ergänzen kannst."
             ),
         ];
-        if self.talk.chooses(&words!("Do you have a name for it?", "Hast du einen Namen dafür?"), 0, &answers).await? == 1 {
+        if self.talk.chooses(&words!("Do you have a name for this server?", "Hast du einen Namen für diesen Server?"), 0, &answers).await? == 1 {
             let known = address.map(|address| address.to_string()).unwrap_or_default();
             loop {
                 let address = self.talk.asks(&words!("The server's address", "Die Adresse des Servers"), &known).await?;
                 if address.parse().is_ok_and(is_public) {
                     return Ok(Wanted::one_name(Way::Address, address));
                 }
-                self.talk.say(&words!("That is no address on the internet, such as 203.0.113.10.", "Das ist keine Adresse im Internet wie 203.0.113.10."));
+                self.talk.say(&words!("This isn't an address on the internet. It looks like 203.0.113.10.", "Das ist keine Adresse im Internet. Sie sieht aus wie 203.0.113.10."));
             }
         }
         let name = self.asks_name(&words!("The name", "Der Name"), before, address).await?;
         let mut wanted = Wanted::one_name(Way::Name, name);
         if has_boards {
             let second = words!(
-                "A second name for the tiles, which keeps them further apart from the board (Enter: the same name with port 8443)",
-                "Ein zweiter Name für die Kacheln, der sie weiter vom Board trennt (Enter: derselbe Name mit Port 8443)"
+                "A second name for the tiles, which separates them better from the board (Enter: the same name with port 8443)",
+                "Ein zweiter Name für die Kacheln, der sie besser vom Board trennt (Enter: derselbe Name mit Port 8443)"
             );
             let tiles = clean_name(&self.talk.asks(&second, "").await?);
             if is_name(&tiles) && tiles != wanted.name {
@@ -317,25 +321,25 @@ impl Keeper {
         loop {
             let name = clean_name(&self.talk.asks(asks, &before).await?);
             if !is_name(&name) {
-                self.talk.say(&words!("That is no such name.", "Das ist kein solcher Name."));
+                self.talk.say(&words!("This isn't a name. It looks like tilee.example.org.", "Das ist kein Name. Er sieht aus wie tilee.example.org."));
                 continue;
             }
             let found = addresses_of(&name).await;
             let there = found.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
             self.talk.say(&match (here, found.first()) {
                 (Some(here), None) => words!(
-                    "{name} leads nowhere yet: it needs an entry (A) with {here}. A new entry can take some minutes.",
-                    "{name} führt noch nirgendwohin: Es fehlt ein Eintrag (A) mit {here}. Ein neuer Eintrag kann ein paar Minuten brauchen."
+                    "{name} doesn't lead anywhere yet. It needs an entry (A) with {here}. A new entry can take some minutes.",
+                    "{name} führt noch nirgendwohin. Es fehlt ein Eintrag (A) mit {here}. Ein neuer Eintrag kann ein paar Minuten brauchen."
                 ),
-                (None, None) => words!("{name} leads nowhere yet. A new entry can take some minutes.", "{name} führt noch nirgendwohin. Ein neuer Eintrag kann ein paar Minuten brauchen."),
-                (Some(here), Some(_)) if !found.contains(&here) => words!("{name} leads to {there}, and this machine is {here}.", "{name} führt zu {there}, und dieser Rechner ist {here}."),
+                (None, None) => words!("{name} doesn't lead anywhere yet. A new entry can take some minutes.", "{name} führt noch nirgendwohin. Ein neuer Eintrag kann ein paar Minuten brauchen."),
+                (Some(here), Some(_)) if !found.contains(&here) => words!("{name} leads to {there}, but this computer is {here}.", "{name} führt zu {there}, aber dieser Rechner ist {here}."),
                 (_, Some(first)) if !is_public(*first) => words!(
-                    "{name} leads to {there}, which nobody can call from the internet. Your provider may not give you an address of your own; Tailscale's tunnel works all the same.",
-                    "{name} führt zu {there}. Das ist aus dem Internet nicht erreichbar. Vielleicht gibt dir dein Anbieter keine eigene Adresse; der Tunnel von Tailscale geht trotzdem."
+                    "{name} leads to {there}, which can't be reached from the internet. Maybe your provider doesn't give you an address of your own. Tailscale's tunnel still works then.",
+                    "{name} führt zu {there}. Das ist aus dem Internet nicht erreichbar. Vielleicht gibt dir dein Anbieter keine eigene Adresse. Der Tunnel von Tailscale geht dann trotzdem."
                 ),
                 _ => return Ok(name),
             });
-            if self.talk.is_it(&words!("Take it all the same?", "Trotzdem nehmen?"), false).await? {
+            if self.talk.is_it(&words!("Use it anyway?", "Trotzdem nehmen?"), false).await? {
                 return Ok(name);
             }
             // Enter looks at the same name once more, after a change at the provider say.
@@ -356,22 +360,22 @@ impl Keeper {
             self.talk.shows(&said);
             self.takes_settings_back()?;
             return stop(words!(
-                "Docker Compose does not take these settings (see above); one of the compose files you added yourself may not fit this way. Nothing was changed.",
-                "Docker Compose nimmt diese Einstellungen nicht an (siehe oben); vielleicht passt eine Compose-Datei, die du selbst ergänzt hast, nicht zu diesem Weg. Nichts wurde geändert."
+                "Docker Compose refuses these settings (see above). Maybe a compose file that you added doesn't fit this way. Nothing was changed.",
+                "Docker Compose nimmt diese Einstellungen nicht an (siehe oben). Vielleicht passt eine Compose-Datei, die du ergänzt hast, nicht zu diesem Weg. Es wurde nichts geändert."
             ));
         }
         if !self.opens_ports().await {
             self.takes_settings_back()?;
             return stop(words!(
-                "Windows lets no other device in now: nobody said yes to that, or another program of this computer uses the same ports. Start again, and choose another way if it stays so. Nothing was changed.",
-                "Windows lässt jetzt kein anderes Gerät herein: Niemand hat dem zugestimmt, oder ein anderes Programm dieses Rechners benutzt dieselben Ports. Fang noch einmal an, und wähle einen anderen Weg, wenn es so bleibt. Nichts wurde geändert."
+                "Windows doesn't let other devices in. Either the request was declined, or another program uses the same ports. Start again, or choose another way. Nothing was changed.",
+                "Windows lässt keine anderen Geräte herein. Entweder wurde die Frage danach abgelehnt, oder ein anderes Programm benutzt dieselben Ports. Fang noch einmal an, oder wähle einen anderen Weg. Es wurde nichts geändert."
             ));
         }
         if !is_new {
             // Two ways cannot be up at once: the old one goes first.
             self.back = Some(Back::Settings);
             let down = self.talk.log.runs(self.server.compose(&["--env-file", ".env.before", "down"]));
-            self.talk.step(&words!("Stopping it for a moment", "Halte es kurz an"), down).await?;
+            self.talk.step(&words!("Stopping Tilee for a moment", "Halte Tilee kurz an"), down).await?;
         }
         Ok(())
     }
@@ -444,8 +448,8 @@ impl Keeper {
     async fn says_where_it_is_now(&mut self, before: &str) -> Done {
         let now = url(&self.server.settings());
         self.talk.tell(&words!(
-            "People find it at {now} from now on (before: {before}). Links from before lead nowhere, and people sign in once more there. If a computer is the AI here, connect it anew.",
-            "Ab jetzt ist es unter {now} zu finden (vorher: {before}). Ältere Links führen ins Leere, und alle melden sich dort einmal neu an. Ist ein Rechner hier die KI, dann verbinde ihn neu."
+            "Tilee is now at {now} (before: {before}). Old links no longer work, and everybody signs in there once more. If a computer is the AI here, connect it again.",
+            "Tilee ist jetzt unter {now} (vorher: {before}). Alte Links gehen nicht mehr, und alle melden sich dort einmal neu an. Ist ein Rechner hier die KI, dann verbinde ihn neu."
         ));
         self.makes_own_account_if_missing().await?;
         self.says_when_the_way_ends().await;
@@ -461,47 +465,49 @@ impl Keeper {
         // Data of an earlier Tilee on this machine is taken over, with its accounts.
         if self.server.people().await.is_some_and(|people| people.iter().any(|one| one.handle == person)) {
             let url = url(&self.server.settings());
-            self.talk
-                .tell(&words!("Tilee runs, with the accounts that were on this machine before: {url}", "Tilee läuft, mit den Konten, die es auf diesem Rechner schon gab: {url}"));
+            self.talk.tell(&words!(
+                "Tilee runs at {url}, with the accounts that were already on this computer.",
+                "Tilee läuft unter {url}, mit den Konten, die es auf diesem Rechner schon gab."
+            ));
             return Ok(());
         }
         self.stage("account");
         let invites = words!("Invite somebody", "Jemanden einladen");
         let Ok(said) = self.talk.log.hears(self.server.admin(&["invite", "--handle", person])).await else {
             let invite = self.talk.finds(&format!("invite {person}"), &invites);
-            return stop(words!("Your invitation could not be made; try it with {invite}.", "Deine Einladung ließ sich nicht machen; versuche es mit {invite}."; invite));
+            return stop(words!("Your invitation couldn't be made. Try it with {invite}.", "Deine Einladung ließ sich nicht erstellen. Versuche es mit {invite}."; invite));
         };
         self.talk.tell(&own_way_in(wanted, gets_in, self.talk.is_program));
         self.talk.shows_link(&last_line(&said)).await;
         self.talk.tell(&match (self.server.has_boards(), has_own_ai) {
-            (false, true) => words!("This computer's AI answers everybody in the chat, as soon as its model is here.", "Die KI dieses Rechners antwortet im Chat allen, sobald ihr Modell da ist."),
+            (false, true) => words!("This computer's AI answers in the chat as soon as its model is downloaded.", "Die KI dieses Rechners antwortet im Chat, sobald ihr Modell geladen ist."),
             (false, false) => words!(
-                "The chat still needs an AI that answers: choose it on the page, in Settings, Server AI. That can be a computer with a good graphics card, without any key, or a paid model of a provider such as OpenRouter.",
-                "Der Chat braucht noch eine KI, die antwortet: Wähle sie auf der Seite, in den Einstellungen unter Server AI. Das kann ein Rechner mit einer guten Grafikkarte sein, ganz ohne Schlüssel, oder ein bezahltes Modell eines Anbieters wie OpenRouter."
+                "The chat still needs an AI. Choose it on the page, in Settings, Server AI. That can be a computer with a good graphics card, without any key. Or it is a paid model of a provider such as OpenRouter.",
+                "Der Chat braucht noch eine KI. Wähle sie auf der Seite, in den Einstellungen unter Server AI. Das kann ein Rechner mit einer guten Grafikkarte sein, ganz ohne Schlüssel. Oder du nimmst ein bezahltes Modell eines Anbieters wie OpenRouter."
             ),
             (true, true) => words!(
-                "Nobody has to connect an AI there: this computer's own answers everybody, as soon as its model is here. Whoever wants another one connects it in Settings, Your AI.",
-                "Dort muss niemand eine KI verbinden: Die eigene dieses Rechners antwortet allen, sobald ihr Modell da ist. Wer eine andere will, verbindet sie in den Einstellungen unter Deine KI."
+                "This computer's AI answers everybody as soon as its model is downloaded. Nobody has to connect an AI. If someone wants another one, they connect it in Settings, Your AI.",
+                "Die KI dieses Rechners antwortet allen, sobald ihr Modell geladen ist. Niemand muss eine KI verbinden. Wer eine andere will, verbindet sie in den Einstellungen unter Deine KI."
             ),
             (true, false) => words!(
-                "The page then asks which AI you use. With a subscription for Claude or ChatGPT, choose it there: the page installs its program for you alone and signs you in. OpenCode takes a key of many providers, such as OpenRouter. And a computer with a good graphics card can be everybody's AI, without any key: on the page, Settings, Server AI.",
-                "Die Seite fragt dich dann, welche KI du nutzt. Hast du ein Abo für Claude oder ChatGPT, dann wähle es dort: Die Seite installiert das Programm dafür nur für dich und meldet dich an. OpenCode nimmt Schlüssel vieler Anbieter, etwa von OpenRouter. Und ein Rechner mit einer guten Grafikkarte kann die KI für alle sein, ganz ohne Schlüssel: auf der Seite, in den Einstellungen unter Server AI."
+                "The page then asks which AI you use. If you have a subscription for Claude or ChatGPT, choose it there and sign in. OpenCode takes a key of many providers, such as OpenRouter. A computer with a good graphics card can also be the AI for everybody, without any key. You set that up on the page, in Settings, Server AI.",
+                "Die Seite fragt dich dann, welche KI du nutzt. Hast du ein Abo für Claude oder ChatGPT, dann wähle es dort und melde dich an. OpenCode nimmt Schlüssel vieler Anbieter, etwa von OpenRouter. Auch ein Rechner mit einer guten Grafikkarte kann die KI für alle sein, ganz ohne Schlüssel. Das richtest du auf der Seite ein, in den Einstellungen unter Server AI."
             ),
         });
         let invite = self.talk.finds("invite", &invites);
         self.talk.tell(&words!(
-            "You invite your family with {invite}, or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself.",
-            "Deine Familie lädst du mit {invite} ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."; invite
+            "You invite others with {invite}, or on the page in Settings, Accounts. Leave this computer on. After a restart Tilee starts by itself.",
+            "Andere lädst du mit {invite} ein, oder auf der Seite in den Einstellungen unter Konten. Lass diesen Rechner an. Nach einem Neustart startet Tilee von selbst."; invite
         ));
         if self.computer.is_within().await {
             self.talk.tell(&words!(
-                "Let this computer not go to sleep, or nobody gets in meanwhile.",
-                "Lass diesen Computer nicht in den Ruhezustand gehen, sonst kommt solange niemand herein."
+                "Turn off sleep mode on this computer. While it sleeps, nobody can open Tilee.",
+                "Schalte den Ruhezustand dieses Rechners aus. Solange er schläft, kann niemand Tilee öffnen."
             ));
             if !self.computer.starts_docker {
                 self.talk.tell(&words!(
-                    "And in Docker Desktop, Settings, General, switch on \"Start Docker Desktop when you sign in to your computer\".",
-                    "Und schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein."
+                    "In Docker Desktop, open Settings, General and switch on \"Start Docker Desktop when you sign in to your computer\".",
+                    "Öffne in Docker Desktop Settings, General und schalte „Start Docker Desktop when you sign in to your computer“ ein."
                 ));
             }
         }
@@ -514,8 +520,8 @@ impl Keeper {
 fn own_way_in(wanted: &Wanted, gets_in: bool, is_program: bool) -> Words {
     if !gets_in {
         return words!(
-            "Keep this link: it is your own way in, and opens as soon as that address works.",
-            "Heb diesen Link auf: Er ist dein eigener Zugang und geht auf, sobald die Adresse funktioniert."
+            "Keep this link, it makes your account. It works as soon as that address does.",
+            "Heb diesen Link auf, mit ihm legst du dein Konto an. Er geht, sobald die Adresse funktioniert."
         );
     }
     let (is_at_home, is_here) = (wanted.way == Way::Home, wanted.is_this_machine_alone());
@@ -526,20 +532,20 @@ fn own_way_in(wanted: &Wanted, gets_in: bool, is_program: bool) -> Words {
             _ => Words::same(""),
         };
         return words!(
-            "Tilee runs. This link is your own way in: open it, and choose a password. The picture is the same link, for the camera of a phone{where_}.",
-            "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn und wähle ein Passwort. Das Bild ist derselbe Link, für die Kamera eines Handys{where_}."; where_
+            "Tilee runs. This link makes your account: open it and choose a password. The picture is the same link, for the camera of a phone{where_}.",
+            "Tilee läuft. Mit diesem Link legst du dein Konto an: Öffne ihn und wähle ein Passwort. Das Bild ist derselbe Link, für die Kamera eines Handys{where_}."; where_
         );
     }
     if is_at_home {
-        let on = if is_here { words!("on this machine", "auf diesem Rechner") } else { words!("on a device in your home network", "auf einem Gerät in deinem Heimnetz") };
+        let on = if is_here { words!("on this computer", "auf diesem Rechner") } else { words!("on a device in your home network", "auf einem Gerät in deinem Heimnetz") };
         return words!(
-            "Tilee runs. This link is your own way in: open it {on} and choose a password.",
-            "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn {on} und wähle ein Passwort."; on
+            "Tilee runs. This link makes your account: open it {on} and choose a password.",
+            "Tilee läuft. Mit diesem Link legst du dein Konto an: Öffne ihn {on} und wähle ein Passwort."; on
         );
     }
     words!(
-        "Tilee runs. This link is your own way in: open it on your phone with Wi-Fi switched off, which shows that it works from outside too, and choose a password.",
-        "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn auf dem Handy mit ausgeschaltetem WLAN, dann siehst du auch, dass es von außen geht, und wähle ein Passwort."
+        "Tilee runs. This link makes your account: open it on your phone and choose a password. Switch off Wi-Fi first, then you also see that it works from outside.",
+        "Tilee läuft. Mit diesem Link legst du dein Konto an: Öffne ihn auf dem Handy und wähle ein Passwort. Schalte vorher das WLAN aus, dann siehst du auch, dass es von außen geht."
     )
 }
 
