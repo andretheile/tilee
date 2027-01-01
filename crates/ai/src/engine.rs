@@ -13,6 +13,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use tilee_net::{Answer, Ask, Failure, Net, StatusCode, Url, header};
+use tilee_setup::of_windows;
 use tokio::fs;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
@@ -94,17 +95,17 @@ pub struct Start<'a> {
 pub async fn ends_left_over(log: &Path) -> Result<()> {
     let of = log.with_extension("pid");
     let Some(pid) = fs::read_to_string(&of).await.ok().and_then(|text| text.trim().parse::<u32>().ok()).map(|pid| pid.to_string()) else { return Ok(()) };
-    let says = |program: &str, arguments: &[&str]| Command::new(program).args(arguments).stdin(Stdio::null()).output();
+    let says = |program: PathBuf, arguments: &[&str]| Command::new(program).args(arguments).stdin(Stdio::null()).output();
     // The number may be another program's by now.
     let is_its_own = if cfg!(windows) {
         let filter = format!("PID eq {pid}");
-        let there = says("tasklist.exe", &["/FI", &filter, "/FO", "CSV", "/NH"]).await?.stdout;
+        let there = says(of_windows("tasklist.exe"), &["/FI", &filter, "/FO", "CSV", "/NH"]).await?.stdout;
         String::from_utf8_lossy(&there).contains("\"llama-server.exe\"")
     } else {
-        String::from_utf8_lossy(&says("ps", &["-o", "comm=", "-p", &pid]).await?.stdout).trim().ends_with("llama-server")
+        String::from_utf8_lossy(&says("ps".into(), &["-o", "comm=", "-p", &pid]).await?.stdout).trim().ends_with("llama-server")
     };
     if is_its_own {
-        if cfg!(windows) { says("taskkill.exe", &["/F", "/PID", &pid]) } else { says("kill", &["-9", &pid]) }.await?;
+        if cfg!(windows) { says(of_windows("taskkill.exe"), &["/F", "/PID", &pid]) } else { says("kill".into(), &["-9", &pid]) }.await?;
         // The system takes a moment to give the card's memory back.
         sleep(Duration::from_secs(1)).await;
     }
@@ -298,7 +299,7 @@ impl NotFetched {
 
 /// Every system that this is built for has a `tar`, and that of Windows and macOS reads a zip too.
 async fn unpack(archive: &Path, to: &Path) -> Result<()> {
-    let tar = if cfg!(windows) { Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\tar.exe") } else { "tar".into() };
+    let tar = if cfg!(windows) { of_windows("tar.exe") } else { "tar".into() };
     let said = Command::new(tar).arg("-xf").arg(archive).arg("-C").arg(to).stdin(Stdio::null()).output().await.context("tar, which unpacks llama.cpp, does not start")?;
     if !said.status.success() {
         bail!("llama.cpp could not be unpacked: {}", String::from_utf8_lossy(&said.stderr).trim());

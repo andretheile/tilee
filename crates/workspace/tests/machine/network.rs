@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::container::Container;
+use crate::container::{Container, Start};
 
 /// Whether the kernel has the newer internet protocol; some computers' have not.
 fn has_v6(container: &Container) -> bool {
@@ -39,6 +39,40 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
             let said = container.connect(user, address);
             assert!(if reaches { said == "uid 0" } else { is_refused(&said, address) }, "{user} to {address}: {said}");
         }
+    }
+}
+
+#[test]
+#[ignore = "needs root"]
+fn the_computers_internal_services_answer_nobody() {
+    // The first of them is the name server too, as on some clouds.
+    let container = Start { before: "echo nameserver 169.254.169.254 > /etc/resolv.conf", ..Start::default() }.container();
+    let to = |address: &str| {
+        let (ip, _) = address.rsplit_once(':').unwrap();
+        container.sh(&format!("ip address replace {} dev lo", ip.trim_matches(['[', ']'])));
+        container.serve("root", address);
+    };
+    let users = ["work", "script", "job", "db", "claude", "opencode", "runner"];
+    let all = ["169.254.169.254:80", "169.254.170.2:80", "168.63.129.16:80", "100.100.100.200:80", "[fd00:ec2::254]:80", "[fd20:ce::254]:80"];
+    for address in all.into_iter().take(if has_v6(&container) { 6 } else { 4 }) {
+        to(address);
+        for user in users {
+            let said = container.connect(user, address);
+            assert!(is_refused(&said, address), "{user} to {address}: {said}");
+        }
+        assert_eq!(container.connect("root", address), "uid 0", "{address}");
+    }
+    // The hub may be in a private network between computers, with which nobody else has to do.
+    to("100.64.0.9:443");
+    // And names are looked up wherever the computer does it.
+    to("169.254.169.254:53");
+    // A network of one's own stays as it was.
+    to("10.84.0.2:4400");
+    for user in users {
+        let shared = container.connect(user, "100.64.0.9:443");
+        assert_eq!(shared, if ["runner", "opencode"].contains(&user) { "uid 0" } else { "ConnectionRefused" }, "{user}");
+        assert_eq!(container.connect(user, "169.254.169.254:53"), "uid 0", "{user}");
+        assert_eq!(container.connect(user, "10.84.0.2:4400"), "uid 0", "{user}");
     }
 }
 

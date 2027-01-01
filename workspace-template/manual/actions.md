@@ -77,7 +77,7 @@ board.onActions((state) => { draw(state); if (state === 'ready') look(); });
 
 `board.run(name, input)` resolves with the script's answer and rejects with an `Error` whose `code` says why. Mostly one sentence for all is enough, near the button. Worth a word of their own: `not_allowed` (say nothing: the board asks), `workspace_away` (nothing was done), `replaced` (a later question took its place: ignore it). Others are `action_failed`, `too_slow`, `busy`, `no_press`, `invalid_input`, `unknown_action`.
 
-- **An action that changes something needs a press.** Call `board.run` in the handler of a `click`, `change` or `submit`, or at most 10 seconds after one. From a timer, `onData` or the page's start it is refused with `no_press`.
+- **An action that changes something needs a press.** Call `board.run` in the handler of a `click`, `change` or `submit`, or at most 10 seconds after one. From a timer, `onData` or the page's start it is refused with `no_press`, and so it is in the first 0.6 seconds after the tile was opened.
 - Show the change at once, and take it back when the action fails. One takes half a second to a second.
 - A slider: `change`, which comes once when the finger lets go, never `input`, which comes for each step. A search field: wait 400 ms after the last key, and ask again with the newest text only.
 - Two presses that must not both count (buy, send, delete): disable the button until the answer is there, and ask first in the page. Leave out what cannot be undone unless the user asked for exactly that.

@@ -16,16 +16,24 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
 const TOKEN: &str = "made-up";
+/// What the newest image is called once its checksum is known.
+const NEWEST: &str = "ghcr.io/andretheile/tilee-server@sha256:0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b";
 
 /// Docker's program: `args` beside it says what the server's program was started with.
 const DOCKER: &str = r#"#!/bin/sh
 cd "$(dirname "$0")"
+# The newest image's version, and its signature.
+case "$*" in
+  *org.opencontainers.image.version*) if [ -e version ]; then cat version; else echo 0.6.16; fi; exit ;;
+  *cosign*) echo "$*" >> checked; if [ -e unsigned ]; then echo "no matching attestations" >&2; exit 1; fi; exit ;;
+  tag*) echo "$2 $3" >> named; exit ;;
+esac
 case "$1 $2" in
   version*) echo 28.5.2 ;;
   info*) echo "Debian GNU/Linux 13 (trixie)" ;;
   context*) echo unix:///run/user/1000/docker.sock ;;
   "image inspect") echo sha256:5 ;;
-  pull*) if [ -e offline ]; then echo "no such host" >&2; exit 1; fi; echo "$*" >> pulled ;;
+  pull*) if [ -e offline ]; then echo "no such host" >&2; exit 1; fi; echo "$*" >> pulled; echo "Digest: sha256:0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b" ;;
   "container ls") if [ -e tilee ]; then echo 7f3a; fi ;;
   run*)
     case "$*" in *"--entrypoint tar"*) printf 'the backup of %s' "$*"; exit 0 ;; esac
@@ -136,7 +144,7 @@ async fn a_whole_conversation() {
     assert_eq!(events[2..4], [json!({ "type": "say", "text": "Hello" }), json!({ "type": "output", "text": "a word of Docker" })]);
     let args = std::fs::read_to_string(page.there().join("args")).unwrap();
     assert!(args.starts_with("run --rm --interactive "), "{args}");
-    assert!(args.contains("--env TILEE_TALK=1 --env TILEE_LANGUAGE=de ") && args.trim().ends_with(" ghcr.io/andretheile/tilee-server:latest"), "{args}");
+    assert!(args.contains("--env TILEE_TALK=1 --env TILEE_LANGUAGE=de ") && args.trim().ends_with(" tilee-server:checked") && args.contains(" --pull never "), "{args}");
     if cfg!(target_os = "linux") {
         assert!(args.contains("--volume /run/user/1000/docker.sock:/var/run/docker.sock "), "{args}");
     }
@@ -239,7 +247,7 @@ async fn it_shows_how_the_server_is_and_what_became_of_it() {
     assert_eq!((&known["hasTilee"], &known["cannotSay"]), (&json!(true), &json!(false)));
     assert_eq!(page.begin("stop", &[]).await, 204);
     page.until(|event| event["type"] == "end").await;
-    assert!(page.args().contains(" --env TILEE_TALK=1 ") && page.args().ends_with(":latest stop\n"), "{}", page.args());
+    assert!(page.args().contains(" --env TILEE_TALK=1 ") && page.args().ends_with(" tilee-server:checked stop\n"), "{}", page.args());
     page.knows(|known| known["state"]["runs"] == "stopped").await;
 }
 
@@ -502,8 +510,50 @@ async fn an_older_setup_does_not_go_on() {
         assert_eq!(page.call("back", json!({ "round": round, "from": from, "german": german })).await.0, 204);
         page.until(|_| page.there().join("args").exists()).await;
         page.until(|event| event["kind"] == "text").await;
-        assert_eq!(pulled(), "pull --quiet ghcr.io/andretheile/tilee-server:latest\n");
+        assert_eq!(pulled(), format!("pull ghcr.io/andretheile/tilee-server:latest\npull --quiet {NEWEST}\n"));
     }
+}
+
+/// What is started gets Docker, and with it the computer: so it has to be what a release's own workflow signed.
+#[tokio::test]
+async fn a_setup_without_a_good_signature_is_not_started() {
+    let page = Page::with(&setting_up(), None).await;
+    let has = |file: &str| page.there().join(file).exists();
+    let says = async |files: &[(&str, &str)]| {
+        for (file, text) in files {
+            std::fs::write(page.there().join(file), text).unwrap();
+        }
+        page.call("begin", json!({ "german": false })).await;
+        let events = page.until(|event| event["type"] == "end" || event["kind"] == "text").await;
+        files.iter().for_each(|(file, _)| std::fs::remove_file(page.there().join(file)).unwrap());
+        events
+    };
+    let refused = json!({ "type": "stop", "text": "The signature of the setup is not good, or could not be checked. So it was not started." });
+    for (file, text, why) in [
+        ("unsigned", "", "no good signature: no matching attestations"),
+        ("version", "sha-0a1b0a1b0a1b", "does not name its version"),
+        ("version", "", "does not name its version"),
+    ] {
+        let events = says(&[(file, text)]).await;
+        let failed = events[events.len() - 3]["text"].as_str().unwrap();
+        assert!(events[events.len() - 2] == refused && failed.contains(why), "{events:?}");
+        assert!(!has("args") && !has("named"), "{file}");
+    }
+    // The one from before looks after a Tilee that is here.
+    let events = says(&[("unsigned", ""), ("tilee", "")]).await;
+    assert_eq!(events[2], json!({ "type": "say", "text": "Its signature is not good, or could not be checked. The one that is here goes on." }));
+    assert!(has("args") && !has("named"));
+
+    std::fs::remove_file(page.there().join("checked")).unwrap();
+    std::fs::remove_file(page.there().join("args")).unwrap();
+    assert_eq!(page.call("back", json!({ "round": 4, "from": 3, "german": true })).await.0, 204);
+    page.until(|_| has("args")).await;
+    let read = |file: &str| std::fs::read_to_string(page.there().join(file)).unwrap();
+    assert_eq!(read("named"), format!("{NEWEST} tilee-server:checked\n"));
+    let checked = read("checked");
+    assert!(checked.starts_with("run --rm --read-only ") && checked.contains(" --cap-drop ALL ") && !checked.contains("docker.sock"), "{checked}");
+    let signer = "--certificate-identity https://github.com/andretheile/tilee/.github/workflows/release.yml@refs/tags/v0.6.16";
+    assert!(checked.ends_with(&format!(" {signer} {NEWEST}\n")), "{checked}");
 }
 
 /// Docker may be starting for the first time then, and each question takes more of a small computer.
@@ -587,6 +637,6 @@ if [ "$1" = serves ]; then echo https://tilee.example.org; fi
         assert_eq!(events.last(), Some(&json!({ "type": "end", "code": 0, "gone": true })), "{events:?}");
         assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), answer);
         assert_eq!(std::fs::read_to_string(page.there().join("ai-args")).unwrap(), arguments);
-        assert_eq!(std::fs::read_to_string(page.there().join("deleted")).unwrap(), "ghcr.io/andretheile/tilee-server:latest\nboard-server:latest\n");
+        assert_eq!(std::fs::read_to_string(page.there().join("deleted")).unwrap(), "tilee-server:checked\nghcr.io/andretheile/tilee-server:latest\nboard-server:latest\n");
     }
 }

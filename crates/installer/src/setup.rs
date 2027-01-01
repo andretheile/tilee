@@ -14,22 +14,19 @@ use tokio::sync::mpsc;
 
 use crate::ai::Ai;
 use crate::computer::{self, Computer, Docker, Found, Installed, System};
+use crate::official::{self, Unsigned};
 use crate::page::Installer;
 use crate::talk::{Talk, Task};
 
-/// The ready server's image (docker/server.Dockerfile), as a release publishes it.
-const IMAGE: &str = "ghcr.io/andretheile/tilee-server:latest";
 /// The volume that program keeps the server in.
 pub(crate) const VOLUME: &str = "tilee";
-/// That image, or another one that somebody named (TILEE_SERVER_IMAGE), which is never fetched while it is here.
+/// The ready server's image: the newest release's once its signature is good, or another one that somebody named
+/// (TILEE_SERVER_IMAGE), which is never fetched while it is here and whose maker is that person's affair.
 pub(crate) fn image() -> String {
-    own_image().unwrap_or_else(|| IMAGE.to_owned())
+    own_image().unwrap_or_else(|| official::CHECKED.to_owned())
 }
-fn own_image() -> Option<String> {
+pub(crate) fn own_image() -> Option<String> {
     std::env::var("TILEE_SERVER_IMAGE").ok().filter(|image| !image.is_empty())
-}
-pub(crate) fn is_own_image() -> bool {
-    own_image().is_some()
 }
 const TERMS: &str = "https://www.docker.com/legal/docker-subscription-service-agreement/";
 
@@ -356,17 +353,31 @@ async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said
     if !installer.has_newest(docker).await {
         // Without a connection it still looks after a Tilee that is here.
         let is_enough = had_tilee && docker.has_image(&image).await;
+        let is_unsigned = AtomicBool::new(false);
         let fetches = async {
-            match installer.fetches_newest(docker).await {
+            let fetched = installer.fetches_newest(docker).await;
+            is_unsigned.store(fetched.as_ref().is_err_and(|why| why.is::<Unsigned>()), Ordering::Relaxed);
+            match fetched {
                 Err(_) if is_enough => Ok(false),
                 fetched => fetched.map(|()| true),
             }
         };
         match said.step("Fetching the newest setup", "Hole die neueste Einrichtung", fetches).await {
             Some(true) => {}
+            Some(false) if is_unsigned.load(Ordering::Relaxed) => said.say(
+                "Its signature is not good, or could not be checked. The one that is here goes on.",
+                "Ihre Unterschrift stimmt nicht oder ließ sich nicht prüfen. Die vorhandene macht weiter.",
+            ),
             Some(false) => said.say("It cannot be fetched now. The one that is here goes on.", "Sie lässt sich gerade nicht holen. Die vorhandene macht weiter."),
             None => {
-                said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
+                if is_unsigned.load(Ordering::Relaxed) {
+                    said.stop(
+                        "The signature of the setup is not good, or could not be checked. So it was not started.",
+                        "Die Unterschrift der Einrichtung stimmt nicht oder ließ sich nicht prüfen. Deshalb wurde sie nicht gestartet.",
+                    );
+                } else {
+                    said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
+                }
                 return Ended::With(1);
             }
         }
@@ -396,7 +407,8 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
     let person = format!("TILEE_PERSON={}", computer.name_of_person());
     let starts = format!("TILEE_DOCKER_STARTS={}", on(computer.docker_starts().await));
     let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
-    let mut args = vec!["run", "--rm", "--interactive", "--log-driver", "none", "--volume", &socket];
+    // Never by its name from a registry: this one is here, or it is not the one that was checked.
+    let mut args = vec!["run", "--rm", "--interactive", "--pull", "never", "--log-driver", "none", "--volume", &socket];
     args.extend(env.iter().flat_map(|setting| ["--env", setting]));
     args.push(&image);
     args.extend(words);
@@ -457,7 +469,7 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
     let code = program.wait().await?.code().unwrap_or(1);
     if is_gone {
         // What is left goes once nobody holds it.
-        let images = [image, "board-server:latest"];
+        let images = [image, official::PUBLISHED, "board-server:latest"];
         let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
     }

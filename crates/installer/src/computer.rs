@@ -12,6 +12,7 @@ use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use tilee_setup::of_windows;
 use tokio::process::Command;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,7 +97,9 @@ impl Computer {
             System::Linux => vec!["/usr/bin/docker".into(), "/usr/local/bin/docker".into(), "/snap/bin/docker".into()],
         };
         let name = if self.system == System::Windows { "docker.exe" } else { "docker" };
-        places.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|folder| folder.join(name)));
+        // An entry may be empty, which would be the folder that somebody opened this program in.
+        let folders = std::env::var_os("PATH").unwrap_or_default();
+        places.extend(std::env::split_paths(&folders).filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)));
         places
     }
 
@@ -146,7 +149,7 @@ impl Computer {
         if self.system == System::Windows {
             let greeted = ["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/v", "OOBEComplete", "/t", "REG_DWORD", "/d", "1", "/f"];
             // Without it there is a window more, and nothing else is different.
-            let _ = said(command("reg.exe").args(greeted)).await;
+            let _ = said(command(of_windows("reg.exe")).args(greeted)).await;
         }
         let Some(file) = self.settings_of_docker() else { return Ok(()) };
         let mut settings = match tokio::fs::read(&file).await {
@@ -230,7 +233,7 @@ impl Computer {
                 tokio::fs::write(&script, INSTALL_ON_WINDOWS).await?;
                 let log = folder.join("install.log");
                 let line = as_administrator(&script, &[&file.to_string_lossy(), &person, &log.to_string_lossy()]);
-                let ended = output(command("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
+                let ended = output(command(of_windows("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
                 match ended.status.code() {
                     Some(0) => Ok(Installed::Yes),
                     Some(RESTART) => Ok(Installed::AfterRestart),
@@ -258,8 +261,8 @@ impl Computer {
     pub async fn restart(&self) -> Result<()> {
         let this = std::env::current_exe()?;
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce";
-        said(command("reg.exe").args(["add", key, "/v", "TileeServer", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\"", this.display()))).await?;
-        said(command("shutdown.exe").args(["/r", "/t", "5"])).await.map(drop)
+        said(command(of_windows("reg.exe")).args(["add", key, "/v", "TileeServer", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\"", this.display()))).await?;
+        said(command(of_windows("shutdown.exe")).args(["/r", "/t", "5"])).await.map(drop)
     }
 
     async fn person(&self) -> Result<String> {
@@ -321,10 +324,6 @@ impl Docker {
         self.id_of(image).await.is_some()
     }
 
-    pub async fn fetch(&self, image: &str) -> Result<()> {
-        said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
-    }
-
     /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more, and
     /// a slow Mac needed fifteen for that.
     pub async fn forgets(&self, images: &[&str]) -> Result<()> {
@@ -373,7 +372,7 @@ pub fn open(system: System, address: &str) -> Result<()> {
     let mut command = match system {
         System::Mac => command("/usr/bin/open"),
         System::Windows => {
-            let mut command = command("rundll32.exe");
+            let mut command = command(of_windows("rundll32.exe"));
             command.arg("url.dll,FileProtocolHandler");
             command
         }
@@ -386,9 +385,9 @@ pub fn open(system: System, address: &str) -> Result<()> {
 /// Shows a folder in the system's own window for files.
 pub fn open_folder(system: System, folder: &Path) -> Result<()> {
     let mut command = command(match system {
-        System::Mac => "/usr/bin/open",
-        System::Windows => "explorer.exe",
-        System::Linux => "xdg-open",
+        System::Mac => "/usr/bin/open".into(),
+        System::Windows => of_windows("explorer.exe"),
+        System::Linux => "xdg-open".into(),
     });
     command.arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the folder")?;
     Ok(())
@@ -420,7 +419,7 @@ pub(crate) async fn said(command: &mut Command) -> Result<String> {
 
 /// Runs curl, which every one of the three systems has, into `file`.
 pub fn fetching(address: &str, file: &Path) -> Command {
-    let mut command = command("curl");
+    let mut command = if cfg!(windows) { command(of_windows("curl.exe")) } else { command("curl") };
     command.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--retry", "3", "--output"]).arg(file).arg(address);
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
     command
@@ -459,7 +458,8 @@ fn as_administrator(script: &Path, args: &[&str]) -> String {
         quoted(&script.to_string_lossy()),
     ];
     words.extend(args.iter().map(|arg| quoted(arg)));
-    format!("$p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList {}; exit $p.ExitCode", words.join(","))
+    let powershell = of_windows("powershell.exe").to_string_lossy().replace('\'', "''");
+    format!("$p = Start-Process -FilePath '{powershell}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList {}; exit $p.ExitCode", words.join(","))
 }
 
 /// $1 Docker.dmg, $2 who uses Docker.
@@ -495,9 +495,10 @@ try {
     exit 1
   }
   $restart = $false
-  & wsl.exe --status | Out-Null
+  $wsl = Join-Path ([Environment]::SystemDirectory) 'wsl.exe'
+  & $wsl --status | Out-Null
   if ($LASTEXITCODE -ne 0) {
-    & wsl.exe --install --no-distribution
+    & $wsl --install --no-distribution
     $restart = $true
   }
   $ended = Start-Process -FilePath $Installer -ArgumentList 'install', '--quiet', '--accept-license', '--backend=wsl-2' -Wait -PassThru

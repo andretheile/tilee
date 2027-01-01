@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context as _, Result};
+use tilee_setup::of_windows;
 
 use crate::computer::{Computer, System, command, local_programs, said};
 
@@ -28,7 +29,7 @@ fn on_windows() -> Option<(PathBuf, PathBuf)> {
 }
 
 fn powershell(script: &str) -> tokio::process::Command {
-    let mut command = command("powershell.exe");
+    let mut command = command(of_windows("powershell.exe"));
     command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     command
 }
@@ -68,7 +69,7 @@ async fn replaces(this: &Path, program: &Path) -> Result<()> {
 }
 
 /// Whether what a program says of its version is above this one. What says nothing is not.
-fn is_newer(said: &str, version: &str) -> bool {
+pub(crate) fn is_newer(said: &str, version: &str) -> bool {
     let numbers = |version: &str| -> Vec<u32> { version.trim().split(['.', '-']).map_while(|number| number.parse().ok()).collect() };
     numbers(said) > numbers(version)
 }

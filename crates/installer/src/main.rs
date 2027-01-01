@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use tilee_installer::computer::{self, Computer};
+use tilee_installer::own_account::OwnAccount;
 use tilee_installer::own_place::VERSION;
 use tilee_installer::page::{Installer, is_here, router};
 use tilee_installer::setup::random;
@@ -128,7 +129,7 @@ async fn serves(place: &Place) -> Result<()> {
             let _ = place.opens(&installer);
         }
     };
-    let serving = axum::serve(listener, router(installer.clone()));
+    let serving = axum::serve(OwnAccount(listener), router(installer.clone()));
     tokio::select! {
         ended = async { serving.await } => ended.context("the page")?,
         () = installer.closed.notified() => tokio::time::sleep(Duration::from_millis(300)).await,

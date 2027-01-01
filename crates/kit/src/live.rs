@@ -22,7 +22,7 @@ use tilee_storage::Directory;
 use tokio::sync::Notify;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 
-use crate::caller::Caller;
+use crate::caller::{By, Caller};
 use crate::numbers::Numbers;
 use crate::refusal::Refusal;
 
@@ -268,11 +268,12 @@ impl Live {
 
     /// Ends the connections whose caller may no longer act for the account it was opened for: of `account`, or of the
     /// person or token that acts for it, or all. To be asked after a session or a token ended, and now and then, as
-    /// another process may have ended it.
-    pub(crate) async fn recheck(&self, directory: &Directory, only: Option<&str>) {
+    /// another process may have ended it. Those of the session `but` stay until the next time.
+    pub(crate) async fn recheck(&self, directory: &Directory, only: Option<&str>, but: Option<&str>) {
         let callers: Vec<(u64, Caller)> = {
             let table = self.table();
-            let asked = |caller: &Caller| only.is_none_or(|only| *caller.account == *only || caller.person().is_some_and(|person| **person == *only));
+            let stays = |caller: &Caller| but.is_some_and(|but| matches!(&caller.by, By::Session { session, .. } if **session == *but));
+            let asked = |caller: &Caller| !stays(caller) && only.is_none_or(|only| *caller.account == *only || caller.person().is_some_and(|person| **person == *only));
             table.open.iter().filter_map(|(id, open)| open.caller.clone().filter(&asked).map(|caller| (*id, caller))).collect()
         };
         if callers.is_empty() {
