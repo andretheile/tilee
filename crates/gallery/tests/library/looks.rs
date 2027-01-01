@@ -254,6 +254,12 @@ async fn a_look_that_was_taken_is_shared_only_once_it_is_another_one() {
     hub.has_looks("anna", &[("renamed", &renamed), ("nobodys", &nobodys), ("changed", &changed)]).await;
     assert_eq!(hub.does_not_share("anna", "renamed", "Mine").await, "409 look_taken");
     assert_eq!(hub.does_not_share("anna", "nobodys", "Mine").await, "409 look_known");
+    // CSS is for her own board: neither does it go along, nor is the look shared without it.
+    changed["css"] = json!({ "page": ".board-bar { rotate: 3deg }" });
+    hub.has_looks("anna", &[("changed", &changed)]).await;
+    assert_eq!(hub.does_not_share("anna", "changed", "White cookbook").await, "409 look_has_css");
+    changed.as_object_mut().unwrap().remove("css");
+    hub.has_looks("anna", &[("changed", &changed)]).await;
     let id = hub.shares("anna", "changed", "White cookbook").await.1["id"].clone();
     assert_eq!(hub.looks("ben").await[0]["after"], json!({ "title": "Cookbook", "credit": "Mira" }));
 

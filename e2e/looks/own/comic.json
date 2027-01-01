@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Comic",
+  "base": "day",
+  "light": {"bg": "#ffe14d", "surface": "#ffffff", "fg": "#111111", "muted": "#3d3d3d", "border": "#111111"},
+  "dark": {"bg": "#2a1a5e", "surface": "#1a1036", "fg": "#ffffff", "muted": "#d8cff5", "border": "#ffffff"},
+  "accent": {"light": "#c2185b", "dark": "#ff9ecb"},
+  "font": "rounded",
+  "radius": 14,
+  "parts": {
+    "page": {"fill": {"pixels": ["0000000000", "0000100000", "0001110000", "0000100000", "0000000000", "0000000000", "1000000000", "1100000001", "1000000000", "0000000000"], "colours": ["bg", {"light": "#ffc81f", "dark": "#3a2780"}], "size": 2}},
+    "tile": {"corners": 14, "edge": [{"width": 3, "colour": "#111111"}], "shadow": [{"x": 6, "y": 6, "colour": "#111111"}]},
+    "title": {"fill": {"light": "#7fe3ff", "dark": "#ffcf3f"}, "text": "#111111", "weight": 800, "height": 36, "line": {"width": 3, "colour": "#111111"}},
+    "button": {"fill": {"light": "#ffffff", "dark": "#ffffff"}, "text": "#111111", "corners": 10, "edge": [{"width": 2, "colour": "#111111"}], "shadow": [{"x": 2, "y": 2, "colour": "#111111"}]},
+    "main": {"fill": "#ff8fb8", "text": "#111111", "corners": 10, "edge": [{"width": 2, "colour": "#111111"}], "shadow": [{"x": 3, "y": 3, "colour": "#111111"}]},
+    "field": {"fill": "surface", "corners": 8, "edge": [{"width": 2, "colour": "border"}]},
+    "meter": {"fill": "surface", "corners": 6, "edge": [{"width": 2, "colour": "border"}]},
+    "full": {"corners": 22, "margin": 14, "edge": true},
+    "gap": 22
+  }
+}

@@ -1,7 +1,9 @@
 // How a board looks, as its theme.json says it (`ThemeFile`), and what can be chosen for each part of it.
 
+import type { LookCss, LookParts } from './parts.ts';
+
 type ThemeMode = 'auto' | 'light' | 'dark';
-export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
+export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded' | 'plain';
 export type ThemeDensity = 'comfortable' | 'compact';
 export type ThemeToday = 'headline' | 'card';
 export type ThemeChat = 'bar' | 'float';
@@ -54,10 +56,13 @@ interface OwnLookValues {
   accent: { light: string; dark: string };
   radius: number;
   font: ThemeFont;
+  parts?: LookParts;
+  /** For its owner alone: a visitor's page is given none. */
+  css?: LookCss;
 }
 
 /**
- * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
+ * theme.json, as validated. `variant`, `palette`, `accent`, `radius`, `font`, `parts` and `css`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
  * one wins over it. So are `today` and `chat`, which only some looks let the person choose (looks.ts,
  * `adjusts`); in the others they say nothing.
@@ -78,6 +83,10 @@ export interface ThemeFile {
   accent?: string;
   radius?: number;
   font?: ThemeFont;
+  /** How parts of the look are drawn, over what the look itself says of them. */
+  parts?: LookParts;
+  /** CSS of the person's own, in the place of the look's. An empty one leaves that out. */
+  css?: LookCss;
   /** A look of the person's own, `looks/<name>.json`, laid over `style` in the place of a variant. Only its owner is told the name. */
   look?: string;
   /** What that look is drawn from, as the hub read its file. The hub sends it with the theme, and it is never written into theme.json. */

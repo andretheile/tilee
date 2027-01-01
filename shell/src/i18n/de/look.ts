@@ -2,6 +2,7 @@
 
 export const look = {
   'Share…': 'Teilen …',
+  'Has CSS, so it is only for you': 'Hat CSS, ist also nur für dich',
   'Share the look “{title}”…': 'Den Look „{title}“ teilen …',
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
@@ -123,6 +124,54 @@ export const look = {
   'Remove picture': 'Bild entfernen',
   'PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.':
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
+  // --- Advanced looks (AdvancedLooks.tsx, part-choices.ts) ------------------------------------------
+  'Advanced looks': 'Looks für Fortgeschrittene',
+  'This look draws its edges, titles and buttons in its own way. In “Calm” and its versions you can change them.':
+    'Dieser Look zeichnet Kanten, Titel und Knöpfe auf seine eigene Art. In „Ruhig“ und seinen Versionen kannst du sie ändern.',
+  'Undo what you set here': 'Zurücknehmen, was du hier eingestellt hast',
+  'Edge of a tile': 'Kante einer Kachel',
+  'None#edge': 'Keine',
+  'A line': 'Eine Linie',
+  Strong: 'Kräftig',
+  Double: 'Doppelt',
+  Raised: 'Erhaben',
+  'Shadow of a tile': 'Schatten einer Kachel',
+  'None#shadow': 'Keiner',
+  'Soft#shadow': 'Weich',
+  Hard: 'Hart',
+  Glow: 'Leuchten',
+  Strength: 'Stärke',
+  'Title of a tile': 'Titel einer Kachel',
+  Quiet: 'Ruhig',
+  'One colour': 'Eine Farbe',
+  'A gradient': 'Ein Verlauf',
+  'Where the title stands': 'Wo der Titel steht',
+  Left: 'Links',
+  'In the middle': 'In der Mitte',
+  Buttons: 'Knöpfe',
+  Round: 'Rund',
+  Square: 'Eckig',
+  Dots: 'Punkte',
+  Checks: 'Karos',
+  Stripes: 'Streifen',
+  Squares: 'Kästchen',
+  'A tile in full screen': 'Eine Kachel im Vollbild',
+  'To the edge': 'Bis zum Rand',
+  'With edge and corners': 'Mit Kante und Ecken',
+  Colour: 'Farbe',
+  'Colour {number}': 'Farbe {number}',
+  'Plain#font': 'Schlicht',
+  'Your own CSS': 'Eigenes CSS',
+  'With CSS you can draw your board in any way. It can also hide what you need, and an update of Tilee may break it. Only you see it, and a look with CSS cannot be shared.':
+    'Mit CSS kannst du dein Board zeichnen, wie du willst. Es kann auch verstecken, was du brauchst, und ein Update von Tilee kann es kaputt machen. Nur du siehst es, und ein Look mit CSS lässt sich nicht teilen.',
+  'Your board shows without it while something asks for your permission, and while the settings are open. So {address} always gets you back here.':
+    'Solange etwas deine Erlaubnis braucht oder die Einstellungen offen sind, zeigt sich dein Board ohne dein CSS. Über {address} kommst du also immer hierher zurück.',
+  'For the board': 'Für das Board',
+  'Inside your own tiles': 'In deinen eigenen Kacheln',
+  'Try it on the board': 'Auf dem Board ausprobieren',
+  'Take it off': 'Entfernen',
+  'You are trying your own CSS.': 'Du probierst dein eigenes CSS aus.',
+  'Your own CSS hides the way to the settings, so your board shows without it.': 'Dein eigenes CSS verdeckt den Weg zu den Einstellungen, deshalb zeigt sich dein Board ohne es.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'Use this look': 'Diesen Look nehmen',
   // --- Drawing (Look) ------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // What every part of the page may know: how a board looks, what the hub's rules say (rules/), and a few names.
 
 export * from './theme-file.ts';
+export * from './parts.ts';
 export * from './theme.ts';
 export * from './looks.ts';
 export * from './looks/tones.ts';

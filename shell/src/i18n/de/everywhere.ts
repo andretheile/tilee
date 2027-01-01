@@ -177,6 +177,7 @@ export const everywhere = {
   'Change {name}: ': 'Ändere {name}: ',
   'This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.':
     'Dieser Look ist noch so, wie du ihn genommen hast. Wenn du seine Farben, seine Ecken oder seine Schrift geändert hast, kannst du deinen teilen.',
+  'This look has CSS, which is for your own board only, so it cannot be shared.': 'Dieser Look hat CSS, das nur für dein eigenes Board ist, deshalb lässt er sich nicht teilen.',
   'Added.': 'Hinzugefügt.',
   'Open my board': 'Mein Board öffnen',
   'Add to my board': 'Hinzufügen',

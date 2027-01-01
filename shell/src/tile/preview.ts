@@ -12,7 +12,7 @@
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
 // and needs no DOM: Preview.tsx listens to the frames and posts what this answers.
 
-import { tileLook, type ThemeTokens } from '../shared/index.ts';
+import { lookForTile, type ThemeTokens } from '../shared/index.ts';
 import type { ShellToWidgetMessage } from './frame-messages.ts';
 
 /**
@@ -66,6 +66,9 @@ function jsonCopy(value: unknown): unknown {
 
 const isId = (id: unknown): id is number | string => (typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id.length <= 64);
 
+/** Somebody else's tile may be shown here: CSS of the person's own is for their own. */
+const look = ({ tileCss: _own, ...tokens }: ThemeTokens) => lookForTile(tokens);
+
 export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
   const name = options.name;
   let data: unknown = jsonCopy(options.example) ?? null;
@@ -80,7 +83,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
       return answered;
     },
     theme(tokens) {
-      return answered ? [{ type: 'board:theme', theme: tokens, look: tileLook(tokens) }] : [];
+      return answered ? [{ type: 'board:theme', ...look(tokens) }] : [];
     },
     receive(raw) {
       if (!raw || typeof raw !== 'object') return [];
@@ -90,7 +93,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
           // Once per frame, as for every widget.
           if (answered) return [];
           answered = true;
-          return [{ type: 'board:init', name, theme: options.theme(), look: tileLook(options.theme()), readOnly: false, ...state() }];
+          return [{ type: 'board:init', name, ...look(options.theme()), readOnly: false, ...state() }];
         case 'board:set-data': {
           const id = message.id;
           if (!isId(id)) return [];

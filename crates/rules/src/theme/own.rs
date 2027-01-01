@@ -1,5 +1,6 @@
 //! Looks of a person's own: each is a file, `looks/<name>.json`, with [`Values`] that are laid over one of Tilee's looks as
-//! its own variants are, and a title. One that was taken from the gallery also says from where.
+//! its own variants are, and a title. One that was taken from the gallery also says from where, and one that is for this
+//! board alone may have [`Css`].
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,6 +10,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::Style;
+use super::css::Css;
 use super::looks::Preset;
 use super::values::{Fields, Moved, Values};
 use crate::Language;
@@ -21,8 +23,8 @@ use crate::said::Sentence;
 use crate::snapshot::Path;
 use crate::text::{code_points, hides_beside_emoji, trim};
 
-/// Of one file.
-pub const MAX_BYTES: usize = 4 * 1024;
+/// Of one file: what its parts and its CSS may have, each in the most bytes that JSON takes for it, and room for the rest.
+pub const MAX_BYTES: usize = 40 * 1024;
 /// Of the id by which the gallery knows a look.
 const ENTRY_MAX: usize = 100;
 
@@ -35,13 +37,22 @@ pub struct OwnLook {
     titles: BTreeMap<Language, String>,
     /// Which of Tilee's looks it is laid over.
     base: Style,
-    /// What it is drawn from.
-    #[serde(rename = "wears")]
-    preset: Preset,
+    wears: Worn,
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<Taken>,
     #[serde(skip)]
     values: Values,
+}
+
+/// What a look of a person's own is drawn from.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "OwnLookValues")]
+pub struct Worn {
+    #[serde(flatten)]
+    pub(super) preset: Preset,
+    /// For its owner alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) css: Option<Css>,
 }
 
 /// Where a look was taken from.
@@ -51,7 +62,7 @@ pub struct Taken {
     /// Its id in the gallery.
     pub entry: String,
     pub version: u32,
-    /// Whether it has other values by now than it was taken with.
+    /// Whether it has other values by now than it was taken with, or CSS, which no look is taken with.
     pub changed: bool,
 }
 
@@ -134,12 +145,13 @@ impl OwnLook {
         let name = file.field("title", title);
         let titles = Language::ALL.into_iter().filter_map(|language| Some((language, title_in(&mut file, language)?))).collect();
         let from = file.choice("from", from);
-        let values = file.values(|key| ["version", "title", "en", "de", "from"].contains(&key) || key.starts_with('$'));
+        let css = file.choice("css", Css::read);
+        let values = file.values(|key| ["version", "title", "en", "de", "from", "css"].contains(&key) || key.starts_with('$'));
         let values = Values::readable(values, faults)?;
         // Whatever is not there was a fault.
         let title = name.unwrap_or_default();
-        let from = from.map(|(entry, version, sha256)| Taken { entry, version, changed: sha256 != values.sha256() });
-        Ok(Self { title, titles, base: values.base(), preset: values.preset(), from, values })
+        let from = from.map(|(entry, version, sha256)| Taken { entry, version, changed: css.is_some() || sha256 != values.sha256() });
+        Ok(Self { title, titles, base: values.base(), wears: Worn { preset: values.preset(), css }, from, values })
     }
 
     /// A look with these values, by what it is called in English, and perhaps in German.
@@ -149,7 +161,7 @@ impl OwnLook {
         let (title, de) = (named(Language::En, en), de.and_then(|de| named(Language::De, de)));
         let title = title.filter(|_| faults.is_empty()).ok_or(faults)?;
         let titles = de.into_iter().filter(|de| *de != title).map(|de| (Language::De, de)).collect();
-        Ok(Self { title, titles, base: values.base(), preset: values.preset(), from: None, values })
+        Ok(Self { title, titles, base: values.base(), wears: Worn { preset: values.preset(), css: None }, from: None, values })
     }
 
     /// Whether a look may be called this.
@@ -190,8 +202,13 @@ impl OwnLook {
         self.base
     }
 
-    pub(super) fn preset(&self) -> &Preset {
-        &self.preset
+    pub(super) fn wears(&self) -> &Worn {
+        &self.wears
+    }
+
+    /// Whether it has CSS, and so is for this board alone.
+    pub fn has_css(&self) -> bool {
+        self.wears.css.is_some()
     }
 }
 
@@ -305,7 +322,7 @@ mod tests {
         let moved = read("#e4572e").moved();
         assert_eq!(moved.iter().map(|moved| (moved.field.as_str(), moved.from)).collect::<Vec<_>>(), [("light.muted", Colour(0x7f9a9c)), ("accent.light", Colour(0xe4572e))]);
         let look = read("#e4572e");
-        let grounds = [look.preset.palette.light.bg, look.preset.palette.light.surface];
+        let grounds = [look.wears.preset.palette.light.bg, look.wears.preset.palette.light.surface];
         assert!(moved.iter().all(|moved| grounds.iter().all(|ground| moved.to.contrast(*ground) >= CONTRAST)), "{moved:?}");
         // An accent that nobody chose is the ink, and is not said again.
         assert!(read("#06282b").moved().iter().all(|moved| moved.field == "light.muted"));
@@ -317,11 +334,11 @@ mod tests {
         let dark = json!({ "bg": "#000", "surface": "#000", "fg": "#fff", "muted": "#fff", "border": "#333" });
         let look = |more: &str| format!(r#"{{ "$note": "mine", "title": "  Plain ", "base": "day", "light": {colours}, "dark": {dark}{more} }}"#);
         let read = OwnLook::read(&look("")).unwrap();
-        assert_eq!((read.title.as_str(), read.preset.palette.light.bg.to_string()), ("Plain", "#ffffff".to_owned()));
+        assert_eq!((read.title.as_str(), read.wears.preset.palette.light.bg.to_string()), ("Plain", "#ffffff".to_owned()));
         // The accent that nobody chose is the ink.
-        assert_eq!(read.preset.accent, Both { light: BLACK, dark: Colour(0xffffff) });
+        assert_eq!(read.wears.preset.accent, Both { light: BLACK, dark: Colour(0xffffff) });
         let refused = |text: &str| OwnLook::read(text).unwrap_err();
-        assert_eq!(refused(&look(&" ".repeat(MAX_BYTES))), [format!("has {} bytes; a look may have at most 4096", look("").len() + MAX_BYTES)]);
+        assert_eq!(refused(&look(&" ".repeat(MAX_BYTES))), [format!("has {} bytes; a look may have at most 40960", look("").len() + MAX_BYTES)]);
         assert_eq!(refused("[]"), ["must be a JSON object"]);
         assert!(refused("{")[0].starts_with("is not valid JSON: "));
         for value in ["var(--x)", "url(//example.org)", "#ffff", "#fffffff", "red", "rgb(0 0 0)", "#fff;x", " #fff"] {
