@@ -47,6 +47,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await press(page, 'Go on');
     await docker(page);
 
+    await choose(page, 'What do you want to set up?', /^Chat and boards/);
     await choose(page, 'How do people get to your Tilee?', /^Only on this machine/);
     // What this computer calls its person stands there already.
     await expect(page.getByRole('textbox', { name: /^Your own user name here/ })).not.toHaveValue('', minutes(5));
@@ -331,7 +332,7 @@ function inDocker(...words: string[]): string {
 }
 
 /** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
-async function docker(page: Page, question = 'How do people get to your Tilee?', images = IMAGES): Promise<void> {
+async function docker(page: Page, question = 'What do you want to set up?', images = IMAGES): Promise<void> {
   const first = page.getByRole('group', { name: question });
   const install = page.getByRole('button', { name: 'Install Docker', exact: true });
   await expect(first.or(install)).toBeVisible(minutes(10));

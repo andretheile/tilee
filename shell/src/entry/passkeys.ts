@@ -50,7 +50,7 @@ export function passkeyErrorText(error: unknown): string {
   if (error instanceof WebAuthnError) {
     switch (error.code) {
       case 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED':
-        return t('This device holds a passkey for your board already.');
+        return t('This device holds a passkey for your account already.');
       case 'ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT':
         return t("This device can't check that it's you (with a fingerprint, a face or a PIN), which a passkey here needs.");
       case 'ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT':
@@ -74,7 +74,7 @@ export function passkeyErrorText(error: unknown): string {
         return (reason && REFUSED[reason]?.()) ?? REFUSED.invalid();
       }
       case 'too_many_passkeys':
-        return t('A board has at most 10 passkeys. Remove one to add another.');
+        return t('An account has at most 10 passkeys. Remove one to add another.');
       case 'bad_credentials':
         return t("That password isn't right.");
       case 'no_challenge':
@@ -98,7 +98,7 @@ export function passkeyErrorText(error: unknown): string {
 
 /** Why a passkey no longer signs in here, as a sentence; null when it does. */
 export function passkeyProblemText(passkey: PasskeyInfo, address: string): string | null {
-  if (passkey.problem === 'address') return t('Made for {made}: it no longer signs in, since this board is at {address} now.', { made: passkey.madeFor, address });
+  if (passkey.problem === 'address') return t('Made for {made}: it no longer signs in, since this server is at {address} now.', { made: passkey.madeFor, address });
   if (passkey.problem === 'algorithm') return t('It uses {algorithm}, which this server no longer accepts: it no longer signs in.', { algorithm: passkey.algorithm });
   return null;
 }

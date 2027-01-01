@@ -94,7 +94,7 @@ export const everywhere = {
   'This page has expired. Enter your e-mail address again to get a new code.': 'Diese Seite ist abgelaufen. Gib deine E-Mail-Adresse nochmal ein, dann bekommst du einen neuen Code.',
   'That code has expired. Ask for a new one: it only takes a moment.': 'Dieser Code ist abgelaufen. Fordere einen neuen an, das geht ganz schnell.',
   'This code was used already.': 'Dieser Code wurde schon benutzt.',
-  'This address already has a board. Sign in instead.': 'Zu dieser Adresse gibt es schon ein Board. Melde dich stattdessen an.',
+  'This address already has an account. Sign in instead.': 'Zu dieser Adresse gibt es schon ein Konto. Melde dich stattdessen an.',
   'This is your address already.': 'Das ist schon deine Adresse.',
   Help: 'Hilfe',
   Contents: 'Inhalt',
@@ -261,7 +261,7 @@ export const everywhere = {
   Passkeys: 'Passkeys',
   "That passkey didn't sign you in. Try again, or sign in with your password.":
     'Mit diesem Passkey hat die Anmeldung nicht geklappt. Versuch es noch einmal, oder melde dich mit deinem Passwort an.',
-  'A board has at most 10 passkeys. Remove one to add another.': 'Ein Board hat höchstens 10 Passkeys. Entferne einen, um einen neuen hinzuzufügen.',
+  'An account has at most 10 passkeys. Remove one to add another.': 'Ein Konto hat höchstens 10 Passkeys. Entferne einen, um einen neuen hinzuzufügen.',
   'This server offers no passkeys now. Sign in with your password.': 'Dieser Server bietet gerade keine Passkeys an. Melde dich mit deinem Passwort an.',
   'Sign-ins': 'Anmeldungen',
   "The other service doesn't answer right now. Try again in a while.": 'Der andere Dienst antwortet gerade nicht. Versuch es später nochmal.',

@@ -27,8 +27,8 @@ pub(crate) struct NewInvitation {
     pub note: Option<String>,
     /// The administrator, or null for whoever runs the server.
     pub made_by: Option<String>,
-    /// How many workspaces the server has room for.
-    pub places: i64,
+    /// How many workspaces the server has room for, or null where whoever comes gets none.
+    pub places: Option<i64>,
     /// The administrator says that the workspace of this name on a machine is the new account's own (handles.rs).
     pub listed: bool,
     /// It takes the place of the open one for the same handle, whose link was lost.
@@ -168,7 +168,10 @@ pub(crate) fn invite(everyone: &Everyone<'_>, invitation: &NewInvitation) -> Res
             return Ok(Err(problem));
         }
         // The one before gives its place to this one.
-        if before.is_none() && everyone.places(*places)?.left < 1 {
+        if before.is_none()
+            && let Some(places) = places
+            && everyone.places(*places)?.left < 1
+        {
             return Ok(Err(Refusal::NoPlacesLeft));
         }
         if let Some(before) = before {

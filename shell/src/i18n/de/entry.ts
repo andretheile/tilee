@@ -12,12 +12,13 @@ export const entry = {
     'Du meldest dich bei beiden mit demselben Konto an. Auf dem Handy kannst du jeden für sich auf den Startbildschirm legen.',
   // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
+  'A chat with AI, for the people on this server.': 'Ein Chat mit KI für die Menschen auf diesem Server.',
   'Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.':
     'Dein Browser blockiert alle Cookies, und zum Anmelden braucht es eines. Erlaube Cookies für diese Seite und lade sie dann neu.',
   'Your account @{handle} was deleted.': 'Dein Konto @{handle} wurde gelöscht.',
   Password: 'Passwort',
-  'There is no sign-up here. To join, ask the person who runs this board for an invite.':
-    'Registrieren kannst du dich hier nicht. Wenn du mitmachen möchtest, bitte die Person, die dieses Board betreibt, um eine Einladung.',
+  'There is no sign-up here. To join, ask the person who runs this server for an invite.':
+    'Registrieren kannst du dich hier nicht. Wenn du mitmachen möchtest, bitte die Person, die diesen Server betreibt, um eine Einladung.',
   'Go to sign in': 'Zur Anmeldung',
   'At least {n} characters.': 'Mindestens {n} Zeichen.',
   'Checking your invitation…': 'Deine Einladung wird geprüft …',
@@ -29,6 +30,8 @@ export const entry = {
     'Wähle deinen Namen, deinen Benutzernamen und ein Passwort. Dein Board gehört dir allein, bis du etwas teilst.',
   'Choose your name and your handle. Your board is yours alone until you share something.':
     'Wähle deinen Namen und deinen Benutzernamen. Dein Board gehört dir allein, bis du etwas teilst.',
+  'Choose your name, your handle and a password.': 'Wähle deinen Namen, deinen Benutzernamen und ein Passwort.',
+  'Choose your name and your handle.': 'Wähle deinen Namen und deinen Benutzernamen.',
   'Your name': 'Dein Name',
   'People you share with see it. Up to 40 characters, without “@” or brackets.':
     'Alle, mit denen du teilst, sehen ihn. Bis zu 40 Zeichen, ohne „@“ und Klammern.',
@@ -40,6 +43,11 @@ export const entry = {
   "At least 10 characters. You'll sign in with your handle and this password.":
     'Mindestens 10 Zeichen. Du meldest dich mit deinem Benutzernamen und diesem Passwort an.',
   'Create my board': 'Mein Board anlegen',
+  'Create my account': 'Mein Konto anlegen',
+  'Create an account': 'Konto anlegen',
+  'Up to 40 characters, without “@” or brackets.': 'Bis zu 40 Zeichen, ohne „@“ oder Klammern.',
+  'Set by your invitation. You sign in with it.': 'Steht in deiner Einladung. Damit meldest du dich an.',
+  "You sign in with it. Lowercase letters, digits, - and _. It can't be changed later.": 'Damit meldest du dich an. Kleinbuchstaben, Ziffern, - und _. Ändern lässt er sich später nicht.',
   'Checking your link…': 'Dein Link wird geprüft …',
   'It may have been used already, or it expired. Ask for a new one.':
     'Vielleicht wurde er schon benutzt, oder er ist abgelaufen. Bitte um einen neuen.',
@@ -75,10 +83,10 @@ export const entry = {
   'Too many attempts from here. Wait 15 minutes, then try again.': 'Zu viele Versuche von hier. Warte 15 Minuten und versuch es dann nochmal.',
   'The server is busy checking other sign-ins. Try again in a moment.': 'Der Server prüft gerade andere Anmeldungen. Versuch es gleich nochmal.',
   'This invite is for a different handle.': 'Diese Einladung gilt für einen anderen Benutzernamen.',
-  "New boards can't be made on this server right now. Ask the person who sent you the link.":
-    'Auf diesem Server können gerade keine neuen Boards angelegt werden. Frag die Person, die dir den Link geschickt hat.',
-  "There's no room for a new board on this server right now. Ask the person who sent you the link.":
-    'Auf diesem Server ist gerade kein Platz für ein neues Board. Frag die Person, die dir den Link geschickt hat.',
+  "New accounts can't be made on this server right now. Ask the person who sent you the link.":
+    'Auf diesem Server können gerade keine neuen Konten angelegt werden. Frag die Person, die dir den Link geschickt hat.',
+  "There's no room for a new account on this server right now. Ask the person who sent you the link.":
+    'Auf diesem Server ist gerade kein Platz für ein neues Konto. Frag die Person, die dir den Link geschickt hat.',
   // --- The account menu and the settings' entries (entry/AccountMenu.tsx, settings-place.ts) ------------
   'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
@@ -91,10 +99,10 @@ export const entry = {
   'Forgot your password?': 'Passwort vergessen?',
   'To set a new password, ask the person who runs {app} for a link.': 'Für ein neues Passwort bitte die Person, die {app} betreibt, um einen Link.',
   'Back to sign in': 'Zurück zur Anmeldung',
-  "Enter the e-mail address of your board. We'll send you a code, and then you choose a new password.":
-    'Gib die E-Mail-Adresse deines Boards ein. Wir schicken dir einen Code, und dann wählst du ein neues Passwort.',
-  'Your board has no e-mail address? Ask the person who runs {app} for a link to set a new password.':
-    'Dein Board hat keine E-Mail-Adresse? Dann bitte die Person, die {app} betreibt, um einen Link für ein neues Passwort.',
+  "Enter the e-mail address of your account. We'll send you a code, and then you choose a new password.":
+    'Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Code, und dann wählst du ein neues Passwort.',
+  'Your account has no e-mail address? Ask the person who runs {app} for a link to set a new password.':
+    'Dein Konto hat keine E-Mail-Adresse? Dann bitte die Person, die {app} betreibt, um einen Link für ein neues Passwort.',
   'Your e-mail address': 'Deine E-Mail-Adresse',
   'Send me a code': 'Code schicken',
   'How we use your address': 'Was wir mit deiner Adresse machen',
@@ -103,7 +111,7 @@ export const entry = {
   "We'll send you a code to make sure the address is yours.": 'Wir schicken dir einen Code, um sicherzugehen, dass die Adresse dir gehört.',
   'Check your e-mail': 'Schau in deine E-Mails',
   "We've sent an e-mail to {address}. Enter the code from it.": 'Wir haben eine E-Mail an {address} geschickt. Gib den Code daraus ein.',
-  "If {address} belongs to a board here, we've sent a code to it.": 'Wenn {address} hier zu einem Board gehört, haben wir einen Code dorthin geschickt.',
+  "If {address} belongs to an account here, we've sent a code to it.": 'Wenn {address} hier zu einem Konto gehört, haben wir einen Code dorthin geschickt.',
   'Code from the e-mail': 'Code aus der E-Mail',
   '8 digits. It works for 10 minutes, and only on this page.': '8 Ziffern. Er gilt 10 Minuten und nur auf dieser Seite.',
   'We sent it to {address}. It works for 10 minutes.': 'Wir haben ihn an {address} geschickt. Er gilt 10 Minuten.',
@@ -114,18 +122,20 @@ export const entry = {
   'Send a new code': 'Neuen Code schicken',
   'We sent a new code.': 'Wir haben einen neuen Code geschickt.',
   'Use a different address': 'Andere Adresse nehmen',
-  'No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already has a board, sign in instead.':
-    'Noch keine E-Mail? Schau in deinen Spam-Ordner und prüf die Adresse auf Tippfehler. Steht in der E-Mail, dass es zu dieser Adresse schon ein Board gibt, melde dich stattdessen an.',
+  'No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already belongs to an account, sign in instead.':
+    'Noch keine E-Mail? Schau in deinen Spam-Ordner und prüf die Adresse auf Tippfehler. Steht in der E-Mail, dass es zu dieser Adresse schon ein Konto gibt, melde dich stattdessen an.',
   'The mail can take a minute. If it is not there, look in your spam folder.': 'Die Mail kann eine Minute brauchen. Wenn sie nicht ankommt, schau im Spam-Ordner nach.',
-  'No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to a board here.':
-    'Noch keine E-Mail? Schau in deinen Spam-Ordner. Codes gehen nur an Adressen, die hier zu einem Board gehören.',
+  'No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to an account here.':
+    'Noch keine E-Mail? Schau in deinen Spam-Ordner. Codes gehen nur an Adressen, die hier zu einem Konto gehören.',
   'Create your board': 'Leg dein Board an',
+  'Create your account': 'Leg dein Konto an',
+  'Start with your e-mail address to create your account on {app}.': 'Starte mit deiner E-Mail-Adresse, um dein Konto bei {app} anzulegen.',
   'Your address {address} is confirmed. Now choose how you appear and how you sign in.':
     'Deine Adresse {address} ist bestätigt. Wähl jetzt, wie du erscheinst und wie du dich anmeldest.',
   'Your address {address} is confirmed. Now choose how you appear.': 'Deine Adresse {address} ist bestätigt. Wähl jetzt, wie du erscheinst.',
   'Choose how you appear.': 'Wähl, wie du erscheinst.',
-  'This address already has a board. Sign in there with your password, and add the sign-in with {name} in {place}.':
-    'Zu dieser Adresse gibt es schon ein Board. Melde dich dort mit deinem Passwort an und füg die Anmeldung mit {name} unter {place} hinzu.',
+  'This address already has an account. Sign in there with your password, and add the sign-in with {name} in {place}.':
+    'Zu dieser Adresse gibt es schon ein Konto. Melde dich dort mit deinem Passwort an und füg die Anmeldung mit {name} unter {place} hinzu.',
   '{handle} is free': '{handle} ist frei',
   '{handle} is taken. Try another one.': '{handle} ist schon vergeben. Versuch einen anderen.',
   '{handle} is reserved. Try another one.': '{handle} ist reserviert. Versuch einen anderen.',
@@ -164,7 +174,7 @@ export const entry = {
   'Too many codes are waiting to be used right now. Try again in a few minutes.': 'Gerade warten zu viele Codes darauf, eingegeben zu werden. Versuch es in ein paar Minuten nochmal.',
   'That code no longer works, because it was typed wrong too often. Ask for a new code.': 'Dieser Code gilt nicht mehr, weil er zu oft falsch eingegeben wurde. Fordere einen neuen an.',
   "That code isn't right. You have {n} more try.|That code isn't right. You have {n} more tries.": 'Der Code stimmt nicht. Du hast noch {n} Versuch.|Der Code stimmt nicht. Du hast noch {n} Versuche.',
-  'This address already belongs to another board on {app}.': 'Diese Adresse gehört schon zu einem anderen Board bei {app}.',
+  'This address already belongs to another account on {app}.': 'Diese Adresse gehört schon zu einem anderen Konto bei {app}.',
   "That password isn't right.": 'Das Passwort stimmt nicht.',
   'That name cannot be used: up to 40 characters, without “@” or brackets.': 'Diesen Namen kannst du nicht nehmen: bis zu 40 Zeichen, ohne „@“ und Klammern.',
   // --- The time zone (Timezone.tsx) -----------------------------------------------------------------
@@ -186,7 +196,7 @@ export const entry = {
     'Dein Gerät hat mehr über sich geschickt, als dieser Server wissen will. Versuch es mit einem anderen Gerät.',
   "The passkey couldn't be added. Try again.": 'Der Passkey konnte nicht hinzugefügt werden. Versuch es noch einmal.',
   'The passkey was not used: it was cancelled, or the device took too long.': 'Der Passkey wurde nicht benutzt: Es wurde abgebrochen, oder das Gerät hat zu lange gebraucht.',
-  'This device holds a passkey for your board already.': 'Dieses Gerät hat schon einen Passkey für dein Board.',
+  'This device holds a passkey for your account already.': 'Dieses Gerät hat schon einen Passkey für dein Konto.',
   "This device can't check that it's you (with a fingerprint, a face or a PIN), which a passkey here needs.":
     'Dieses Gerät kann nicht prüfen, ob du es bist (mit Fingerabdruck, Gesicht oder PIN), und das braucht ein Passkey hier.',
   "This device can't keep a passkey that signs you in without your name, which a passkey here needs.":
@@ -201,8 +211,8 @@ export const entry = {
   "This browser can't use passkeys. Sign in with your password.": 'Dieser Browser kann keine Passkeys benutzen. Melde dich mit deinem Passwort an.',
   '{browser} on {system}': '{browser} auf {system}',
   'My passkey': 'Mein Passkey',
-  'Made for {made}: it no longer signs in, since this board is at {address} now.':
-    'Gemacht für {made}: Er meldet dich nicht mehr an, weil dieses Board jetzt unter {address} ist.',
+  'Made for {made}: it no longer signs in, since this server is at {address} now.':
+    'Gemacht für {made}: Er meldet dich nicht mehr an, weil dieser Server jetzt unter {address} ist.',
   'It uses {algorithm}, which this server no longer accepts: it no longer signs in.': 'Er nutzt {algorithm}, das dieser Server nicht mehr annimmt: Er meldet dich nicht mehr an.',
   "This browser can't make passkeys. You can still remove the ones you have.": 'Dieser Browser kann keine Passkeys machen. Die vorhandenen kannst du trotzdem entfernen.',
   'Your passkeys': 'Deine Passkeys',
@@ -213,7 +223,7 @@ export const entry = {
   'Not used yet': 'Noch nicht benutzt',
   'Synced to your other devices': 'Mit deinen anderen Geräten synchronisiert',
   'Remove the passkey {name}? It no longer signs you in. Your password stays.': 'Den Passkey {name} entfernen? Er meldet dich dann nicht mehr an. Dein Passwort bleibt.',
-  'Added: {name}. It signs you in on this board from now on.': 'Hinzugefügt: {name}. Er meldet dich ab jetzt bei diesem Board an.',
+  'Added: {name}. It signs you in here from now on.': 'Hinzugefügt: {name}. Er meldet dich ab jetzt hier an.',
   'Add a passkey': 'Passkey hinzufügen',
   'Enter your password: adding a passkey asks for it every time.': 'Gib dein Passwort ein: Wer einen Passkey hinzufügt, wird jedes Mal danach gefragt.',
   'So that you know it again, such as the device it is on.': 'Damit du ihn wiedererkennst, etwa das Gerät, auf dem er liegt.',
@@ -228,21 +238,21 @@ export const entry = {
   "The sign-in with the other service didn't work. Try again.": 'Die Anmeldung beim anderen Dienst hat nicht geklappt. Versuch es nochmal.',
   'The sign-in with the other service took more than 10 minutes. Start again.': 'Die Anmeldung beim anderen Dienst hat länger als 10 Minuten gedauert. Fang nochmal an.',
   'Too many sign-ins right now. Try again in a few minutes.': 'Gerade gibt es zu viele Anmeldungen. Versuch es in ein paar Minuten nochmal.',
-  'No board uses this sign-in yet. A new board starts with an invitation: open its link and continue with the service there. If you have a board here, sign in with your password and add the sign-in in {place}.':
-    'Noch kein Board nutzt diese Anmeldung. Ein neues Board beginnt mit einer Einladung: Öffne ihren Link und mach dort mit dem Dienst weiter. Wenn du hier schon ein Board hast, melde dich mit deinem Passwort an und füg die Anmeldung unter {place} hinzu.',
-  'No board uses this sign-in yet. Sign in with your password and add it in {place}.': 'Noch kein Board nutzt diese Anmeldung. Melde dich mit deinem Passwort an und füg sie unter {place} hinzu.',
-  'Another board uses this sign-in already, so it was not added.': 'Ein anderes Board nutzt diese Anmeldung schon, deshalb wurde sie nicht hinzugefügt.',
-  'Your board has a sign-in with this service already.': 'Dein Board hat schon eine Anmeldung bei diesem Dienst.',
-  "No board uses this sign-in yet, and new boards can't be made on this server right now.": 'Noch kein Board nutzt diese Anmeldung, und auf diesem Server können gerade keine neuen Boards angelegt werden.',
-  "No board uses this sign-in yet, and there's no room for a new board on this server right now.": 'Noch kein Board nutzt diese Anmeldung, und auf diesem Server ist gerade kein Platz für ein neues Board.',
+  'No account uses this sign-in yet. A new account starts with an invitation: open its link and continue with the service there. If you have an account here, sign in with your password and add the sign-in in {place}.':
+    'Noch kein Konto nutzt diese Anmeldung. Ein neues Konto beginnt mit einer Einladung: Öffne ihren Link und mach dort mit dem Dienst weiter. Wenn du hier schon ein Konto hast, melde dich mit deinem Passwort an und füg die Anmeldung unter {place} hinzu.',
+  'No account uses this sign-in yet. Sign in with your password and add it in {place}.': 'Noch kein Konto nutzt diese Anmeldung. Melde dich mit deinem Passwort an und füg sie unter {place} hinzu.',
+  'Another account uses this sign-in already, so it was not added.': 'Ein anderes Konto nutzt diese Anmeldung schon, deshalb wurde sie nicht hinzugefügt.',
+  'Your account has a sign-in with this service already.': 'Dein Konto hat schon eine Anmeldung bei diesem Dienst.',
+  "No account uses this sign-in yet, and new accounts can't be made on this server right now.": 'Noch kein Konto nutzt diese Anmeldung, und auf diesem Server können gerade keine neuen Konten angelegt werden.',
+  "No account uses this sign-in yet, and there's no room for a new account on this server right now.": 'Noch kein Konto nutzt diese Anmeldung, und auf diesem Server ist gerade kein Platz für ein neues Konto.',
   'The other service did not ask you to sign in again. Sign out there, then confirm again.': 'Der andere Dienst hat dich nicht nochmal anmelden lassen. Melde dich dort ab und bestätige dann nochmal.',
   "You'll sign in with {provider}, as {address}. No password needed.": 'Du meldest dich mit {provider} an, als {address}. Kein Passwort nötig.',
   "You'll sign in with {provider}. No password needed.": 'Du meldest dich mit {provider} an. Kein Passwort nötig.',
   'Confirmed with {name}. Go on within five minutes.': 'Mit {name} bestätigt. Mach innerhalb von fünf Minuten weiter.',
-  "Your board has no password. Confirm that it's you by signing in again with the service you use for it.":
-    'Dein Board hat kein Passwort. Bestätige, dass du es bist, indem du dich nochmal bei dem Dienst anmeldest, den du dafür nutzt.',
+  "Your account has no password. Confirm that it's you by signing in again with the service you use for it.":
+    'Dein Konto hat kein Passwort. Bestätige, dass du es bist, indem du dich nochmal bei dem Dienst anmeldest, den du dafür nutzt.',
   'Confirm with {name}': 'Mit {name} bestätigen',
-  'Your board has no sign-in that works here now. Ask the person who runs this server.': 'Dein Board hat gerade keine Anmeldung, die hier funktioniert. Frag die Person, die diesen Server betreibt.',
+  'Your account has no sign-in that works here now. Ask the person who runs this server.': 'Dein Konto hat gerade keine Anmeldung, die hier funktioniert. Frag die Person, die diesen Server betreibt.',
   'One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.':
     'Eine ZIP-Datei mit jeder deiner Kacheln, all ihren Dateien und ihren Daten, und mit Anordnung und Look deines Boards; ohne Schlüssel und Passwörter, ohne Anmeldungen, ohne Verlauf und ohne das, was andere mit dir teilen.',
   'Add an e-mail address': 'E-Mail-Adresse hinzufügen',
@@ -253,7 +263,7 @@ export const entry = {
   'You are signed out everywhere else, and your other devices show no notifications until you switch them on there again.':
     'Du wirst überall sonst abgemeldet, und deine anderen Geräte zeigen keine Mitteilungen, bis du sie dort wieder einschaltest.',
   'Your sign-ins': 'Deine Anmeldungen',
-  'Added: {name}. You can sign in with it on this board from now on.': 'Hinzugefügt: {name}. Damit kannst du dich ab jetzt bei diesem Board anmelden.',
+  'Added: {name}. You can sign in with it here from now on.': 'Hinzugefügt: {name}. Damit kannst du dich ab jetzt hier anmelden.',
   'This server no longer offers it: it does not sign you in.': 'Dieser Server bietet sie nicht mehr an: Sie meldet dich nicht an.',
   'Remove the sign-in with {name}? It no longer signs you in.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an.',
   'Remove the sign-in with {name}? It no longer signs you in. Your password stays.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an. Dein Passwort bleibt.',
@@ -287,14 +297,14 @@ export const entry = {
   'joined today': 'heute beigetreten',
   'joined {date}': 'beigetreten am {date}',
   'No place is left: a waiting invitation must be withdrawn first.': 'Es ist kein Platz mehr frei: Zieh zuerst eine wartende Einladung zurück.',
-  'Invitations are switched off on this server. People who have a board can still sign in.':
-    'Einladungen sind auf diesem Server ausgeschaltet. Wer schon ein Board hat, kann sich weiter anmelden.',
+  'Invitations are switched off on this server. People who have an account can still sign in.':
+    'Einladungen sind auf diesem Server ausgeschaltet. Wer schon ein Konto hat, kann sich weiter anmelden.',
   'That invitation was used or ran out meanwhile.': 'Diese Einladung wurde inzwischen benutzt oder ist abgelaufen.',
   'Only the administrators of this server can make invitations.': 'Nur die Admins dieses Servers können Einladungen erstellen.',
   'Anyone can make an account here by themselves, and invitations work too.': 'Jede und jeder kann hier selbst ein Konto anlegen, und Einladungen gehen auch.',
   'Only people with an invitation can make an account.': 'Nur wer eine Einladung hat, kann ein Konto anlegen.',
-  'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.':
-    'Gerade kann niemand ein neues Konto anlegen, auch nicht mit einer Einladung. Wer schon ein Board hat, kann sich weiter anmelden.',
+  'Nobody can make a new account now, not even with an invitation. People who have an account can still sign in.':
+    'Gerade kann niemand ein neues Konto anlegen, auch nicht mit einer Einladung. Wer schon ein Konto hat, kann sich weiter anmelden.',
   '{left} of {total} left': '{left} von {total} frei',
   'New invitation': 'Neue Einladung',
   'Who is it for?': 'Für wen ist sie?',
@@ -479,6 +489,8 @@ export const entry = {
     'Das Löschen des Seitenkontos {handle} lässt sich nicht rückgängig machen: Sein Board, seine Kacheln und ihre Daten, seine Seite, Sites und Freigaben verschwinden. Wer es verwaltet, bleibt. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
   'Deleting {handle} cannot be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
     'Das Löschen von {handle} lässt sich nicht rückgängig machen: Das Board, seine Kacheln und ihre Daten, die Chats, Routinen, Freigaben und Listen, die Seite und Sites, die E-Mail-Adresse und Passkeys verschwinden. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
+  'Deleting {handle} cannot be undone: the conversations, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
+    'Das Löschen von {handle} lässt sich nicht rückgängig machen: Die Unterhaltungen, die E-Mail-Adresse und Passkeys verschwinden. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
   'The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.':
     'Den Arbeitsbereich von {handles} auf dem Server entfernt der Provisioner, oder er wartet unter „Zu entfernende Arbeitsbereiche“ in {place}.',
   'The workspace on their own computer of {handles} is disconnected; its files stay on that computer.':
@@ -522,6 +534,7 @@ export const entry = {
   'What does not go': 'Was nicht gelöscht wird',
   'Your board, its tiles and their data': 'Dein Board, seine Kacheln und ihre Daten',
   'Your chats and routines': 'Deine Chats und Routinen',
+  'Your conversations': 'Deine Unterhaltungen',
   'What you share, and your lists': 'Was du teilst, und deine Listen',
   'Your page and your sites': 'Deine Seite und deine Websites',
   'Your e-mail address and your passkeys': 'Deine E-Mail-Adresse und deine Passkeys',
@@ -669,8 +682,8 @@ export const entry = {
     'Die offene Registrierung ist auf diesem Server nicht eingeschaltet. Bitte die Person, die {app} betreibt, um eine Einladung.',
   'Start with your e-mail address to create your board on {app}.':
     'Starte mit deiner E-Mail-Adresse, um dein Board bei {app} zu erstellen.',
-  '{n} board is left on this server.|{n} boards are left on this server.': 'Auf diesem Server ist noch {n} Board frei.|Auf diesem Server sind noch {n} Boards frei.',
-  'No board is left on this server right now.': 'Auf diesem Server ist gerade kein Board mehr frei.',
+  '{n} account is left on this server.|{n} accounts are left on this server.': 'Auf diesem Server ist noch {n} Konto frei.|Auf diesem Server sind noch {n} Konten frei.',
+  'No account is left on this server right now.': 'Auf diesem Server ist gerade kein Konto mehr frei.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'See what you can build': 'Sieh dir an, was du bauen kannst',
   // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der

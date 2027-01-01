@@ -15,7 +15,7 @@ import { AuthLayout } from './AuthLayout.tsx';
 import { chosenTile } from './chosen-tile.ts';
 import { PrivacyLink } from './code-flow.tsx';
 import { IdentityLine } from './identity.tsx';
-import { HandleHint, NameField } from './fields.tsx';
+import { createMine, createYours, HandleHint, NameField } from './fields.tsx';
 import { useNewHandle, type Checked } from './new-handle.ts';
 import { TermsBox, useConsent } from './terms.tsx';
 
@@ -111,13 +111,13 @@ export function SignupDetails({ address, fixed, app, options, identity, over, on
   // there and adds it.
   const message =
     taken && identity
-      ? t('This address already has a board. Sign in there with your password, and add the sign-in with {name} in {place}.', { name: identity.provider.name, place: settingsPlace('sign-ins') })
+      ? t('This address already has an account. Sign in there with your password, and add the sign-in with {name} in {place}.', { name: identity.provider.name, place: settingsPlace('sign-ins') })
       : failed
         ? mailMessage(failed, 'details', app)
         : null;
 
   return (
-    <AuthLayout title={t('Create your board')} lead={leadOf(address, identity)}>
+    <AuthLayout title={createYours()} lead={leadOf(address, identity)}>
       {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
         <input type="email" name="email" autoComplete="username" value={address} readOnly hidden />
@@ -140,7 +140,7 @@ export function SignupDetails({ address, fixed, app, options, identity, over, on
             {t('Sign in')}
           </a>
         )}
-        <SubmitButton busy={busy}>{t('Create my board')}</SubmitButton>
+        <SubmitButton busy={busy}>{createMine()}</SubmitButton>
       </form>
       <p className="auth-note">
         {app ? t('{app} keeps your e-mail address so that you can sign in with it and set a new password yourself, and to write to you about your account. Nothing else.', { app }) : null} <PrivacyLink options={options} />

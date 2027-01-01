@@ -1,6 +1,6 @@
 //! The administrators' side of new accounts: the invitations they make and withdraw, and whether whoever joins may use the
 //! builder. An invitation is a link that is shown once. It holds a place on the server for a week, or until it is used or
-//! withdrawn.
+//! withdrawn. A server without boards has no places to hold, and lets in whoever is invited.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -19,7 +19,7 @@ use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Time, Who
 use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
 use tilee_storage::Places;
-use tilee_workspaces::{Making, RemovalsChanged, SetupChanged, Workspaces};
+use tilee_workspaces::{Making, Mode, RemovalsChanged, SetupChanged, Workspaces};
 
 use crate::codes::Codes;
 use crate::entry::{Entry, Person};
@@ -47,7 +47,8 @@ struct Inviting {
 /// What administrators see of the accounts that are still to come.
 #[derive(Serialize, JsonSchema)]
 struct NewAccounts {
-    places: Places,
+    /// Null on a server without boards, where nobody needs one.
+    places: Option<Places>,
     registration: Registration,
     /// The open ones, and those that ended lately.
     invitations: Vec<Invitation>,
@@ -142,7 +143,8 @@ impl Invitations {
 
     fn now(&self, everyone: &Everyone<'_>) -> Answer<NewAccounts> {
         let Inviting { registration, making } = self.inviting;
-        Ok(NewAccounts { places: making.places(everyone)?, registration, invitations: joining::invitations(everyone)?, builder: joining::builder_for_new(everyone)? })
+        let places = most(making).map(|_| making.places(everyone)).transpose()?;
+        Ok(NewAccounts { places, registration, invitations: joining::invitations(everyone)?, builder: joining::builder_for_new(everyone)? })
     }
 }
 
@@ -173,12 +175,17 @@ impl Inviting {
             handle: handle.map(|handle| handle.to_string()),
             note,
             made_by: made_by.map(str::to_owned),
-            places: self.making.most,
+            places: most(self.making),
             listed,
             anew,
         };
         Ok(joining::invite(everyone, &invitation)?.map(|invitation| (invitation, code)))
     }
+}
+
+/// How many can be invited, if that is counted.
+fn most(making: Making) -> Option<i64> {
+    (making.mode != Mode::None).then_some(making.most)
 }
 
 /// Has the pages of the administrators ask again for what they show of new accounts.

@@ -1,11 +1,13 @@
 // Signing up with an e-mail address: through an invitation, and where the server is open to anyone.
 
 import { t, tx } from '../../i18n/index.ts';
+import { hasBoards } from '../../parts/has-boards.ts';
 import type { CodeVerified } from '../../server/index.ts';
 import { useSigninOptions } from '../forms.tsx';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';
 import { AuthLayout } from './AuthLayout.tsx';
 import { AddressForm, BackToSignIn, CodeStepPage, useCodeFlow } from './code-flow.tsx';
+import { createYours } from './fields.tsx';
 import { IdentityAbove, useSignupIdentity, type SignupIdentity } from './identity.tsx';
 import { ProviderButtons } from './providers.tsx';
 import { SignupDetails } from './SignupDetails.tsx';
@@ -58,14 +60,14 @@ export function SignupPage() {
   const back = <BackToSignIn />;
   const above = <IdentityAbove waiting={waiting} />;
 
-  if (step.kind === 'loading' || !options || waiting.kind === 'loading') return <AuthLayout title={t('Create your board')}>{null}</AuthLayout>;
+  if (step.kind === 'loading' || !options || waiting.kind === 'loading') return <AuthLayout title={createYours()}>{null}</AuthLayout>;
   // The address the service proved needs no code.
   if (identity && !identity.code && identity.address) {
     return <SignupDetails address={identity.address} fixed={null} app={app} options={options} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message })} />;
   }
   if (options.registration !== 'open' || !options.codes) {
     return (
-      <AuthLayout title={t('Create your board')} lead={t('Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
+      <AuthLayout title={createYours()} lead={t('Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
@@ -74,16 +76,16 @@ export function SignupPage() {
     // With none left, no field for an address, also for this page opened directly.
     if (options.accountsLeft === 0) {
       return (
-        <AuthLayout title={t('Create your board')} lead={<span data-testid="accounts-left">{noBoardLeft()}</span>}>
+        <AuthLayout title={createYours()} lead={<span data-testid="accounts-left">{noBoardLeft()}</span>}>
           <div className="auth-links">{back}</div>
         </AuthLayout>
       );
     }
-    const lead = app ? t('Start with your e-mail address to create your board on {app}.', { app }) : null;
+    const lead = app ? (hasBoards ? t('Start with your e-mail address to create your board on {app}.', { app }) : t('Start with your e-mail address to create your account on {app}.', { app })) : null;
     const few = boardsLeft(options.accountsLeft);
     const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
-      <AuthLayout picture title={t('Create your board')} lead={lead && left ? <>{lead} {left}</> : (lead ?? left)}>
+      <AuthLayout picture title={createYours()} lead={lead && left ? <>{lead} {left}</> : (lead ?? left)}>
         {above}
         <AddressForm start={start} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons providers={options.providers} />}

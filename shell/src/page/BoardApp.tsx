@@ -1,7 +1,8 @@
 // The page at an address of the board (App.tsx has the others): it has the board loaded and followed, decides whether a
 // board shows, and shows what is there without one: signing in and signing up, an invitation, a
 // forgotten password, the gallery for a visitor, and an app's request for access. The board itself is
-// in SignedIn.tsx. Both load on their own (chunks.ts), so that a visitor's page does without them.
+// in SignedIn.tsx. Both load on their own (chunks.ts), so that a visitor's page does without them. On a server without
+// boards there is nothing else here than signing in and the settings: all other addresses lead to the plain chat.
 
 import { useEffect } from 'react';
 import { boardFailure, loadBoard, shownBoard } from '../board/index.ts';
@@ -26,9 +27,10 @@ import {
   welcome as welcomePage,
 } from '../entry/index.ts';
 import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from '../gallery/index.ts';
-import { navigate, useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
+import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
 import { BOARD_WAITING } from './waiting.ts';
 import { t } from '../i18n/index.ts';
+import { hasBoards } from '../parts/has-boards.ts';
 import { wall } from '../parts/wall.ts';
 import { auth, connection, followSession } from './session.ts';
 import { useBoardNotice } from '../parts/board-notice.ts';
@@ -36,8 +38,10 @@ import { useHeld } from '../parts/held.ts';
 import { askSigninOptionsOnce, errorSentence, useKept, useOfSigninOptions } from '../server/index.ts';
 import type { ThemeFile, ThemeTokens } from '../shared/index.ts';
 import { LOGIN_ROUTE } from '../words/login-path.ts';
+import { settingsOfPath } from '../words/settings-place.ts';
 
 const signedInPart = chunk(() => import('./SignedIn.tsx'));
+const chatSettingsPart = chunk(() => import('./ChatSettings.tsx'));
 
 const INVITE_ROUTE = /^\/invite\/([A-Za-z0-9_-]{1,100})\/?$/;
 const RESET_ROUTE = /^\/reset\/([A-Za-z0-9_-]{1,100})\/?$/;
@@ -76,13 +80,16 @@ function useAccessResumed(path: string, signedIn: boolean): void {
   }, [signedIn, apps, path]);
 }
 
-/** A sign-in through another service that began in the plain chat goes back there. That is a page of its own. */
-function useBackToChat(path: string, signedIn: boolean): void {
+/**
+ * A sign-in through another service that began in the plain chat goes back there. That is a page of its own. Without boards
+ * everybody does, but from what they came here for (`stays`).
+ */
+function useBackToChat(path: string, signedIn: boolean, stays: boolean): void {
   useEffect(() => {
-    if (!signedIn || path !== '/') return;
-    const back = takeWayBack();
+    if (!signedIn || (hasBoards ? path !== '/' : stays || settingsOfPath(path) !== null)) return;
+    const back = takeWayBack() ?? (hasBoards ? null : '/chat');
     if (back) window.location.replace(back);
-  }, [signedIn, path]);
+  }, [signedIn, path, stays]);
 }
 
 /** Notes in this browser that a board shows, and whether it is always light or dark; or that none does. */
@@ -100,7 +107,7 @@ function useBoardKept(session: ReturnType<typeof auth.get>, mode: ThemeFile['mod
 function useBoardCode(session: ReturnType<typeof auth.get>): void {
   useEffect(() => {
     if (session === 'unknown') return;
-    const load = () => void signedInPart().catch(() => {});
+    const load = () => void (hasBoards ? signedInPart() : chatSettingsPart()).catch(() => {});
     if (session === 'signed-in') return load();
     const onUse = (event: Event) => {
       if (event.target instanceof Element && event.target.closest('.auth-card')) load();
@@ -123,14 +130,16 @@ export function BoardApp({ path }: { path: string }) {
   // theme is known, the page shows the standard look's plain page, light or dark as the board was that
   // showed here last, so that a dark board never opens on a light page.
   const known = board !== null || signedOut;
-  const tokens = useThemeTokens(board?.theme ?? (known ? undefined : BOARD_WAITING));
+  // Without boards it is light or dark as the device is, like the chat.
+  const theme = hasBoards || signedOut ? board?.theme : WAITING_THEME;
+  const tokens = useThemeTokens(theme ?? (known ? undefined : BOARD_WAITING));
   useApplyTheme(tokens, known, !board && signedOut);
   // Invite and reset links.
   const invite = INVITE_ROUTE.exec(path)?.[1];
   const reset = RESET_ROUTE.exec(path)?.[1];
 
   useEffect(followSession, []);
-  useBoardKept(session, board?.theme.mode);
+  useBoardKept(session, theme?.mode);
   useBoardCode(session);
   const access = useAccessAsked(path);
   // The first visit: /welcome instead of the board while it is ahead, and the board again at / once it is over.
@@ -144,7 +153,7 @@ export function BoardApp({ path }: { path: string }) {
   }, [welcome, visitKnown, path, stays]);
   // After the welcome, which would else take the address that this one goes to.
   useAccessResumed(path, signedIn);
-  useBackToChat(path, signedIn);
+  useBackToChat(path, signedIn, stays);
   // Signed in, the sign-in page's address is the board's.
   useEffect(() => {
     if (signedIn && LOGIN_ROUTE.test(path)) navigate('/', { replace: true });
@@ -178,6 +187,13 @@ export function BoardApp({ path }: { path: string }) {
   if (!board) return <NoBoardYet />;
   // Nothing of the board before it is known whether the first visit is ahead.
   if (board.mode === 'server' && !visitKnown) return <BoardStatus />;
+  if (!hasBoards) {
+    return (
+      <Part of={chatSettingsPart} waiting={(failed) => <BoardStatus>{failed ? <PartFailed /> : undefined}</BoardStatus>}>
+        {({ ChatSettings }) => <ChatSettings path={path} board={board} />}
+      </Part>
+    );
+  }
   return (
     <Part of={signedInPart} waiting={(failed) => <BoardStatus>{failed ? <PartFailed /> : undefined}</BoardStatus>}>
       {({ SignedIn }) => <SignedIn path={path} board={board} tokens={tokens} />}
@@ -192,11 +208,11 @@ function WithoutSession({ path, tokens }: { path: string; tokens: ThemeTokens })
   if (FORGOT_ROUTE.test(path)) return <ForgotPage />;
   if (SIGNUP_ROUTE.test(path)) return <SignupPage />;
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
-  if (GALLERY_ROUTE.test(path)) return <VisitorGalleryPage tokens={tokens} signIn={<SignInPage lost={lost} />} />;
+  if (hasBoards && GALLERY_ROUTE.test(path)) return <VisitorGalleryPage tokens={tokens} signIn={<SignInPage lost={lost} />} />;
   // The front page for someone who came to look: only at `/`. Any other address (the sign-in's own, a
   // tile, a list, an app that asks for access) and an app's request that waits in this browser are a
   // task of the person's, which nothing should stand before; and a screen on a wall is somebody's.
-  const looking = path === '/' && !wall && waitingAuthorization() === null;
+  const looking = hasBoards && path === '/' && !wall && waitingAuthorization() === null;
   return <SignInPage lost={lost} front={looking ? (options) => <FrontPage options={options} tiles={(id) => <StartersToTry id={id} tokens={tokens} />} /> : undefined} />;
 }
 

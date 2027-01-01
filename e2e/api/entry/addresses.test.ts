@@ -88,7 +88,7 @@ describe('setting an address', () => {
     const asked = await add(browser, 'Sam@Example.org');
     expect([asked.status, asked.body]).toEqual([202, { address: 'Sam@example.org', expiresAt: expect.any(String), resendAt: expect.any(String), sendsLeft: 2 }]);
     const [mail] = await world.mailsTo('sam@example.org');
-    expect(mail!.text).toContain('here is the code to confirm this address for your Example board:');
+    expect(mail!.text).toContain('here is the code to confirm this address for your Example account:');
     await world.pass(30_000);
     expect((await browser.api('POST', '/api/me/address/resend')).body.sendsLeft).toBe(1);
     const code = await newestCode('sam@example.org');
@@ -149,7 +149,7 @@ describe('setting an address', () => {
     const [told] = await world.mailsTo('sam@example.org');
     expect([told!.subject, told!.text]).toEqual([
       'Your Example sign-in address was changed',
-      "The e-mail address of the Example board @sam was changed to s•••@example.com. If you did this, there is nothing to do. If you didn't, ask the person who runs Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
+      "The e-mail address of the Example account @sam was changed to s•••@example.com. If you did this, there is nothing to do. If you didn't, ask the person who runs Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
     ]);
     expect([await status('sam@example.org'), await status('samuel@example.com')]).toEqual([401, 200]);
   });

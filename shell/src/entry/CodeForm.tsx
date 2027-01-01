@@ -126,8 +126,8 @@ function NoMailYet({ purpose }: { purpose: Exclude<CodePurpose, 'address'> }) {
   return (
     <p className="auth-note" data-testid="code-hint">
       {purpose === 'signup'
-        ? t('No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already has a board, sign in instead.')
-        : t('No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to a board here.')}
+        ? t('No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already belongs to an account, sign in instead.')
+        : t('No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to an account here.')}
     </p>
   );
 }

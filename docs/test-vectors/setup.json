@@ -22,6 +22,7 @@
     {"type":"question","kind":"take","text":"backup-to-take"},
     {"type":"question","kind":"ai","text":"choose","version":"0.7.0"},
     {"type":"question","kind":"ai","text":"offer","version":"0.7.0"},
+    {"type":"question","kind":"ai","text":"offer","version":"0.7.0","of":"chat"},
     {"type":"question","kind":"ai","text":"connect","version":"0.7.0","model":"Glimmer-30B","code":"https://tilee.example.org/computer/s3cret"},
     {"type":"question","kind":"ai","text":"remove","version":"0.7.0","server":"https://tilee.example.org"}
   ],

@@ -31,7 +31,7 @@ pub fn identity(id: &str, provider: &str, subject: &str) -> NewIdentity {
 impl Server {
     /// One of Anna's, whose code has the hash "code of <id>", on a server with nine places.
     pub fn invitation(id: &str, handle: Option<&str>) -> NewInvitation {
-        NewInvitation { id: id.into(), code: format!("code of {id}"), handle: handle.map(Into::into), note: None, made_by: Some("1".into()), places: 9, listed: false, anew: false }
+        NewInvitation { id: id.into(), code: format!("code of {id}"), handle: handle.map(Into::into), note: None, made_by: Some("1".into()), places: Some(9), listed: false, anew: false }
     }
 
     pub fn invites(&self, id: &str, handle: Option<&str>) {
@@ -128,7 +128,7 @@ fn an_invitation_holds_a_place_and_its_workspace_uses_it() {
     let server = Server::with_people();
     let places = || server.now(|everyone| everyone.places(2));
     let invite = |id: &str| {
-        let invitation = NewInvitation { note: Some("a note".into()), made_by: None, places: 2, ..Server::invitation(id, None) };
+        let invitation = NewInvitation { note: Some("a note".into()), made_by: None, places: Some(2), ..Server::invitation(id, None) };
         server.now(move |everyone| joining::invite(everyone, &invitation)).map(|made| (made.note, made.made_by))
     };
     assert_eq!((invite("i"), invite("j")), (Ok((Some("a note".into()), None)), Ok((Some("a note".into()), None))));

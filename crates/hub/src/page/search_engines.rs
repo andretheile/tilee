@@ -54,9 +54,9 @@ pub(super) struct OwnPage<'a> {
 }
 
 impl Leave {
-    /// None on a server whose pages are not to be found.
+    /// None on a server whose pages are not to be found. Without boards it has none of these.
     pub fn read(env: &Env, settings: &Settings) -> Result<Option<Self>, Wrong> {
-        let is_given = !settings.is_local() && env.switch("SEARCH_ENGINES", false)? && tilee_entry::takes_anybody(env)?;
+        let is_given = !settings.is_local() && settings.boards && env.switch("SEARCH_ENGINES", false)? && tilee_entry::takes_anybody(env)?;
         Ok(is_given.then(|| Self { name: settings.name.clone(), origin: settings.origin.clone() }))
     }
 

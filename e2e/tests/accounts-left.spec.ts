@@ -12,8 +12,8 @@ import { expect, test, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
-const LEFT = '{n} board is left on this server.|{n} boards are left on this server.';
-const NONE = 'No board is left on this server right now.';
+const LEFT = '{n} account is left on this server.|{n} accounts are left on this server.';
+const NONE = 'No account is left on this server right now.';
 const START = 'Start with your e-mail address to create your board on {app}.';
 
 test('the front page, the sign-in page and the sign-up say how many boards are left, with many, one and none, in English and in German', async ({ browser }) => {
@@ -43,7 +43,7 @@ test('the front page, the sign-in page and the sign-up say how many boards are l
     await opened(browser, mail, uniqueHandle('al'));
     await opened(browser, mail, uniqueHandle('al'));
     await en.getByRole('link', { name: 'Back to sign in' }).click();
-    await expect(en.getByTestId('accounts-left')).toHaveText('1 board is left on this server.');
+    await expect(en.getByTestId('accounts-left')).toHaveText('1 account is left on this server.');
     await expect(en.getByRole('link', { name: 'Create a board' })).toBeVisible();
     await dePage.reload();
     await expect(dePage.getByTestId('accounts-left')).toHaveText(G(LEFT, { n: 1 }));
@@ -53,7 +53,7 @@ test('the front page, the sign-in page and the sign-up say how many boards are l
     await fitsWidth(dePage);
     const late = await english.newPage();
     await late.goto('/signup');
-    await expect(late.getByTestId('accounts-left')).toHaveText('1 board is left on this server.');
+    await expect(late.getByTestId('accounts-left')).toHaveText('1 account is left on this server.');
 
     // None: the last place is taken while these pages are open.
     await opened(browser, mail, uniqueHandle('al'));

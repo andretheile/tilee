@@ -81,7 +81,7 @@ async function addPasskey(page: Page, name: string): Promise<void> {
   await settings.getByLabel('Name of the passkey').fill(name);
   await settings.getByLabel('Your password').fill(PASSWORD);
   await settings.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(settings.getByText(`Added: ${name}. It signs you in on this board from now on.`)).toBeVisible();
+  await expect(settings.getByText(`Added: ${name}. It signs you in here from now on.`)).toBeVisible();
   await expect(settings.getByTestId('passkey').filter({ hasText: name })).toBeVisible();
 }
 
@@ -231,7 +231,7 @@ test('after a sign-in with the password, the page says why a passkey no longer w
     const notice = one.page.getByTestId('passkey-notice');
     await expect(notice.getByRole('heading', { name: 'A passkey of yours no longer works here' })).toBeVisible();
     await expect(notice).toContainText('Old phone');
-    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this board is at localhost now.');
+    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this server is at localhost now.');
     await notice.getByRole('button', { name: 'Open Passkeys' }).click();
     await expect(one.page.getByTestId('passkey').filter({ hasText: 'Old phone' })).toContainText('Made for old.example');
   } finally {
