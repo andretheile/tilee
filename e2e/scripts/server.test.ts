@@ -1271,7 +1271,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       machine.release('0.10.0-rc.1');
       expect(machine.run(['update']).out).toContain('Updating from version 0.7.0 to 0.10.0-rc.1.');
       machine.release('0.10.0');
-      expect(machine.run(['update']).out).toContain('From version 0.10.0-rc.1 to 0.10.0.');
+      expect(machine.run(['update']).out).toContain('Updating from version 0.10.0-rc.1 to 0.10.0.');
     });
 
     it('says which workspaces are left for later', () => {
