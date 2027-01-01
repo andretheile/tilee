@@ -54,6 +54,15 @@ RUN pnpm install --frozen-lockfile --filter @tilee/shell
 COPY shell/ shell/
 RUN pnpm --filter @tilee/shell build
 
+# ---------------------------------------------------------------- age
+# It encrypts the copies of the backups (scripts/copies), for which every server has this image.
+FROM ${DEBIAN_IMAGE} AS age
+COPY docker/age.sh ./
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl; \
+    sh age.sh
+
 # ---------------------------------------------------------------- the hub
 FROM ${DEBIAN_IMAGE}
 # The commit the image is built from, which /api/health names: --build-arg REVISION=$(git rev-parse
@@ -86,6 +95,7 @@ RUN set -eu; \
     install -d -o hub -g board-provision -m 2750 /run/board-provision; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY --from=programs /src/target/release/tilee-hub /src/target/release/tilee-picture /usr/local/bin/
+COPY --from=age /usr/local/bin/age /usr/local/bin/age-plugin-batchpass /usr/local/bin/
 COPY --from=page /src/shell/dist /usr/share/tilee/page
 # The gallery's starters and ideas, and the copy of the product's gallery of shared ideas, which every
 # build carries.

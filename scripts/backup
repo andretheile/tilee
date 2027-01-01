@@ -25,7 +25,8 @@
 # when the hub's data cannot be read, or nothing at all.
 #
 # Settings (environment): BOARD_HUB_VOLUME (default board-hub-data), BOARD_BACKUP_IMAGE (an image
-# with sh, GNU tar and timeout, default board-hub:latest); the file spaces are copied with BOARD_WORKSPACE_IMAGE.
+# with sh, GNU tar and timeout, and with age for scripts/copies; default board-hub:latest); the file spaces are copied
+# with BOARD_WORKSPACE_IMAGE.
 # BOARD_BACKUP_SECONDS (default 1800): how long one volume or database of a workspace may take.
 # A database comes back with scripts/restore-database; the rest is restored by hand: see
 # docker/README.md.
@@ -37,8 +38,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 HUB_VOLUME="${BOARD_HUB_VOLUME:-board-hub-data}"
-# On a machine whose hub is on another one there is no image of the hub, but always the workspaces'.
-if hub_is_elsewhere; then BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-$WORKSPACE_IMAGE}"; else BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-board-hub:latest}"; fi
+BACKUP_IMAGE="$(backup_image)"
 
 SECONDS_EACH="${BOARD_BACKUP_SECONDS:-1800}"
 [[ "$SECONDS_EACH" =~ ^[1-9][0-9]{0,6}$ ]] || die "BOARD_BACKUP_SECONDS=\"$SECONDS_EACH\" is not a number of seconds"
@@ -55,7 +55,7 @@ for arg in "$@"; do
   esac
 done
 if [[ -z "$target_arg" || "$bad" == 1 ]]; then
-  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 # The volumes of one kind (repo, db, files) of the workspaces to back up: all, or those named.
@@ -235,7 +235,9 @@ copy
 code=$?
 chown -R -h "$owner" /copy && chmod -R go-rwx /copy && exit "$code"'
 if [[ "$with_files" == 1 ]]; then
-  docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; it copies the file spaces (set BOARD_WORKSPACE_IMAGE)"
+  spaces="$(workspace_volumes files)"
+  # A server that is just the chat has no file space, nor that image.
+  [[ -z "$spaces" ]] || docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; it copies the file spaces (set BOARD_WORKSPACE_IMAGE)"
   mkdir -p -m 700 "$target/files"
   chmod 700 "$target/files"
   while IFS= read -r volume; do
@@ -249,7 +251,7 @@ if [[ "$with_files" == 1 ]]; then
     else
       miss "$volume" "not all of it could be copied (above is why); files/$volume may lack what changed"
     fi
-  done < <(workspace_volumes files)
+  done <<<"$spaces"
 else
   echo "  (the file spaces are left out; scripts/backup <folder> --files copies them)"
 fi
