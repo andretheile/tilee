@@ -91,7 +91,9 @@ impl Computer {
             "windows" => System::Windows,
             _ => System::Linux,
         };
-        let makings = (system == System::Windows && named.is_none()).then(Makings::of_this_windows);
+        // Not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it says so.
+        let is_tried = std::env::var_os("TILEE_OWN_LINUX").is_some_and(|tried| tried == "on");
+        let makings = (system == System::Windows && named.is_none() && is_tried).then(Makings::of_this_windows);
         Self { system, home, named, named_ai, makings }
     }
 

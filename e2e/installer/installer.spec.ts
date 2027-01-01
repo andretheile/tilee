@@ -125,7 +125,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
     await isThere(board, 'http://localhost:4400/');
 
-    if (IN_WINDOW) await comesBackWithTheComputer(page, board);
+    if (hasOwnLinux()) await comesBackWithTheComputer(page, board);
     else if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
 
     await press(page, 'Backups');
@@ -244,7 +244,7 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
   }
 
   if (IMAGES) loads(IMAGES);
-  const { installer, page } = await opens(context, THESE);
+  const { installer, page } = await opens(context, { ...THESE, TILEE_OWN_LINUX: 'on' });
   try {
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
     await dockerGoesToTheBackground(page, SETTINGS!);
@@ -326,7 +326,7 @@ async function deletes(page: Page): Promise<void> {
 
 /** On Windows its small Linux goes as a whole, and what starts it. */
 async function nothingIsLeft(): Promise<void> {
-  if (!IN_WINDOW) return nothingIsLeftIn(itsDocker());
+  if (process.env.TILEE_OWN_LINUX !== 'on') return nothingIsLeftIn(itsDocker());
   const named = (program: string, ...words: string[]) => spawnSync(program, words, { encoding: 'utf8', env: { ...process.env, WSL_UTF8: '1' } }).stdout.includes('Tilee');
   await expect.poll(() => [named('wsl.exe', '--list', '--all', '--quiet'), named('schtasks.exe', '/query'), fs.existsSync(OWN_LINUX)], minutes(1)).toEqual([false, false, false]);
 }
