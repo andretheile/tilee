@@ -127,12 +127,12 @@ describe('messages in and answers out', () => {
     world.telegram.message(CHAT, { sticker: { file_id: 'sticker1' } });
     await world.said(CHAT, 'You can only send text, pictures and files');
     world.telegram.message(CHAT, { text: 'turn the heating on', date: Math.floor((Date.now() - 16 * MINUTE_MS) / 1000) });
-    await world.said(CHAT, 'too late to act on');
+    await world.said(CHAT, 'too late, so it wasn’t sent to your assistant');
     assistant.runner.close();
     await waitFor(async () => !(await world.online('alice')));
     await world.taken(world.telegram.text(CHAT, 'hello'));
     // It is waited for, as it may have just restarted.
-    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('not running'))).toBe(false);
+    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('offline'))).toBe(false);
     await world.pass(2 * MINUTE_MS);
     await world.said(CHAT, 'your AI is offline');
     expect(await asked()).toEqual([]);

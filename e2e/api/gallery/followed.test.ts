@@ -77,7 +77,7 @@ describe('an idea of a gallery', () => {
     for (const why of [
       /wrong-hash\/index\.html: This file doesn’t match the gallery’s index/,
       /breaks-page\/index\.html:\d+: The page opens a connection of its own/,
-      /with-address\/index\.html:\d+: An email address is in this line/,
+      /with-address\/index\.html:\d+: This line contains an e-mail address/,
       /with-key\/index\.html:\d+: Something in this line looks like a key or password/,
       /with-queries\/widget\.json: A tile with queries can’t be offered/,
       /with-from\/widget\.json: widget\.json says where it was taken from/,

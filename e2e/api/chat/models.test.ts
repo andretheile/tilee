@@ -132,7 +132,7 @@ describe('what the run says back', () => {
       body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'There is an issue with the selected model (fable). It may not exist or you may not have access to it.' }, commit: null }] },
     });
     const notices = (await messages('builder')).filter((m) => m.notice === 'model');
-    expect(notices.at(-1)?.text).toMatch(/refused the model “fable”, the setting for the builder\. Choose another in Settings, Your AI, or with \/model\./);
+    expect(notices.at(-1)?.text).toMatch(/refused the builder’s model “fable”\. Choose another one in Settings, Your AI, or with \/model\./);
     // An answer without a model has no model line.
     const third = await send('Thanks', 'builder');
     await triggerOf(third.body.run.id);
@@ -226,7 +226,7 @@ describe('chat commands', () => {
 
       const run = await send('Go on', conversation);
       expect(await triggerOf(run.body.run.id)).toMatchObject({ model: 'sonnet', effort: 'high' });
-      expect((await command('/model default', conversation)).text).toBe(`The ${conversation} uses the default again: “opus”.`);
+      expect((await command('/model default', conversation)).text).toBe(`The ${conversation} uses “opus” again (the default).`);
       expect((await command('/effort default', conversation)).text).toBe(`The ${conversation} uses Claude’s own thinking level again.`);
     });
 
