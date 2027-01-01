@@ -56,7 +56,7 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   await page.goto('/chat');
   await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
   await expect(page.getByText('It doesn’t see your board')).toBeVisible();
-  await expect(page.getByText('Glimmer 30B answers')).toBeVisible();
+  await expect(page.getByText('Glimmer 30B runs on')).toBeVisible();
   // There is one, and nothing to choose.
   await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
