@@ -39,7 +39,7 @@ test('two servers have a person of the same name each, and neither is taken for 
   // The address of one server opens nothing on the other.
   const stranger = await journey.stranger();
   await stranger.page.goto(south.url);
-  await stranger.page.getByLabel(/^(E-mail address or username|Handle)$/).fill(await here.address());
+  await stranger.page.getByLabel(/^(E-mail address or username|Username)$/).fill(await here.address());
   await stranger.page.getByLabel('Password', { exact: true }).fill('correct horse battery staple');
   await stranger.page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(stranger.page.getByRole('alert')).toBeVisible();

@@ -158,7 +158,7 @@ export class Person extends Visitor {
   }
 
   async signIn(as = this.handle): Promise<void> {
-    await this.page.getByLabel(/^(E-mail address or username|Handle)$/).fill(as);
+    await this.page.getByLabel(/^(E-mail address or username|Username)$/).fill(as);
     await this.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(this.page.locator('.account-button')).toBeVisible();
