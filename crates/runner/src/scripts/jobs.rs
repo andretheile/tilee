@@ -485,7 +485,7 @@ until [ -e go ]; do sleep 0.02; done; echo "$BOARD_JOB ${BOARD_JOB_INPUT-none}" 
         assert_eq!(heard(&stand, "j1", |_| true).await, json!({ "progress": 1.0, "note": "with [secret TOKEN] and [secret TOKEN]" }));
         assert_eq!((stand.jobs.is_busy(), written_down(&stand)), (Some("a job runs"), 1));
         let refused = start(&stand, "j2").await;
-        assert_eq!(refused["message"], "Another job is running (runs: Import); one job runs at a time.");
+        assert_eq!(refused["message"], "Another job is running (runs: Import). Only one job can run at a time.");
         assert_eq!(end(&stand, "j2").await["messageSaid"]["code"], "job.running_other");
 
         stand.workspace.write("widgets/runs/go", "");
@@ -547,10 +547,7 @@ until [ -e go ]; do sleep 0.02; done; echo "$BOARD_JOB ${BOARD_JOB_INPUT-none}" 
         for (input, code) in [(json!(null), "missing"), (json!("2020-02-30"), "wrong"), (json!("2019-12-31"), "too_early"), (json!("2999-01-01"), "too_late")] {
             assert_eq!(starts(&digest, json!({ "input": input })).await, format!("job.input_{code}"));
         }
-        assert_eq!(
-            end(&stand, "j4").await["message"],
-            "2019-12-31 is before 2020-01-01, the first day “Since” takes, so the job did not start. Pick another day on the tile and start it again."
-        );
+        assert_eq!(end(&stand, "j4").await["message"], "2019-12-31 is too early for “Since”. Pick 2020-01-01 or later on the tile and start the job again.");
         assert_eq!(stand.asks("job-start", json!({ "id": "no", "widget": "runs", "job": "b", "digest": digest })).await["message"], "Widget \"runs\" has no job \"b\".");
         assert_eq!(starts(&digest, json!({ "input": "2020-01-01" })).await, "");
         end(&stand, "j6").await;

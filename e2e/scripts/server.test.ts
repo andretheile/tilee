@@ -912,6 +912,13 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         expect(times(/ tilee-hub admin users /)).toBe(1);
       });
 
+      it('ends only when the container that looks at the address is gone, which else would stay', () => {
+        const machine = setUp();
+        machine.change({ looks: 'slowly' });
+        expect(machine.run(['watch'], [], talking, false, 1).code).toBe(0);
+        expect(machine.state.looks).toBe('done');
+      });
+
       it('of one that is stopped, says what can be known, and what this way does not allow', () => {
         const machine = new Machine();
         expect(machine.run([], HOME).code).toBe(0);

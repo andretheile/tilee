@@ -189,7 +189,7 @@ mod tests {
     fn a_preview_says_which_scripts_it_lacks() {
         let document = made(|tile| tile.lacks_scripts = true);
         assert!(document.contains("<p>Hallo</p><div role=\"status\" data-tilee-preview-notice"));
-        assert!(document.ends_with("darum fehlen sie in dieser Vorschau.</div></body>"));
+        assert!(document.ends_with("fehlen in der Vorschau.</div></body>"));
     }
 
     #[test]

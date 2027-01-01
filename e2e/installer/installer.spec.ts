@@ -1,7 +1,8 @@
-// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
-// the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none or on
-// Windows from a small Linux, the images of these files (INSTALLER_IMAGES) or of the newest release, and what a person
-// sees: on Windows the program's own window, elsewhere its page in a browser. README.md says how to run it.
+// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on the
+// computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, or on Windows
+// in a small Linux (TILEE_OWN_LINUX=on), the images of these files (INSTALLER_IMAGES) or of the newest release, and
+// what a person sees: on Windows the program's own window, elsewhere its page in a browser. README.md says how to run
+// it.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -125,7 +126,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
     await isThere(board, 'http://localhost:4400/');
 
-    if (IN_WINDOW) await comesBackWithTheComputer(page, board);
+    if (hasOwnLinux()) await comesBackWithTheComputer(page, board);
     else if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
 
     await press(page, 'Backups');
@@ -244,7 +245,7 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
   }
 
   if (IMAGES) loads(IMAGES);
-  const { installer, page } = await opens(context, THESE);
+  const { installer, page } = await opens(context, { ...THESE, TILEE_OWN_LINUX: 'on' });
   try {
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
     await dockerGoesToTheBackground(page, SETTINGS!);
@@ -326,7 +327,7 @@ async function deletes(page: Page): Promise<void> {
 
 /** On Windows its small Linux goes as a whole, and what starts it. */
 async function nothingIsLeft(): Promise<void> {
-  if (!IN_WINDOW) return nothingIsLeftIn(itsDocker());
+  if (process.env.TILEE_OWN_LINUX !== 'on') return nothingIsLeftIn(itsDocker());
   const named = (program: string, ...words: string[]) => spawnSync(program, words, { encoding: 'utf8', env: { ...process.env, WSL_UTF8: '1' } }).stdout.includes('Tilee');
   await expect.poll(() => [named('wsl.exe', '--list', '--all', '--quiet'), named('schtasks.exe', '/query'), fs.existsSync(OWN_LINUX)], minutes(1)).toEqual([false, false, false]);
 }

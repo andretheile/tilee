@@ -5,12 +5,16 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::path::Path;
 use std::process::{ExitStatus, Stdio};
+use std::sync::{Arc, LazyLock};
 
-use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncWriteExt as _, BufReader};
+use rustix::process::{Pid, Signal, kill_process};
+use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, Command};
-use tokio::select;
+use tokio::runtime::Handle;
+use tokio::sync::{OwnedRwLockReadGuard, RwLock};
+use tokio::{select, try_join};
 
-/// It has this program's environment and no input, and ends when nobody waits for it any more.
+/// It has this program's environment and no input, and is told to end when nobody waits for it any more.
 pub struct Program {
     command: Command,
     input: Option<String>,
@@ -40,6 +44,34 @@ impl Display for Failed {
     }
 }
 impl std::error::Error for Failed {}
+
+/// Each program that runs has this to read.
+static RUNNING: LazyLock<Arc<RwLock<()>>> = LazyLock::new(Arc::default);
+
+/// Waits until every program that was started here has ended, also those that were broken off.
+pub async fn all_ended() {
+    _ = RUNNING.write().await;
+}
+
+/// A program that runs. Broken off, it ends in its own way: a backup lets go on what it has paused, and Docker starts the
+/// container that it has made, which would stay there for good otherwise.
+struct Running {
+    child: Option<Child>,
+    here: Option<OwnedRwLockReadGuard<()>>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let (Some(mut child), Some(here), Ok(tasks)) = (self.child.take(), self.here.take(), Handle::try_current()) else { return };
+        if let Some(id) = child.id().and_then(|id| Pid::from_raw(id.cast_signed())) {
+            _ = kill_process(id, Signal::TERM);
+            tasks.spawn(async move {
+                _ = child.wait().await;
+                drop(here);
+            });
+        }
+    }
+}
 
 impl Program {
     pub fn new(name: impl AsRef<OsStr>, arguments: &[&str]) -> Self {
@@ -89,10 +121,12 @@ impl Program {
     }
 
     /// Starts it, gives it what it reads, and has this done with it until its end.
-    async fn runs<T>(mut self, does: impl AsyncFnOnce(Child) -> io::Result<(ExitStatus, T)>) -> Result<T, Failed> {
+    async fn runs<T>(mut self, does: impl AsyncFnOnce(&mut Child) -> io::Result<(ExitStatus, T)>) -> Result<T, Failed> {
         let what = self.is();
+        let here = Arc::clone(&RUNNING).read_owned().await;
         let ended = async {
-            let mut child = self.command.spawn()?;
+            let mut running = Running { child: Some(self.command.spawn()?), here: Some(here) };
+            let child = running.child.as_mut().expect("it has just been started");
             if let Some((mut stdin, input)) = child.stdin.take().zip(self.input) {
                 // One that does not read it says itself what it misses.
                 _ = stdin.write_all(input.as_bytes()).await;
@@ -108,7 +142,7 @@ impl Program {
 
     /// Runs it to its end.
     pub async fn ends(self) -> Result<(), Failed> {
-        self.runs(async |mut child| Ok((child.wait().await?, ()))).await
+        self.runs(async |child| Ok((child.wait().await?, ()))).await
     }
 
     /// The same, while the person talks with it themselves.
@@ -120,7 +154,11 @@ impl Program {
     /// What it writes, without the end of its last line.
     pub async fn says(mut self) -> Result<String, Failed> {
         self.command.stdout(Stdio::piped());
-        self.runs(async |child| child.wait_with_output().await.map(|ended| (ended.status, text(&ended.stdout)))).await
+        self.runs(async |child| {
+            let (ended, said, _) = hears(child).await?;
+            Ok((ended, said))
+        })
+        .await
     }
 
     /// The same. When it fails, that is all that it said, and not only what it ended with.
@@ -139,9 +177,9 @@ impl Program {
         self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let (mut said, mut complained) = (String::new(), String::new());
         let ended = self.runs(async |child| {
-            let ended = child.wait_with_output().await?;
-            (said, complained) = (text(&ended.stdout), text(&ended.stderr));
-            Ok((ended.status, ()))
+            let ended;
+            (ended, said, complained) = hears(child).await?;
+            Ok((ended, ()))
         });
         (ended.await, said, complained)
     }
@@ -152,7 +190,7 @@ impl Program {
             BufReader::new(from.expect("it was asked for")).lines()
         }
         self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        self.runs(async |mut child| {
+        self.runs(async |child| {
             let (mut says, mut complains) = (lines(child.stdout.take()), lines(child.stderr.take()));
             loop {
                 select! {
@@ -167,10 +205,55 @@ impl Program {
     }
 }
 
-fn text(said: &[u8]) -> String {
-    String::from_utf8_lossy(said).trim_end_matches('\n').to_owned()
+/// How it ends, and what it says and complains of until then, as far as anybody asked for that.
+async fn hears(child: &mut Child) -> io::Result<(ExitStatus, String, String)> {
+    async fn all(from: Option<impl AsyncRead + Unpin>) -> io::Result<String> {
+        let mut said = vec![];
+        if let Some(mut from) = from {
+            from.read_to_end(&mut said).await?;
+        }
+        Ok(String::from_utf8_lossy(&said).trim_end_matches('\n').to_owned())
+    }
+    let (said, complained) = (all(child.stdout.take()), all(child.stderr.take()));
+    try_join!(child.wait(), said, complained)
 }
 
 fn join(said: &str, complained: &str) -> String {
     [said, complained].into_iter().filter(|said| !said.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::time::{sleep, timeout};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn one_that_is_broken_off_ends_in_its_own_way() {
+        let folder = tempfile::tempdir().unwrap();
+        let [begun, ended] = ["begun", "ended"].map(|name| folder.path().join(name));
+        let backup = Program::new("bash", &["-c", "trap 'touch ended' EXIT; touch begun; sleep 20 & wait"]).at(folder.path());
+        let begins = async {
+            while !begun.exists() {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        select! {
+            _ = backup.ends() => panic!("it takes longer"),
+            () = begins => {}
+        }
+        timeout(Duration::from_secs(10), all_ended()).await.expect("it was told to end");
+        assert!(ended.exists());
+    }
+
+    #[tokio::test]
+    async fn what_it_says_and_complains_of_is_heard() {
+        let speaks = |end: &str| Program::new("sh", &["-c", &format!("echo one; echo two >&2; exit {end}")]);
+        assert_eq!(speaks("0").says().await.unwrap(), "one");
+        assert_eq!(speaks("3").says().await.unwrap_err().code, Some(3));
+        assert_eq!(speaks("3").says_or_why().await.unwrap_err(), "one\ntwo");
+        assert_eq!(speaks("0").says_all().await, "one\ntwo");
+    }
 }

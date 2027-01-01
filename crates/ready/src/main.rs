@@ -44,6 +44,7 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use crate::first::first;
 use crate::keeper::Keeper;
+use crate::program::all_ended;
 use crate::server::Server;
 use crate::talk::{Ended, Language, words};
 
@@ -92,6 +93,11 @@ async fn main() -> ExitCode {
         // Somebody left: what is done here is broken off, and put back.
         () = is_told_to_end() => Err(Ended::Quietly),
     };
+    select! {
+        () = all_ended() => {}
+        // Nor do they wait for that.
+        () = is_told_to_end() => {}
+    }
     let Err(why) = ended else { return ExitCode::SUCCESS };
     match why {
         Ended::Quietly => {}

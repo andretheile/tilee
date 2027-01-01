@@ -263,7 +263,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert_eq!(busy["message"], "Another connection is still running. Finish or cancel it first.");
 
         let again = paste(&stand, &asked["publicKey"], "two\nlines").await;
-        assert_eq!(again["message"], "The code could not be decrypted. Paste it again.");
+        assert_eq!(again["message"], "The code couldn’t be read. Paste it again.");
         let asked = stand.sent(STEPS, |sent| sent["step"] == "need-code" && *sent != asked).await;
         assert_eq!(paste(&stand, &asked["publicKey"], "4711").await, json!({ "ok": true, "message": "" }));
         assert_eq!(step(&stand, "done").await, json!({ "step": "done", "ok": true, "message": "Connected as [secret TOKEN]" }));
@@ -280,7 +280,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
     async fn what_a_failed_one_wrote_does_not_count() {
         let stand = connecting(r#"echo "TOKEN=never-kept" > $BOARD_SECRETS_OUT; echo '{"step":"done","ok":true}'; exit 4"#).await;
         let done = step(&stand, "done").await;
-        assert_eq!((&done["ok"], &done["message"]), (&json!(false), &json!("The connect script said it was done, but exited with code 4; nothing was stored.")));
+        assert_eq!((&done["ok"], &done["message"]), (&json!(false), &json!("The connect script exited with code 4, so nothing was saved.")));
         assert_eq!(stand.secrets.values().first_in("never-kept"), None);
     }
 

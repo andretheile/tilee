@@ -207,10 +207,6 @@ async fn docker(computer: &Computer, said: &Said<'_>, wanted: Wanted) -> Option<
         }
         match found {
             Found::Ready(docker) => return Some(docker),
-            Found::Nothing if computer.system == System::Windows => {
-                said.stop("Docker Desktop is not on this computer any more.", "Docker Desktop ist nicht mehr auf diesem Rechner.");
-                return None;
-            }
             Found::Nothing => install(computer, said).await?,
             Found::NotAllowed(_) => {
                 said.say(
@@ -374,17 +370,33 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
         return Some(());
     }
     let folder = Folder::new()?;
-    let file = folder.0.join(if computer.system == System::Mac { "Docker.dmg" } else { "get-docker.sh" });
-    said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download()?, &file)).await?;
-    said.step(
-        "Installing Docker (look out for a window of your computer that asks for your leave)",
-        "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
-        computer.install(&file),
-    )
-    .await?;
+    let name = match computer.system {
+        System::Mac => "Docker.dmg",
+        System::Windows => "Docker Desktop Installer.exe",
+        System::Linux => "get-docker.sh",
+    };
+    let file = folder.0.join(name);
+    said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
+    let installed = said
+        .step(
+            "Installing Docker (look out for a window of your computer that asks for your leave)",
+            "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
+            computer.install(&file),
+        )
+        .await?;
     // Without it Docker shows its own window, which can be closed.
     if let Ok(Err(why)) = tokio::time::timeout(Duration::from_secs(10), computer.quiets_docker()).await {
         eprintln!("tilee-server: Docker's settings: {why:#}");
+    }
+    if installed == Installed::AfterRestart {
+        restarts(
+            computer,
+            said,
+            "Docker is installed. The computer has to be restarted once, then it goes on here.",
+            "Docker ist installiert. Der Rechner muss einmal neu starten, dann geht es hier weiter.",
+        )
+        .await;
+        return None;
     }
     Some(())
 }
@@ -633,7 +645,12 @@ async fn lets_in(computer: &Computer, ports: &str, said: &Said<'_>) -> bool {
 async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
     let computer = &installer.computer;
     let Some(linux) = computer.own_linux().filter(|linux| !linux.is_used()) else { return Ended::With(1) };
-    let Some(before) = docker(&computer.before_own_linux(), said, Wanted::Present).await else { return Ended::With(1) };
+    let desktop = computer.before_own_linux();
+    if desktop.docker().await == Found::Nothing {
+        said.stop("Docker Desktop is not on this computer any more.", "Docker Desktop ist nicht mehr auf diesem Rechner.");
+        return Ended::With(1);
+    }
+    let Some(before) = docker(&desktop, said, Wanted::Present).await else { return Ended::With(1) };
     said.say(
         "Your Tilee gets a small Linux of its own on this computer, for which Windows has a place (WSL). Everything moves there: accounts, boards, files, settings and the address. The Linux starts with this computer, also while nobody is signed in, and shows no window.",
         "Dein Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL). Alles zieht dorthin um: Konten, Boards, Dateien, Einstellungen und die Adresse. Das Linux startet mit diesem Rechner, auch wenn niemand angemeldet ist, und zeigt kein Fenster.",

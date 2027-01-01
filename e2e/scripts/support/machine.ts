@@ -29,6 +29,8 @@ const FRESH = {
   /** Which of the computers that a name leads to hang up on everybody. */
   hangUp: [] as string[],
   inside: true,
+  /** How the container that looks at that goes about it: `slowly`, and then `done` once it has gone. */
+  looks: '',
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
   /** Whether somebody stopped it, and which containers of workspaces sleep. */

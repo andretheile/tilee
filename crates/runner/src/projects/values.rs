@@ -124,7 +124,7 @@ mod tests {
         let env = json!({ "COACH_DAYS": "5", "COACH_LANGUAGE": "de", "COACH_NAME": "Kai", "COACH_NO_DOTENV": "1", "COACH_ZONE": "Europe/Berlin" });
         // What does not fit the package any more is as if it were not set, and the account's are never the project's.
         assert_eq!(json!(with(json!({ "COACH_NAME": "Kai", "COACH_DAYS": "12", "COACH_ZONE": "UTC", "COACH_KEY": "mine", "GONE": "x" })).unwrap()), env);
-        assert_eq!(with(json!({ "COACH_DAYS": "3" })).unwrap_err().text, "the project coach's setting Your name is not set (Settings, Projects)");
+        assert_eq!(with(json!({ "COACH_DAYS": "3" })).unwrap_err().text, "the project coach’s setting Your name isn’t set (Settings, Projects)");
     }
 
     #[test]

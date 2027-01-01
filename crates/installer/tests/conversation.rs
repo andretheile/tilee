@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_installer::computer::Computer;
+use tilee_installer::computer::{Computer, System};
 use tilee_installer::own_linux::Makings;
 use tilee_installer::page::{Installer, router};
 use tilee_setup::{Event, Runs, State};
@@ -816,6 +816,19 @@ async fn a_new_one_gets_a_small_linux_beside_docker_desktop() {
     assert!(!page.there().join("linux").exists() && !page.there().join("task").exists());
     assert!(page.calls("").contains(&format!("'\"ports:{ports}\"','\"ports:\"'")), "{}", page.calls(""));
     assert_eq!(page.about().await["canLeaveDesktop"], true);
+}
+
+/// Whoever does not try the small Linux is offered Docker Desktop, as on a Mac.
+#[tokio::test]
+async fn without_a_small_linux_windows_has_docker_desktop_installed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut computer = Computer::this(folder.path().to_owned(), None, None);
+    (computer.system, computer.makings) = (System::Windows, None);
+    let page = Page::of(computer, folder).await;
+    assert_eq!(page.about().await["canLeaveDesktop"], false);
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["type"] == "question").await;
+    assert_eq!(events.last().unwrap()["answers"], json!(["Install Docker", "I install it myself"]));
 }
 
 #[tokio::test]

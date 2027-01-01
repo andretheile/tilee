@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-rustix = { workspace = true, features = ["fs", "stdio", "system"] }
+rustix = { workspace = true, features = ["fs", "process", "stdio", "system"] }
 semver = "1"
 serde_json.workspace = true
 tilee-clock.workspace = true
