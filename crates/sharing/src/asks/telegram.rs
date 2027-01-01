@@ -242,7 +242,9 @@ mod tests {
     #[test]
     fn a_prepared_question_names_those_only_who_can_be_asked() {
         let ready = prepared(&written("a.example", &[("Ben", None), ("Carl", Some(WhyNot::Today))]), &Zone::utc(), En).unwrap();
-        assert!(ready.text.contains("\nTo: Ben.\n") && ready.text.contains("The first “yes” goes into the tile: www example, done = yes.") && ready.text.contains("Tile “a example”."));
+        assert!(
+            ready.text.contains("\nTo: Ben.\n") && ready.text.contains("The first “yes” goes into the tile: www example, done = yes.") && ready.text.contains("Tile “a example”.")
+        );
         assert_eq!(ready.buttons[0][0].label, "Ask 1 person");
         assert_eq!(prepared(&written("a", &[("Ben", Some(WhyNot::No))]), &Zone::utc(), En), None);
     }
