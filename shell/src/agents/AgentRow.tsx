@@ -84,7 +84,7 @@ export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow
         )}
         {signOut && signOut !== 'going' && !signOut.ok && (
           <p className="agent-detail agent-error" role="alert">
-            {signOut.message ? saidText(signOut.message, signOut.messageSaid) : t('The sign-out did not work.')}
+            {signOut.message ? saidText(signOut.message, signOut.messageSaid) : t('The sign-out didn’t work.')}
           </p>
         )}
         {signedOutNow && hasSignIn(name) && agent.signedIn === false && (

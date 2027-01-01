@@ -45,7 +45,7 @@ function Commands({ typed, onPick }: { typed: string; onPick: (text: string) => 
           </button>
         </li>
       ))}
-      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to your AI as it is.')}</li>}
+      {matches.length === 0 && <li className="chat-command-other">{t('This isn’t a board command, so it goes to your AI as it is.')}</li>}
     </ul>
   );
 }
@@ -188,7 +188,7 @@ function Form({ conversation, tileTitle, standing, composing, attaching, field, 
         type="submit"
         className="chat-send"
         aria-label={t('Send')}
-        title={isUploading ? t('Waiting for the files to arrive') : hasFailed ? t('Remove the files that could not be attached first') : undefined}
+        title={isUploading ? t('Waiting for the files to arrive') : hasFailed ? t('Remove the files that couldn’t be attached first') : undefined}
         disabled={blocked || isSending || isUploading || hasFailed || (!text.trim() && files.length === 0)}
       >
         {isSending ? <SpinnerIcon size={14} /> : <SendIcon size={15} />}

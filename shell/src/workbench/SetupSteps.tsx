@@ -73,7 +73,7 @@ export function SetupSteps(props: SettingUp) {
             next={i === next}
             level={(level + 1) as 4 | 5}
             title={bounded(shownStep(manifest, step))}
-            reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible once the step before is done.')) : null}
+            reason={states[i] === 'blocked' ? (i === first ? t('You can do this once the program for this tile is ready.') : t('You can do this after the step before.')) : null}
           >
             {i === next && <StepAction {...props} step={step} />}
           </Step>
@@ -93,9 +93,9 @@ function projectText({ state, source, message }: Pick<Project, 'state' | 'source
     case 'building':
       return packages ? t('The packages for this tile are being installed.') : t('The program for this tile is being set up.');
     case 'failed':
-      return message ? t('The program for this tile could not be set up: {why}', { why: message }) : t('The program for this tile could not be set up.');
+      return message ? t('The program for this tile couldn’t be set up: {why}', { why: message }) : t('The program for this tile couldn’t be set up.');
     default:
-      return t('The program for this tile is not here yet.');
+      return t('The program for this tile isn’t here yet.');
   }
 }
 
@@ -106,7 +106,7 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
   return (
     <div className="tile-setup-project" data-state={state} data-project={name} role="status">
       <p>
-        {state === 'fetching' || state === 'building' ? <SpinnerIcon size={11} /> : null} {project ? projectText(project) : t('The program for this tile is not here yet.')}
+        {state === 'fetching' || state === 'building' ? <SpinnerIcon size={11} /> : null} {project ? projectText(project) : t('The program for this tile isn’t here yet.')}
       </p>
       {(state === 'failed' || state === 'missing') && onProjects && (
         <button type="button" className="button button-small" onClick={() => onProjects()}>
@@ -191,7 +191,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
 function SettingsAction({ project }: { project: string }) {
   const its = useProject(project);
   if (its === undefined) return <LoadingRows n={1} />;
-  if (its === null) return <p className="first-step-reason">{t('The program for this tile is not here yet.')}</p>;
+  if (its === null) return <p className="first-step-reason">{t('The program for this tile isn’t here yet.')}</p>;
   return <ProjectSettingsForm project={project} summary={its.settings} place="setup" />;
 }
 

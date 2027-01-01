@@ -46,7 +46,7 @@ function useWith(talk: string | null, offers: readonly ServerAi[], last: string 
   const wanted = picked ?? last ?? null;
   const known = offers.find(({ model }) => model === wanted);
   const ai = known ?? (talk === null || wanted === null ? offers[0] : undefined);
-  const why = ai ? whyAway(ai) : t('This model is not there for you any longer.');
+  const why = ai ? whyAway(ai) : t('You can’t use this model any more.');
   return { ai, why, other: why === null ? undefined : offers.find(({ stands }) => stands === 'there') };
 }
 
@@ -86,7 +86,7 @@ export function Conversation({ talk, offers, last, onGo }: Props) {
           {writes && <Writes writes={writes} />}
           {isUnanswered && composer && (
             <div className="talk-failed" role="alert">
-              {trouble || <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>}
+              {trouble || <p>{failed === null ? t('No answer yet.') : errorSentence(failed)}</p>}
               {ai && ai.stands !== 'spent' && (
                 <button type="button" className="button button-small" onClick={() => void again(talk, ai.model)}>
                   <ReloadIcon size={12} />
@@ -121,22 +121,22 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
   const name = useAccount()?.user.name.split(' ')[0];
   return (
     <div className="talk-beginning">
-      <h2>{name ? t('Hello {name}, what is it about?', { name }) : t('What is it about?')}</h2>
+      <h2>{name ? t('What do you need, {name}?', { name }) : t('What do you need?')}</h2>
       {composer}
       <div className="talk-about">
-        <p>{t('This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.')}</p>
+        <p>{t('This chat can only talk. It doesn’t see your board, change tiles or look things up on the internet.')}</p>
         <p>{whoReads(ai)}</p>
       </div>
     </div>
   );
 }
 
-const whyNot = (): string => t('This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.');
+const whyNot = (): string => t('This chat works with the AI of this server, and your account isn’t allowed to use it. The person who runs the server can change that.');
 
 function NotForYou() {
   return (
     <div className="talk-beginning">
-      <h2>{t('There is no AI for you here')}</h2>
+      <h2>{t('There is no AI for you here yet')}</h2>
       <div className="talk-about">
         <p>{whyNot()}</p>
       </div>
@@ -155,7 +155,7 @@ function Line({ line: { role, text, at, ended }, onAgain }: { line: TalkLine; on
   return (
     <div className="talk-line" data-role="answer" title={fullTime(at)}>
       {text && <Markdown text={text} />}
-      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer was too long and ends here.') : t('The answer broke off here.')}</p>}
+      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer was too long, so it stops here.') : t('The answer was cut off here.')}</p>}
       <div className="talk-does">
         <Copy text={text} />
         {onAgain && (
@@ -257,7 +257,7 @@ function Composer({ talk, writes, ai, offers, onSent, onGo, children }: Composer
         />
         <div className="talk-tools">
           {offers.length > 1 && <Picker ai={ai} offers={offers} onPick={(model) => pick(talk, model)} />}
-          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks before it answers: better for hard questions, and slower.')} onClick={() => thinks.set(!isThinking)}>
+          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks before it answers. Better for hard questions, but slower.')} onClick={() => thinks.set(!isThinking)}>
             <ThinkIcon size={14} />
             {t('Think longer')}
           </button>

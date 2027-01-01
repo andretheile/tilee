@@ -107,7 +107,7 @@ function Foot({ titles, onClick }: { titles: readonly string[]; onClick: MouseEv
 
 function WrongMark({ title, className, size }: { title: string; className: string; size: number }) {
   return (
-    <span className={`tile-alert ${className}`} role="img" aria-label={t('Something is wrong with {title}. The notifications say what.', { title })} title={t('Something is wrong. The notifications say what.')}>
+    <span className={`tile-alert ${className}`} role="img" aria-label={t('Something is wrong with {title}. Look in the notifications.', { title })} title={t('Something is wrong. Look in the notifications.')}>
       <AlertIcon size={size} />
     </span>
   );

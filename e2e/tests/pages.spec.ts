@@ -240,7 +240,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
 // page settings. Everyone else gets the answer of an unknown handle, and learns nothing from the
 // page: it asks only the visitor's own session, and only the owner's paths for the owner.
 
-const OFF_SENTENCE = 'Nobody else can see it: to everyone else, this address has no page.';
+const OFF_SENTENCE = 'Only you can see it. To everyone else, there is no page at this address.';
 
 for (const lang of ['en', 'de'] as const) {
   test(`[${lang}] before another account's widget goes on the board, a step says who wrote its page and that a page can pass on what is put into it`, async ({ world, server }) => {

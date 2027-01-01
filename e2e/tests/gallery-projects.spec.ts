@@ -268,7 +268,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   const german = dialog.getByLabel('What the project run_sync is for, in German (optional)');
   await expect(en).toHaveValue(OWN_PURPOSE);
   await expect(german).toHaveValue('');
-  await expect(purpose).toContainText('In English: everyone who takes this tile reads it before they say yes to the project.');
+  await expect(purpose).toContainText('In English. Everyone who takes this tile reads it before they allow the project.');
   await dialog.getByTestId('everyone-consent').locator('input').check();
   // Without English it cannot be proposed.
   const button = dialog.getByRole('button', { name: 'Propose it for everyone' });

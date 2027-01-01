@@ -240,7 +240,7 @@ function Suggestions({ entries, making, onLeft, onAdded, onChange }: Suggestions
       </div>
       {held && (
         <p className="share-hint" role="status">
-          {t('Your board is still being set up. Your tiles come onto it by themselves as soon as it is ready.')}
+          {t('Your board is still being set up. Your tiles appear on it as soon as it is ready.')}
         </p>
       )}
       {adding && (

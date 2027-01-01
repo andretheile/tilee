@@ -85,7 +85,7 @@ function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Comm
       ...command(t('Say what others changed'), <UsersIcon size={14} />, news.toggle, {
         checked: news.on,
         rare: true,
-        title: t('A line under the title says how many things others changed since you last looked. Only you see it.'),
+        title: t('A line under the title says how many things others have changed since you last looked. Only you see it.'),
       }),
     },
   ].filter((entry) => entry !== undefined);
@@ -120,7 +120,7 @@ export function TileMenu(props: TileMenuProps) {
     places.map((entry) => ({ ...entry, run: () => button.current && withFocus(entry.run)(button.current) })),
   ].filter((group) => group.length > 0);
   // A day's limit held a line of it back: said under its notes.
-  const lines = phone?.on && phone.held ? [...notes, t('Phone: today’s limit is reached. Its further lines today stay on the board.')] : notes;
+  const lines = phone?.on && phone.held ? [...notes, t('The phone has reached today’s limit. Further lines from this tile stay on the board.')] : notes;
   if (groups.length === 0 && lines.length === 0 && !published) return null;
   const menu = (
     <div className="tile-menu" data-open={at ? '' : undefined}>

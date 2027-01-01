@@ -347,8 +347,8 @@ async fn a_prepared_question_says_all_that_it_would_send() {
     let got = hub.message("anna");
     assert_eq!(
         got.text,
-        "Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Ben, Carl.\nAnswers: Yes, No.\nSettled when: One says yes. Ends Wed 6 Jan, 18:00.\n\
-         The first yes is entered: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board."
+        "Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Ben, Carl.\nAnswers: Yes, No.\nWhen is it decided? As soon as one person says yes. Ends Wed 6 Jan, 18:00.\n\
+         The first “yes” goes into the tile: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board."
     );
     assert_eq!(labels(&got), one_row(["Ask 2 people", "No"]));
     let (yes, no) = (got.buttons[0][0].1.clone(), got.buttons[0][1].1.clone());

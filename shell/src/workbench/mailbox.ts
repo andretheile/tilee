@@ -27,15 +27,15 @@ function answered({ ok, message, messageSaid, mailbox: held }: MailboxAnswer, re
  */
 export async function connectMailbox(server: string, user: string, password: string): Promise<Told | null> {
   const sealed = await encryptMailbox(server, user, password, await runnerKey(read));
-  return answered(await askOnce('PUT /api/mailbox', { body: { server, ...sealed } }), () => t('It was not accepted.'));
+  return answered(await askOnce('PUT /api/mailbox', { body: { server, ...sealed } }), () => t('It wasn’t accepted.'));
 }
 
 /** One try of the mailbox in the workspace; resolves to what the runner said. */
-export const testMailbox = async (): Promise<Told | null> => answered(await askOnce('POST /api/mailbox/test'), () => t('The reason is not known.'));
+export const testMailbox = async (): Promise<Told | null> => answered(await askOnce('POST /api/mailbox/test'), () => t('The reason isn’t known.'));
 
 /** The workspace forgets it. */
 export async function removeMailbox(): Promise<void> {
-  answered(await askOnce('DELETE /api/mailbox'), () => t('It could not be removed.'));
+  answered(await askOnce('DELETE /api/mailbox'), () => t('It couldn’t be removed.'));
 }
 
 /** What to tell the person when a mailbox's sign-in, its test or its removal did not work, or did not get to the runner. */

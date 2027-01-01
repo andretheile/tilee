@@ -62,7 +62,7 @@ export function RoutineAsks({ routine, busy, titleOf, onChange }: RoutineAsksPro
           onDecline={() => onChange({ wantsWrites: wantsWrites.filter((n) => n !== name) })}
         >
           {tx('{routine} asks to write into {widget}.', { routine: <strong>{title}</strong>, widget: <strong>{titleOf(name)}</strong> })} {audienceOf(name)}{' '}
-          {t('Its runs read things like mail and web pages: agree only if what it writes may be seen there.')}
+          {t('It reads things like mail and web pages. Agree only if what it writes may be seen there.')}
         </Ask>
       ))}
       {widget && routine.wantsOnEvent && (

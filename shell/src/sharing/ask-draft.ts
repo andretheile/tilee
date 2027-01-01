@@ -56,6 +56,6 @@ export function questionOf(draft: Draft, count: number): { text: string; answers
   if (answers.length < draft.answers.length) return { missing: t('Every answer needs a word, at most {max} characters long.', { max: ASK_ANSWER_MAX }) };
   if (count === 0) return { missing: t('Choose whom you want to ask.') };
   const until = draft.until ? new Date(draft.until) : null;
-  if (until && !(until.getTime() > Date.now())) return { missing: t('That time is over already.') };
+  if (until && !(until.getTime() > Date.now())) return { missing: t('That time has already passed.') };
   return { text, answers, until: until ? until.toISOString() : null };
 }

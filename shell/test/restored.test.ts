@@ -54,4 +54,11 @@ describe('a restored version', () => {
     expect(versionLines(version('Restore the board from 2026-12-21 22:22 UTC (614f532)'), [], NOW, actor).author).toBe('');
     expect(versionLines({ ...old, message: 'Restore the old colours from memory\n\nMore.' }, [], NOW, null)).toEqual({ subject: 'Restore the old colours from memory', author: 'Ada' });
   });
+
+  it('calls the first version that, and names nobody where the workspace saved it by itself', () => {
+    const first = { ...old, message: 'Initial board', author: 'Board workspace' };
+    expect(versionLines(first, [], NOW, null)).toEqual({ subject: 'First version', author: '' });
+    setLanguage('de');
+    expect(versionLines(first, [], NOW, null)).toEqual({ subject: 'Erste Fassung', author: '' });
+  });
 });

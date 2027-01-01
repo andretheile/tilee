@@ -171,7 +171,7 @@ pub(super) fn save(own: &Own<'_>, project: &str, typed: Map<String, Value>) -> A
     }
     let refuse = |message: String, fields: BTreeMap<String, String>| Err(Refusal::invalid("invalid_settings", message).with("fields", fields));
     if !wrong.is_empty() {
-        return refuse("Nothing was saved: a value does not fit its setting.".to_owned(), wrong);
+        return refuse("Nothing was saved: a value doesn’t fit its setting.".to_owned(), wrong);
     }
     let before = Kept::of(own, &project.about.name)?;
     if let Err(why) = fit_together(&settings, &before, &change) {
@@ -256,7 +256,7 @@ pub(super) fn propose(own: &Own<'_>, project: &str, name: &str, value: &str, by:
 }
 
 fn gone() -> Refusal {
-    Refusal::missing("proposal_gone", "This suggestion waits no longer: it was set, put away or replaced.")
+    Refusal::missing("proposal_gone", "This suggestion is no longer open. It was set, put away or replaced.")
 }
 
 /// Sets what was proposed, as the person's own act. They saw this one value, so it does not count as saving the settings.

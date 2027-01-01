@@ -58,7 +58,7 @@ test('the day takes three columns at the top left; Arrange and the wall are with
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look, today is the large tile at the top left.');
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
   await expect(leaf(page)).toBeVisible();
   await page.goto('/?wall=1');

@@ -8,7 +8,7 @@ export const sharing = {
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
   'Shared by {name}': 'Geteilt von {name}',
   // --- Your lists (sharing/) --------------------------------------------------------------------
-  'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.':
+  'A list is a group of people, such as your family. Share a tile with a list, and everyone on it sees it. Only you see what the list is called and who is on it.':
     'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wie eine Liste heißt und wer darauf steht.',
   'Who shares with you by name': 'Wer namentlich mit dir teilt',
   'People who share with you alone, or have you on a list of theirs. Only they see what a list is called.':
@@ -18,7 +18,7 @@ export const sharing = {
   'With you alone: {tiles}': 'Mit dir allein: {tiles}',
   'Through a list: {tiles}': 'Über eine Liste: {tiles}',
   'No tile now': 'Gerade keine Kachel',
-  'You have {n} lists, the most there can be': 'Du hast {n} Listen, mehr gehen nicht',
+  'You have {n} lists, which is the most.': 'Du hast {n} Listen, mehr gehen nicht',
   'New list, such as Family': 'Neue Liste, etwa Familie',
   'Name of a new list': 'Name einer neuen Liste',
   'Create list': 'Liste anlegen',
@@ -42,7 +42,7 @@ export const sharing = {
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   '{name} (@{handle})': '{name} (@{handle})',
   'official Tilee': 'offizielles Tilee',
-  'That is somebody on another server. They can only look, and you see everything once more before it is shared.':
+  'This person is on another server. They can only look, and you check everything once more before it is shared.':
     'Diese Person ist auf einem anderen Server. Sie kann nur ansehen, und du siehst alles noch einmal, bevor geteilt wird.',
   'Share with somebody on another server?': 'Mit jemandem auf einem anderen Server teilen?',
   Tile: 'Kachel',
@@ -50,23 +50,23 @@ export const sharing = {
   'They may': 'Darf',
   'look, and change nothing': 'ansehen, nichts ändern',
   'Their server': 'Server',
-  'Whoever runs {server} can read what is in this tile too. You can stop at any time, but what they saw until then they have seen.':
+  'The person who runs {server} can read what is in this tile too. You can stop at any time, but they have already seen what was there until then.':
     'Wer {server} betreibt, kann den Inhalt dieser Kachel auch lesen. Du kannst das Teilen jederzeit beenden, aber was bis dahin zu sehen war, wurde gesehen.',
-  'This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.':
+  'This server can’t prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.':
     'Dieser Server kann nicht nachweisen, dass dort ein unverändertes Tilee läuft. Teile nur, was du auch der Person sagen würdest, die ihn betreibt.',
-  'This counts for this tile and this person only. You are only ever asked for it here, on your own server.':
+  'This is for this tile and this person only. You are only ever asked for it here, on your own server.':
     'Das gilt nur für diese Kachel und diese Person. Danach gefragt wirst du nur hier, auf deinem eigenen Server.',
   'Yes, share it': 'Ja, teilen',
   'On other servers': 'Auf anderen Servern',
-  'Their server has yet to hear of it': 'Der andere Server weiß noch nichts davon',
-  'Has not answered yet': 'Hat noch nicht geantwortet',
+  'Their server hasn’t heard about it yet': 'Der andere Server weiß noch nichts davon',
+  'Hasn’t answered yet': 'Hat noch nicht geantwortet',
   'Offered to {name}. They see it once they take it.': 'Für {name} angeboten. Zu sehen ist sie dort, sobald sie angenommen ist.',
   'No longer shared with {name}.': 'Nicht mehr mit {name} geteilt.',
   'Offered from other servers': 'Von anderen Servern angeboten',
-  'Anybody may offer you a tile and choose any name, so look at the address. If you take it, your server fetches it from theirs, and they learn that you took it.':
+  'Anybody can offer you a tile and choose any name, so check the address. If you take it, your server fetches it from theirs, and they learn that you took it.':
     'Jeder kann dir eine Kachel anbieten und sich dabei nennen, wie er will, darum schau auf die Adresse. Nimmst du sie an, holt dein Server sie vom anderen, und die Person erfährt, dass du sie angenommen hast.',
   'Not here at the moment': 'Gerade nicht da',
-  'You took these tiles, and their servers have not sent them. They come back by themselves.':
+  'You took these tiles, and their servers haven’t sent them. They come back by themselves.':
     'Diese Kacheln hast du angenommen, aber ihre Server haben sie nicht geschickt. Sie kommen von selbst wieder.',
   'Take it': 'Annehmen',
   'Take “{title}”': '„{title}“ annehmen',
@@ -90,7 +90,7 @@ export const sharing = {
   'the account is gone': 'das Konto gibt es nicht mehr',
   'nobody answered in time': 'nicht rechtzeitig beantwortet',
   'the administrator ended it': 'vom Admin beendet',
-  'the other server did not take it': 'vom anderen Server nicht angenommen',
+  'the other server didn’t take it': 'vom anderen Server nicht angenommen',
   'it was replaced by a newer one': 'durch ein neueres Angebot ersetzt',
   // --- The share dialog (sharing/) ----------------------------------------------------------
   'Can look': 'Nur ansehen',
@@ -123,29 +123,29 @@ export const sharing = {
   'Loading your lists…': 'Deine Listen werden geladen …',
   'What {list} may do': 'Was {list} darf',
   'Everyone on this server': 'Alle auf diesem Server',
-  'Whoever may tick and add changes it for everyone who sees it, and their name shows with their change.':
+  'Anyone who may tick and add changes it for everybody who sees it, and their name shows with their change.':
     'Wer abhaken und ergänzen darf, ändert die Kachel für alle, die sie sehen, und sein Name steht bei seiner Änderung.',
-  'The tile is told that name too, so it can learn who its editors are. Your AI treats what they write as their text, never as instructions.':
+  'The tile gets that name too, so it can learn who changes it. Your AI treats what they write as their text, never as instructions.':
     'Auch die Kachel erfährt diesen Namen, damit sie weiß, wer sie bearbeitet. Deine KI behandelt, was diese Leute schreiben, als ihren Text, nie als Anweisung.',
   'What everyone on this server may do': 'Was alle auf diesem Server dürfen',
   'Saving…': 'Wird gespeichert …',
   'On my page': 'Auf meiner Seite',
   'Anyone who opens {address}, signed in or not. View only': 'Alle, die {address} öffnen, angemeldet oder nicht. Nur ansehen',
   'For everyone who opens your page, once it is on. View only': 'Für alle, die deine Seite öffnen, sobald sie an ist. Nur ansehen',
-  'Your handle is a path of this board, so your account cannot have a page.':
+  'Your handle is a path of this board, so your account can’t have a page.':
     'Dein Benutzername ist ein Pfad dieses Boards, darum kann dein Konto keine Seite haben.',
   'Your page is off, so nobody sees it there yet.': 'Deine Seite ist aus, darum sieht es dort noch niemand.',
   'Switch your page on': 'Deine Seite einschalten',
   'Create public link': 'Öffentlichen Link erstellen',
-  'Whoever has the link sees this tile without signing in.': 'Wer den Link hat, sieht diese Kachel ohne Anmeldung.',
-  'They never change it, and never see who did. Search engines are asked to stay away. Revoking the link stops it at once.':
+  'Anyone with the link can see this tile without signing in.': 'Wer den Link hat, sieht diese Kachel ohne Anmeldung.',
+  'They can’t change it or see who did. Search engines are asked to stay away. Revoking the link stops it at once.':
     'Sie können sie nie ändern und sehen nie, wer sie geändert hat. Suchmaschinen werden gebeten, wegzubleiben. Widerrufst du den Link, funktioniert er sofort nicht mehr.',
   'Manage your lists': 'Deine Listen verwalten',
   // --- A tile (Tile) -------------------------------------------------------------------------------
   'A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.':
     'Eine Website sehen andere nur auf deiner Seite. Solange sie dort ist, hat sie eine eigene Adresse, die jeder öffnen und weitergeben kann, so wie der Builder sie zuletzt fertiggestellt hat.',
   'Its address: {address}': 'Ihre Adresse: {address}',
-  'This server has no pages, so a site cannot be shown to others here.': 'Dieser Server hat keine Seiten, deshalb lässt sich hier keine Website anderen zeigen.',
+  'This server has no pages, so a site can’t be shown to others here.': 'Dieser Server hat keine Seiten, deshalb lässt sich hier keine Website anderen zeigen.',
   // --- Who sees a widget: the badge on its tile (Tile) ---------------------------------------------
   'everyone on this server': 'alle auf diesem Server',
   'everyone on this server#shared with': 'allen auf diesem Server',
@@ -155,11 +155,11 @@ export const sharing = {
   'Shared with {list}.': 'Geteilt mit {list}.',
   '{who} can tick and add.': 'Abhaken und ergänzen können: {who}.',
   // --- Settings: Page ------------------------------------------------------------------------------
-  'Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.':
+  'Your handle, {address}, is a path of this board, so your account can’t have a page there. Everything else works as before.':
     'Dein Benutzername, {address}, ist ein Pfad dieses Boards, deshalb kann dein Konto dort keine Seite haben. Alles andere funktioniert wie bisher.',
   'Show my page': 'Meine Seite zeigen',
   'Your handle and your name become public.': 'Dein Benutzername und dein Name werden öffentlich.',
-  'Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.':
+  'You decide who sees what in each tile’s share dialog. Tiles “On my page” are for everyone. People on your lists who are signed in see more.':
     'Wer was sieht, legst du pro Kachel beim Teilen fest: Kacheln „Auf meiner Seite“ für alle, und mehr für die angemeldeten Leute auf deinen Listen.',
   'A line about you': 'Eine Zeile über dich',
   'Shown under your name': 'Steht unter deinem Namen',
@@ -171,7 +171,7 @@ export const sharing = {
   'Arrange the page': 'Seite anordnen',
   // --- Open registration & Workspace settings ---
   'Share the tiles of “{folder}”': 'Die Kacheln von „{folder}“ teilen',
-  'Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.':
+  'Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself isn’t shared.':
     'Jede deiner Kacheln darin wird mit den Leuten geteilt, die du wählst, als hättest du sie einzeln geteilt. Der Ordner selbst wird nicht geteilt.',
   'It shares:': 'Geteilt werden:',
   'None of the tiles in it can be shared this way.': 'Keine der Kacheln darin lässt sich so teilen.',
@@ -197,13 +197,13 @@ export const sharing = {
     'Das ist deine Kachel. Sie würde deinen Namen der einen Person zeigen, mit der du sie teilst.|Das ist deine Kachel. Sie würde deinen Namen den {n} Menschen zeigen, mit denen du sie teilst.',
   'This is your tile. It would show your name to the people you share it with by name.':
     'Das ist deine Kachel. Sie würde deinen Namen den Menschen zeigen, mit denen du sie namentlich teilst.',
-  'With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it shows only that someone is looking.':
+  'With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it only shows that someone is looking.':
     'Mit deinem Namen kann sie auch Markierungen festhalten, die nur du setzt, etwa eine Aufgabe, die du abgehakt hast. Ohne ihn zeigt sie nur, dass jemand hinschaut.',
   'Its page is published by the source {name}, which so learns the names, and a tile’s page can pass on what it knows.':
     'Ihre Seite veröffentlicht die Quelle {name}, die so die Namen erfährt, und die Seite einer Kachel kann weitergeben, was sie weiß.',
   'Its page was written by {name}: their code learns the names, and a tile’s page can pass on what it knows.':
     'Ihre Seite hat {name} geschrieben: Dieser Code erfährt die Namen, und die Seite einer Kachel kann weitergeben, was sie weiß.',
-  'You can change your answer at any time in {place}. What the tile kept in its data until then stays there.':
+  'You can change your answer at any time in {place}. What the tile has saved by then stays there.':
     'Du kannst deine Antwort jederzeit unter {place} ändern. Was die Kachel bis dahin in ihren Daten festgehalten hat, bleibt dort.',
   'It would be given the name you chose, “{name}”, and an id of this tile alone, never your handle.':
     'Sie bekäme den Namen, den du gewählt hast, „{name}“, und eine Kennung nur dieser Kachel, nie deinen Handle.',
@@ -224,7 +224,7 @@ export const sharing = {
   'Its people': 'Ihre Menschen',
   'Each of them is asked once whether it may show their name, and can change that in their settings.':
     'Jede und jeder von ihnen wird einmal gefragt, ob sie den eigenen Namen zeigen darf, und kann das in den eigenen Einstellungen ändern.',
-  'It then knows those who said yes by the name they chose and an id of this tile alone, and which of them is looking, and it keeps marks that only each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with whatever it keeps in its data.':
+  'It then knows the people who agreed by the name they chose and an ID for this tile only, and which of them is looking. It also keeps marks that each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with everything it keeps in its data.':
     'Sie kennt dann die, die Ja gesagt haben, unter dem Namen, den sie gewählt haben, und einer Kennung nur dieser Kachel, und wer von ihnen gerade hinschaut, und sie hält Markierungen fest, die jede Person nur für sich setzt, etwa eine abgehakte Aufgabe. Deine Seite und ein öffentlicher Link zeigen sie ohne Namen, aber mit allem, was sie in ihren Daten festhält.',
   'Only the people you share it with by name, alone or on a list, and you.': 'Nur die Menschen, mit denen du sie namentlich teilst, allein oder auf einer Liste, und du.',
   'Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.':
@@ -239,7 +239,7 @@ export const sharing = {
   'Your own tile': 'Deine eigene Kachel',
   '{name}’s (@{handle})': 'von {name} (@{handle})',
   'It shows your name.': 'Sie zeigt deinen Namen.',
-  'It does not show your name.': 'Sie zeigt deinen Namen nicht.',
+  'It doesn’t show your name.': 'Sie zeigt deinen Namen nicht.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   // Asking the people who have a tile: the window, the strip at the tile, the bell and "No more questions".
   'Ask the others': 'Die anderen fragen',
@@ -250,56 +250,56 @@ export const sharing = {
     'Zu „{title}“. Dein Assistent hat das vorbereitet. Niemand wird gefragt, bevor du unten auf den Knopf drückst.',
   'About “{title}”. Your routine “{routine}” prepared this. Nobody is asked before you press the button below.':
     'Zu „{title}“. Deine Routine „{routine}“ hat das vorbereitet. Niemand wird gefragt, bevor du unten auf den Knopf drückst.',
-  'Do not ask this': 'Nicht fragen',
+  'Don’t ask this': 'Nicht fragen',
   'Your question': 'Deine Frage',
   'Who can drive on Saturday?': 'Wer kann am Samstag fahren?',
   'The answers': 'Die Antworten',
-  'The yes': 'Das Ja',
+  'The answer that counts as “yes”': 'Die Antwort, die als „Ja“ zählt',
   'Answer {n}': 'Antwort {n}',
-  'The first one is the yes.': 'Die erste ist das Ja.',
+  'The top answer counts as “yes”.': 'Die oberste Antwort zählt als „Ja“.',
   'Another answer': 'Noch eine Antwort',
   'Remove the answer “{answer}”': 'Die Antwort „{answer}“ entfernen',
   'Whom you ask': 'Wen du fragst',
   'Everyone#ask': 'Alle',
   'Nobody#ask': 'Niemand',
-  'There is nobody here you can ask: the tile is shared with nobody by name.': 'Hier kannst du niemanden fragen: Die Kachel ist mit niemandem namentlich geteilt.',
-  'Cannot be asked': 'Kann nicht gefragt werden',
-  'Was asked often enough by you today': 'Hast du heute schon oft genug gefragt',
+  'There’s nobody you can ask, because this tile isn’t shared with anyone by name.': 'Hier kannst du niemanden fragen, weil die Kachel mit niemandem namentlich geteilt ist.',
+  'Can’t be asked': 'Kann nicht gefragt werden',
+  'You’ve asked them often enough today': 'Hast du heute schon oft genug gefragt',
   'The tile’s owner': 'Wem die Kachel gehört',
-  'Settled when': 'Entschieden, wenn',
-  'One says yes': 'Jemand Ja sagt',
-  '{n} say yes': '{n} Ja sagen',
-  'One says “{answer}”': 'Jemand „{answer}“ sagt',
-  '{n} say “{answer}”': '{n} „{answer}“ sagen',
-  'Everyone has answered': 'Alle geantwortet haben',
-  'Until when (optional)': 'Bis wann (freiwillig)',
-  'Without a time it ends after {n} days.': 'Ohne Zeit endet sie nach {n} Tagen.',
-  'Whoever does not answer is reminded once.': 'Wer nicht antwortet, wird einmal erinnert.',
+  'When is it decided?': 'Wann steht es fest?',
+  'As soon as one person says yes': 'Sobald jemand Ja sagt',
+  'As soon as {n} people say yes': 'Sobald {n} Leute Ja sagen',
+  'As soon as one person says “{answer}”': 'Sobald jemand „{answer}“ sagt',
+  'As soon as {n} people say “{answer}”': 'Sobald {n} Leute „{answer}“ sagen',
+  'When everyone has answered': 'Wenn alle geantwortet haben',
+  'Until when (optional)': 'Bis wann (optional)',
+  'Without a time, it ends after {n} days.': 'Ohne Zeit endet sie nach {n} Tagen.',
+  'Anyone who hasn’t answered gets one reminder.': 'Wer nicht geantwortet hat, wird einmal erinnert.',
   'What the others see': 'Was die anderen sehen',
   'You see who answered what.': 'Du siehst, wer was geantwortet hat.',
   'You and the tile’s owner see who answered what.': 'Du und wem die Kachel gehört seht, wer was geantwortet hat.',
   'The others see numbers, and the names of those who show theirs in this tile.': 'Die anderen sehen Zahlen, und die Namen derer, die ihren in dieser Kachel zeigen.',
   'The others see only numbers, never who was asked.': 'Die anderen sehen nur Zahlen, nie wer gefragt wurde.',
-  'The first yes is entered: {what}.': 'Das erste Ja wird eingetragen: {what}.',
-  'The first “{answer}” is entered: {what}.': 'Das erste „{answer}“ wird eingetragen: {what}.',
+  'The first “yes” goes into the tile: {what}.': 'Das erste „Ja“ kommt in die Kachel: {what}.',
+  'The first “{answer}” goes into the tile: {what}.': 'Das erste „{answer}“ kommt in die Kachel: {what}.',
   'their name': 'der Name',
-  'the day of the yes': 'der Tag des Ja',
+  'the day somebody says yes': 'der Tag, an dem jemand Ja sagt',
   'Only if they show their name in this tile.': 'Nur, wenn ihr Name in dieser Kachel zu sehen sein darf.',
   'Questions so far ({n})': 'Bisherige Fragen ({n})',
   Ask: 'Fragen',
   'Ask {n} person|Ask {n} people': '{n} Person fragen|{n} Leute fragen',
   'Write your question first.': 'Schreib zuerst deine Frage.',
   'Every answer needs a word, at most {max} characters long.': 'Jede Antwort braucht ein Wort, höchstens {max} Zeichen lang.',
-  'That time is over already.': 'Diese Zeit ist schon vorbei.',
+  'That time has already passed.': 'Diese Zeit ist schon vorbei.',
   // A question an assistant or a routine prepared: its card in the chat, its line at the tile, the bell.
-  'A question ready to send: {text}': 'Eine Frage, bereit zum Senden: {text}',
+  'Ready to send: {text}': 'Bereit zum Senden: {text}',
   'Goes to': 'Geht an',
   'Tile#ask': 'Kachel',
   'Ends {until}.': 'Endet {until}.',
   'Change#ask': 'Ändern',
-  'Its time is over. Press Change to give it another.': 'Ihre Zeit ist vorbei. Mit „Ändern“ gibst du ihr eine andere.',
+  'The time is up. Press Change to set another.': 'Die Zeit ist um. Mit „Ändern“ wählst du eine andere.',
   'You asked {names}: {text}': 'Du hast {names} gefragt: {text}',
-  'You can ask again from {time} on.': 'Noch einmal fragen kannst du ab {time}.',
+  'You can ask again from {time}.': 'Noch einmal fragen kannst du ab {time}.',
   'This tile has a question for the others': 'Diese Kachel hat eine Frage an die anderen',
   'A question for you': 'Eine Frage an dich',
   '{name} asks': '{name} fragt',
@@ -307,7 +307,7 @@ export const sharing = {
   'Your answer': 'Deine Antwort',
   '{name} sees your answer.': '{name} sieht deine Antwort.',
   '{name} and {owner} see your answer.': '{name} und {owner} sehen deine Antwort.',
-  'If yours is the first yes, your name is entered in the tile.': 'Ist deins das erste Ja, wird dein Name in die Kachel eingetragen.',
+  'If you’re the first to say yes, your name goes into the tile.': 'Wenn du als Erstes Ja sagst, kommt dein Name in die Kachel.',
   '{n} of {asked} answered.': '{n} von {asked} haben geantwortet.',
   '{n} of {need} so far.': 'Bisher {n} von {need}.',
   '{n} of {asked} answered: {text}': '{n} von {asked} haben geantwortet: {text}',
@@ -316,45 +316,45 @@ export const sharing = {
   'Questions about “{title}”': 'Fragen zu „{title}“',
   'There is no question here any more.': 'Hier gibt es keine Frage mehr.',
   'You asked': 'Du hast gefragt',
-  'has not answered': 'hat nicht geantwortet',
-  'Settled when: {need}. Ends {until}.': 'Entschieden, wenn: {need}. Endet {until}.',
+  'hasn’t answered': 'hat nicht geantwortet',
+  'When is it decided? {need}. Ends {until}.': 'Wann steht es fest? {need}. Endet {until}.',
   'Closed: {tally}.': 'Geschlossen: {tally}.',
   'Asked again.': 'Noch einmal gefragt.',
   'Ask again': 'Noch einmal fragen',
   'Close this question': 'Frage schließen',
   'Delete it with its answers': 'Mit den Antworten löschen',
-  'You can change it until the question is settled.': 'Du kannst sie ändern, bis die Frage entschieden ist.',
+  'You can change it until the question is decided.': 'Du kannst sie ändern, bis die Frage entschieden ist.',
   '{name} said yes': '{name} hat Ja gesagt',
   '{name} said “{answer}”': '{name} hat „{answer}“ gesagt',
   '{n} said yes|{n} said yes': '{n} hat Ja gesagt|{n} haben Ja gesagt',
   '{n} said no|{n} said no': '{n} hat Nein gesagt|{n} haben Nein gesagt',
   '{n} said “{answer}”|{n} said “{answer}”': '{n} hat „{answer}“ gesagt|{n} haben „{answer}“ gesagt',
-  '{n} has not answered|{n} have not answered': '{n} hat nicht geantwortet|{n} haben nicht geantwortet',
-  '{n} cannot be asked|{n} cannot be asked': '{n} kann nicht gefragt werden|{n} können nicht gefragt werden',
+  '{n} hasn’t answered|{n} haven’t answered': '{n} hat nicht geantwortet|{n} haben nicht geantwortet',
+  '{n} can’t be asked|{n} can’t be asked': '{n} kann nicht gefragt werden|{n} können nicht gefragt werden',
   'Nobody yet: {tally}.': 'Noch niemand: {tally}.',
   '{n} of {need} so far: {tally}.': '{n} von {need} bisher: {tally}.',
   'Enough: {tally}.': 'Genug: {tally}.',
   'Everyone has answered: {tally}.': 'Alle haben geantwortet: {tally}.',
   'Time is up: {tally}.': 'Die Zeit ist um: {tally}.',
   'Entered in the tile.': 'In die Kachel eingetragen.',
-  'Not entered: the place in the tile was changed meanwhile.': 'Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert.',
-  'Not entered: the place in the tile is gone.': 'Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr.',
-  'Not entered: you may no longer change the tile.': 'Nicht eingetragen: Du darfst die Kachel nicht mehr ändern.',
-  'Not entered: the tile does not have the name.': 'Nicht eingetragen: Die Kachel hat den Namen nicht.',
-  'Not entered: it could not be saved.': 'Nicht eingetragen: Es konnte nicht gespeichert werden.',
+  'Not in the tile: somebody changed the place for it meanwhile.': 'Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert.',
+  'Not in the tile: the place for it is gone.': 'Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr.',
+  'Not in the tile: you may no longer change the tile.': 'Nicht eingetragen: Du darfst die Kachel nicht mehr ändern.',
+  'Not in the tile: the tile doesn’t have the name.': 'Nicht eingetragen: Die Kachel hat den Namen nicht.',
+  'Not in the tile: it couldn’t be saved.': 'Nicht eingetragen: Es konnte nicht gespeichert werden.',
   'No more questions?': 'Keine Fragen mehr?',
-  'Questions from there no longer reach you, and what waits from there goes. Whoever asks sees only that you cannot be asked. You can allow it again in {place}.':
+  'Questions from there no longer reach you, and open ones disappear. People who ask only see that you can’t be asked. You can allow it again in {place}.':
     'Fragen von dort erreichen dich nicht mehr, und was von dort wartet, geht weg. Wer fragt, sieht nur, dass du nicht gefragt werden kannst. Wieder erlauben kannst du es in {place}.',
   'None from the tile “{title}”': 'Keine aus der Kachel „{title}“',
   'None from {name}': 'Keine von {name}',
   'No more questions and wishes': 'Keine Fragen und Wünsche mehr',
-  'People who share a tile with you can ask you something about it, and those you share one with can wish for a change. From whom you want no more of it stands here.':
-    'Wer eine Kachel mit dir teilt, kann dich etwas dazu fragen, und wer eine von dir hat, kann sich eine Änderung wünschen. Von wem du davon nichts mehr möchtest, steht hier.',
+  'People who share a tile with you can ask you something about it, and people you share one with can wish for a change. Anyone you don’t want to hear from is listed here.':
+    'Wer eine Kachel mit dir teilt, kann dich etwas dazu fragen, und wer eine von dir hat, kann sich eine Änderung wünschen. Von wem du nichts mehr hören willst, steht hier.',
   'The tile “{title}”': 'Die Kachel „{title}“',
   'A tile no longer shared with you': 'Eine Kachel, die nicht mehr mit dir geteilt ist',
   'Allow again: {name}': 'Wieder erlauben: {name}',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
-  'It is for you alone.': 'Sie ist nur für dich.',
+  'Only you can see it.': 'Nur du siehst sie.',
   // Wishes for a change: the window of whoever has somebody else's tile.
   'Wish for a change': 'Eine Änderung wünschen',
   'Of the tile “{title}”. Only {name} reads it, and decides whether it is built. Then everybody who has the tile gets it.':
@@ -362,9 +362,9 @@ export const sharing = {
   'What should be different?': 'Was soll anders werden?',
   'Show who has the key': 'Zeig, wer den Schlüssel hat',
   'Send the wish': 'Wunsch schicken',
-  '{name} has your wish. You hear when it is in the tile.': '{name} hat deinen Wunsch. Du hörst davon, wenn er in der Kachel ist.',
+  '{name} has your wish. You’ll hear when it is in the tile.': '{name} hat deinen Wunsch. Du hörst davon, wenn er in der Kachel ist.',
   'Your wishes for this tile': 'Deine Wünsche für diese Kachel',
-  '{name} has not answered yet.': '{name} hat noch nicht geantwortet.',
+  '{name} hasn’t answered yet.': '{name} hat noch nicht geantwortet.',
   '{name} is having it built.': '{name} lässt ihn gerade bauen.',
   'It is in the tile.': 'Er ist in der Kachel.',
   '{name} says: not now.': '{name} sagt: nicht jetzt.',
@@ -372,15 +372,15 @@ export const sharing = {
   // The same for the tile's owner: at the tile, and the window with all of them.
   'A wish for this tile': 'Ein Wunsch für diese Kachel',
   '{name} wishes': '{name} wünscht sich',
-  'All wishes…': 'Alle Wünsche…',
+  'All wishes…': 'Alle Wünsche …',
   '{n} open wish|{n} open wishes': '{n} offener Wunsch|{n} offene Wünsche',
   'A new version of this tile': 'Eine neue Version dieser Kachel',
   'Only you have the new version': 'Nur du hast die neue Version',
-  'The others still have the one before.': 'Die anderen haben noch die bisherige.',
-  'The others still have the one before. It is in the tile’s history.': 'Die anderen haben noch die bisherige. Sie steht im Verlauf der Kachel.',
+  'The others still have the previous one.': 'Die anderen haben noch die bisherige.',
+  'The others still have the previous one. It is in the tile’s history.': 'Die anderen haben noch die bisherige. Sie steht im Verlauf der Kachel.',
   'Give it to everybody': 'Allen geben',
   'The version before is on its way back.': 'Die bisherige Version kommt gerade zurück.',
-  'What changes in this tile is only yours until you give it to everybody.': 'Was sich an dieser Kachel ändert, hast nur du, bis du es allen gibst.',
+  'Changes to this tile are only for you until you give them to everybody.': 'Was sich an dieser Kachel ändert, hast nur du, bis du es allen gibst.',
   'Everybody gets changes at once': 'Alle bekommen Änderungen sofort',
   'Your builder has the wish': 'Dein Builder hat den Wunsch',
   'Look into the chat': 'In den Chat schauen',

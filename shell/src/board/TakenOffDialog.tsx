@@ -55,11 +55,11 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
   return (
     <dialog {...modal} className="dialog taken-off-dialog" aria-labelledby={titleId} data-testid="taken-off">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Taken off the board')} lead={off.length > 0 ? t('Your tiles that are not on the board now. What is in them is kept.') : undefined} onClose={onClose} />
+        <Head id={titleId} title={t('Taken off the board')} lead={off.length > 0 ? t('Tiles you took off the board, with everything in them.') : undefined} onClose={onClose} />
         {off.length === 0 && <p>{t('Every tile is on the board.')}</p>}
         {!online && off.length > 0 && (
           <p className="arrange-offline" role="status">
-            {t('Your AI is offline, so your board cannot change now')}
+            {t('Your AI is offline, so your board can’t change now')}
           </p>
         )}
         {off.length > 0 && (
@@ -69,7 +69,7 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
                 <span className="taken-off-title">{title}</span>
                 {removing === name ? (
                   <div className="secret-confirm" role="group" aria-label={t('Remove {title}', { title })}>
-                    <p>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title })}</p>
+                    <p>{t('Remove {title} for good? Its data is kept for 7 days, and you can bring it back in History.', { title })}</p>
                     <button
                       type="button"
                       className="button button-small button-danger"

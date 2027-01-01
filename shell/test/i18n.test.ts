@@ -133,7 +133,7 @@ describe('a sentence in each language', () => {
     setLanguage('en');
     const form = 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
     const prefix = "The name of a key may not start with NODE_: such a name could change how the server's tools run.";
-    const reserved = "PATH cannot be the name of a key: it would change how the server's tools run.";
+    const reserved = "PATH can’t be the name of a key: it would change how the server's tools run.";
     expect(['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A'].map(secretNameText)).toEqual([form, form, prefix, reserved, null, form]);
     setLanguage('de');
     expect(secretNameText('NODE_OPTIONS')).toContain('NODE_');

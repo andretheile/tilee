@@ -22,7 +22,7 @@ function gate(): { wait: Promise<void>; open: () => void } {
 const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.setItem(key, 'shown'), firstStepsKey(handle));
 
 const GREETING = "ChatGPT is connected and builds your board here. Tell it what you'd like to see, in your own words.";
-const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
+const SUGGESTIONS = ['A list of what’s in the freezer', 'Whose turn it is to bring cake', 'Make the colours warmer'];
 
 test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board begins with the First steps; the chat greets with suggestions', async ({ browser, server, world }) => {
   const handle = uniqueHandle('wanda');

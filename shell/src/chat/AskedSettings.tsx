@@ -44,7 +44,7 @@ function changeLabel({ name, agent }: AskedChange, active: AgentName | null): st
 
 /** Refusals that say it stands otherwise than the page showed: the list was just read again and says how. */
 function askedError(failure: unknown): string {
-  if (failure instanceof HubError && ['already_answered', 'unknown_proposal', 'not_set'].includes(failure.code)) return t('This changed meanwhile. Look at it again.');
+  if (failure instanceof HubError && ['already_answered', 'unknown_proposal', 'not_set'].includes(failure.code)) return t('This has changed. Look at it again.');
   return errorSentence(failure);
 }
 

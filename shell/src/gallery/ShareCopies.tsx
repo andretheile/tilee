@@ -46,7 +46,7 @@ export function ShareCopies({ name, title }: { name: string; title: string }) {
       <h3 id="share-copies" className="dialog-part-title" tabIndex={-1}>
         {t('Copies for others')}
       </h3>
-      <p className="share-hint">{t('Others take a copy of their own, with made-up data in place of yours. Nobody sees a copy before you say yes.')}</p>
+      <p className="share-hint">{t('Others take a copy of their own, with made-up data instead of yours. Nobody sees a copy until you allow it.')}</p>
       <CopyPath tile={name} title={title} place="dialog" />
     </section>
   );
@@ -104,7 +104,7 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk;
   const [carried, setCarried] = useState<unknown>(null);
   if (!known) return null;
 
-  const making = inChat ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this: you get a notification when the copy is ready.');
+  const making = inChat ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this. You’ll get a notification when it’s ready.');
   const fix = () => ask.ask(fixRequest(tile));
   const outdated = copyOutdated(known.tileChangedAt, prepared?.preparedAt ?? null, live?.offeredAt ?? null) && (
     <Outdated ask={ask} making={making} offered={offered ? live.version : null} onAsk={() => ask.ask(prepareRequest(tile))} />
@@ -175,12 +175,12 @@ function AskForCopy({ ask, making, onAsk }: { ask: BuilderAsk; making: string; o
   return (
     <>
       <p>{t('The builder makes it from your tile, without your data, names or keys. You look at it here before anyone else sees it.')}</p>
-      {ask.ended && <p className="share-hint">{t('The builder ended without a copy. Its answer is in the chat.')}</p>}
+      {ask.ended && <p className="share-hint">{t('The builder stopped without a copy. Its answer is in the chat.')}</p>}
       <button type="button" className="button button-primary" onClick={onAsk}>
         <WrenchIcon size={13} />
         {t('Ask the builder to make it')}
       </button>
-      <p className="share-hint">{t('This sends the builder a message of yours, which uses your AI as any message does. You can close this meanwhile.')}</p>
+      <p className="share-hint">{t('This sends the builder a message, which uses your AI like any other message. You can close this meanwhile.')}</p>
     </>
   );
 }

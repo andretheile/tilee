@@ -96,11 +96,11 @@ function mustText({ must }: FitRule, tiles: readonly FitTile[]): string {
 export function uncheckedText({ why, tile, name }: { why: FitWhyNot; tile: string; name?: string }): string {
   switch (why) {
     case 'tile':
-      return t('The tile “{tile}” is not on your board any more, or no longer shared with you.', { tile });
+      return t('The tile “{tile}” isn’t on your board any more, or no longer shared with you.', { tile });
     case 'version':
-      return t('The tile “{tile}” keeps its data in another form now than when you said yes to the rule.', { tile });
+      return t('The tile “{tile}” stores its data differently now than when you switched on the rule.', { tile });
     case 'list':
-      return name ? t('The tile “{tile}” has no list “{name}” any more.', { tile, name }) : t('A list the rule reads is not in the tile “{tile}” any more.', { tile });
+      return name ? t('The tile “{tile}” has no list “{name}” any more.', { tile, name }) : t('A list the rule reads isn’t in the tile “{tile}” any more.', { tile });
     case 'field':
       return name ? t('No entry in the tile “{tile}” has “{name}” any more.', { tile, name }) : t('A field the rule reads is in no entry of the tile “{tile}” any more.', { tile });
     case 'date':
@@ -118,7 +118,7 @@ export function resultTexts(result: FitResult, rule: FitRule, tiles: readonly Fi
     const { missing, left } = asked;
     const parts: string[] = [];
     if (missing > 0) parts.push(namedText(t('{n} day has no entry|{n} days have no entry', { n: missing }), gaps.filter((gap) => gap.missing)));
-    if (count > missing) parts.push(namedText(t('{n} of {all} entries does not fit|{n} of {all} entries do not fit', { n: count - missing, all: looked - missing }), gaps.filter((gap) => !gap.missing)));
+    if (count > missing) parts.push(namedText(t('{n} of {all} entries doesn’t fit|{n} of {all} entries don’t fit', { n: count - missing, all: looked - missing }), gaps.filter((gap) => !gap.missing)));
     if (asked.asked === 0) parts.push(t('None of these days is in this time.'));
     else if (count === 0) parts.push(t('{n} day with an entry, and it fits.|{n} days, each with an entry, and all fit.', { n: asked.asked }));
     if (left > 0) parts.push(t('{n} day is left out.|{n} days are left out.', { n: left }));
@@ -126,7 +126,7 @@ export function resultTexts(result: FitResult, rule: FitRule, tiles: readonly Fi
   }
   if (looked === 0) return [rule.each.day === undefined ? t('There is no entry to look at yet.') : t('There is no entry to look at in this time.')];
   if (count === 0) return [t('{n} entry, and it fits.|{n} entries, and all fit.', { n: looked })];
-  return [namedText(t('{n} of {all} does not fit|{n} of {all} do not fit', { n: count, all: looked }), gaps)];
+  return [namedText(t('{n} of {all} doesn’t fit|{n} of {all} don’t fit', { n: count, all: looked }), gaps)];
 }
 
 /** How many do not fit, and the first of them by their day, or by their name where they have none. */
@@ -141,9 +141,9 @@ function namedText(text: string, gaps: (FitResult & { can: true })['gaps']): str
 export function doubts(result: FitResult, rule: FitRule): string[] {
   if (!result.can) return [];
   const out: string[] = [];
-  if (result.unread > 0) out.push(t('{n} entry could not be read and is left out.|{n} entries could not be read and are left out.', { n: result.unread }));
+  if (result.unread > 0) out.push(t('{n} entry couldn’t be read and is left out.|{n} entries couldn’t be read and are left out.', { n: result.unread }));
   const other = 'nothingIn' in rule.must ? rule.must.nothingIn : 'somethingIn' in rule.must ? rule.must.somethingIn : null;
   const same = Object.entries(other?.same ?? {})[0];
-  if (result.alone && same) out.push(t('“{theirs}” and “{mine}” never hold the same. If one holds names and the other something else, this rule notices nothing.', { theirs: same[0], mine: same[1] }));
+  if (result.alone && same) out.push(t('“{theirs}” and “{mine}” never match. If one holds names and the other something else, this rule can’t find anything.', { theirs: same[0], mine: same[1] }));
   return out;
 }

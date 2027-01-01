@@ -242,7 +242,7 @@ function InPlaceOfPage({ name, title, board, info, shows, trouble, card }: InPla
     case 'site': {
       // A site of the account: no document and no data of its own.
       const site: SiteInfo = info.site ?? { name: info.manifest.site ?? '', public: null };
-      if (board.mode !== 'server') return <TileError heading={t('This server does not show sites')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />;
+      if (board.mode !== 'server') return <TileError heading={t('This server doesn’t show sites')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />;
       return <SiteBody key={`${name}:${board.view ?? 'draft'}:${info.revision}`} url={info.url} site={site} title={title} owner problems={[...problemsFor(board.problems, name), ...siteProblems(board.problems, site.name)]} />;
     }
     case 'stopped':
@@ -259,7 +259,7 @@ function InPlaceOfPage({ name, title, board, info, shows, trouble, card }: InPla
 /** A page of another site, which the person allows first. */
 function OwnEmbed({ embed, title, server }: { embed: EmbedInfo; title: string; server: boolean }) {
   const [asks, setAsks] = useState(false);
-  if (!server) return <TileError heading={t('This server does not show embeds')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
+  if (!server) return <TileError heading={t('This server doesn’t show embeds')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
   return (
     <>
       <EmbedBody embed={embed} title={title} owner onAllow={() => setAsks(true)} />

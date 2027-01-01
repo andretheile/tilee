@@ -156,7 +156,7 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   const field = dialog.getByRole('textbox', { name: 'Name or handle' });
   await field.fill('@mira@nobody.test');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('That server did not answer as a Tilee that shares with others.');
+  await expect(dialog.getByRole('alert')).toContainText('That server didn’t answer as a Tilee that shares with others.');
 
   await field.fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
@@ -164,11 +164,11 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   internet.plug('mira', false);
   try {
     await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-    await expect(row(dialog, address)).toContainText('Their server has yet to hear of it');
+    await expect(row(dialog, address)).toContainText('Their server hasn’t heard about it yet');
   } finally {
     internet.plug('mira', true);
   }
-  await expect(row(dialog, address)).toContainText('Has not answered yet', { timeout: 40_000 });
+  await expect(row(dialog, address)).toContainText('Hasn’t answered yet', { timeout: 40_000 });
   await mira.page.goto('/shared');
   await expect(offers(mira.page).getByRole('listitem')).toContainText(['To-do']);
 });

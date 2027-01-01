@@ -54,13 +54,13 @@ export function decisionError(error: unknown): string {
     case 'sending':
       return t('It is being sent right now.');
     case 'not_waiting':
-      return t('It does not wait for an answer any more.');
+      return t('It doesn’t wait for an answer any more.');
     case 'not_sent':
-      return t('It is not open at the gallery.');
+      return t('It isn’t open at the gallery.');
     case 'invalid_reason':
       return t('A reason is plain text on one line, at most 300 characters.');
     case 'unknown_proposal':
-      return t('That proposal is not there any more.');
+      return t('That proposal isn’t there any more.');
     default:
       return errorSentence(error);
   }

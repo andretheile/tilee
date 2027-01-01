@@ -66,7 +66,7 @@ function WhatGoes({ mode }: { mode: Me['workspaceMode'] }) {
         <DownloadFirst />
       </div>
       <div>
-        <p className="delete-what-title">{t('What does not go')}</p>
+        <p className="delete-what-title">{t('What doesn’t go')}</p>
         <ul className="delete-list">
           <li>{t('Copies other people took of what you offered in the gallery or shared as an idea: they are theirs.')}</li>
           <li>{t('A tile idea you proposed to a public gallery outside this server: it stays there.')}</li>
@@ -115,7 +115,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       {me.admin ? (
         <WithHint about={t('Delete your account')} hint={administratorText()}>
           <p className="field-hint" role="note" data-testid="delete-account-admin">
-            {t('You are an administrator of this server, so your account is not deleted from here.')}
+            {t('You are an administrator of this server, so your account isn’t deleted from here.')}
           </p>
         </WithHint>
       ) : !asking ? (
@@ -127,7 +127,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       ) : (
         <>
           <p className="field-hint">
-            {t('Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
+            {t('Deleting your account can’t be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
           </p>
           <WhatGoes mode={me.workspaceMode} />
           <PageAccountsToo accounts={accounts} going={going} />

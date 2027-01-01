@@ -36,7 +36,7 @@ function unavailable(agents: Agents | null): string | null {
 
 /** The new routine's prompt, in the person's language: the message about the day. The arranging is the hub's paragraph. */
 function morningPrompt(): string {
-  return t('Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.');
+  return t('Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.');
 }
 
 export function ArrangeMorning() {
@@ -97,7 +97,7 @@ function Arranging({ data, channels }: { data: Routines; channels: readonly Chan
         <Switch input={switchRef} marked={marked} busy={busy} onPress={press} />
         {!marked && left && (
           <p className="arrange-morning-state" role="status" data-testid="arrange-morning-left">
-            {t('{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it below.', { routine: left })}
+            {t('{routine} no longer arranges your board, but it still sends its message. To remove it, delete it below.', { routine: left })}
           </p>
         )}
         {error && (
@@ -144,7 +144,7 @@ function Switch({ input, marked, busy, onPress }: { input: Ref<HTMLInputElement>
             ? t('Off')
             : marked.enabled
               ? t('{routine} arranges your board, {schedule}.', { routine: marked.title, schedule: scheduleText(marked.schedule, true) })
-              : t('{routine} arranges your board, but it is switched off and does not run.', { routine: marked.title })}
+              : t('{routine} arranges your board, but it is switched off and doesn’t run.', { routine: marked.title })}
         </span>
       </span>
     </label>

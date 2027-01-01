@@ -643,7 +643,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const bad = page.locator(pinned('badlink'));
       await (await tileMenuEntry(bad, 'Connect Badlink')).click();
       const refused = page.getByRole('dialog', { name: 'Connect Badlink' });
-      await expect(refused.getByText('The connection did not finish')).toBeVisible({ timeout: 60_000 });
+      await expect(refused.getByText('The connection didn’t finish')).toBeVisible({ timeout: 60_000 });
       await expect(refused.locator('.signin-outcome-text')).toHaveText('The connect script showed a link that is not an https address, so it is not shown.');
       await expect(refused.getByRole('link')).toHaveCount(0);
       await expect(refused.getByTestId('connect-host')).toHaveCount(0);
@@ -686,7 +686,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         let agents = await openAgents(page);
         let section = await agentChecks(agents, 'claude');
         await section.getByRole('button', { name: 'Check', exact: true }).click();
-        await expect(section.getByRole('group', { name: 'Check Claude' })).toContainText('They use a little of your own model allowance.');
+        await expect(section.getByRole('group', { name: 'Check Claude' })).toContainText('This uses a little of your plan.');
         await section.getByRole('button', { name: 'Start the check' }).click();
         await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude', { timeout: 30_000 });
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
@@ -712,7 +712,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         agents = await openAgents(page);
         section = await agentChecks(agents, 'claude');
         for (const point of ['commands', 'tools', 'network']) await expect(section.locator(`[data-point="${point}"]`), point).toHaveAttribute('data-state', 'confirmed', { timeout: 60_000 });
-        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools cannot read its sign-in.');
+        await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools can’t read its sign-in.');
         await expect(section.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         const steps = section.getByTestId('separation-steps').locator('tbody tr');
@@ -815,7 +815,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await banner.getByRole('button', { name: 'Resume' }).click();
       await until('the resume in the runner\'s record', () => (JSON.parse(readAs(W.container, 'runner', '/home/runner/.board/agent-access.json')) as { agents: Record<string, { paused?: boolean }> }).agents.claude?.paused === false, 30_000);
       const said = await ask(page, 'assistant', 'Anything new? [fake:say Nothing new]');
-      await expect(said).toHaveText('Nothing new');
+      await expect(said).toHaveText('There’s nothing you need to do.');
       await closeChat(page);
     });
 

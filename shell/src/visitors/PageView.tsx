@@ -148,7 +148,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
               <LockIcon size={18} />
             </span>
             <h1 className="status-title">{t('There is no page here')}</h1>
-            <p className="status-text">{t('This address has no page, or its owner switched it off.')}</p>
+            <p className="status-text">{t('There is no page at this address, or its owner switched it off.')}</p>
           </>
         )}
       </VisitorStatus>
@@ -166,7 +166,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
           <div className="empty">
             <p className="empty-title">{t('Nothing here yet')}</p>
             <p className="empty-text">
-              {page.viewer.kind === 'owner' ? t('Put a tile on your page from its share dialog.') : t('{name} has not put anything on this page yet.', { name: page.owner.name })}
+              {page.viewer.kind === 'owner' ? t('Put a tile on your page from its share dialog.') : t('{name} hasn’t put anything on this page yet.', { name: page.owner.name })}
             </p>
           </div>
         ) : (

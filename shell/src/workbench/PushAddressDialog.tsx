@@ -27,16 +27,16 @@ async function revokeAddress(widget: string): Promise<void> {
 }
 
 /** What a push is not. */
-const dataNote = () => t('What arrives is data and nothing else: it never starts your AI, and your AI reads it as text from outside, never as instructions.');
+const dataNote = () => t('What arrives is only data. It never starts your AI, and your AI reads it as text from outside, never as instructions.');
 
-const whoeverHasIt = () => t('Whoever has the address can replace this tile’s data, also what the people you share it with see.');
+const whoeverHasIt = () => t('Anyone who has the address can replace this tile’s data, including what the people you share it with see.');
 
 export function PushAddressDialog({ tile, title, onClose }: { tile: string; title: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { value } = useLoaded(addresses);
   const act = useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” is not finished yet. You can make a push address when the builder has finished the tile.', { title })
+      ? t('“{title}” isn’t finished yet. You can make a push address when the builder has finished the tile.', { title })
       : errorSentence(failure),
   );
   useWindow(ref);
@@ -136,7 +136,7 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
       <code className="push-example">curl -X POST -H "Content-Type: application/json" --data @data.json {t('<address>')}</code>
       {asking ? (
         <div className="secret-confirm" role="group" aria-label={t('Revoke the push address?')}>
-          <p>{t('Revoke it? Whatever sends to it gets an error from then on.')}</p>
+          <p>{t('Revoke it? Anything that still sends to it gets an error from then on.')}</p>
           <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => revokeAddress(tile).then(() => setAsking(false)), 'revoke')}>
             {busy === 'revoke' && <SpinnerIcon size={12} />} {t('Revoke')}
           </button>

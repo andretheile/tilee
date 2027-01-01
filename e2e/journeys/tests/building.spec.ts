@@ -41,7 +41,7 @@ test('the assistant changes a list and says so in Today; what it proposes to do 
   await mira.ask('assistant', 'Remind me of milk all day', 'proposes-a-routine.sh');
   await mira.closeChat();
   const waiting = noticeOf(await openNotices(mira.page), 'routine-proposed');
-  await expect(waiting).toContainText('Milk every hour waits for your yes');
+  await expect(waiting).toContainText('Allow the routine “Milk every hour”?');
   await waiting.getByRole('button', { name: 'Look at it' }).click();
   const settings = settingsWindow(mira.page);
   const run = settings.getByRole('button', { name: 'Run Milk every hour now' });

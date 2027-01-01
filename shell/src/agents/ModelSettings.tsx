@@ -12,7 +12,7 @@ import { ModelRow, OfferRow } from './ModelRow.tsx';
 /** What stands behind the "?" of the models. */
 export const ModelsHint = () => (
   <>
-    <p>{t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}</p>
+    <p>{t("A larger model and a higher thinking level use up more of your plan. Routines run often, so that’s where you can save.")}</p>
     <p>
       {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
         model: <code>{'/model'}</code>,

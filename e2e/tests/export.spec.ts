@@ -171,7 +171,7 @@ test('a workspace that cannot give its files: the page says why and gives what t
   await page.emulateMedia({ colorScheme: 'dark' });
   const button = dialog.getByRole('button', { name: G('Download my tiles') });
   await button.click();
-  await expect(dialog.getByTestId('export-settings').getByRole('alert')).toContainText(G('The files could not be read.'));
+  await expect(dialog.getByTestId('export-settings').getByRole('alert')).toContainText(G('The files couldn’t be read.'));
   const instead = dialog.getByRole('button', { name: G('Download what the server holds') });
   await expect(instead).toBeVisible();
   await expect(dialog.getByText(G('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.'))).toBeVisible();

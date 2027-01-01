@@ -63,14 +63,14 @@ export function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onT
         {changed && (
           <p className="panel-notice" data-tone="danger" role="alert" data-testid="script-changed">
             <AlertIcon size={14} />
-            <span>{t('Its owner changed it since you looked at it, and nothing was taken. This is it as it is now: read it again.')}</span>
+            <span>{t('Its owner changed it since you looked at it, so nothing was taken. This is the current one. Read it again.')}</span>
           </p>
         )}
         {entry.project && <TakenProject project={entry.project} from={entry} />}
         {withScript && (
           <>
             <ScriptNotes of={entry} gets={gets} />
-            <ScriptFiles files={scriptFiles(entry.files)} hint={t('Read it before you take it: this is the code that will run.')} />
+            <ScriptFiles files={scriptFiles(entry.files)} hint={t('Read it before you take it. This is the code that will run.')} />
           </>
         )}
         {instructions && <TakeInstructions text={instructions.text} version={entry.version} follow={follow} onFollow={setFollow} />}
@@ -114,7 +114,7 @@ function Sentences({ entry, withScript }: { entry: LibraryEntryFull; withScript:
       )}
       {madeForPeople(entry.files) && (
         <p className="dialog-lead" data-testid="take-people">
-          {t('It is made to know the people you share it with. It learns nothing of them unless you switch that on when you share it, and each of them agrees.')}
+          {t('It is made to know the people you share it with. It learns nothing about them unless you switch that on when you share it and each of them agrees.')}
         </p>
       )}
       {withScript && (

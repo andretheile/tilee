@@ -55,7 +55,7 @@ function Window({ failed, onRetry, onClose }: { failed: boolean; onRetry: () => 
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="on-its-way">
       <div className="dialog-body">
-        <Head id={titleId} title={failed ? t('That did not load') : t('Loading…')} onClose={onClose} />
+        <Head id={titleId} title={failed ? t('That didn’t load') : t('Loading…')} onClose={onClose} />
         {failed ? <DidNotCome onRetry={onRetry} /> : <LoadingRows />}
       </div>
     </dialog>
@@ -65,7 +65,7 @@ function Window({ failed, onRetry, onClose }: { failed: boolean; onRetry: () => 
 function DidNotCome({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="did-not-come" role="alert">
-      <p>{t('It could not be loaded. Check your connection, or reload the page.')}</p>
+      <p>{t('It couldn’t be loaded. Check your connection, or reload the page.')}</p>
       <button type="button" className="button" onClick={onRetry}>
         {t('Try again')}
       </button>

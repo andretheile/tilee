@@ -290,7 +290,9 @@ test('start', async ({ world, server, browser }) => {
     film.say('Then say what you would like to see.');
     const chat = page.locator('.chat-panel');
     await film.show(900);
-    await film.press(chat.getByRole('button', { name: 'Show the weather where I live' }), { hold: 500 });
+    await film.press(chat.getByRole('textbox', { name: 'Message to the builder' }), { hold: 80 });
+    await film.type(page, 'Show the weather where I live', { letters: 3, ms: 80 });
+    await film.show(400);
     await film.press(chat.getByRole('button', { name: /^Send/ }), { hold: 700 });
     weather.open();
     await expect(chat).toContainText('is on your board');

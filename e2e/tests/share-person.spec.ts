@@ -226,7 +226,7 @@ test('someone shared with by name can leave, and is not told that the owner stop
   await way.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(way).toHaveCount(0);
   await theo.page.goto('/');
-  await expect(theo.page.locator(pinned(ref))).toContainText('This tile is not shared with you');
+  await expect(theo.page.locator(pinned(ref))).toContainText('This tile isn’t shared with you');
   await expect(theo.page.locator(pinned(ref))).not.toContainText('Mira');
 });
 

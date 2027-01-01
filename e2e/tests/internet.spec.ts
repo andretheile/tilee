@@ -93,7 +93,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
   await expect(routines.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   // What stays true at every level is behind the title's "?".
   expect(await readHint(dialog, 'Internet')).toContain(
-    'Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.',
+    'Strangers write the text on the web, and it can mislead a run that reads it. This level decides what such a run could send out. It can’t prevent it from being misled.',
   );
   // No level uses the list and it is empty: it is not shown.
   await expect(section.getByTestId('internet-sites')).toHaveCount(0);
@@ -108,7 +108,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
   await assistant.getByRole('radio', { name: /^Search and your sites/ }).check();
   await expect(section.locator('.internet-kind[data-kind="assistant"] .model-status')).toHaveText('Saved.');
   const sites = section.getByTestId('internet-sites');
-  await expect(sites).toContainText('The list is empty: until you add a site, a run at this level can only search.');
+  await expect(sites).toContainText('The list is empty. Until you add a site, a run at this level can only search.');
   const input = sites.getByLabel('Add a site');
   // An address is refused, with the hub's reason; capitals are only lowered.
   await input.fill('https://example.org/news');
@@ -306,15 +306,15 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   // Shown calmly, with what happened.
   const search = steps.filter({ hasText: 'Its own web search finds results' });
   await expect(search).toHaveAttribute('data-calm', '');
-  await expect(search.locator('td').last()).toHaveText('the search did not work: no results came back');
-  await expect(search.getByLabel('did not work')).toBeVisible();
+  await expect(search.locator('td').last()).toHaveText('the search didn’t work: no results came back');
+  await expect(search.getByLabel('didn’t work')).toBeVisible();
   await expect(section.getByTestId('separation-steps').locator('tbody tr:not([data-ok]):not([data-calm])')).toHaveCount(0);
   await search.scrollIntoViewIfNeeded();
   await shot(page, 'check-search-calm-light', agents);
   await page.emulateMedia({ colorScheme: 'dark' });
   await shot(page, 'check-search-calm-dark', agents);
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect(steps.filter({ hasText: 'Its own web tool opens a page that is not on your list' })).toContainText('refused');
+  await expect(steps.filter({ hasText: 'Its own web tool opens a page that isn’t on your list' })).toContainText('refused');
   await expect(steps.filter({ hasText: 'Its own web tool fetches a page' })).toHaveCount(0);
   await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -453,11 +453,11 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   expect(proposed.status).toBe(201);
   const routines = await openRoutines(page);
   await expect(routines.getByRole('group', { name: 'Routine “Proposed digest”: waiting for you' }).getByTestId('routine-internet-fit')).toContainText(
-    'As it is, it will not start. Claude cannot switch its web search off',
+    'It won’t start the way it is now. Claude can’t switch its web search off',
   );
   const news = routines.locator('.routine-row').filter({ hasText: 'Morning news' });
   await expect(news.getByTestId('routine-will-not-start')).toHaveText(
-    'Will not start. Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Your AI, Internet.',
+    'Won’t start. Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Your AI, Internet.',
   );
   await expect(routines.locator('.routine-row').filter({ hasText: 'Weather' }).getByTestId('routine-will-not-start')).toHaveCount(0);
   await shot(page, 'routines-refuses-light', routines);

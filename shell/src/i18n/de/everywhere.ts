@@ -49,10 +49,10 @@ export const everywhere = {
   'Stopping…': 'Wird gestoppt …',
   Details: 'Details',
   'This tile stopped': 'Diese Kachel ist stehen geblieben',
-  'Try again': 'Nochmal versuchen',
+  'Try again': 'Noch einmal versuchen',
   // Something the person opened that comes after the board (parts/Late.tsx).
-  'That did not load': 'Das hat nicht geladen',
-  'It could not be loaded. Check your connection, or reload the page.': 'Es konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
+  'That didn’t load': 'Das hat nicht geladen',
+  'It couldn’t be loaded. Check your connection, or reload the page.': 'Es konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   'Your board': 'Dein Board',
   'Your AI is offline': 'Deine KI ist offline',
   // --- Sentences that several parts of the page say --------------------------------------------------
@@ -87,11 +87,11 @@ export const everywhere = {
   Change: 'Ändern',
   "That doesn't look like an e-mail address. Check it for typos.": 'Das sieht nicht nach einer E-Mail-Adresse aus. Prüf sie auf Tippfehler.',
   "We've already sent several codes to this address. Use the newest one, or wait an hour and try again.":
-    'An diese Adresse haben wir schon mehrere Codes geschickt. Nimm den neuesten, oder warte eine Stunde und versuch es dann nochmal.',
-  "We can't send e-mails right now. Please try again in a few minutes.": 'Wir können gerade keine E-Mails verschicken. Versuch es bitte in ein paar Minuten nochmal.',
-  'Wait a moment before the code is sent again.': 'Warte einen Moment, bevor der Code nochmal verschickt wird.',
+    'An diese Adresse haben wir schon mehrere Codes geschickt. Nimm den neuesten, oder warte eine Stunde und versuch es dann noch einmal.',
+  "We can't send e-mails right now. Please try again in a few minutes.": 'Wir können gerade keine E-Mails verschicken. Versuch es bitte in ein paar Minuten noch einmal.',
+  'Wait a moment before the code is sent again.': 'Warte einen Moment, bevor der Code noch einmal verschickt wird.',
   'This server sends no e-mails, so no code can be sent.': 'Dieser Server verschickt keine E-Mails, deshalb kann kein Code kommen.',
-  'This page has expired. Enter your e-mail address again to get a new code.': 'Diese Seite ist abgelaufen. Gib deine E-Mail-Adresse nochmal ein, dann bekommst du einen neuen Code.',
+  'This page has expired. Enter your e-mail address again to get a new code.': 'Diese Seite ist abgelaufen. Gib deine E-Mail-Adresse noch einmal ein, dann bekommst du einen neuen Code.',
   'That code has expired. Ask for a new one: it only takes a moment.': 'Dieser Code ist abgelaufen. Fordere einen neuen an, das geht ganz schnell.',
   'This code was used already.': 'Dieser Code wurde schon benutzt.',
   'This address already has a board. Sign in instead.': 'Zu dieser Adresse gibt es schon ein Board. Melde dich stattdessen an.',
@@ -110,23 +110,23 @@ export const everywhere = {
   'Places found: {count}': 'Gefundene Stellen: {count}',
   'Nothing in the help has these words.': 'Nichts in der Hilfe enthält diese Wörter.',
   'See also: {parts}': 'Siehe auch: {parts}',
-  'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
+  'The help couldn’t be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   Sharing: 'Teilen',
   'Your lists': 'Deine Listen',
   'Rename {name}': '{name} umbenennen',
   'Delete {name}': '{name} löschen',
-  '{server} cannot prove that it runs an unchanged Tilee.': '{server} kann nicht nachweisen, dass dort ein unverändertes Tilee läuft.',
+  '{server} can’t prove that it runs an unchanged Tilee.': '{server} kann nicht nachweisen, dass dort ein unverändertes Tilee läuft.',
   'The builder is still working on this tile. You can share it when it is finished.':
     'Der Builder arbeitet noch an dieser Kachel. Du kannst sie teilen, wenn sie fertig ist.',
   'Nobody here has that handle. Ask them for it: it starts with @.': 'Diesen Benutzernamen hat hier niemand. Frag die Person danach: Er beginnt mit @.',
   "Can't load this page": 'Diese Seite lässt sich nicht laden',
   'Something went wrong': 'Da ist etwas schiefgelaufen',
-  'This page had to stop. Whatever was saved is still there.': 'Diese Seite musste anhalten. Was gespeichert wurde, ist noch da.',
+  'This page had to stop. Everything you saved is still there.': 'Diese Seite musste anhalten. Was gespeichert wurde, ist noch da.',
   '{title}, shared by {name}': '{title}, geteilt von {name}',
-  'Try again in a moment.': 'Versuch es gleich nochmal.',
+  'Try again in a moment.': 'Versuch es gleich noch einmal.',
   Today: 'Heute',
   'No AI yet': 'Noch keine KI',
-  'Your AI could not be woken. Try again in a moment.': 'Deine KI konnte nicht geweckt werden. Versuch es gleich nochmal.',
+  'Your AI couldn’t be woken. Try again in a moment.': 'Deine KI konnte nicht geweckt werden. Versuch es gleich noch einmal.',
   Undo: 'Rückgängig',
   Share: 'Teilen',
   Open: 'Öffnen',
@@ -134,13 +134,14 @@ export const everywhere = {
   'Enter key': 'Schlüssel eingeben',
   'Not entered yet: {list}': 'Noch nicht eingegeben: {list}',
   'Take it off my board': 'Von meinem Board nehmen',
-  'A routine is running already. Try again when it is done.': 'Es läuft schon eine Routine. Versuch es nochmal, wenn sie fertig ist.',
+  'A routine is running already. Try again when it is done.': 'Es läuft schon eine Routine. Versuch es noch einmal, wenn sie fertig ist.',
   'Put back#tile': 'Zurücklegen',
   Board: 'Board',
-  'Your AI went offline. Try again once it is back.': 'Deine KI ist offline gegangen. Versuch es nochmal, sobald sie wieder da ist.',
+  'Your AI went offline. Try again once it is back.': 'Deine KI ist offline gegangen. Versuch es noch einmal, sobald sie wieder da ist.',
   'Your AI is offline. You can restore once it is back.': 'Deine KI ist offline. Wiederherstellen geht, sobald sie wieder da ist.',
   'Loading the history…': 'Verlauf wird geladen …',
   '(no message)': '(ohne Beschreibung)',
+  'First version': 'Erste Fassung',
   'Confirm restore': 'Wiederherstellen bestätigen',
   '{time}, version {sha}': '{time}, Version {sha}',
   'Restore this version': 'Diese Version wiederherstellen',
@@ -152,14 +153,14 @@ export const everywhere = {
     'Diese Version erwartet ihre Daten in einer neueren Form (Version {version}, jetzt {now}). Sie zeigt deine aktuellen Daten vielleicht nicht richtig an.',
   'Take it over': 'Übernehmen',
   'Other files are still being read. Try again in a moment.': 'Es werden noch andere Dateien gelesen. Versuch es gleich noch einmal.',
-  'Your AI is offline, so your board cannot change now': 'Deine KI ist offline, deshalb kann sich dein Board jetzt nicht ändern',
+  'Your AI is offline, so your board can’t change now': 'Deine KI ist offline, deshalb kann sich dein Board jetzt nicht ändern',
   'On your board': 'Auf deinem Board',
   'Your AI is still being set up. Try again in a moment.': 'Deine KI wird noch eingerichtet. Versuch es gleich noch einmal.',
-  'Your AI couldn\'t be set up yet, so this has to wait. The person who runs this server has been told.':
+  'Your AI couldn’t be set up yet, so this has to wait. The person who runs this server knows about it.':
     'Deine KI konnte noch nicht eingerichtet werden, darum muss das warten. Die Person, die diesen Server betreibt, weiß Bescheid.',
-  'Your board waits for your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.':
+  'Nothing on your board can change until your own computer connects. Start it there, or keep your board here in {place}.':
     'Dein Board wartet auf deinen eigenen Computer, und bis dahin kann sich nichts darauf ändern. Starte es dort, oder behalte dein Board hier, unter {place}.',
-  'Your AI is offline. Try again once it is back.': 'Deine KI ist offline. Versuch es nochmal, sobald sie wieder da ist.',
+  'Your AI is offline. Try again once it is back.': 'Deine KI ist offline. Versuch es noch einmal, sobald sie wieder da ist.',
   'Your space for files and the database is full. Make room first.': 'Dein Platz für Dateien und Datenbank ist voll. Schaff zuerst Platz.',
   'Can\'t reach the server. Check your connection.': 'Der Server ist nicht erreichbar. Prüf deine Verbindung.',
   'Your AI is offline.': 'Deine KI ist offline.',
@@ -171,13 +172,13 @@ export const everywhere = {
   More: 'Mehr',
   'Push address': 'Push-Adresse',
   Gallery: 'Galerie',
-  'That was many searches in a short time. Wait a minute, then search again.': 'Das waren viele Suchen in kurzer Zeit. Warte eine Minute und such dann noch einmal.',
+  'That was a lot of searches in a short time. Wait a minute, then search again.': 'Das waren viele Suchen in kurzer Zeit. Warte eine Minute und such dann noch einmal.',
   'Search for 1 to 500 characters.': 'Such nach 1 bis 500 Zeichen.',
   Show: 'Anzeigen',
   'Change {name}: ': 'Ändere {name}: ',
   'This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.':
     'Dieser Look ist noch so, wie du ihn genommen hast. Wenn du seine Farben, seine Ecken oder seine Schrift geändert hast, kannst du deinen teilen.',
-  'This look has CSS, which is for your own board only, so it cannot be shared.': 'Dieser Look hat CSS, das nur für dein eigenes Board ist, deshalb lässt er sich nicht teilen.',
+  'This look has CSS, which is for your own board only, so it can’t be shared.': 'Dieser Look hat CSS, das nur für dein eigenes Board ist, deshalb lässt er sich nicht teilen.',
   'Added.': 'Hinzugefügt.',
   'Open my board': 'Mein Board öffnen',
   'Add to my board': 'Hinzufügen',
@@ -212,11 +213,11 @@ export const everywhere = {
   'Open {host}': '{host} öffnen',
   Checking: 'Wird geprüft',
   'Waiting for you to finish on {host}…': 'Warte, bis du auf {host} fertig bist …',
-  'The sign-in cannot go on: what came back cannot be used here. Try again.':
-    'Die Anmeldung kann nicht weitergehen: Was zurückkam, lässt sich hier nicht verwenden. Versuch es nochmal.',
-  'This browser cannot encrypt here: the page must be opened over https.':
+  'The sign-in can’t go on: what came back can’t be used here. Try again.':
+    'Die Anmeldung kann nicht weitergehen: Was zurückkam, lässt sich hier nicht verwenden. Versuch es noch einmal.',
+  'This browser can’t encrypt here: the page must be opened over https.':
     'Dieser Browser kann hier nicht verschlüsseln: Die Seite muss über https geöffnet sein.',
-  'This browser could not export the encryption key.': 'Dieser Browser konnte den Schlüssel zum Verschlüsseln nicht exportieren.',
+  'This browser couldn’t export the encryption key.': 'Dieser Browser konnte den Schlüssel zum Verschlüsseln nicht exportieren.',
   'Sign in again': 'Neu anmelden',
   'Settings, {entry}': 'Einstellungen, {entry}',
   'Board history': 'Verlauf des Boards',
@@ -241,20 +242,20 @@ export const everywhere = {
   'Web search and any page: a run that was steered could send what it can read anywhere.':
     'Websuche und jede Webseite: Ein manipulierter Lauf könnte alles, was er lesen kann, überallhin schicken.',
   '“{level}”': '„{level}“',
-  '{agent} cannot limit pages to your sites; it will search only.':
+  '{agent} can’t limit pages to your sites; it will search only.':
     '{agent} kann Webseiten nicht auf deine Websites beschränken; die Läufe suchen dann nur.',
-  '{agent} cannot limit pages to your sites; it will have no web tools.':
+  '{agent} can’t limit pages to your sites; it will have no web tools.':
     '{agent} kann Webseiten nicht auf deine Websites beschränken; die Läufe haben dann keine Web-Werkzeuge.',
-  '{agent} cannot be kept to searching; it will have no web tools.':
+  '{agent} can’t be kept to searching; it will have no web tools.':
     '{agent} lässt sich nicht aufs Suchen beschränken; die Läufe haben dann keine Web-Werkzeuge.',
-  '{agent} cannot open any page; it will search and open pages on your sites only.':
+  '{agent} can’t open any page; it will search and open pages on your sites only.':
     '{agent} kann nicht beliebige Webseiten öffnen; die Läufe suchen dann und öffnen nur Webseiten auf deinen Websites.',
-  '{agent} cannot open any page; it will search only.': '{agent} kann nicht beliebige Webseiten öffnen; die Läufe suchen dann nur.',
-  '{agent} cannot open any page; it will have no web tools.':
+  '{agent} can’t open any page; it will search only.': '{agent} kann nicht beliebige Webseiten öffnen; die Läufe suchen dann nur.',
+  '{agent} can’t open any page; it will have no web tools.':
     '{agent} kann nicht beliebige Webseiten öffnen; die Läufe haben dann keine Web-Werkzeuge.',
-  'The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.':
-    'Der Wert wird auf dieser Seite verschlüsselt. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
-  'These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.':
+  'This is encrypted on this page. The server can’t read it, and nobody can see it here again.':
+    'Das wird auf dieser Seite verschlüsselt. Der Server kann es nicht lesen, und niemand kann es hier noch einmal sehen.',
+  'Something is wrong with these instructions, so they can’t be switched on. Ask your builder to write them again.':
     'Diese Anweisungen haben nicht die Form, die Anweisungen für den Assistenten haben müssen, deshalb lassen sie sich nicht einschalten. Bitte deinen Builder, sie neu zu schreiben.',
   'This tile has no instructions for the assistant.': 'Diese Kachel hat keine Anweisungen für den Assistenten.',
   Read: 'Lesen',
@@ -265,7 +266,7 @@ export const everywhere = {
   'A board has at most 10 passkeys. Remove one to add another.': 'Ein Board hat höchstens 10 Passkeys. Entferne einen, um einen neuen hinzuzufügen.',
   'This server offers no passkeys now. Sign in with your password.': 'Dieser Server bietet gerade keine Passkeys an. Melde dich mit deinem Passwort an.',
   'Sign-ins': 'Anmeldungen',
-  "The other service doesn't answer right now. Try again in a while.": 'Der andere Dienst antwortet gerade nicht. Versuch es später nochmal.',
+  "The other service doesn't answer right now. Try again in a while.": 'Der andere Dienst antwortet gerade nicht. Versuch es später noch einmal.',
   'Download your tiles': 'Deine Kacheln herunterladen',
   'Off#internet level': 'Aus',
   'Search#internet level': 'Suchen',
@@ -276,13 +277,13 @@ export const everywhere = {
   'This routine wants to search the web.': 'Diese Routine möchte im Web suchen.',
   'This routine wants to open pages on your listed sites.': 'Diese Routine möchte Webseiten auf deinen eingetragenen Websites öffnen.',
   'This routine wants to open any page on the internet.': 'Diese Routine möchte beliebige Webseiten im Internet öffnen.',
-  '{agent} cannot switch its web search off, so its runs will not start at “off”: {choose}':
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”: {choose}':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: {choose}',
-  '{agent} cannot be kept to searching, so its runs will not start at “search”: {choose}':
+  '{agent} can’t be kept to searching, so its runs won’t start at “search”: {choose}':
     '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: {choose}',
-  '{agent} cannot limit pages to your sites, so its runs will not start at “sites”: {choose}':
+  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: {choose}':
     '{agent} kann Webseiten nicht auf deine Websites beschränken, deshalb starten die Läufe bei „Websites“ nicht: {choose}',
-  '{agent} cannot open any page, so its runs will not start at “open”: {choose}':
+  '{agent} can’t open any page, so its runs won’t start at “open”: {choose}':
     '{agent} kann nicht beliebige Webseiten öffnen, deshalb starten die Läufe bei „offen“ nicht: {choose}',
   '{list} or {last}': '{list} oder {last}',
   'choose another AI.': 'Wähle eine andere KI.',
@@ -314,30 +315,30 @@ export const everywhere = {
   'just now': 'gerade eben',
   Language: 'Sprache',
   'Wall mode': 'Wandmodus',
-  'This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.':
+  'This browser can’t keep the screen awake: switch off the automatic lock in the device’s own settings.':
     'Dieser Browser kann den Bildschirm nicht wach halten: Schalte die automatische Sperre in den Einstellungen des Geräts aus.',
   'Can\'t reach the server': 'Der Server ist nicht erreichbar',
   'Can\'t reach the server.': 'Der Server ist nicht erreichbar.',
-  'The server is restarting. Nothing was changed yet; it is tried again when it is back.':
+  'The server is restarting. Nothing has changed yet. It tries again when it is back.':
     'Der Server startet neu. Noch wurde nichts geändert; es wird erneut versucht, sobald er wieder da ist.',
   'Too many sign-ins were started. Wait 10 minutes, then try again.':
-    'Es wurden zu viele Anmeldungen gestartet. Warte 10 Minuten und versuch es dann nochmal.',
-  'This AI is not offered here.': 'Diese KI wird hier nicht angeboten.',
+    'Es wurden zu viele Anmeldungen gestartet. Warte 10 Minuten und versuch es dann noch einmal.',
+  'This AI isn’t offered here.': 'Diese KI wird hier nicht angeboten.',
   'Its program is being installed again after an update of this server. Try it again once it is there.':
     'Ihr Programm wird nach einem Update dieses Servers neu installiert. Versuch es noch einmal, sobald es da ist.',
-  'This sign-in has ended. Start it again.': 'Diese Anmeldung ist beendet. Starte sie nochmal.',
+  'This sign-in has ended. Start it again.': 'Diese Anmeldung ist beendet. Starte sie noch einmal.',
   'Too many connections were started. Wait 10 minutes, then try again.':
-    'Es wurden zu viele Verbindungen gestartet. Warte 10 Minuten und versuch es dann nochmal.',
+    'Es wurden zu viele Verbindungen gestartet. Warte 10 Minuten und versuch es dann noch einmal.',
   'This tile has no connect script now. Ask the builder to add one.':
     'Diese Kachel hat gerade kein Verbindungsskript. Bitte den Builder, eins hinzuzufügen.',
-  'This connection has ended. Start it again.': 'Diese Verbindung ist beendet. Starte sie nochmal.',
-  'Your AI is starting. Try again in a moment.': 'Deine KI startet gerade. Versuch es gleich nochmal.',
+  'This connection has ended. Start it again.': 'Diese Verbindung ist beendet. Starte sie noch einmal.',
+  'Your AI is starting. Try again in a moment.': 'Deine KI startet gerade. Versuch es gleich noch einmal.',
   'Only the owner can remove managers or delete this page account.': 'Nur der Inhaber kann Verwalter entfernen oder dieses Seitenkonto löschen.',
   'A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.':
     'Ein Provisioner meldet diesen Arbeitsbereich noch auf seiner Maschine. Als entfernt markieren lässt er sich erst, wenn seine Meldung ihn nicht mehr nennt.',
-  'This answer is not one the job takes. Pick another, then start it.': 'Diese Antwort nimmt der Job nicht an. Wähle eine andere und starte ihn dann.',
-  'Show the weather where I live': 'Zeig mir das Wetter bei mir zu Hause',
-  'A list of things to do this week': 'Eine To-do-Liste für diese Woche',
+  'This answer isn’t one the job takes. Pick another, then start it.': 'Diese Antwort nimmt der Job nicht an. Wähle eine andere und starte ihn dann.',
+  'A list of what’s in the freezer': 'Eine Liste, was im Gefrierfach liegt',
+  'Whose turn it is to bring cake': 'Wer mit Kuchen dran ist',
   'Make the colours warmer': 'Mach die Farben wärmer',
   'No mailbox is connected.': 'Es ist kein Postfach verbunden.',
   'Run it on your own computer': 'Auf deinem eigenen Computer laufen lassen',
@@ -347,7 +348,7 @@ export const everywhere = {
   'From {name}': 'Von {name}',
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
-  'This server sets this up itself: there is nothing to do here.': 'Dieser Server richtet das selbst ein: Hier gibt es nichts zu tun.',
+  'This server sets this up itself. You don’t have to do anything here.': 'Dieser Server richtet das selbst ein: Hier gibt es nichts zu tun.',
   'This account is suspended by the person who runs this server.': 'Dieses Konto wurde von der Person gesperrt, die diesen Server betreibt.',
   Remove: 'Entfernen',
   'Remove {title}': '{title} entfernen',
@@ -367,7 +368,7 @@ export const everywhere = {
   Connectors: 'Verbindungen',
   'Copy {what}': '{what} kopieren',
   Mailbox: 'Postfach',
-  'It could not be removed.': 'Es ließ sich nicht entfernen.',
+  'It couldn’t be removed.': 'Es ließ sich nicht entfernen.',
   'Update…': 'Aktualisieren …',
   'Update to version {n}…': 'Auf Version {n} aktualisieren …',
   New: 'Neu',
@@ -375,8 +376,8 @@ export const everywhere = {
   'Dismiss “{title}”': '„{title}“ ausblenden',
   'Have it repaired': 'Reparieren lassen',
   'Choose a look': 'Look wählen',
-  'Something is wrong with {title}. The notifications say what.': 'Mit {title} stimmt etwas nicht. Die Mitteilungen sagen, was.',
-  'Something is wrong. The notifications say what.': 'Etwas stimmt nicht. Die Mitteilungen sagen, was.',
+  'Something is wrong with {title}. Look in the notifications.': 'Bei {title} stimmt etwas nicht. Schau in die Mitteilungen.',
+  'Something is wrong. Look in the notifications.': 'Etwas stimmt nicht. Schau in die Mitteilungen.',
   'From the gallery shared with everyone, reviewed there, version {version}.':
     'Aus der Galerie, die mit allen geteilt wird, dort geprüft, Version {version}.',
   'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',
@@ -396,7 +397,7 @@ export const everywhere = {
   'None of them can be asked now.': 'Von ihnen kann gerade niemand gefragt werden.',
   'See the answers': 'Antworten ansehen',
   '“{text}”': '„{text}“',
-  'No more questions…': 'Keine Fragen mehr…',
+  'No more questions…': 'Keine Fragen mehr …',
   'Allow again': 'Wieder erlauben',
   '“{name}”': '„{name}“',
   'What “{title}” knows': 'Was „{title}“ weiß',

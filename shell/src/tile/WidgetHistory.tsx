@@ -221,7 +221,7 @@ function Versions({ name, title, online, history, error: loadError }: { name: st
 
   return (
     <section className="widget-history-part" ref={section} aria-labelledby="widget-history-built" data-testid="history-built">
-      <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>}>
+      <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. If you restore one, you get a new version with its files as they were. The data stays as it is.')}</p>}>
         <h3 className="settings-heading" id="widget-history-built">
           {t('How it is built')}
         </h3>

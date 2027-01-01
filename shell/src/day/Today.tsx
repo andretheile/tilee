@@ -276,7 +276,7 @@ function TodayUndo({ today, onUndo }: { today: Today; onUndo: () => void }) {
       {!hidden && error !== null && <span>{errorSentence(error)}</span>}
       {hidden && (
         <>
-          <span>{hidden.kind === 'later' ? t('Back tomorrow. Nothing changes in the tile.') : t('Hidden from Today.')}</span>
+          <span>{hidden.kind === 'later' ? t('Back tomorrow. The tile stays as it is.') : t('Hidden from Today.')}</span>
           <button type="button" className="link-button" onClick={onUndo} onPointerEnter={() => today.hold(true)} onPointerLeave={() => today.hold(false)}>
             {t('Undo')}
           </button>

@@ -80,7 +80,7 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
   if (settings.unavailable) {
     return (
       <p className="dialog-notice" role="status">
-        {tx('Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.', { address: <code>{address}</code> })}
+        {tx('Your handle, {address}, is a path of this board, so your account can’t have a page there. Everything else works as before.', { address: <code>{address}</code> })}
       </p>
     );
   }
@@ -88,7 +88,7 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
     <section className="settings-section">
       <SwitchRow
         label={t('Show my page')}
-        hint={t('Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.')}
+        hint={t('You decide who sees what in each tile’s share dialog. Tiles “On my page” are for everyone. People on your lists who are signed in see more.')}
         note={settings.enabled ? undefined : t('Your handle and your name become public.')}
         {...row}
       />

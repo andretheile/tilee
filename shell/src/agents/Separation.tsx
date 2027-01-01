@@ -119,7 +119,7 @@ export function SeparationSection({ name, agent, online, waking, available, anyC
             type="button"
             className="button button-small"
             disabled={!canStart}
-            title={!online ? t('Your AI is offline') : !available ? t('{agent} cannot run now', { agent: label }) : anyChecking ? t('Another check is going') : undefined}
+            title={!online ? t('Your AI is offline') : !available ? t('{agent} can’t run now', { agent: label }) : anyChecking ? t('Another check is going') : undefined}
             onClick={() => setConfirming(true)}
           >
             {isIncomplete(agent) ? t('Check again') : t('Check')}
@@ -134,7 +134,7 @@ export function SeparationSection({ name, agent, online, waking, available, anyC
       {checking && (
         <p className="separation-checking" role="status" data-testid="separation-checking">
           <SpinnerIcon size={12} />
-          <span>{t('Checking {agent}: two short runs, usually a minute or two. Messages you send meanwhile wait until it is done.', { agent: label })}</span>
+          <span>{t('Checking {agent}, which usually takes a minute or two. Messages you send meanwhile are answered after that.', { agent: label })}</span>
         </p>
       )}
 
@@ -163,7 +163,7 @@ function Confirm({ label, canStart, starting, waking, onStart, onCancel }: { lab
   return (
     <div className="separation-confirm" role="group" aria-label={t('Check {agent}', { agent: label })}>
       <p>
-        {t('A check runs two short runs of {agent}, one as the builder and one as the assistant, to confirm what it can reach. They use a little of your own model allowance.', { agent: label })}
+        {t('A check runs {agent} twice for a short time, once as the builder and once as the assistant, to see what it can reach. This uses a little of your plan.', { agent: label })}
       </p>
       <div className="separation-confirm-actions">
         <button type="button" className="button button-small button-primary" disabled={!canStart} data-waiting={starting && waking ? '' : undefined} onClick={onStart}>
@@ -240,14 +240,14 @@ function Notes({ label, agent, checkOffered }: { label: string; agent: AgentInfo
         <p className="separation-failed" role="alert">
           <AlertIcon size={12} />
           <span>
-            {t("Tell the administrator of this server. Until it is fixed, do not use {agent} for routines that read other people's text, such as mail or web pages.", { agent: label })}
+            {t("Tell the administrator of this server. Until it is fixed, don’t use {agent} for routines that read other people's text, such as mail or web pages.", { agent: label })}
           </span>
         </p>
       )}
       {/* A fact about this board, not a failure, and nothing to report. */}
       {notBuilt && (
         <p className="separation-not-built" data-testid="separation-not-built">
-          {t("{agent} is fine for chatting. Until this server keeps it from its own sign-in, do not use it for routines that read other people's text, such as mail or web pages.", { agent: label })}
+          {t("{agent} is fine for chatting. Until this server keeps it from its own sign-in, don’t use it for routines that read other people's text, such as mail or web pages.", { agent: label })}
         </p>
       )}
       {separation.problem && !checking && (

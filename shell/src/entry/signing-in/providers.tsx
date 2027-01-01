@@ -94,11 +94,11 @@ const FAILURES: Record<OidcCallbackFailure, (registration: Registration | null) 
       ? t('No board uses this sign-in yet. A new board starts with an invitation: open its link and continue with the service there. If you have a board here, sign in with your password and add the sign-in in {place}.', { place: settingsPlace('sign-ins') })
       : t('No board uses this sign-in yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
   oidc_suspended: () => t('This account is suspended by the person who runs this server.'),
-  oidc_taken: () => t('Another board uses this sign-in already, so it was not added.'),
+  oidc_taken: () => t('Another board uses this sign-in already, so it wasn’t added.'),
   oidc_exists: () => t('Your board has a sign-in with this service already.'),
   oidc_closed: () => t("No board uses this sign-in yet, and new boards can't be made on this server right now."),
   oidc_full: () => t("No board uses this sign-in yet, and there's no room for a new board on this server right now."),
-  oidc_stale: () => t('The other service did not ask you to sign in again. Sign out there, then confirm again.'),
+  oidc_stale: () => t('The other service didn’t ask you to sign in again. Sign out there, then confirm again.'),
 };
 
 let failureRead = false;

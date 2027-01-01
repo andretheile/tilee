@@ -70,7 +70,7 @@ export function TileAsks({ dataKey, title, asking, onAsking }: TileAsksProps) {
       )}
       {prepared[0] && (
         <button type="button" className="tile-ask-line" aria-haspopup="dialog" onClick={() => onAsking({ from: 'prepared', prepared: prepared[0]! })} data-testid="tile-ask-prepared">
-          <span className="tile-ask-line-text">{t('A question ready to send: {text}', { text: prepared[0].text })}</span>
+          <span className="tile-ask-line-text">{t('Ready to send: {text}', { text: prepared[0].text })}</span>
           <ChevronIcon size={12} />
         </button>
       )}

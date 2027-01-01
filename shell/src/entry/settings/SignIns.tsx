@@ -91,7 +91,7 @@ function IdentityRow({ identity, noPassword }: { identity: IdentityInfo; noPassw
       {!identity.available && (
         <p className="passkey-problem">
           <WarningIcon size={14} />
-          {t('This server no longer offers it: it does not sign you in.')}
+          {t('This server no longer offers it: it doesn’t sign you in.')}
         </p>
       )}
       {confirming && (

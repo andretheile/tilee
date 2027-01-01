@@ -56,7 +56,7 @@ function Reading({ asked }: { asked: FileReading }) {
             <p role="status">
               <SpinnerIcon size={13} /> {t('The tile reads “{file}”…', { file: quoted(asked.name) })}
             </p>
-            <p className="field-hint">{t('Nothing changes before you have seen it. You can close this: what it read then waits under the bell.')}</p>
+            <p className="field-hint">{t('Nothing changes until you have seen it. You can close this. You find the result in the bell.')}</p>
           </>
         ) : (
           <>

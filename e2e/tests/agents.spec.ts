@@ -71,7 +71,7 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   // The host is on screen before the link is opened, and the code to enter there.
   await expect(dialog.getByTestId('signin-host')).toHaveText('auth.openai.com');
   await expect(dialog.getByLabel('Code to enter')).toHaveText('WXYZ-1234');
-  await expect(dialog.getByText('Nothing comes back through this page')).toBeVisible();
+  await expect(dialog.getByText('When you’re done there, come back here.')).toBeVisible();
   await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
   const link = dialog.getByRole('link', { name: 'Open auth.openai.com' });
   await expect(link).toHaveAttribute('target', '_blank');
@@ -159,7 +159,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   const field = dialog.getByLabel('Code from claude.ai');
   await expect(field).toBeEnabled();
   // One sentence says where the code goes.
-  await expect(dialog.locator('.signin-where')).toHaveText(/encrypted here in your browser so that only your AI can read it/);
+  await expect(dialog.locator('.signin-where')).toHaveText(/Only your AI can read this code/);
 
   await field.fill('first-made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -437,14 +437,14 @@ for (const [size, viewport, touch] of [
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('href', ANTIGRAVITY_LINK);
     await expect(dialog.getByRole('link', { name: 'Open accounts.google.com' })).toHaveAttribute('rel', /noopener/);
     await expect(dialog.getByText("Paste the code that page shows")).toBeVisible();
-    await expect(dialog.getByTestId('signin-code-note')).toHaveText('Each link takes one code. If the code is not accepted, start again for a new link.');
+    await expect(dialog.getByTestId('signin-code-note')).toHaveText('Each link takes one code. If the code isn’t accepted, start again for a new link.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
     // A code that is not accepted ends this attempt: the dialog says why and offers to start again.
     const field = dialog.getByLabel('Code from antigravity.google');
     await field.fill('a wrong code');
     await dialog.getByRole('button', { name: 'Continue' }).click();
-    await expect(dialog.getByText('The sign-in did not finish')).toBeVisible();
+    await expect(dialog.getByText('The sign-in didn’t finish')).toBeVisible();
     await expect(dialog.getByTestId('signin-failed-note')).toHaveText('Each link takes one code: start again for a new link and a new code.');
     expect(runner.codes).toEqual(['a wrong code']);
     await dialog.getByRole('button', { name: 'Try again' }).click();
@@ -635,7 +635,7 @@ test('a login that ends within three days waits in the notices, and leads to the
   await expect(bell).toHaveAccessibleName('Notifications: 1 thing waits for you', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'signin');
   await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude ends soon');
-  await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+, so that the chat keeps working\.$/);
+  await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+ to keep using the chat\.$/);
   await notice.getByRole('button', { name: 'Sign in again' }).click();
   await startSignIn(page, 'Claude');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });

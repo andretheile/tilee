@@ -21,7 +21,7 @@ import { boardFiles, expect, test, type UserOptions, type World } from '../suppo
 const SHOTS = process.env.SHOTS_DIR;
 const WIDE = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
-const PROMPT = 'Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.';
+const PROMPT = 'Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -236,7 +236,7 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order; today’s order ends.');
+  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order, so today’s order ends.');
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -282,7 +282,7 @@ test('with routines already there it marks one of them instead; the panel moves 
   await window.getByRole('button', { name: 'Edit Evening' }).click();
   const mark = window.getByRole('switch', { name: 'Arranges your board' });
   await expect(mark).not.toBeChecked();
-  await expect(await openHint(window, 'Arranges your board')).toHaveText('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.');
+  await expect(await openHint(window, 'Arranges your board')).toHaveText('It also puts your tiles in the order of what matters today. Only one routine can arrange your board, so this switches it off in the other one.');
   await page.keyboard.press('Escape');
   await mark.click({ force: true });
   await window.getByRole('button', { name: 'Save' }).click();

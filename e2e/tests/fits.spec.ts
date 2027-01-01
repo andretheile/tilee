@@ -127,10 +127,10 @@ test('a proposal can be turned down, a rule switched off and deleted, and hostil
   // Switched off, it says so and nothing of a result.
   await row.locator('label.switch').click();
   await expect(row.getByRole('switch')).not.toBeChecked();
-  await expect(row.getByTestId('rule-result')).toHaveText('Switched off: it is not checked.');
+  await expect(row.getByTestId('rule-result')).toHaveText('Switched off: it isn’t checked.');
   const question = row.getByRole('group', { name: 'Delete Every match has a title?' });
   await row.getByRole('button', { name: 'Delete Every match has a title' }).dblclick();
-  await expect(question).toContainText('This cannot be undone. To stop it for a while, switch it off.');
+  await expect(question).toContainText('This can’t be undone. To stop it for a while, switch it off.');
   await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(1);

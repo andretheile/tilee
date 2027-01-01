@@ -85,9 +85,9 @@ export function proposalError(error: unknown): string {
     case 'invalid_credit':
       return t('A name to be credited by is a name as you write it, at most 60 characters: no handle, no mail address, no address of a site.');
     case 'rate_limited':
-      return t('That was many tries in a short time. Wait a while, then try again.');
+      return t('You’ve tried that many times in a short while. Wait a bit, then try again.');
     case 'entry_removed':
-      return t('An administrator removed this entry from the gallery here, so it cannot be shared with everyone.');
+      return t('An administrator removed this entry from the gallery here, so it can’t be shared with everyone.');
     case 'changed':
       return t('You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.');
     case 'proposal_sending':

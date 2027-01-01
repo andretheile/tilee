@@ -67,7 +67,7 @@ export function usePurpose({ id, project }: LibraryEntryFull): Purpose {
       setFault(
         failure.code === 'purpose_required'
           ? { lang: 'en', text: t('Say in English what the project is for.') }
-          : { lang: failure.details.field === 'de' ? 'de' : 'en', text: t('At most {n} characters, and none that do not show or that change the direction of text.', { n: GALLERY_PROJECT_PURPOSE_MAX }) },
+          : { lang: failure.details.field === 'de' ? 'de' : 'en', text: t('At most {n} characters, and none that don’t show or that change the direction of text.', { n: GALLERY_PROJECT_PURPOSE_MAX }) },
       );
       return true;
     },
@@ -81,7 +81,7 @@ export function PurposeFields({ purpose, project: { name } }: { purpose: Purpose
         purpose={purpose}
         lang="en"
         label={t('What the project {name} is for, in English', { name })}
-        hint={t('In English: everyone who takes this tile reads it before they say yes to the project. The project’s own sentence may be in another language.')}
+        hint={t('In English. Everyone who takes this tile reads it before they allow the project. The project’s own sentence may be in another language.')}
       />
       <PurposeField purpose={purpose} lang="de" label={t('What the project {name} is for, in German (optional)', { name })} />
     </div>

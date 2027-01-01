@@ -41,7 +41,7 @@ export function MissingTile({ name, board, at }: Props) {
       name={name}
       at={withoutSizes(at)}
       title={name}
-      label={t('{name}: cannot be shown', { name })}
+      label={t('{name}: can’t be shown', { name })}
       state="error"
       data={{ 'data-missing': missing ? '' : undefined }}
       mark={tileWrong(board, name, started, false) || at.folderCover?.wrong === true}
@@ -89,14 +89,14 @@ export function NotSharedTile({ name, board, at }: Props) {
         <span className="tile-notice-icon">
           <LockIcon size={15} />
         </span>
-        <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile is not shared with you')}</p>
-        <p className="tile-notice-text">{ended ? endedText(ended) : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
+        <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile isn’t shared with you')}</p>
+        <p className="tile-notice-text">{ended ? endedText(ended) : t('Somebody else’s tile was here. They may have stopped sharing it.')}</p>
         {removes && (
           <button
             type="button"
             className="button"
             disabled={busy || !possible}
-            title={possible ? undefined : t('Your AI is offline, so your board cannot change now')}
+            title={possible ? undefined : t('Your AI is offline, so your board can’t change now')}
             onClick={() => {
               setBusy(true);
               // The board says itself when it could not be written.

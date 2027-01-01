@@ -77,7 +77,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   agents: {
     icon: AgentIcon,
-    lead: () => t("You sign in with your own account on the vendor's own site: this board never sees your password."),
+    lead: () => t('You sign in with your own account on the vendor’s own site. This board never sees your password.'),
     words: () => t('AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search'),
   },
   models: {
@@ -97,7 +97,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
     icon: ClockIcon,
     // The time zone the routines' times are in, once the routines are known.
     lead: () => {
-      const lead = t('Prompts your assistant runs by itself on a schedule. Their answers appear in the assistant’s conversation.');
+      const lead = t('Prompts that your assistant runs on a schedule. The answers appear in the assistant’s conversation.');
       const zone = kept('GET /api/routines').get().value?.timezone;
       return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
     },
@@ -114,7 +114,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   // Rules in plain words that the hub checks by itself, without AI (rules/fits.ts).
   fits: {
     icon: FitsIcon,
-    lead: (here) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.', { app: here.board?.appName ?? '' }),
+    lead: (here) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something doesn’t fit.', { app: here.board?.appName ?? '' }),
     words: () => t('rule rules check watch warn conflict missing clash plan plans#search'),
   },
   // The tiles' instructions for the assistant (playbooks), each followed or switched off.
@@ -126,42 +126,42 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   // The channels through which the hub reaches the person outside the board.
   channels: {
     icon: SendIcon,
-    lead: () => t('Besides the board, your assistant can reach you here. Only this is ever sent: the answers to what you write from there, the results of the routines you choose in the routines panel, questions from people you share tiles with, and what the assistant sends on purpose, where you allow it below.'),
+    lead: () => t('Besides the board, your assistant can reach you here. It only sends the answers to what you write from there, the results of the routines you choose, questions from people you share tiles with, and what the assistant wants to tell you, if you allow it below.'),
     words: () => t('Telegram mail email messages push alerts reminder remind phone device#search'),
   },
   secrets: {
     icon: KeyIcon,
-    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.')}`,
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('This is encrypted on this page. The server can’t read it, and nobody can see it here again.')}`,
     words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
   mailbox: {
     icon: MailIcon,
     lead: () =>
-      `${t('Your mail, for your assistant and its routines to read. Only read: nothing is sent, moved or deleted.')} ${t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('internet') })} ${t('For your calendar, put the Calendar tile from the gallery on your board.')}`,
+      `${t('Your mail, for your assistant and its routines to read. They can only read. Nothing is sent, moved or deleted.')} ${t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('internet') })} ${t('For your calendar, put the Calendar tile from the gallery on your board.')}`,
     words: () => t('mail email inbox IMAP Gmail Outlook calendar#search'),
   },
   database: {
     icon: DatabaseIcon,
-    lead: () => `${t('What is kept for you over time, for tiles to ask questions of. Scripts and your AI fill it; tiles only read it, through the queries they declare.')} ${t('The number of rows is the database’s own estimate.')}`,
+    lead: () => `${t('Data that is kept for you over time and that tiles can read. Scripts and your AI fill it. Tiles can only read it.')} ${t('The number of rows is the database’s own estimate.')}`,
     words: () => t('tables SQL storage space queries#search'),
   },
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
     icon: FileIcon,
-    lead: () => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(kept('GET /api/projects').get().value?.slots ?? 4) }),
+    lead: () => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed until you allow it here. You can have up to {n} projects.', { n: String(kept('GET /api/projects').get().value?.slots ?? 4) }),
     words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
   sources: {
     icon: PushIcon,
-    lead: () => t('A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can do that and nothing else: it reads nothing, and it replaces only what it published itself.'),
+    lead: () => t('A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can only do that. It can’t read anything, and it replaces only what it published itself.'),
     words: () => t('repository sites push deploy#search'),
   },
   // A computer of the person's at home that runs the scripts of the tiles they allow there.
   connectors: {
     icon: PlugIcon,
-    lead: () => t('A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.'),
+    lead: () => t('A connector is a small program on a computer in your home, such as a Raspberry Pi. It runs the scripts of the tiles you allow there. Only the connector reaches your home network, for example a smart plug, and it runs nothing of a tile until you allow that tile on your board.'),
     words: () => t('home network smart home plug Raspberry Pi local device#search'),
   },
   page: {
@@ -181,13 +181,13 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   // Each answer to a tile that knows its people, to change at any time.
   people: {
     icon: UsersIcon,
-    lead: () => t('A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.'),
+    lead: () => t('When a tile wants to know the people it is shared with, it asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile saved while it showed your name stays there even if you change your mind.'),
     words: () => t('privacy shown name question ask stop#search'),
   },
   // The AI models of the server: on which computers, paid ones, and who may use which.
   'server-ai': {
     icon: PlugIcon,
-    lead: () => t('AI models that this server has for the people here, who then need no subscription of their own: on computers of yours, or paid ones with your key. You say who may use which. One on a computer answers one question after another.'),
+    lead: () => t('AI models for the people on this server, who then need no subscription of their own. They run on computers of yours, or you pay for them with your key. You decide who may use which. One on a computer answers one question after another.'),
     words: () => t('admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search'),
   },
   // Every account on the hub, with deleting one.
@@ -212,7 +212,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   account: { icon: UserIcon },
   name: {
     icon: UserIcon,
-    lead: () => t('What other people see with what you share. Your handle stays as it is.'),
+    lead: () => t('What other people see when you share something. Your handle stays as it is.'),
     words: () => t('rename called display name#search'),
   },
   // Found by its name in the other language too: whoever has the wrong one looks for that.
@@ -226,7 +226,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   'sign-out': {
     icon: SignOutIcon,
-    lead: () => t('Signs you out in this browser. Your board and your routines go on, and your other devices stay signed in.'),
+    lead: () => t('Signs you out in this browser. Your board and your routines keep running, and your other devices stay signed in.'),
     words: () => t('log out logout log off sign off leave switch account#search'),
   },
   download: {
@@ -243,14 +243,14 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   address: {
     icon: MailIcon,
-    lead: (here) => t('Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.', { app: here.board?.appName ?? '' }),
+    lead: (here) => t('With one, you can sign in and set a new password yourself if you forget yours. Other people on {app} never see it.', { app: here.board?.appName ?? '' }),
     words: () => t('mail email password change forgotten code login#search'),
   },
   password: {
     icon: KeyIcon,
     lead: () =>
       account.get().value?.noPassword
-        ? t('Your board has no password so far. With one you can sign in without the other service too. Your passkeys and sign-ins stay.')
+        ? t('Your board has no password yet. With one, you can also sign in without the other service. Your passkeys and sign-ins stay.')
         : t('A new password signs you out everywhere but here. Your passkeys and your sign-ins with other services stay. They go only when you set a new password after “Forgot your password?” on the sign-in page.'),
     words: () => t('change new password security#search'),
   },
@@ -265,8 +265,8 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
     icon: LinkIcon,
     lead: () =>
       account.get().value?.noPassword
-        ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
-        : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.'),
+        ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when. This board only keeps which service it is and the ID it gives you.')
+        : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when. This board only keeps which service it is and the ID it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
   },
   // Server mode, where the administrator let them in (MCP): AI apps of the person's own, such as

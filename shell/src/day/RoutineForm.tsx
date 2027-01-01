@@ -127,17 +127,17 @@ export function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, 
       <OfTile routine={routine} widgets={widgets} taken={taken} draft={draft} onChange={change} />
       <InternetField internet={draft.internet} routineLevel={routineLevel} levelNote={levelNote} onChange={(internet) => change({ internet })} />
 
-      <SwitchRow label={t('Only tell me when there is something to say')} hint={t('An answer of “NOTHING” leaves no message.')} checked={draft.quiet} onChange={(quiet) => change({ quiet })} />
+      <SwitchRow label={t('Only tell me when there is something to say')} hint={t('If it answers “NOTHING”, you get no message.')} checked={draft.quiet} onChange={(quiet) => change({ quiet })} />
       <SwitchRow
         label={t('Arranges your board')}
-        hint={t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}
+        hint={t('It also puts your tiles in the order of what matters today. Only one routine can arrange your board, so this switches it off in the other one.')}
         checked={draft.arranges}
         onChange={(arranges) => change({ arranges })}
       />
       {!draft.widget && (
         <SwitchRow
           label={t('Goes through the notes')}
-          hint={t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}
+          hint={t('It looks through your assistant’s notes for things that disagree, are over or appear twice. It changes nothing. You find the results under “To check”. Only one routine can do this, so this switches it off in the other one.')}
           checked={draft.tidies}
           onChange={(tidies) => change({ tidies })}
         />
@@ -163,7 +163,7 @@ export function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, 
 
 function PromptField({ prompt, onChange }: { prompt: string; onChange: (prompt: string) => void }) {
   return (
-    <Field label={t('What the assistant does')} hint={t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}>
+    <Field label={t('What the assistant does')} hint={t('The assistant reads your data and may change it and what is in Today. It never changes your tiles.')}>
       {(id) => (
         <>
           <textarea
@@ -189,7 +189,7 @@ type OfTileProps = Pick<RoutineFormProps, 'routine' | 'widgets' | 'taken'> & { d
 function OfTile({ routine, widgets, taken, draft: { widget, onEvent, maxEventRuns }, onChange }: OfTileProps) {
   return (
     <>
-      <Field label={t('Keeps a tile current')} hint={t('Its tile then says it is kept current by this routine, and refreshing the tile runs it.')}>
+      <Field label={t('Keeps a tile current')} hint={t('The tile then says that this routine keeps it current. Refreshing the tile runs the routine.')}>
         {(id) => (
           <select id={id} className="input" value={widget} onChange={(e) => onChange({ widget: e.target.value })}>
             <option value="">{t('No tile of its own')}</option>

@@ -38,7 +38,7 @@ export function AddMenu({ board, onHub, hasBuilder, place, putBack }: AddMenuPro
   // What opens after the menu gives the focus back to the "+", not to the menu that is gone.
   const back = useCallback(() => button.current?.focus(), []);
   const entries: MenuEntry[] = [
-    { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles and looks to take, and ideas to ask for') },
+    { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Ready-made tiles, looks and ideas') },
     ...(hasBuilder
       ? [
           {
@@ -62,7 +62,7 @@ export function AddMenu({ board, onHub, hasBuilder, place, putBack }: AddMenuPro
             key: 'taken-off',
             label: t('Taken off the board'),
             icon: <RemoveIcon size={14} />,
-            title: t('Your tiles that are not on the board now'),
+            title: t('Your tiles that aren’t on the board now'),
             onSelect: () => {
               back();
               setListing(true);

@@ -96,7 +96,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
             icon: <ArrangeIcon size={14} />,
             rare: true,
             disabled: !online,
-            title: !online ? t('Your AI is offline, so the board cannot be rearranged now') : inColumn ? t('Move tiles up and down') : t('Move and resize tiles'),
+            title: !online ? t('Your AI is offline, so the board can’t be rearranged now') : inColumn ? t('Move tiles up and down') : t('Move and resize tiles'),
             run: arrangement.start,
           },
         ]
@@ -110,7 +110,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
             label: t('Take off the board'),
             icon: <RemoveIcon size={14} />,
             disabled: !online,
-            title: online ? t('Nothing in it is deleted; + brings it back') : t('Your AI is offline, so your board cannot change now'),
+            title: online ? t('Nothing in it is deleted. + brings it back.') : t('Your AI is offline, so your board can’t change now'),
             run: () => takeOff(tile),
           },
         ]

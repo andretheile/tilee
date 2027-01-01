@@ -57,24 +57,24 @@ export function ServerAiSettings() {
 function trouble(why: Trouble): string {
   switch (why) {
     case 'fetch':
-      return t('It cannot fetch the model at the moment and tries again in a few minutes. Is it online?');
+      return t('It can’t download the model at the moment and tries again in a few minutes. Is it online?');
     case 'disk':
-      return t('It has no room for the model on its disk. Make some, and start the program there again.');
+      return t('Its disk has no room for the model. Free some space and start the program there again.');
     case 'start':
-      return t('The model does not start there. The window of the program on that computer says more.');
+      return t('The model doesn’t start there. The program’s window on that computer says more.');
   }
 }
 
 /** What a computer does that does not answer now, in a sentence. `isKnown`: it has answered before. */
 function doing({ there, does }: Computer, isKnown: boolean): string | null {
-  if (!there && (does || isKnown)) return t('It is switched off, asleep or not connected. The AI is there again as soon as it is.');
+  if (!there && (does || isKnown)) return t('It is switched off, asleep or not connected. The AI is back as soon as it is.');
   switch (does?.is) {
     case undefined:
-      return t('It has connected and gets ready. When this takes longer than a few minutes, the window of the program there says why.');
+      return t('It is connected and getting ready. If this takes longer than a few minutes, the program’s window there says why.');
     case 'fetching':
-      return t('It fetches the model {model}: {percent} %.', { model: modelTitle(does.model), percent: formatNumber(does.percent) });
+      return t('It is downloading the model {model}: {percent} %.', { model: modelTitle(does.model), percent: formatNumber(does.percent) });
     case 'starting':
-      return t('It loads the model {model}.', { model: modelTitle(does.model) });
+      return t('It is loading the model {model}.', { model: modelTitle(does.model) });
     case 'serving':
       return null;
     case 'failing':
@@ -104,7 +104,7 @@ function whoReads(on: ServerModel['on']): string {
     case 'server':
       return t('It was set up with the server itself, and is changed there.');
     case 'computer':
-      return t('Whoever has this computer can read what people write to its AI.');
+      return t('Anyone who uses this computer can read what people write to its AI.');
     case 'provider':
       return t('What people write goes to OpenRouter and to {maker}. OpenRouter allows adults only.', { maker: on.maker });
   }
@@ -171,8 +171,8 @@ function ModelRow({ model: { id: number, model, title: given, on, forChosen, peo
             {on.is !== 'server' && (
               <Removal what={on.is === 'computer' ? t('Disconnect') : t('Remove this model')} busy={busy === 'remove'} onRemove={() => void run(async () => models.put(await ask('DELETE /api/admin/models/{id}', { id })), 'remove')}>
                 {on.is === 'computer'
-                  ? t('Whoever uses this model has to choose another one from now on. A new line connects the computer again.')
-                  : t('Whoever uses this model has to choose another one from now on.')}
+                  ? t('Anyone using this model will have to choose another one. A new line connects the computer again.')
+                  : t('Anyone using this model will have to choose another one.')}
               </Removal>
             )}
             {error && (

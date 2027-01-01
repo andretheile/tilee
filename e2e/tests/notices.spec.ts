@@ -64,7 +64,7 @@ test('the bell stands beside the + at rest; its dot and its name say nothing, th
   // Something New: the dot in the accent, no number.
   await shareFromTheo(world, server);
   await expect(bell(page)).toHaveAttribute('data-dot', 'waits', { timeout: 10_000 });
-  await expect(bell(page)).toHaveAccessibleName('Notifications: something waits for you');
+  await expect(bell(page)).toHaveAccessibleName('Notifications: something needs your answer');
   const dot = page.getByTestId('notices-dot');
   await expect(dot).toHaveText('');
   expect(await dot.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await colourOf(page, '--board-accent'));
@@ -82,7 +82,7 @@ test('an account with nothing going on: the panel says so in one sentence', asyn
   await page.goto('/');
   const panel = await openNotices(page);
   await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Notifications');
-  await expect(panel.getByTestId('notices-empty')).toHaveText('Nothing new. Nothing waits for you.');
+  await expect(panel.getByTestId('notices-empty')).toHaveText('There’s nothing you need to do.');
   await expect(panel.locator('section.notices-group')).toHaveCount(0);
   await expect(panel.getByTestId('notices-clear')).toHaveCount(0);
 });
@@ -272,8 +272,8 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   await expect(broken.locator('.notice-sentence')).toHaveText('A file of it is broken.');
   await expect(broken.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   // The look: what the person sees, and where to choose one.
-  const look = problems.locator('.notice').filter({ hasText: 'look could not be read' });
-  await expect(look.locator('.notice-title')).toHaveText('Your board’s look could not be read');
+  const look = problems.locator('.notice').filter({ hasText: 'look couldn’t be read' });
+  await expect(look.locator('.notice-title')).toHaveText('Your board’s look couldn’t be read');
   await expect(look.locator('.notice-sentence')).toHaveText('It shows the standard look until you choose one in Settings, Look.');
   await expect(look.locator('.notice-action')).toHaveText('Choose a look');
   // The folder Extra takes its cover tile's name: the tile is named once.
@@ -301,7 +301,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   await runner.edit({ ...troubled(), 'board.json': '{ "version": 1, "pinned": [' });
   await page.goto('/');
   panel = await openNotices(page);
-  const board = panel.locator('.notice').filter({ hasText: 'Your board could not be read' });
+  const board = panel.locator('.notice').filter({ hasText: 'Your board couldn’t be read' });
   await expect(board.locator('.notice-sentence')).toHaveText('It shows no tiles until it is fixed.', { timeout: 10_000 });
   await expect(board.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   await expect(panel).not.toContainText('board.json');
@@ -451,7 +451,7 @@ test.describe('with terms of use and an administrator', () => {
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Problems']);
       entry = noticeOf(panel, 'workspace-offline');
       await expect(entry.locator('.notice-title')).toHaveText('Your AI is offline');
-      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works; scripts, answers and restores wait until it is back.');
+      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works. Scripts, answers and restores have to wait until it is back.');
       await expect(entry.locator('.notice-dot')).not.toHaveAttribute('data-dot', /.*/);
       await page.keyboard.press('Escape');
       await expect(bell(page)).not.toHaveAttribute('data-dot', /.*/);

@@ -55,8 +55,8 @@ export const sharingNotices: WordsOf<Kind> = {
     also: { label: t('Not now'), stays: true, run: () => settleWish(wish.id, 'declined') },
   }),
   built: ({ tile }, { board }) => ({
-    title: t('The new version of {tile} waits for your yes', { tile: tileTitle(board, tile) }),
-    sentence: t('Only you have it. The others still have the one before.'),
+    title: t('Give the others the new version of {tile}?', { tile: tileTitle(board, tile) }),
+    sentence: t('Only you have it. The others still have the previous one.'),
     action: { label: t('Look at it'), run: () => showTile(board, tile.widget) },
   }),
   'wish-in': ({ wish, tile }, { board }) => ({
@@ -69,7 +69,7 @@ export const sharingNotices: WordsOf<Kind> = {
   }),
   'shown-notes': ({ owner, pages }, { opens }) => ({
     title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: pages }),
-    sentence: t('From what their assistant knows. You can only look, and stop any time.'),
+    sentence: t('From what their assistant knows. You can only read it, and you can stop any time.'),
     action: {
       label: t('Look#notes'),
       stays: true,
@@ -85,7 +85,7 @@ export const sharingNotices: WordsOf<Kind> = {
     const from = t('From @{address}.', { address: offer.owner.handle });
     return {
       title: t('{name} offers you “{title}”', { name: offer.owner.name, title: sharedTitle(offer.title) }),
-      sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} cannot prove that it runs an unchanged Tilee.', { server: offer.server.name })}` : from,
+      sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} can’t prove that it runs an unchanged Tilee.', { server: offer.server.name })}` : from,
       action: { label: t('Look at it'), run: () => goTo('/shared', `[data-offer="${CSS.escape(offer.ref)}"]`) },
     };
   },

@@ -78,7 +78,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await bob.page.goto('/');
   await expect(bob.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await expect(bob.page.locator(pinned(ref))).toHaveAttribute('data-state', 'not-shared');
-  await expect(bob.page.locator(pinned(ref))).toContainText('This tile is not shared with you');
+  await expect(bob.page.locator(pinned(ref))).toContainText('This tile isn’t shared with you');
   // Never its reference, which is a name for machines.
   await expect(bob.page.locator(pinned(ref))).not.toContainText(ref);
   await markPage(bob.page);

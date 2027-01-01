@@ -80,7 +80,7 @@ test('nobody shares with a server that runs a changed Tilee, or that has another
     await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   };
   await share(changed);
-  await expect(dialog.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those cannot share with others.');
+  await expect(dialog.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those can’t share with others.');
   await expect(dialog.getByTestId('far-confirm')).toHaveCount(0);
 
   await share(rekeyed);
@@ -122,5 +122,5 @@ test('more offers than anybody asked for do not fill the page, and a tile whose 
   await mira.page.goto('/');
   const tile: Locator = mira.page.locator(pinned(ref));
   await expect(tile).toContainText('“Gift 1” from Eve is not here at the moment');
-  await expect(tile).toContainText('It is on another server, which has not sent it. It comes back by itself.');
+  await expect(tile).toContainText('It is on another server, which hasn’t sent it. It comes back by itself.');
 });

@@ -232,7 +232,7 @@ for (const lang of ['en', 'de'] as const) {
     await expect(shown.locator('body')).toContainText('my own line');
     await expect(shown.locator('body')).toContainText('version 2');
     await expect(shown.locator('#v')).toHaveText('count 7');
-    await expect(own).toContainText(say(lang, 'It shows made-up data here. Nothing you press in it here is kept.'));
+    await expect(own).toContainText(say(lang, 'It shows made-up data here. Nothing you press here is saved.'));
     await expect(dialog.getByTestId('update-edited')).toHaveCount(0);
     await shots(page, `dialog-both-${lang}`);
 
@@ -265,7 +265,7 @@ test('where the changes and the new version do not go together, the builder comb
   await page.getByRole('menuitem', { name: 'Update to version 2…' }).click();
   const dialog = page.getByTestId('tile-update');
   const own = dialog.getByTestId('update-own');
-  await expect(own).toContainText('Your changes to this tile and the new version do not go together by themselves. Your builder can combine them.');
+  await expect(own).toContainText('Your changes to this tile and the new version don’t fit together by themselves. Your builder can combine them.');
   // There is nothing to say yes to yet.
   await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId('update-changes')).toHaveCount(0);

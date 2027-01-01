@@ -36,7 +36,7 @@ export function CopyView({ offer, title, changed, working, folded, onFix, change
       {changed && (
         <p className="panel-notice" data-tone="muted" role="status">
           <AlertIcon size={14} />
-          <span>{t('The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.')}</span>
+          <span>{t('The copy has changed since you saw it. This is the current one. Look at it again before you offer it.')}</span>
         </p>
       )}
       {changes ? <Changes changes={changes} /> : folded ? <FoldedCard offer={offer} title={title} /> : <CopyCard offer={offer} title={title} />}
@@ -51,7 +51,7 @@ export function CopyView({ offer, title, changed, working, folded, onFix, change
         <div className="offer-warnings">
           <p className="copy-subhead">{t('Worth a look')}</p>
           <ProblemList problems={warnings} />
-          <p className="share-hint">{t('These stop nothing: you can offer it as it is.')}</p>
+          <p className="share-hint">{t('You can offer it with these. They are only hints.')}</p>
         </div>
       )}
       <details className="copy-files" data-testid="copy-files">
@@ -109,7 +109,7 @@ function OfferProject({ project }: { project: EntryProjectView }) {
   return (
     <div className="offer-project" data-testid="offer-project">
       <p className="field-hint">
-        {t('It goes with your project {name}, as you have it now: whoever takes the tile is shown this, and on their yes it is set up for them.', { name: project.name })}
+        {t('It comes with your project {name}, as you have it now. Anyone who takes the tile sees this, and if they agree, it is set up for them.', { name: project.name })}
       </p>
       <MainPackage p={project} />
       <p className="field-hint">{t('Packages from PyPI, each checked against its hash: {n} in all', { n: String(project.packages.length) })}</p>
@@ -126,7 +126,7 @@ function Problems({ problems, working, onFix }: { problems: readonly LibraryProb
     <div className="offer-problems" data-testid="copy-problems">
       <p className="copy-subhead">{t('What has to change first')}</p>
       <ProblemList problems={problems} />
-      <p className="share-hint">{t('Nobody can wave these through: the builder changes the copy, and you look at it again.')}</p>
+      <p className="share-hint">{t('These have to be fixed first. The builder changes the copy, then you check it again.')}</p>
       <ChangeTheCopy working={working} onAsk={onFix} />
     </div>
   );

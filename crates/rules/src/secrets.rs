@@ -33,7 +33,7 @@ pub enum NoSecretName {
     Form,
     #[error("The name of a key may not start with {0}: such a name could change how the server's tools run.")]
     Prefix(&'static str),
-    #[error("{0} cannot be the name of a key: it would change how the server's tools run.")]
+    #[error("{0} can’t be the name of a key: it would change how the server's tools run.")]
     Reserved(&'static str),
 }
 
@@ -70,7 +70,7 @@ mod tests {
         }
         assert_eq!(named("LD_PRELOAD"), Err(NoSecretName::Prefix("LD_")));
         assert_eq!(named("BOARD_TOKEN").unwrap_err().to_string(), "The name of a key may not start with BOARD_: such a name could change how the server's tools run.");
-        assert_eq!(named("PATH").unwrap_err().to_string(), "PATH cannot be the name of a key: it would change how the server's tools run.");
+        assert_eq!(named("PATH").unwrap_err().to_string(), "PATH can’t be the name of a key: it would change how the server's tools run.");
         assert!(serde_json::from_str::<SecretName>(r#""PATH""#).is_err());
     }
 }

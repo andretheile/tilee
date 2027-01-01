@@ -308,7 +308,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         const boss = await admin.newPage();
         await boss.goto('/');
         const told = noticeOf(await openNotices(boss), 'admin-terms');
-        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
+        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person hasn’t|people haven’t) accepted the terms of use$/);
         // Its button opens Accounts, where the list is, under every account.
         await told.getByRole('button', { name: 'Open Accounts' }).click();
         const list = boss.getByRole('dialog', { name: 'Accounts' }).getByTestId('terms-missing');

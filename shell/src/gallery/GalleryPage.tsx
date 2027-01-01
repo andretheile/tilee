@@ -163,7 +163,7 @@ function useListed(q: string) {
 
 /** The search's own sentences: a request too long, or too many searches. */
 function searchError(error: unknown): string {
-  if (error instanceof HubError && error.code === 'rate_limited') return t('That was many searches in a short time. Wait a minute, then search again.');
+  if (error instanceof HubError && error.code === 'rate_limited') return t('That was a lot of searches in a short time. Wait a minute, then search again.');
   if (error instanceof HubError && error.code === 'invalid_query') return t('Search for 1 to 500 characters.');
   return errorSentence(error);
 }

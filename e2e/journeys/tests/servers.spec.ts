@@ -73,7 +73,7 @@ test('somebody else at a server’s old name gets nothing before an operator has
   await eve.ask('builder', 'I need a list for shopping', 'builds-a-list.sh');
   await eve.closeChat();
   await eve.offer('todo', 'Todo', mira);
-  await expect((await eve.sharing('todo', 'Todo')).locator('.share-person-row')).toContainText('Their server has yet to hear of it');
+  await expect((await eve.sharing('todo', 'Todo')).locator('.share-person-row')).toContainText('Their server hasn’t heard about it yet');
   await mira.page.goto(`${north.url}/shared`);
   await expect(mira.page.getByRole('heading', { name: 'Shared with me' })).toBeVisible();
   await expect(mira.page.getByRole('region', { name: 'Offered from other servers' })).toHaveCount(0);
@@ -103,7 +103,7 @@ test('a changed Tilee works for its own people and shares with nobody else’s',
   await noah.takeShared('todo', 'Todo', theo);
 
   const here = await theo.shareWith(mira.fullAddress, 'todo', 'Todo');
-  await expect(here.getByRole('alert')).toHaveText('This server runs a changed Tilee, and those cannot share with others.');
+  await expect(here.getByRole('alert')).toHaveText('This server runs a changed Tilee, and those can’t share with others.');
   const there = await mira.shareWith(theo.fullAddress, 'todo', 'Todo');
-  await expect(there.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those cannot share with others.');
+  await expect(there.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those can’t share with others.');
 });

@@ -130,7 +130,7 @@ function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, o
           <p className="menu-handle">@{user}</p>
           {actor && <p className="menu-handle">{t('Page account')}</p>}
           {user !== null && serverName !== null && (
-            <p className="menu-address" title={t('This account’s name on other servers. It is not an e-mail address.')}>
+            <p className="menu-address" title={t('This account’s name on other servers. It isn’t an e-mail address.')}>
               {personAddress(user, serverName)}
             </p>
           )}

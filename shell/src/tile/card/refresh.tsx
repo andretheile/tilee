@@ -91,7 +91,7 @@ export function RefreshProblem({ title, strip, onSecrets }: { title: string; str
       </div>
     );
   }
-  const sentence = strip.kind === 'failed' ? t('The last refresh failed.') : t('The refresh did not run.');
+  const sentence = strip.kind === 'failed' ? t('The last refresh failed.') : t('The refresh didn’t run.');
   return (
     <div className="tile-refresh-error" role="note" title={sentence}>
       <AlertIcon size={12} />
@@ -155,7 +155,7 @@ export function windowLine(window: RefreshWindow, ended: string | undefined, atC
     : t('Every {n} minutes from {from} to {until}: your AI stays awake then', { n, from: window.from, until: window.until });
   const endedAt = ended ? Date.parse(ended) : NaN;
   if (!Number.isFinite(endedAt) || new Date(endedAt).toDateString() !== new Date(now).toDateString()) return hours;
-  return `${hours}. ${t('Done for today: its script found what it waited for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
+  return `${hours}. ${t('Done for today. Its script found what it was looking for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
 }
 
 /**
@@ -184,7 +184,7 @@ export function useRefreshRun(name: string) {
     } catch (error) {
       refreshRefused(
         name,
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI is offline, so the script cannot run now.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI is offline, so the script can’t run now.') : errorSentence(error),
       );
     } finally {
       setSending(false);

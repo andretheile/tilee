@@ -124,7 +124,7 @@ test('two notes disagree: the one that is not right goes with a press, and comes
 
   // Both stay, and nobody asks again; that can be taken back too.
   await row(page, 'clash').getByRole('button', { name: 'Both are right' }).click();
-  await expect(done(page)).toHaveText(/^It stays\. You are not asked about it again\.\s*Undo$/);
+  await expect(done(page)).toHaveText(/^It stays\. You won’t be asked about it again\.\s*Undo$/);
   await expect(page.getByTestId('memory-check')).toHaveText('To check 4');
   await done(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByTestId('memory-check')).toHaveText('To check 5');
@@ -194,7 +194,7 @@ test('two pages about the same thing: the assistant is asked in the chat to put 
   await row(page, 'same').getByRole('button', { name: 'Put them together' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.locator('.chat-msg[data-role="user"]')).toContainText('Please put your pages “school” and “kindergarten” together');
-  await expect(done(page)).toHaveText('Your assistant is at it. You can see in the chat what it does.');
+  await expect(done(page)).toHaveText('Your assistant is working on it. You can see in the chat what it does.');
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toContainText('They are one page now.');
   expect(prompts[0]).toContain('then delete the empty page');
   await expect(page.getByTestId('memory-check')).toHaveText('To check 4');
@@ -250,7 +250,7 @@ test('with more than thirty pages "Tidy notes" is offered: once a month, at once
   });
   await page.getByTestId('memory-rest').click();
   const offer = page.getByTestId('tidy-offer');
-  await expect(offer).toContainText('It changes nothing: what it finds waits for you under “To check”.');
+  await expect(offer).toContainText('It changes nothing. You find the results under “To check”.');
   await shot(page, 'tidy-offer-1440');
   expect(await routines(page)).toEqual([]);
   // The box stays the one it is while the routine is made, so that the focus is not lost with it.

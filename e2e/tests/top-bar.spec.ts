@@ -407,7 +407,7 @@ test('the board\'s history is an entry of the settings, found by searching for i
   await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
   const history = await boardHistory(page);
   await expect(page.locator('dialog.settings-dialog').getByRole('heading', { name: 'Board history', level: 2 })).toBeVisible();
-  await expect(history.locator('.commit-message').first()).toHaveText('Initial board');
+  await expect(history.locator('.commit-message').first()).toHaveText('First version');
   await expect(history.locator('[data-current] .badge')).toHaveText('Current');
   // Searching the settings for it finds its entry.
   const window = await openSettings(page);

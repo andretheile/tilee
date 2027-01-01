@@ -40,7 +40,7 @@ const test = base.extend<{ world: World }, { server: ServerHub }>({
 });
 
 /** Whose computer answers, wherever somebody meets the server's AI. */
-const READS = `${TITLE} answers, on a computer of whoever runs this server. They could read along.`;
+const READS = `${TITLE} runs on the server owner’s computer. They could read this chat.`;
 
 /** The models of the server as an administrator has them, with one of them open. */
 async function openModel(page: Page, title: string) {
@@ -60,7 +60,7 @@ test('a new person is asked nothing about an AI: the one of the server is theirs
 
   // The workspace is not there yet: the page waits for it, also after a reload, and asks for nothing.
   await expect(page.getByRole('heading', { name: 'Server AI is almost ready' })).toBeVisible();
-  await expect(page.getByText(`It is ${TITLE} and needs no subscription and no sign-in.`)).toBeVisible();
+  await expect(page.getByText(`It is ${TITLE}, and you don’t need a subscription or a sign-in.`)).toBeVisible();
   await expect(page.getByText(READS)).toBeVisible();
   await expect(page.getByText('You can connect another AI at any time, in Settings, Your AI.')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
@@ -116,7 +116,7 @@ test('who may not use it is asked, and connects OpenCode with the key of a provi
   await expect(choices).toContainText('With your own key from OpenRouter, Mistral or another provider.');
   await choices.getByText('OpenCode', { exact: true }).click();
   await page.getByRole('button', { name: 'Connect OpenCode' }).click();
-  await expect(page.getByText('OpenCode works with a key that you make at a provider, such as OpenRouter.')).toBeVisible();
+  await expect(page.getByText('OpenCode works with a key from a provider such as OpenRouter.')).toBeVisible();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
 
   const provider = page.getByRole('combobox', { name: 'Provider' });
@@ -248,9 +248,9 @@ test('an administrator connects a computer at home that has the AI, and sees how
         await expect(adds).toHaveCount(0);
         const row = page.getByRole('list', { name: 'Models' }).locator('.account-row');
         await expect(row).toContainText('Chief’s PC');
-        await expect(row).toContainText('It has connected and gets ready.');
+        await expect(row).toContainText('It is connected and getting ready.');
         home.does({ is: 'fetching', model: MODEL, percent: 42 });
-        await expect(row).toContainText(`It fetches the model ${TITLE}: 42 %.`);
+        await expect(row).toContainText(`It is downloading the model ${TITLE}: 42 %.`);
         // Who may use it can be said while it comes. At first it is whoever connected it, and nobody else.
         await expect(row.locator('.model-people')).toContainText('@chief');
         home.does({ is: 'serving', model: MODEL, context: 65_536 });
@@ -304,7 +304,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('add-a-paid-model.png') });
         await add.click();
-        await expect(adds.getByRole('alert')).toContainText('OpenRouter does not take this key.');
+        await expect(adds.getByRole('alert')).toContainText('OpenRouter doesn’t take this key.');
         await key.fill(KEY);
         await add.click();
 

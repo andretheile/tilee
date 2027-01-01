@@ -226,7 +226,7 @@ async fn an_account_is_deleted_once_its_handle_is_typed_again() {
     let warns = "This deletes the account \"anna\" and its page accounts choir and everything in them, for good. Type the handle again to go on:";
     for (words, answer, says) in [
         (&both[..2], "", "Refused: \"anna\" is the last manager of the page accounts choir, which would be deleted with it. Give --with-page-accounts to delete them too, or give them another manager first.".to_owned()),
-        (&both, "ana\n", format!("{warns}\nThe handle did not match: nothing was deleted.")),
+        (&both, "ana\n", format!("{warns}\nThe handle didn’t match: nothing was deleted.")),
         (&["delete-account", "berta"], "", "Refused: \"berta\" is named in ADMINS. Take it out of ADMINS and restart the hub first.".to_owned()),
         (&["delete-account", "nobody"], "", "Failed: there is no account \"nobody\"".to_owned()),
     ] {

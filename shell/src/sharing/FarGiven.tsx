@@ -54,10 +54,10 @@ export function FarConfirm({ proposal, onAgain, onDone, onBack }: { proposal: Sh
         </dd>
       </dl>
       <p className="share-hint">
-        {t('Whoever runs {server} can read what is in this tile too. You can stop at any time, but what they saw until then they have seen.', { server })}
-        {standing === 'unproven' && ` ${t('This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.')}`}
+        {t('The person who runs {server} can read what is in this tile too. You can stop at any time, but they have already seen what was there until then.', { server })}
+        {standing === 'unproven' && ` ${t('This server can’t prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.')}`}
       </p>
-      <p className="share-hint">{t('This counts for this tile and this person only. You are only ever asked for it here, on your own server.')}</p>
+      <p className="share-hint">{t('This is for this tile and this person only. You are only ever asked for it here, on your own server.')}</p>
       <div className="confirm-actions">
         <button type="button" className="button button-primary" aria-busy={busy !== null || undefined} onClick={() => busy === null && void run(confirm)}>
           {busy && <SpinnerIcon size={13} />}
@@ -123,5 +123,5 @@ export function FarRows({ shares, onStopped }: { shares: GivenAway[]; onStopped:
 
 function stands(share: GivenAway): string {
   if (share.state === 'accepted') return t('Can look');
-  return share.onItsWay ? t('Their server has yet to hear of it') : t('Has not answered yet');
+  return share.onItsWay ? t('Their server hasn’t heard about it yet') : t('Hasn’t answered yet');
 }

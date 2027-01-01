@@ -128,7 +128,7 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </p>
       ) : (
         <div className="auth-join">
-          <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
+          <p className="auth-note">{t('New here? Your board starts with ready-made tiles. You don’t need an AI for them.')}</p>
           <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
             {t('Create a board')}
           </a>

@@ -170,7 +170,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
 
   await give('menu.xlsx');
   await runner.readForTile(await asked(2), { failed: 'time' });
-  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” was not read. The tile took longer than a minute to read it, so it was stopped.');
+  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took longer than a minute to read it, so it was stopped.');
   await page.keyboard.press('Escape');
   await expect(window).toHaveCount(0);
 
@@ -209,7 +209,7 @@ test('closed too early it waits in the bell; a tile that changed since reads the
   await shot(page, 'bell');
 
   await call('PUT', '/api/data/echo', { name: 'Robin Sommer', codes: [...CODES, { id: 'FB', name: 'Course', from: '', to: '' }] });
-  await expect(notice).toContainText('This tile changed since. Read it again?');
+  await expect(notice).toContainText('This tile has changed since. Read it again?');
   await notice.getByRole('button', { name: 'Read it again: Duty roster' }).click();
   await expect(window).toHaveAttribute('data-state', 'reading');
   const again = await asked(2);

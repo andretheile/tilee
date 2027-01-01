@@ -77,10 +77,10 @@ function Open({ laidOut, working }: { laidOut: boolean; working: boolean }) {
   return (
     <p className="share-hint">
       {noBuilder
-        ? t('Your changes to this tile and the new version do not go together by themselves. You can stay with yours, or take the new version without your changes.')
+        ? t('Your changes to this tile and the new version don’t fit together by themselves. You can keep yours, or take the new version without your changes.')
         : laidOut
-          ? t('The builder has not combined them yet. Its answer in the chat may say why.')
-          : t('Your changes to this tile and the new version do not go together by themselves. Your builder can combine them. You see the result here before anything changes on your board.')}
+          ? t('The builder hasn’t combined them yet. Its answer in the chat may say why.')
+          : t('Your changes to this tile and the new version don’t fit together by themselves. Your builder can combine them. You see the result here before anything changes on your board.')}
     </p>
   );
 }
@@ -99,7 +99,7 @@ function Both({ update: { widget, title, source }, tile: { hash, preview }, onEs
       <div className="tile gallery-preview tile-update-preview" data-live="">
         {(holds || error !== null) && <PreviewFrame key={hash} url={preview} name={widget} example={holds?.data ?? null} title={title} tokens={tokens} tryIn={null} live onEscape={onEscape} />}
       </div>
-      <p className="field-hint">{isTheirs ? t('It shows made-up data here. Nothing you press in it here is kept.') : t('Nothing you press in it here is kept.')}</p>
+      <p className="field-hint">{isTheirs ? t('It shows made-up data here. Nothing you press here is saved.') : t('Nothing you press here is saved.')}</p>
     </>
   );
 }

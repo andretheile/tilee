@@ -226,10 +226,10 @@ async fn not_started(computer: &Computer, said: &Said<'_>) -> bool {
     };
     said.say(english, german);
     if computer.system != System::Windows {
-        return said.choose("How do you want to go on?", "Wie möchtest du weitermachen?", &[("Try again", "Nochmal versuchen"), ("Stop here", "Hier aufhören")]).await == 1;
+        return said.choose("How do you want to go on?", "Wie möchtest du weitermachen?", &[("Try again", "Noch einmal versuchen"), ("Stop here", "Hier aufhören")]).await == 1;
     }
     let answers = [
-        ("Try again", "Nochmal versuchen"),
+        ("Try again", "Noch einmal versuchen"),
         ("Restart the computer, then go on by itself", "Rechner neu starten, danach geht es von selbst weiter"),
         ("Stop here", "Hier aufhören"),
     ];

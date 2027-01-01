@@ -67,7 +67,7 @@ test('the card shows the whole question and every name; nobody hears of it befor
   await expect(card.locator('strong')).toHaveText('Who can drive on Saturday?');
   await expect(card).toContainText('Nobody has been asked yet.');
   await expect(card.getByTestId('prepared-ask-people')).toHaveText('Ivy Example, Theo Example');
-  await expect(card.locator('dd')).toHaveText(['Ivy Example, Theo Example', 'Yes, No', 'One says yes. Without a time it ends after 14 days.', /^“Rides”The first yes is entered: Saturday, who = their name\.$/]);
+  await expect(card.locator('dd')).toHaveText(['Ivy Example, Theo Example', 'Yes, No', 'As soon as one person says yes. Without a time it ends after 14 days.', /^“Rides”The first “yes” goes into the tile: Saturday, who = their name\.$/]);
   // Those it is for see nothing of it, on their board or in their bell, and cannot send it either.
   for (const { page } of [theo, ivy]) {
     await page.reload();
@@ -84,7 +84,7 @@ test('the card shows the whole question and every name; nobody hears of it befor
   await strip(theo.page, ref).getByRole('button', { name: 'Yes' }).click();
   await expect(sent).toContainText('Theo Example said yes: Who can drive on Saturday? Entered in the tile.');
   await sent.getByRole('button', { name: 'See the answers' }).click();
-  await expect(ada.page.getByTestId('asks-dialog').locator('.ask-names li')).toHaveText(['Ivy Example has not answered', 'Theo Example “Yes”']);
+  await expect(ada.page.getByTestId('asks-dialog').locator('.ask-names li')).toHaveText(['Ivy Example hasn’t answered', 'Theo Example “Yes”']);
   await ada.page.keyboard.press('Escape');
   await expect(ada.page.locator(pinned('rides')).frameLocator('iframe').locator('#rides')).toHaveText('Saturday: Theo Example, Sunday: nobody');
 });
@@ -101,13 +101,13 @@ test('"Change" opens the window with everything in it, "No" takes the question a
   await expect(line).toHaveText('A question ready to send: Never sent?');
   await line.click();
   await expect(askWindow(ada.page)).toContainText('Your assistant prepared this. Nobody is asked before you press the button below.');
-  await askWindow(ada.page).getByRole('button', { name: 'Do not ask this' }).click();
+  await askWindow(ada.page).getByRole('button', { name: 'Don’t ask this' }).click();
   await expect(askWindow(ada.page)).toHaveCount(0);
 
   await ada.page.locator('.chat-button').click();
   await expect(cards(ada.page).locator('strong')).toHaveText(['Pizza or soup?', 'Who can drive on Sunday?']);
   const [pizza, sunday] = [cards(ada.page).filter({ hasText: 'Pizza' }), cards(ada.page).filter({ hasText: 'Sunday' })];
-  await expect(pizza).toContainText(/Everyone has answered\. Ends /);
+  await expect(pizza).toContainText(/When everyone has answered\. Ends /);
   await expect(pizza.getByRole('button', { name: 'Ask 1 person' })).toBeVisible();
   await pizza.getByRole('button', { name: 'No', exact: true }).click();
   await expect(pizza).toHaveCount(0);
@@ -115,8 +115,8 @@ test('"Change" opens the window with everything in it, "No" takes the question a
   await sunday.getByRole('button', { name: 'Change' }).click();
   const window = askWindow(ada.page);
   await expect(window.getByLabel('Your question')).toHaveValue('Who can drive on Sunday?');
-  await expect(window.getByLabel('The yes')).toHaveValue('I can');
-  await expect(window.getByTestId('ask-change')).toHaveText('The first “I can” is entered: Sunday, who = their name.');
+  await expect(window.getByLabel('The answer that counts as “yes”')).toHaveValue('I can');
+  await expect(window.getByTestId('ask-change')).toHaveText('The first “I can” goes into the tile: Sunday, who = their name.');
   await window.getByRole('checkbox', { name: /Ivy Example/ }).uncheck();
   await window.getByLabel('Your question').fill('Who can drive on Sunday at 10?');
   await expect(window.getByTestId('ask-send')).toHaveText('Ask 1 person');
@@ -147,11 +147,11 @@ test('on a phone, in German: hostile words stay words, somebody who said no more
   expect(await apiCall(ada.page, server, 'DELETE', `/api/shares/rides/people/${theo.handle}`)).toBe(200);
   await expect(card.getByTestId('prepared-ask-people')).toHaveText('Ivy Example');
   // Its time passes while the card is open.
-  await expect(card).toContainText(G('Its time is over. Press Change to give it another.'), { timeout: 15_000 });
+  await expect(card).toContainText(G('The time is up. Press Change to set another.'), { timeout: 15_000 });
   await expect(card.getByRole('button', { name: G('Ask {n} person|Ask {n} people', { n: 1 }) })).toBeDisabled();
   await card.getByRole('button', { name: G('Change#ask') }).click();
   await expect(askWindow(ada.page).locator('input[type="datetime-local"]')).toHaveValue('');
-  await expect(askWindow(ada.page)).toContainText(G('Whoever does not answer is reminded once.'));
+  await expect(askWindow(ada.page)).toContainText(G('Anyone who hasn’t answered gets one reminder.'));
 });
 
 test('from a routine it waits in the bell: looked at in the window, or turned down there', async ({ world, server }) => {

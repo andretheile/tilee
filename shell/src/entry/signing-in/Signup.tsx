@@ -65,7 +65,7 @@ export function SignupPage() {
   }
   if (options.registration !== 'open' || !options.codes) {
     return (
-      <AuthLayout title={t('Create your board')} lead={t('Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
+      <AuthLayout title={t('Create your board')} lead={t('Open sign-up isn’t enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );

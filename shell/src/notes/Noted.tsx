@@ -30,7 +30,7 @@ const LEFT: Record<NoteLeft['why'], () => string> = {
   size: () => t('It is too large.'),
   many: () => t('There are too many notes to show it as well.'),
   text: () => t('It holds no text.'),
-  closed: () => t('It cannot be opened from here.'),
+  closed: () => t('It can’t be opened from here.'),
 };
 
 /** The outline of one set, read again after every change: one question at a time, and once more when something changed meanwhile. */
@@ -156,7 +156,7 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
 
 /** The message "Sort into pages" sends, in the person's language and as theirs. */
 const sortRequest = () =>
-  t('Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they have to do with each other. Leave the old files as they are. I will look at the pages first and then delete the files myself.');
+  t('Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they belong together. Leave the old files as they are. I will look at the pages first and then delete the files myself.');
 
 /** The other assistants that have a chat, notes or a wish of their own, by the names of their tiles. */
 function otherSets(around: Surroundings, outline: NotesOutline | null, wishes: readonly AssistantWish[]): { key: string; name: string; files: number }[] {
@@ -219,7 +219,7 @@ function All({ set, outline, search, onSearch, action: { busy, error, run }, onO
         <div className="knows-older" data-testid="knows-older">
           <h4>{t('Older notes')}</h4>
           <Entries entries={older} onOpen={onOpen} />
-          <p className="field-hint">{t('Your assistant can sort these into pages that are linked with each other. The old files stay until you delete them.')}</p>
+          <p className="field-hint">{t('Your assistant can sort these into pages that are linked to each other. The old files stay until you delete them.')}</p>
           <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(sort)}>
             <ChatIcon size={12} /> {t('Sort into pages')}
           </button>
@@ -262,7 +262,7 @@ function Entries({ entries, onOpen }: { entries: readonly NoteListed[]; onOpen: 
 function CannotBeShown({ left, more, busy, onRemove }: { left: readonly NoteLeft[]; more: number; busy: boolean; onRemove: (path: string) => void }) {
   return (
     <div className="knows-older" data-testid="knows-left">
-      <h4>{t('Cannot be shown')}</h4>
+      <h4>{t('Can’t be shown')}</h4>
       <ul className="knows-list">
         {left.map(({ path, why }) => (
           <li key={path} className="knows-left">
@@ -276,7 +276,7 @@ function CannotBeShown({ left, more, busy, onRemove }: { left: readonly NoteLeft
           </li>
         ))}
       </ul>
-      {more > 0 && <p className="field-hint">{t('{n} more is not named here.|{n} more are not named here.', { n: more })}</p>}
+      {more > 0 && <p className="field-hint">{t('{n} more isn’t named here.|{n} more aren’t named here.', { n: more })}</p>}
     </div>
   );
 }
@@ -293,7 +293,7 @@ function DeleteAll({ busy, onDelete }: { busy: boolean; onDelete: () => void }) 
   }
   return (
     <div className="dialog-notice dialog-notice-action" role="group" aria-label={t('Delete all')}>
-      <p>{t('Delete everything it noted? This cannot be undone.')}</p>
+      <p>{t('Delete everything it noted? This can’t be undone.')}</p>
       <span className="knows-done-actions">
         <button type="button" className="button button-small" autoFocus onClick={() => setAsking(false)}>
           {t('Keep it')}

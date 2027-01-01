@@ -14,7 +14,7 @@ import { apiCall, expect, test, type World } from '../support/server.ts';
 import { openAgents, openHint, openSetting } from '../support/menu.ts';
 
 const HOUR = 60 * 60 * 1000;
-const NOTE = 'Your sign-in is kept where your AI runs. A time limit removes it when the time is up.';
+const NOTE = 'Your sign-in is kept where your AI runs. If you set a time limit, it is removed when the time is up.';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -192,7 +192,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   // Resumed in the panel; then signed out at once.
   const agents = await openAgents(page);
   const row = agents.locator('[data-agent="claude"]');
-  await expect(row.getByTestId('agent-access')).toHaveText('Paused until you resume it. The chat and routines wait; refresh scripts keep running.');
+  await expect(row.getByTestId('agent-access')).toHaveText('Paused until you resume it. The chat and routines wait. Refresh scripts keep running.');
   await row.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');
   // Without an end there is nothing to say about it.

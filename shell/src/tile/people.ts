@@ -95,7 +95,7 @@ function apply(key: string, markKey: string, marks: TileMark[]): void {
 /** The person's own mark, set or cleared, or everyone's under a key (the owner). */
 export async function mark(key: string, change: MarkChange): Promise<MarkAnswer> {
   const tile = tileOf(key);
-  if (!tile) throw new HubError(t('This tile does not know its people here.'), 'no_people', 0, true);
+  if (!tile) throw new HubError(t('This tile doesn’t know its people here.'), 'no_people', 0, true);
   if (!('clear' in change)) {
     const { marks } = await ask('PUT /api/people/{owner}/{tile}/marks', { ...tile, body: { key: change.key, value: change.value } });
     apply(key, change.key, marks);

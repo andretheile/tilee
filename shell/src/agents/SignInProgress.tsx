@@ -138,7 +138,7 @@ function CodeThereStep({ login, code }: { login: LoginView; code: string }) {
         </button>
       </div>
       <p className="signin-note" data-testid="signin-code-note">
-        {device?.codeNote ?? t('Nothing comes back through this page: {agent} notices by itself when you are done there.', { agent: AGENT_SERVICES[login.agent] })}
+        {device?.codeNote ?? t('When you’re done there, come back here. {agent} goes on by itself.', { agent: AGENT_SERVICES[login.agent] })}
       </p>
     </Step>
   );
@@ -250,7 +250,7 @@ function KeyStep({ login }: { login: LoginView }) {
         {own.codeNote}
       </p>
       <p className="signin-note signin-where">
-        <LockIcon size={11} /> {t('The key is encrypted here in your browser, and the server passes it on unread. It is kept only where your AI runs.')}
+        <LockIcon size={11} /> {t('Only your AI can read this key. It is encrypted in your browser and kept where your AI runs.')}
       </p>
     </Step>
   );
@@ -298,7 +298,7 @@ function PasteStep({ login, host }: { login: LoginView; host: string }) {
       )}
       <p className="signin-note signin-where">
         <LockIcon size={11} />{' '}
-        {t('The code is encrypted here in your browser so that only your AI can read it; the server passes it on unread, and nothing stores it.')}
+        {t('Only your AI can read this code.')}
       </p>
     </Step>
   );

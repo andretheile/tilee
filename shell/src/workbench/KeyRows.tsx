@@ -240,7 +240,7 @@ function AddKeyForm({ words, place, taken, typed: { name, value }, onType, onAdd
   };
   return (
     <section className="settings-section">
-      <WithHint about={words} hint={t('A tile’s script gets a key only when the tile names it. Ask the builder to name it there.')}>
+      <WithHint about={words} hint={t('A script only gets the keys its tile names. Ask the builder to name this one there.')}>
         <h3 className="settings-heading">{words}</h3>
       </WithHint>
       <form

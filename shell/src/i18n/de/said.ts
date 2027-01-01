@@ -215,7 +215,7 @@ export const said = {
   'The sign-in was cancelled.': 'Die Anmeldung wurde abgebrochen.',
   'The sign-in could not start.': 'Die Anmeldung konnte nicht starten.',
   'Your AI went offline, so the sign-in stopped. Try again once it is back.':
-    'Deine KI ist offline gegangen, deshalb wurde die Anmeldung beendet. Versuch es nochmal, sobald sie wieder da ist.',
+    'Deine KI ist offline gegangen, deshalb wurde die Anmeldung beendet. Versuch es noch einmal, sobald sie wieder da ist.',
   'The connection took longer than {n} minute and was stopped.|The connection took longer than {n} minutes and was stopped.':
     'Die Verbindung hat länger als {n} Minute gedauert und wurde abgebrochen.|Die Verbindung hat länger als {n} Minuten gedauert und wurde abgebrochen.',
   'The connect script showed a link that is not a plain https address, so it is not shown here. Ask the builder to fix the tile’s connect script.':
@@ -223,7 +223,7 @@ export const said = {
   'The connection was cancelled.': 'Die Verbindung wurde abgebrochen.',
   'The connect script could not start.': 'Das Verbindungsskript konnte nicht starten.',
   'Your AI went offline, so the connection stopped. Try again once it is back.':
-    'Deine KI ist offline gegangen, deshalb wurde die Verbindung beendet. Versuch es nochmal, sobald sie wieder da ist.',
+    'Deine KI ist offline gegangen, deshalb wurde die Verbindung beendet. Versuch es noch einmal, sobald sie wieder da ist.',
   'There was no answer within {n} second.|There was no answer within {n} seconds.':
     'Es kam nicht innerhalb von {n} Sekunde eine Antwort.|Es kam nicht innerhalb von {n} Sekunden eine Antwort.',
   'The check did not report within {n} minute, so it was given up.|The check did not report within {n} minutes, so it was given up.':
@@ -484,7 +484,7 @@ export const said = {
   'The connect script exited with code {code} before it was done.': 'Das Verbindungsskript hat mit Code {code} aufgehört, bevor es fertig war.',
   'The connect script exited with code {code} before it was done: {output}':
     'Das Verbindungsskript hat mit Code {code} aufgehört, bevor es fertig war: {output}',
-  'Your AI is restarting; try again in a moment.': 'Deine KI startet neu; versuch es gleich nochmal.',
+  'Your AI is restarting; try again in a moment.': 'Deine KI startet neu; versuch es gleich noch einmal.',
   'Another connection is still running; finish or cancel it first.':
     'Es läuft noch eine andere Verbindung; schließ sie ab oder brich sie zuerst ab.',
   'Your database is not available: {reason}.': 'Deine Datenbank ist nicht verfügbar: {reason}.',
@@ -561,11 +561,11 @@ export const said = {
   'Another job is running ({widget}: {title}); one job runs at a time.':
     'Es läuft schon ein Job ({widget}: {title}); es läuft immer nur einer.',
   'This job was changed after the page showed it (its command, its keys, its limit or its question), so it did not start. Look at it again and start it once more.':
-    'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Schlüssel, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir nochmal an und starte ihn erneut.',
+    'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Schlüssel, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir noch einmal an und starte ihn erneut.',
   'This job asks “{label}”, and no answer came with the start, so it did not start. Answer it on the tile and start it again.':
     'Dieser Job fragt „{label}“, und mit dem Start kam keine Antwort, deshalb hat er nicht begonnen. Beantworte die Frage auf der Kachel und starte ihn erneut.',
   'This job asks nothing, but an answer came with the start, so it did not start. Look at it again on the tile and start it once more.':
-    'Dieser Job fragt nichts, aber mit dem Start kam eine Antwort, deshalb hat er nicht begonnen. Schau ihn dir auf der Kachel nochmal an und starte ihn erneut.',
+    'Dieser Job fragt nichts, aber mit dem Start kam eine Antwort, deshalb hat er nicht begonnen. Schau ihn dir auf der Kachel noch einmal an und starte ihn erneut.',
   '“{input}” is not an answer to “{label}”, so the job did not start. Pick one on the tile and start it again.':
     '„{input}“ ist keine Antwort auf „{label}“, deshalb hat der Job nicht begonnen. Wähle auf der Kachel eine aus und starte ihn erneut.',
   '{input} is before {min}, the first day “{label}” takes, so the job did not start. Pick another day on the tile and start it again.':
@@ -903,9 +903,9 @@ export const said = {
   // --- Open registration & Workspace settings ---
   'OpenCode has no key of a provider yet.': 'OpenCode hat noch keinen Schlüssel eines Anbieters.',
   '{agent} could not take the key. Copy it once more: it is one long word.':
-    '{agent} konnte den Schlüssel nicht übernehmen. Kopiere ihn nochmal: Er ist ein einziges langes Wort.',
+    '{agent} konnte den Schlüssel nicht übernehmen. Kopiere ihn noch einmal: Er ist ein einziges langes Wort.',
   "Not started: the server's own AI is still being set up. Send your message again once it is there.":
-    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht nochmal, sobald sie da ist.',
+    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht noch einmal, sobald sie da ist.',
   // A workspace of one's own.
   'Your connector "{name}" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.':
     'Dein Connector „{name}“ wurde zum ersten Mal mit seinem Schlüssel verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.',

@@ -559,7 +559,7 @@ for (const size of SIZES) {
     await expect(dot).toHaveCount(0);
     const routine = await ownRoutine(page, { arranges: true });
     await runNow(page, routine);
-    await expect(chat).toHaveAccessibleName('Chat: A routine wrote to you');
+    await expect(chat).toHaveAccessibleName('Chat: A message from a routine');
     await expect(dot).toHaveAttribute('data-report', '');
     // It waits for the person: after a reload too.
     await page.reload();

@@ -6,7 +6,7 @@ export const notes = {
   'How this assistant should be, and what it keeps about you. You can correct all of it here.':
     'Wie dieser Assistent sein soll und was er sich über dich merkt. Du kannst hier alles berichtigen.',
   'How it should be': 'Wie er sein soll',
-  'In your own words, for example: be stricter with me. It minds this in how it talks and what it looks at. It may not do more because of it.':
+  'In your own words, for example: be stricter with me. It changes how it talks and what it looks at. It doesn’t get to do more because of it.':
     'In deinen eigenen Worten, zum Beispiel: Sei strenger mit mir. Er richtet sich danach, wie er redet und worauf er achtet. Mehr darf er dadurch nicht.',
   Saved: 'Gespeichert',
   'What it noted': 'Was er sich notiert hat',
@@ -16,22 +16,22 @@ export const notes = {
   'Show all {n}': 'Alle {n} zeigen',
   'Older notes': 'Ältere Notizen',
   'Older note': 'Ältere Notiz',
-  'Your assistant can sort these into pages that are linked with each other. The old files stay until you delete them.':
+  'Your assistant can sort these into pages that are linked to each other. The old files stay until you delete them.':
     'Dein Assistent kann sie in Seiten ordnen, die miteinander verbunden sind. Die alten Dateien bleiben, bis du sie löschst.',
   'Sort into pages': 'In Seiten ordnen',
-  'Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they have to do with each other. Leave the old files as they are. I will look at the pages first and then delete the files myself.':
+  'Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they belong together. Leave the old files as they are. I will look at the pages first and then delete the files myself.':
     'Bitte ordne deine älteren Notizen in Seiten: eine Seite für jede Person, jeden Ort, jeden Plan, jede Gewohnheit und jedes Thema, verbunden, wo sie miteinander zu tun haben. Lass die alten Dateien, wie sie sind. Ich sehe mir zuerst die Seiten an und lösche die Dateien dann selbst.',
-  'Cannot be shown': 'Lässt sich nicht zeigen',
+  'Can’t be shown': 'Lässt sich nicht zeigen',
   'It is a link to somewhere else.': 'Es ist eine Verknüpfung zu einem anderen Ort.',
   'It lies too deep in folders.': 'Es liegt zu tief in Ordnern.',
   'It is no text file.': 'Es ist keine Textdatei.',
   'It is too large.': 'Es ist zu groß.',
   'There are too many notes to show it as well.': 'Es sind zu viele Notizen, um auch das noch zu zeigen.',
   'It holds no text.': 'Es enthält keinen Text.',
-  'It cannot be opened from here.': 'Von hier lässt es sich nicht öffnen.',
-  '{n} more is not named here.|{n} more are not named here.': '{n} weitere Datei steht hier nicht.|{n} weitere Dateien stehen hier nicht.',
+  'It can’t be opened from here.': 'Von hier lässt es sich nicht öffnen.',
+  '{n} more isn’t named here.|{n} more aren’t named here.': '{n} weitere Datei steht hier nicht.|{n} weitere Dateien stehen hier nicht.',
   'Delete all': 'Alles löschen',
-  'Delete everything it noted? This cannot be undone.': 'Alles löschen, was er sich notiert hat? Das lässt sich nicht rückgängig machen.',
+  'Delete everything it noted? This can’t be undone.': 'Alles löschen, was er sich notiert hat? Das lässt sich nicht rückgängig machen.',
   'The assistants of your tiles': 'Die Assistenten deiner Kacheln',
   'Nothing noted yet': 'Noch nichts notiert',
   '{n} page|{n} pages': '{n} Seite|{n} Seiten',
@@ -43,8 +43,8 @@ export const notes = {
   'Tile#note': 'Kachel',
   '{n} note comes from it|{n} notes come from it': '{n} Notiz kommt von dort|{n} Notizen kommen von dort',
   'It no longer finds this in its notes.': 'In seinen Notizen findet er das nicht mehr.',
-  'It stays. You are not asked about it again.': 'Es bleibt. Du wirst nicht noch einmal danach gefragt.',
-  'Your assistant is at it. You can see in the chat what it does.': 'Dein Assistent ist dabei. Im Chat siehst du, was er macht.',
+  'It stays. You won’t be asked about it again.': 'Es bleibt. Du wirst nicht noch einmal danach gefragt.',
+  'Your assistant is working on it. You can see in the chat what it does.': 'Dein Assistent ist dabei. Im Chat siehst du, was er macht.',
   'To check': 'Zu prüfen',
   'Nothing to check.': 'Nichts zu prüfen.',
   '{n} more comes once these are done.|{n} more come once these are done.': '{n} weitere kommt, wenn diese erledigt sind.|{n} weitere kommen, wenn diese erledigt sind.',
@@ -63,15 +63,15 @@ export const notes = {
   'Please put your pages “{one}” and “{two}” together: move the notes of one to the other with their links, correct the pages that lead to it, and then delete the empty page.':
     'Bitte leg deine Seiten „{one}“ und „{two}“ zusammen: Übernimm die Notizen der einen mit ihren Verbindungen auf die andere, berichtige die Seiten, die auf sie führen, und lösch dann die leere Seite.',
   'Tidy notes': 'Notizen aufräumen',
-  'Look through what you noted and suggest what I could tidy.': 'Sieh durch, was du dir notiert hast, und schlag vor, was ich aufräumen kann.',
+  'Look through your notes and suggest what I could tidy.': 'Sieh durch, was du dir notiert hast, und schlag vor, was ich aufräumen kann.',
   'Tidy notes once a month?': 'Einmal im Monat Notizen aufräumen?',
-  'Your assistant has many pages by now. Once a month it can look for notes that disagree, that are over or that stand there twice. It changes nothing: what it finds waits for you under “To check”.':
-    'Dein Assistent hat inzwischen viele Seiten. Einmal im Monat kann er nach Notizen suchen, die sich widersprechen, vorbei sind oder doppelt dastehen. Er ändert nichts: Was er findet, wartet unter „Zu prüfen“ auf dich.',
+  'Your assistant has a lot of pages by now. Once a month it can look for notes that disagree, are over or appear twice. It changes nothing. You find the results under “To check”.':
+    'Dein Assistent hat inzwischen viele Seiten. Einmal im Monat kann er nach Notizen suchen, die sich widersprechen, erledigt sind oder doppelt dastehen. Ändern tut er nichts. Was er findet, steht unter „Zu prüfen“.',
   'Yes, once a month': 'Ja, einmal im Monat',
-  'You are not asked again. You can still add such a routine in {place}.': 'Du wirst nicht noch einmal gefragt. So eine Routine kannst du unter {place} weiterhin anlegen.',
+  'You won’t be asked again. You can still add such a routine in {place}.': 'Du wirst nicht noch einmal gefragt. So eine Routine kannst du unter {place} weiterhin anlegen.',
   'It looks through your notes every month from now on. You can change that in {place}.': 'Er sieht deine Notizen ab jetzt jeden Monat durch. Das kannst du unter {place} ändern.',
   'Look now': 'Jetzt durchsehen',
-  'It is looking through your notes. What it finds stands under “To check” when it is done.': 'Er sieht deine Notizen durch. Was er findet, steht unter „Zu prüfen“, wenn er fertig ist.',
+  'It is looking through your notes. When it is done, you find the results under “To check”.': 'Er sieht deine Notizen durch. Was er findet, steht unter „Zu prüfen“, wenn er fertig ist.',
   'That is what its notes say now.': 'So steht es jetzt in seinen Notizen.',
   'This conversation may still remember it.': 'In dieser Unterhaltung erinnert er sich vielleicht noch daran.',
   'This conversation may still remember what was there.': 'In dieser Unterhaltung erinnert er sich vielleicht noch an das, was dort stand.',
@@ -110,7 +110,7 @@ export const notes = {
   'Instructions from your builder': 'Anweisungen von deinem Builder',
   // The same as a picture: the tile “Memory”, at rest and opened, and its card in the gallery.
   Memory: 'Gedächtnis',
-  'What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.':
+  'What your assistant knows, as pages that are linked to each other. Only you can see and correct it.':
     'Was dein Assistent weiß, als Seiten, die miteinander verbunden sind. Du siehst es und kannst es berichtigen. Nur du.',
   'What your assistant knows needs a server with accounts.': 'Was dein Assistent weiß, braucht einen Server mit Konten.',
   'This tile shows what your assistant knows. There is one when your board has an AI.':
@@ -137,7 +137,7 @@ export const notes = {
   '“{title}” depends on this': '„{title}“ hängt davon ab',
   'Depends on “{title}”': 'Hängt von „{title}“ ab',
   'Each depends on the other': 'Beide hängen voneinander ab',
-  '{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.':
+  '{n} more page isn’t in the picture. Find it by its name.|{n} more pages aren’t in the picture. Find them by their names.':
     '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
   'On your board.': 'Auf deinem Board.',
   // The same picture in the place of an opened notebook, with the person's own notes (notes/NotebookGraph.tsx).

@@ -161,7 +161,7 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
   await propose(page, person.entry);
   const mine = card(page, person.entry);
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await expect(mine.getByTestId('proposal')).toContainText('Proposed for everyone: it waits for this server’s administrator.');
+  await expect(mine.getByTestId('proposal')).toContainText('Proposed for everyone. This server’s administrator looks at it next.');
   // The card keeps its one door; taking back is in the dialog.
   await expect(mine.getByRole('button', { name: 'Copies for others' })).toBeVisible();
   await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
@@ -175,11 +175,11 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
     await expect(row).toContainText('Note');
     await expect(row).toContainText(`by ${person.handle}`);
     // The administrator is the one it waits for.
-    await expect(row).toContainText('Proposed for everyone: it waits for you to send it or decline it.');
+    await expect(row).toContainText('Proposed for everyone. You decide whether to send it or decline it.');
     await shot(dialog, 'admin-list');
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = dialog.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-state')).toHaveText('Proposed for everyone: it waits for you to send it or decline it.');
+    await expect(opened.getByTestId('proposal-state')).toHaveText('Proposed for everyone. You decide whether to send it or decline it.');
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
     await expect(opened.frameLocator('iframe').getByText('an example')).toBeVisible({ timeout: 15_000 });
     await shot(dialog, 'admin-opened');
@@ -214,7 +214,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
   const person = await offeredBy(world, 'gq-decline-', 'de', { name: 'Doris Person' });
   await propose(person.page, person.entry, true, 'note-declined');
   const mine = card(person.page, person.entry);
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Proposed for everyone: it waits for this server’s administrator.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Proposed for everyone. This server’s administrator looks at it next.'));
 
   const admin = await chief(browser, server);
   try {
@@ -230,7 +230,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
     await admin.close();
   }
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'declined');
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Not taken: this server’s administrator did not send it.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Not taken: this server’s administrator didn’t send it.'));
   await expect(mine.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await shot(mine, 'card-declined-de');
   // Proposed again from the dialog: the stage is open again, with what the administrator wrote.
@@ -352,7 +352,7 @@ test('a new version while its proposal waits, in German at a phone’s width: on
   const update = dialog.getByTestId('copy-update');
   await expect(update.locator('.copy-stage[data-stage="copy"]')).toContainText(inGerman('A new copy, version {version}', { version: '2' }));
   await expect(update.getByTestId('copy-changes')).toContainText(inGerman('Its made-up example data changes.'));
-  await expect(update).toContainText(inGerman('It takes the place of your proposal that has not ended yet.'));
+  await expect(update).toContainText(inGerman('It replaces your proposal that is still open.'));
   expect(await page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);
   await update.getByTestId('server-consent').getByRole('checkbox').check();
   await update.getByTestId('everyone-consent').getByRole('checkbox').check();

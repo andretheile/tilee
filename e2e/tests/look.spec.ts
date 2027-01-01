@@ -347,7 +347,7 @@ test('the look says why it cannot change while the workspace is offline', async 
   await runner.disconnect();
   await workspaceOffline(page, true);
   const dialog = await openSettings(page);
-  await expect(dialog.getByText(/Your AI is offline, so the look cannot be changed now/)).toBeVisible();
+  await expect(dialog.getByText(/Your AI is offline, so the look can’t be changed now/)).toBeVisible();
   await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Soft/ })).toBeDisabled();
   // The agent settings live in the hub and still work.
   await openSetting(dialog.page(), 'Models');
@@ -364,7 +364,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
     },
   });
   const dialog = await openSettings(page, 'AI');
-  expect(await readHint(dialog, 'Models')).toMatch(/A larger model and a higher thinking level use more/);
+  expect(await readHint(dialog, 'Models')).toMatch(/A larger model and a higher thinking level use up more/);
   const builderModel = dialog.getByLabel('Model for Builder');
   await expect(builderModel).toHaveAttribute('placeholder', 'default: opus');
   await expect(dialog.getByLabel('Model for Routines')).toHaveAttribute('placeholder', 'default: haiku');

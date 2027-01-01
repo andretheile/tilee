@@ -41,7 +41,7 @@ async function invitedWithCode(page: Page, mail: MailHub, address: string): Prom
   await typeAndEnter(page, address);
   await expect(page.getByRole('heading', { name: 'Check your e-mail' })).toBeVisible();
   // Where to look when the mail is slow or filtered, from the first screen of the code on.
-  await expect(page.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
+  await expect(page.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it isn’t there, look in your spam folder.');
   return codeOf(await nthMail(mail.relay, address, before + 1));
 }
 
@@ -295,7 +295,7 @@ test('a forgotten password to the end: the address, the code, a new password, si
     const before = mail.relay.to(address).length;
     await typeAndEnter(page, address);
     await expect(page.getByText(`If ${address} belongs to a board here, we've sent a code to it.`)).toBeVisible();
-    await expect(page.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
+    await expect(page.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it isn’t there, look in your spam folder.');
     const sent = await nthMail(mail.relay, address, before + 1);
     expect(sent.text).toContain('here is the code to set a new password for your Example board:');
     await typeAndEnter(page, codeOf(sent));
@@ -336,7 +336,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await page.keyboard.press('Enter');
     const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
     await expect(hint.locator('.notice-title')).toHaveText('Add e-mail address');
-    await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
+    await expect(hint.locator('.notice-sentence')).toHaveText('With one, you can set a new password yourself if you forget yours.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Signing in' });
@@ -355,7 +355,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     const sent = await nthMail(mail.relay, address, 1);
     expect(sent.text).toContain('here is the code to confirm this address for your Example board:');
     await expect(dialog.getByLabel('Code from the e-mail')).toBeFocused();
-    await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
+    await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it isn’t there, look in your spam folder.');
     await typeAndEnter(page, codeOf(sent));
     await expect(dialog.getByRole('status')).toHaveText('Confirmed. You can sign in with it, and get a new password by e-mail.');
     await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
@@ -426,7 +426,7 @@ test('the invitation in German, with the German mail', async ({ browser, mail })
     await typeAndEnter(page, address);
     await expect(page.getByRole('heading', { name: G('Check your e-mail') })).toBeVisible();
     await expect(page.getByLabel(G('Code from the e-mail'))).toBeFocused();
-    await expect(page.getByTestId('code-mail-hint')).toHaveText(G('The mail can take a minute. If it is not there, look in your spam folder.'));
+    await expect(page.getByTestId('code-mail-hint')).toHaveText(G('The mail can take a minute. If it isn’t there, look in your spam folder.'));
     await fitsWidth(page);
     const sent = await nthMail(mail.relay, address, 1);
     expect(sent.subject).toMatch(/^\d{4} \d{4} ist dein Code für Example$/);

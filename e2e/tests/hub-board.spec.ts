@@ -77,7 +77,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   const panel = await boardHistory(page);
   // Newest first: the removal; the empty first board last, before the take (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
-  await expect(panel.locator('.commit-message').last()).toHaveText('Initial board');
+  await expect(panel.locator('.commit-message').last()).toHaveText('First version');
   await expect(panel.getByText(/You can restore once it is back/)).toHaveCount(0);
   const row = panel.locator('.removed-widget[data-widget="todo"]');
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
@@ -155,7 +155,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   expect((await upload(without, [{ path: 'widgets/todo/index.html', reason: 'the workspace cannot publish it: a test' }])).status()).toBe(200);
   await expect(page.getByTestId('workspace-handover')).toHaveCount(0);
   const left = page.getByTestId('workspace-handover-left');
-  await expect(left).toContainText('did not take these files');
+  await expect(left).toContainText('it didn’t take these files');
   await expect(left).toContainText('widgets/todo/index.html: the workspace cannot publish it: a test');
   const href = await page.getByTestId('workspace-handover-left-download').getAttribute('href');
   const kept = (await (await context.request.get(`${url}${href}`)).json()) as { files: { path: string; text: string }[] };

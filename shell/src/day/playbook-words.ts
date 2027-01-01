@@ -17,10 +17,10 @@ export function stateSentence(playbook: PlaybookInfo, reachable: boolean): strin
   }
   if (playbook.pending) {
     return reachable
-      ? t('Off. They are being put aside; your assistant waits for that before it starts.')
-      : t('Off. They are put aside as soon as your AI is back; your assistant waits for that before it starts.');
+      ? t('Off. They are being removed from your assistant, which starts after that.')
+      : t('Off. They are removed from your assistant as soon as your AI is back. It starts after that.');
   }
-  return t('Off since {time}. Your assistant does not read them; the text stays here, so you can switch them on again.', { time: playbook.offSince ? fullTime(playbook.offSince) : '' });
+  return t('Off since {time}. Your assistant doesn’t read them. The text stays here, so you can switch them on again.', { time: playbook.offSince ? fullTime(playbook.offSince) : '' });
 }
 
 /** Where instructions that came with a taken tile come from, and the person's word on them; null for the builder's own. */
@@ -28,7 +28,7 @@ export function takenSentence(playbook: PlaybookInfo): string | null {
   const taken = playbook.taken;
   if (!taken) return null;
   const from = t('From the gallery shared with everyone, reviewed there, version {version}.', { version: taken.version });
-  if (taken.edited) return `${from} ${t('Changed by your builder since: your own now.')}`;
+  if (taken.edited) return `${from} ${t('Your builder has changed them since, so they are your own now.')}`;
   if (taken.stopped === 'hidden') return `${from} ${t('An administrator of this server hid the tile they came with, so they were switched off.')}`;
   if (taken.stopped === 'dropped') return `${from} ${t('The gallery took the tile they came with away, so they were switched off.')}`;
   if (taken.agreedAt) return `${from} ${t('You let your assistant follow them on {time}.', { time: fullTime(taken.agreedAt) })}`;
@@ -37,8 +37,8 @@ export function takenSentence(playbook: PlaybookInfo): string | null {
 
 /** Why the switch cannot be turned on now, or null when it can. */
 export function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | null {
-  if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they cannot be switched on.');
-  if (playbook.text === null) return t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.');
+  if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they can’t be switched on.');
+  if (playbook.text === null) return t('Something is wrong with these instructions, so they can’t be switched on. Ask your builder to write them again.');
   if (!reachable) return t('Your AI is offline. You can switch them on again once it is back.');
   return null;
 }

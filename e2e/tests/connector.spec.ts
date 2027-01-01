@@ -90,7 +90,7 @@ test('making a connector: what it is, its token shown once with the server’s a
   await expect(made).toHaveAttribute('data-connector', 'home');
   await expect(made.getByTestId('connector-status')).toHaveText('Not connected yet');
   await expect(made).toContainText('Smart plug');
-  await expect(made.locator('[data-widget="plug"]')).toContainText('Its files have not come yet');
+  await expect(made.locator('[data-widget="plug"]')).toContainText('Its files haven’t come yet');
   // One connector an account: no second form.
   await expect(dialog.getByRole('button', { name: 'Create connector' })).toHaveCount(0);
   await shown.getByRole('button', { name: 'I have kept it' }).click();
@@ -114,7 +114,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
 
   await expect(card(page)).toBeVisible();
   await expect(card(page)).toHaveAttribute('data-state', 'waits');
-  await expect(card(page).getByRole('heading', { name: 'Runs at home: waits for your yes' })).toBeVisible();
+  await expect(card(page).getByRole('heading', { name: 'Allow this tile to run at home?' })).toBeVisible();
   await expect(card(page)).toContainText('This tile’s script runs on your connector “home”, in your home network. Nothing of it runs there before you allow it here.');
   await expect(card(page).getByTestId('tile-run-command')).toContainText('python3 refresh.py');
   await expect(card(page).getByTestId('tile-run-command')).toContainText('every 5 minutes');
@@ -129,7 +129,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
   await expect(card(page)).toContainText('The script can reach exactly these addresses and nothing else in your home network.');
   await field.fill('8.8.8.8');
   await card(page).getByRole('button', { name: 'Allow at home' }).click();
-  await expect(card(page).getByRole('alert')).toHaveText('That is not an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.');
+  await expect(card(page).getByRole('alert')).toHaveText('That isn’t an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
 
   await field.fill('192.168.1.20');
@@ -152,7 +152,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
   await expect(shown).toBeVisible();
   await expect(shown.getByLabel('The plug’s address')).toHaveValue('192.168.1.20');
   await expect(shown).toContainText('You allowed it');
-  await shown.getByRole('button', { name: 'Take back the yes' }).click();
+  await shown.getByRole('button', { name: 'Stop allowing this' }).click();
   await shown.getByRole('button', { name: 'Take it back' }).click();
   await expect(shown).toHaveCount(0);
   await expect(card(page)).toBeVisible();
@@ -171,7 +171,7 @@ test('changed files: the card says so, with the address of the last yes; a not-c
   await send(server, runner, tileFiles('import os\nprint("changed")\n'));
   await expect(card(page)).toHaveAttribute('data-state', 'changed');
   await expect(card(page).getByRole('heading', { name: 'Changed: allow it at home again' })).toBeVisible();
-  await expect(card(page).getByTestId('tile-run-changed')).toHaveText('Its files changed since you allowed it. The script stands still until you allow these files.');
+  await expect(card(page).getByTestId('tile-run-changed')).toHaveText('Its files have changed since you allowed it. The script stops until you allow these files.');
   await expect(card(page).getByLabel('The plug’s address')).toHaveValue('192.168.1.20');
 
   // "Not now" shows the tile; the menu brings the yes back.
@@ -182,7 +182,7 @@ test('changed files: the card says so, with the address of the last yes; a not-c
   const dialog = await openSetting(page, 'Connectors');
   const view = dialog.getByTestId('connector');
   await expect(view.getByTestId('connector-status')).toHaveText('Not connected yet');
-  await expect(view.locator('[data-widget="plug"]')).toContainText('Changed: waits for your yes');
+  await expect(view.locator('[data-widget="plug"]')).toContainText('Changed, not allowed again yet');
   await view.locator('[data-widget="plug"]').getByRole('button', { name: 'Look and allow' }).click();
   const yes = page.getByTestId('tile-run-dialog');
   await expect(yes.getByRole('heading', { name: 'Smart plug at home' })).toBeVisible();
@@ -268,7 +268,7 @@ test('a tile that cannot run at the connector says why, in the hub’s words', a
   );
   await expect(card(page)).toHaveCount(0);
   const dialog = await openSetting(page, 'Connectors');
-  await expect(dialog.getByTestId('connector').locator('[data-widget="plug"]')).toContainText('Cannot run there: a connector runs refresh scripts only');
+  await expect(dialog.getByTestId('connector').locator('[data-widget="plug"]')).toContainText('Can’t run there: a connector runs refresh scripts only');
 });
 
 test('at a phone’s width: no sideways scroll, and the address field and “Allow at home” within reach', async ({ world, server }) => {
@@ -311,7 +311,7 @@ test('in German: the entry, the line on the tile and the yes card', async ({ wor
   const { page, runner } = await owner(world, server, 'conn-de', 'de');
   await page.goto('/');
   await expect(line(page)).toHaveText(
-    de['This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.'].replace('{name}', 'home').replace('{place}', 'Einstellungen, Verbindungen'),
+    de['This tile’s script runs at your connector “{name}”, which you don’t have yet, so it doesn’t run. Make it in {place}.'].replace('{name}', 'home').replace('{place}', 'Einstellungen, Verbindungen'),
   );
   const dialog = await openSetting(page, de.Connectors);
   await expect(dialog).toHaveAccessibleName('Verbindungen');
@@ -319,7 +319,7 @@ test('in German: the entry, the line on the tile and the yes card', async ({ wor
   await dialog.getByRole('button', { name: de.Close, exact: true }).click();
   await makeConnector(page, server.url);
   await send(server, runner, tileFiles());
-  await expect(card(page).getByRole('heading', { name: de['Runs at home: waits for your yes'] })).toBeVisible();
+  await expect(card(page).getByRole('heading', { name: de['Allow this tile to run at home?'] })).toBeVisible();
   await expect(card(page).getByTestId('tile-run-command')).toContainText('alle 5 Minuten');
   await expect(card(page).getByRole('button', { name: de['Allow at home'] })).toBeVisible();
 });

@@ -416,7 +416,7 @@ impl Mail<'_> {
                     De => (
                         "von deinem Assistenten",
                         format!(
-                            "Gesendet von deinem {app}-Board, weil du unter Einstellungen, Benachrichtigungen, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten."
+                            "Gesendet von deinem {app}-Board, weil du unter Einstellungen, Mitteilungen, Mail eingeschaltet hast. Dort schaltest du es auch aus. An diese Adresse kannst du nicht antworten."
                         ),
                     ),
                 };

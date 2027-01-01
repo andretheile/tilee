@@ -106,7 +106,7 @@ function Asked({ its }: { its: ActionsOfTile }) {
       <p className="field-hint">
         {its.secrets.length > 0 ? t('Your keys that go along: {names}', { names: its.secrets.map((name) => (added?.secrets.includes(name) ? t('{name} (new)', { name }) : name)).join(', ') }) : t('None of your keys goes along.')}
       </p>
-      <p className="field-hint">{t('Only you can press them. Whoever you share the tile with sees neither the buttons nor their answers.')}</p>
+      <p className="field-hint">{t('Only you can press them. People you share the tile with see neither the buttons nor their answers.')}</p>
       <p className="field-hint">{t('You are asked again when an action, a key or an address is added, but not when the tile gets a new look or a repaired script. What a key allows at a service, a script can do there.')}</p>
     </div>
   );

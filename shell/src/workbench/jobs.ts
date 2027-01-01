@@ -63,7 +63,7 @@ export function jobsBlocked({ available, over }: Jobs, reachable: boolean): stri
 /** Why a start or a stop did not go, in the page's words. */
 export function jobErrorText(error: unknown): string {
   // The start waited for a wake that failed.
-  if (notWoken(error)) return t('Your AI could not be woken, so the job did not start. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI couldn’t be woken, so the job didn’t start. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'job_running':
@@ -75,13 +75,13 @@ export function jobErrorText(error: unknown): string {
       case 'over_allowance':
         return t('Your space for files and the database is full. Make room first.');
       case 'unknown_job':
-        return t('This job is not in the tile any more.');
+        return t('This job isn’t in the tile any more.');
       case 'job_changed':
         return t('This job was changed after it was shown. Look at what it runs now, then start it again.');
       case 'request_expired':
         return t('This request waited more than 24 hours and has ended. Ask the builder again if you still want it.');
       case 'invalid_input':
-        return t('This answer is not one the job takes. Pick another, then start it.');
+        return t('This answer isn’t one the job takes. Pick another, then start it.');
       default:
         return errorSentence(error);
     }

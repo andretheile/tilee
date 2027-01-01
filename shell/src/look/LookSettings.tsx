@@ -51,7 +51,7 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Choose a look')}</h3>
-        <p className="field-hint">{t('You see it on your board first, and choose there whether to keep it.')}</p>
+        <p className="field-hint">{t('You try it on your board first, then decide whether to keep it.')}</p>
         {/* The one that the board has goes back to how it came. */}
         <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (!draft.look && lookStyle(draft) === style ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
@@ -87,7 +87,7 @@ function Reaches({ online }: { online: boolean }) {
   if (online) return waits && <WaitingForWorkspace />;
   return (
     <p className="dialog-notice" role="status">
-      <PlugIcon size={13} /> {t('Your AI is offline, so the look cannot be changed now. Try again once it is back.')}
+      <PlugIcon size={13} /> {t('Your AI is offline, so the look can’t be changed now. Try again once it is back.')}
     </p>
   );
 }

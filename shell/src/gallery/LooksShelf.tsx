@@ -29,7 +29,7 @@ export function LooksShelf({ filter, q }: { filter: GalleryFilter; q: string }) 
     <Shelf
       heading={t('Looks')}
       alone={alone}
-      hint={t('Colours, corners and a font for your whole board. Trying one changes nothing: your board has its own look again once you go back.')}
+      hint={t('Colours, corners and a font for your whole board. Trying one changes nothing. Go back, and your board has its own look again.')}
       empty={q ? t('No look fits “{q}”.', { q }) : t('Nobody has shared a look yet. You can share one of yours in the settings, under Look.')}
       count={looks.length}
       id="gallery-looks"
@@ -129,7 +129,7 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
     <>
       {asking ? (
         <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Replace yours?')}>
-          <p>{t('You changed this look. Version {version} takes the place of yours, and your changes are gone.', { version })}</p>
+          <p>{t('You changed this look. Version {version} replaces yours, and your changes are lost.', { version })}</p>
           <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={renew}>
             {busy && <SpinnerIcon size={12} />} {t('Replace it')}
           </button>
@@ -172,7 +172,7 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
       <div className="gallery-actions">
         {open === 'withdraw' ? (
           <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Withdraw “{title}”?', { title: look.title })}>
-            <p>{t('Withdraw “{title}” from the gallery? Whoever took it keeps theirs, and yours stays on your board.', { title: look.title })}</p>
+            <p>{t('Withdraw “{title}” from the gallery? Anyone who took it keeps theirs, and yours stays on your board.', { title: look.title })}</p>
             <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void run(() => withdrawLook(look.id))}>
               {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
             </button>

@@ -35,7 +35,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await expect(password).toBeFocused();
   // What goes is said before it is done, with the form.
   await expect(section).toContainText('What goes');
-  await expect(section).toContainText('What does not go');
+  await expect(section).toContainText('What doesn’t go');
   await expect(section).toContainText(`Nobody, you included, can take the handle @${quentin.handle} for 12 months.`);
   // The page account whose only manager he is goes with him, and the page names it first.
   await expect(section.getByTestId('delete-page-accounts')).toContainText(`Chess Club (@${club})`);

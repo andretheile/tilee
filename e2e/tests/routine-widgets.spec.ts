@@ -48,7 +48,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await page.keyboard.press('Escape');
   await expect(tile.locator('.tile-routine')).toHaveCount(0);
   const waits = noticeOf(await openNotices(page), 'routine-proposed');
-  await expect(waits.locator('.notice-title')).toHaveText('Echo keeper waits for your yes');
+  await expect(waits.locator('.notice-title')).toHaveText('Allow the routine “Echo keeper”?');
   // The builder's run proposed it, and the notice says so.
   await expect(waits.locator('.notice-sentence')).toHaveText('A routine the builder proposed for the tile “Echo”.');
 

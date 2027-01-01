@@ -26,18 +26,18 @@ type Kind = 'routine-proposed' | 'routine-wants' | 'routine-change' | 'routine-f
 
 export const dayNotices: WordsOf<Kind> = {
   'routine-proposed': (notice, { board }) => ({
-    title: t('{routine} waits for your yes', { routine: notice.routine.title }),
+    title: t('Allow the routine “{routine}”?', { routine: notice.routine.title }),
     sentence: proposedBy(notice.by, notice.tile && tileTitle(board, notice.tile)),
     action: lookAtRoutine(notice),
   }),
   'routine-wants': (notice) => ({
     title: t('{routine} asks for more', { routine: notice.routine.title }),
-    sentence: t('It was changed and waits for your yes again.'),
+    sentence: t('It has changed since you allowed it.'),
     action: lookAtRoutine(notice),
   }),
   'routine-change': (notice) => ({
-    title: t('A change of {tile} waits for your yes', { tile: notice.routine.title }),
-    sentence: t('The routine goes on as it is until then.'),
+    title: t('Allow the change to {tile}?', { tile: notice.routine.title }),
+    sentence: t('Until then the routine stays as it is.'),
     action: lookAtRoutine(notice),
   }),
   'routine-failed': (notice) => ({
@@ -69,7 +69,7 @@ export const dayNotices: WordsOf<Kind> = {
       sentence:
         notice.why === 'hidden'
           ? t('An administrator of this server hid the tile they came with, so your assistant no longer follows them.')
-          : t('The gallery took the tile they came with away, so your assistant no longer follows them. You can switch them on again.'),
+          : t('The gallery removed the tile they came with, so your assistant no longer follows them. You can switch them on again.'),
       action: { label: t('Look at them'), run: () => opens((close) => <PlaybookDialog widget={notice.tile.widget} title={title} onClose={close} />) },
     };
   },

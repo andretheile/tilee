@@ -151,8 +151,8 @@ test('the settings start it, keep the night’s times in this browser, and say w
   let section = (await openSetting(page, 'Look')).getByTestId('wall-choice');
   await expect(section.getByLabel('From')).toHaveValue('22:00');
   await expect(section.getByLabel('To')).toHaveValue('06:00');
-  expect(await readHint(section, 'Black at night')).toContain('the light behind the screen stays on');
-  await expect(section).toContainText('This browser cannot keep the screen awake: switch off the automatic lock');
+  expect(await readHint(section, 'Black at night')).toContain('The light behind the screen stays on');
+  await expect(section).toContainText('This browser can’t keep the screen awake: switch off the automatic lock');
   await section.getByLabel('From').fill('21:30');
   await section.locator('.page-switch').getByText('Black at night').click();
   await expect(section.getByLabel('From')).toHaveCount(0);
@@ -167,7 +167,7 @@ test('the settings start it, keep the night’s times in this browser, and say w
   await expect(page.locator('.board-page')).toHaveAttribute('data-wall', '');
   await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
   await wallButton(page).click();
-  await expect(page.getByRole('dialog', { name: G('Wall mode') })).toContainText(G('This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.'));
+  await expect(page.getByRole('dialog', { name: G('Wall mode') })).toContainText(G('This browser can’t keep the screen awake: switch off the automatic lock in the device’s own settings.'));
 });
 
 test('at night the page is black; a touch shows the board for a minute and reaches no tile, a second quick one neither', async ({ world }) => {
@@ -235,7 +235,7 @@ test('the screen lock is asked for again when the page shows again', async ({ wo
   });
   await expect.poll(held).toBe(1);
   await wallButton(page).click();
-  await expect(page.getByRole('dialog', { name: 'Wall mode' })).not.toContainText('cannot keep the screen awake');
+  await expect(page.getByRole('dialog', { name: 'Wall mode' })).not.toContainText('can’t keep the screen awake');
 });
 
 /** An account on a hub of its own that can go away and be updated, its board as a wall's, at noon in Berlin. */
@@ -325,7 +325,7 @@ test('after the session ended the wall says that somebody has to sign in, and sh
     await context.clearCookies();
     // The page asks for its board again once an hour.
     await page.clock.fastForward(HOUR);
-    await expect(page.getByText('This screen is not signed in. Somebody has to sign in here, then it shows the board again.')).toBeVisible();
+    await expect(page.getByText('This screen is signed out. Sign in here to see the board again.')).toBeVisible();
     await expect(page.getByLabel('Password')).toBeVisible();
     await expect(old(page)).toHaveCount(0);
   } finally {

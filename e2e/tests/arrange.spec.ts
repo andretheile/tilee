@@ -185,7 +185,7 @@ test('an edit the workspace does not make goes back, and the board says so', asy
   await page.keyboard.press('ArrowDown');
   expect(await placeOf(page, 'echo')).toEqual({ x: 0, y: 4, w: 4, h: 2 });
   await runner.waitForTrigger('board-edit');
-  await expect(page.getByRole('alert').filter({ hasText: 'The new arrangement was not saved' })).toContainText('board.json could not be written.');
+  await expect(page.getByRole('alert').filter({ hasText: 'The new arrangement wasn’t saved' })).toContainText('board.json could not be written.');
   expect(await placeOf(page, 'echo')).toEqual({ x: 0, y: 0, w: 4, h: 2 });
   expect(pinnedOf(runner).find((e) => e.widget === 'echo')).toEqual({ widget: 'echo', x: 0, y: 0, w: 4, h: 2 });
   // Nothing was changed, so there is nothing to take back.

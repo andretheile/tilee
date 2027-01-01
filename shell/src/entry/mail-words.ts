@@ -57,7 +57,7 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
       case 'invalid_password':
         return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
       case 'invalid_name':
-        return t('That name cannot be used: up to 40 characters, without “@” or brackets.');
+        return t('That name can’t be used: up to 40 characters, without “@” or brackets.');
       // An open sign-up refused for lack of room (MAX_ACCOUNTS), at its
       // code or at its last step, says what the sign-in page says with none left.
       case 'accounts_full':

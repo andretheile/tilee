@@ -82,9 +82,9 @@ function Removal({ tileChat, isFolderChat, action: { busy, run }, onKeep }: { ti
     <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
       <p>
         {telegramLink
-          ? t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title })
-          : t('Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it.', { title })}{' '}
-        {isFolderChat ? t('What it noted about you stays, and a new chat of this folder finds it.') : t('What it noted about you stays, and a new chat of this tile finds it.')}
+          ? t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there.', { title })
+          : t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.', { title })}{' '}
+        {isFolderChat ? t('What it noted about you stays. A new chat of this folder will know it.') : t('What it noted about you stays. A new chat of this tile will know it.')}
       </p>
       <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => removeTileChat(widget))}>
         {t('Remove')}
@@ -127,7 +127,7 @@ function ScopeChoice({ board, tileChat }: { board: BoardResponse; tileChat: Tile
       <button ref={button} type="button" className="chat-scope-button" aria-haspopup="menu" aria-expanded={open} aria-label={t('Chat about: {title}', { title })} onClick={() => setOpen((now) => !now)}>
         <span className="chat-scope-name">{title}</span>
         {tileChat && !isOnBoard(board, tileChat) && (
-          <span className="chat-scope-gone" title={t('This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.')}>
+          <span className="chat-scope-gone" title={t('This tile is no longer on your board. Its chat stays. If the tile comes back, the chat continues here.')}>
             {t('not on the board')}
           </span>
         )}

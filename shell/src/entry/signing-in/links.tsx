@@ -83,7 +83,7 @@ export function InvitePage({ code }: { code: string }) {
   if (link.kind === 'loading' || waiting.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
-    return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')} />;
+    return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already, withdrawn, or expired. Ask the person who sent it for a new one.')} />;
   }
   // While mail is set up, the address and its code come first.
   if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} identity={waiting} over={over} />;

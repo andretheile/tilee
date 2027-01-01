@@ -146,7 +146,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     const chat = page.getByRole('complementary', { name: G('Chat') });
     await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'ChatGPT' }));
     const suggestions = chat.getByRole('group', { name: G('Suggestions: put one into your message') }).getByRole('button');
-    await expect(suggestions).toHaveText([G('Show the weather where I live'), G('A list of things to do this week'), G('Make the colours warmer')]);
+    await expect(suggestions).toHaveText([G('A list of what’s in the freezer'), G('Whose turn it is to bring cake'), G('Make the colours warmer')]);
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     const input = chat.getByRole('textbox', { name: G('Message to the builder') });
     await expect(input).toBeEnabled();
@@ -204,7 +204,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await codex.getByRole('button', { name: G('Connect') }).click();
   const dialog = page.getByRole('dialog', { name: G('Connect {agent}', { agent: 'ChatGPT' }) });
   await dialog.getByRole('button', { name: G('Start sign-in') }).click();
-  await expect(dialog.getByText(G('The sign-in did not finish'))).toBeVisible();
+  await expect(dialog.getByText(G('The sign-in didn’t finish'))).toBeVisible();
   await expect(dialog.locator('.signin-outcome-text').first()).toHaveText(
     `${G('The sign-in did not finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
   );
@@ -232,7 +232,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   const tile = page.locator(pinned('weather'));
   await (await tileMenuEntry(tile, G('Run the refresh script now'))).click();
   // One strip in the page's words; Details opens the notices, which say why in the runner's words.
-  await expect(tile.locator('.tile-refresh-error')).toHaveText(`${G('The refresh did not run.')}${G('Details')}`);
+  await expect(tile.locator('.tile-refresh-error')).toHaveText(`${G('The refresh didn’t run.')}${G('Details')}`);
   await tile.getByRole('button', { name: G('Details') }).click();
   const why = noticeOf(page.getByTestId('notices-panel'), 'refresh');
   await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('Your AI is restarting; the run did not start.') }));
@@ -338,7 +338,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   const refused = dialog.getByRole('alert');
   const reason = G('Version {sha} did not change the tile {name}', { sha: first.sha.slice(0, 7), name: 'version' });
   await expect(refused).toContainText(reason);
-  const [prefix] = catalog['Could not restore the version from {time}: {reason}']!.split('{time}');
+  const [prefix] = catalog['Couldn’t restore the version from {time}: {reason}']!.split('{time}');
   await expect(refused).toHaveText(new RegExp(`^${prefix!.replace(/[.*+?^$()[\]\\|]/g, '\\$&')}`));
   await dialog.getByRole('button', { name: G('Close'), exact: true }).click();
 

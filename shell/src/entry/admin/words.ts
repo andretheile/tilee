@@ -75,7 +75,7 @@ function stillListedText(details: Record<string, unknown>): string {
     ? t('The provisioner of the machine {machine} still lists this workspace (its last report: {when}). It can be marked removed once its report no longer names it.', { machine, when: fullTime(reportedAt) })
     : t('The provisioner of the machine {machine} still lists this workspace. It can be marked removed once its report no longer names it.', { machine });
   if (details.connected !== false || typeof details.command !== 'string') return listed;
-  return `${listed} ${t('That provisioner is not connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.', { command: details.command })}`;
+  return `${listed} ${t('That provisioner isn’t connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.', { command: details.command })}`;
 }
 
 /** What the hub refused of "Try again" or "Removed". */
@@ -92,7 +92,7 @@ export function refusalText(error: unknown, handle: string): string {
       case 'bad_credentials':
         return t('The password is wrong.');
       case 'handle_mismatch':
-        return t('The handle did not match: nothing was deleted.');
+        return t('The handle didn’t match: nothing was deleted.');
       case 'unknown_account':
         return t('There is no account {handle} any more.', { handle: `@${handle}` });
       case 'deleting':

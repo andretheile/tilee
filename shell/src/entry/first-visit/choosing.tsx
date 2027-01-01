@@ -161,8 +161,8 @@ export function WaitForServerAi({ visit, headingRef, onBack }: Props & { onBack?
       </h1>
       <p className="auth-lead">
         {serverAi?.stands === 'comes'
-          ? t('It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.', { model })
-          : t('It is {model} and needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.', { model })}
+          ? t('You don’t need a subscription or a sign-in. Its model, {model}, is still downloading, which can take an hour. You can use your board before that.', { model })
+          : t('It is {model}, and you don’t need a subscription or a sign-in. Wait here a moment, or go to your board now. It answers there as soon as it is ready.', { model })}
       </p>
       <p className="auth-lead" data-testid="server-ai-reads">
         {serverAi && whoReads(serverAi)}

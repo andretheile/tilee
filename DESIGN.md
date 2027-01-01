@@ -27,12 +27,14 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
 - One word for one thing on every page, in the person's words: server, AI (by the name of its service: Claude, ChatGPT, Google AI, GitHub Copilot), assistant, builder, key, notifications, look, list. Never hub, workspace, agent, secret, token, notice or commit, but where an administrator reads. The commands, the names of settings of the server and other insides belong in the administrator's guide.
 - Plain sentences. A button names what it does: "Create routine", not "Submit" or "Done".
+- Sentences as somebody would say them aloud, in both languages. Somebody does something: "You find the results under “To check”", not "What it finds waits for you under “To check”". An answer is not "a yes": "Allow the routine “Morning”?", not "Morning waits for your yes". Where a sentence means "because", it says so, and no colon stands in for it. English has its short forms throughout: "doesn’t", "can’t", "you’ll".
+- A sentence says what a thing means for the person, not how it works: "Only your AI can read this code". The how belongs in the help.
 - Each fact once on a page. No small heading over a heading, no capitals for emphasis, no numbers like "01", and no words strung together with dots or bars: two facts stand in two lines, or in one with a gap between them (`shell/src/parts/Facts.tsx`).
 
 **Less of it**
 - A count, a time or a bar stands there only where the person can act on it. A badge marks an exception, never the usual case.
 - As few borders as can be, never one inside another, and no coloured line down the left of a box. Colour carries a meaning. Nothing glows or pulses, and no icon is there for decoration.
-- A part that does not apply is not shown. What few boards need is folded: "Advanced" in the settings. An empty one is a line and a button, where the person can fill it.
+- A part that does not apply is not shown. What few boards need is folded: "Advanced" in the settings. An empty one is a line and a button, where the person can fill it. An empty tile asks a question that only it would ask, over its own form, still blank, and one button (`t-blank` in `crates/document/src/sdk/widget-sdk.js`): no icon in the middle, and not "No … yet".
 
 **Place**
 - Each control beside what it changes, what belongs together close together, and one part of a view that leads.
@@ -57,7 +59,7 @@ What `day` is made of:
 - **The day comes first.** Today has no card: its first sentence is the page's headline, a short note from the assistant or the date, and what is due stands under it. A note that is too long for a headline stays a paragraph.
 - **One thing at a time.** Chat stands in the top bar, so nothing lies over the tiles; open, it stands beside the page, which gives it its room from a window of 1160 pixels on. On a phone it stays at the lower edge, under the thumb, and steps aside while the page moves down.
 - **Black, slate and lines.** Every text colour keeps 7:1, the second level also on the `mist` gradient itself. Tiles stand on 1px hairlines with one soft shadow. The accent marks what can be pressed or is done; amber and red say soon and overdue, and nothing else.
-- **A number is large, its words are small.** A tile leads with one figure or one line, and its list fills the room that is left.
+- **A tile leads with what it would say aloud.** That is one line, or one figure where the tile is there for the number (money, days, degrees): the number is large, its words are small. A count over rows that all show says nothing. The list fills the room that is left.
 - **Quiet at rest.** A tile's actions show under the pointer or with keyboard focus (always on a touch screen, and always while one carries a state to see).
 
 `calm` is the standard from before: boards that have it keep it, and it is a variant of `day` now ("The styles are choices").
