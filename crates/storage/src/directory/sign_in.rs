@@ -111,12 +111,6 @@ impl Everyone<'_> {
         Ok(act.execute(params![session, account])? > 0)
     }
 
-    /// Gives a session another secret, by the hash of it: whoever knew the one before has no session any more.
-    pub fn renew_session(&self, session: &str, renewed: &str) -> Result<()> {
-        self.db.execute("UPDATE sessions SET hash = ?2 WHERE hash = ?1", [session, renewed])?;
-        Ok(())
-    }
-
     pub fn end_session(&self, session: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("DELETE FROM sessions WHERE hash = ?")?.execute([session])? > 0)
     }
@@ -130,9 +124,11 @@ impl Everyone<'_> {
     }
 
     /// The same of every session but the one in which its person just showed who they are, and of every device but the
-    /// one that they are at, if it is one of theirs.
-    pub fn end_other_sessions(&self, account: &str, session: &str, device: Option<&str>) -> Result<()> {
+    /// one that they are at, if it is one of theirs. That session goes on under another secret, with the hash `renewed`: whoever
+    /// knew the one before has none any more.
+    pub fn end_other_sessions(&self, account: &str, session: &str, renewed: &str, device: Option<&str>) -> Result<()> {
         self.db.execute("DELETE FROM sessions WHERE user_id = ? AND hash <> ?", [account, session])?;
+        self.db.execute("UPDATE sessions SET hash = ? WHERE hash = ?", [renewed, session])?;
         self.db.execute("DELETE FROM devices WHERE user_id = ? AND id IS NOT ?", params![account, device])?;
         let stays = self.db.query_row("SELECT EXISTS (SELECT 1 FROM devices WHERE user_id = ?)", [account], |row| row.get(0))?;
         if stays { Ok(()) } else { self.forget_devices(account) }

@@ -6,12 +6,10 @@ use std::borrow::Cow;
 use serde_json::{Value, json};
 use tilee_kit::Answer;
 
-use crate::broke_off;
 use crate::offer::Needs;
 use crate::said::Said;
+use crate::{BYTES_A_TOKEN, broke_off};
 
-/// A cautious guess at how much text one token is: fewer bytes than of any European language.
-const BYTES_A_TOKEN: usize = 3;
 /// No event of an answer is as long.
 const EVENT_MOST: usize = 1024 * 1024;
 /// The open models that think before every answer and can only be asked for how much, by a part of their names. Told not to think at

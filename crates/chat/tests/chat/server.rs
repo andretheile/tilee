@@ -324,7 +324,7 @@ async fn an_agent_proposes_a_model_by_what_it_is_called() {
     let token = trigger["runToken"].as_str().unwrap();
     let settings = hub.gets(token, "/api/workspace/settings").await.1["settings"].take();
     let of = settings.as_array().unwrap().iter().find(|setting| setting["name"] == "model.assistant").unwrap();
-    assert_eq!((&of["now"], &of["choices"]), (&json!("default"), &json!(["Family AI", "The good one"])));
+    assert_eq!((&of["now"], &of["default"], &of["choices"]), (&json!("default"), &json!("Family AI"), &json!(["Family AI", "The good one"])));
 
     let path = format!("/api/workspace/runs/{run}/settings");
     let wants = async |model: &str| hub.posts(token, &path, json!({ "set": { "model.assistant": model } })).await;

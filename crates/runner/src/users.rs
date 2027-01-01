@@ -25,7 +25,7 @@ use tilee_workspace::exec::{self, Answer, Control};
 use tilee_workspace::ids::Account;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
 use tilee_workspace::request::Failure;
-use tilee_workspace::start::HomeUser;
+use tilee_workspace::start::{ACTIONS, COMMANDS, HomeUser, PROJECTS};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -127,10 +127,6 @@ pub enum User {
     /// As whom the script of a tile runs at a connector. It reaches what that tile's person let it reach there.
     Home(HomeUser),
 }
-
-const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
-const COMMANDS: [&str; MAX] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
-const ACTIONS: [&str; 2] = ["action1", "action2"];
 
 impl User {
     /// Its name, which its service has too.

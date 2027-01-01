@@ -4,6 +4,7 @@
 //! The person agrees once to what stands here, and only what they agreed to is run.
 
 use std::collections::BTreeMap;
+use std::fmt::{self, Display};
 use std::path::Path;
 
 use indexmap::IndexMap;
@@ -66,6 +67,43 @@ pub struct Acting {
     pub hosts: Hosts,
 }
 
+/// Why an action did not run, or came to nothing, as the runner tells the hub.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failed {
+    pub code: Failure,
+    /// For whoever builds the tile.
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// Too many others were running.
+    Busy,
+    /// The tile asks for more than its person agreed to.
+    NotAgreed,
+    /// There is no such action, or something is wrong with its script.
+    NotStartable,
+    TooSlow,
+    TooLarge,
+    BadAnswer,
+    /// The script failed. What only a newer runner knows is this as well.
+    #[serde(other)]
+    Failed,
+}
+
+impl Failure {
+    pub fn with(self, message: impl Display) -> Failed {
+        Failed { code: self, message: message.to_string() }
+    }
+}
+
+impl Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.serialize(f)
+    }
+}
+
 impl Actions {
     pub fn agreed(&self) -> Agreed {
         let (mut hosts, mut secrets) = (self.hosts.to_vec(), self.secrets.clone());
@@ -116,25 +154,26 @@ impl Agreed {
 impl Acting {
     /// The action of the tile in this folder with this name, as its `widget.json` is now; `None` when it has none. It is run
     /// only while the person agreed to it, and to all that its script gets.
-    pub fn of(manifest: &Object, name: &str, agreed: &Agreed, folder: &Path) -> Option<Result<Self, String>> {
+    pub fn of(manifest: &Object, name: &str, agreed: &Agreed, folder: &Path) -> Option<Result<Self, Failed>> {
         let actions = manifest.get("actions").and_then(Value::as_object)?;
         let action = actions.get("can").and_then(Value::as_object)?.get(name)?;
-        Some(Self::read(manifest, actions, (name, action), agreed, folder))
+        let read = Self::read(manifest, actions, (name, action), folder).map_err(|why| Failure::NotStartable.with(why));
+        Some(read.and_then(|(acting, action)| {
+            let is_agreed = agreed.has(&acting.hosts, &acting.script.secrets) && agreed.has_action(name, &action);
+            if is_agreed { Ok(acting) } else { Err(Failure::NotAgreed.with("the tile asks for more now than was agreed to")) }
+        }))
     }
 
-    fn read(manifest: &Object, actions: &Object, (name, action): (&str, &Value), agreed: &Agreed, folder: &Path) -> Result<Self, String> {
+    fn read(manifest: &Object, actions: &Object, (name, action): (&str, &Value), folder: &Path) -> Result<(Self, Action), String> {
         if let Some(why) = not_here(manifest) {
             return Err(why.to_owned());
         }
         let script = Declared { what: "actions", script: Some(actions), manifest }.script(folder)?;
         let hosts = hosts(actions).map_err(|why| format!("\"actions\"{why}"))?;
         let action = self::action(action).map_err(|why| format!("\"actions.can.{name}\"{why}"))?;
-        if agreed.has(&hosts, &script.secrets) && agreed.has_action(name, &action) { Ok(Self { script, hosts }) } else { Err(NOT_AGREED.to_owned()) }
+        Ok((Self { script, hosts }, action))
     }
 }
-
-/// Why an action is not run whose tile asks for more than its person agreed to.
-pub const NOT_AGREED: &str = "the tile asks for more now than was agreed to";
 
 /// Why a tile like this has no actions, whatever stands in it.
 fn not_here(manifest: &Object) -> Option<&'static str> {
@@ -358,12 +397,13 @@ mod tests {
         // Another action that is new does not hold up this one, which reaches nothing that is new.
         assert!(acting("volume", &|file| file["actions"]["can"]["skip"] = json!({ "title": "Skip" })).unwrap().is_ok());
         let refused = |name: &str, change: &dyn Fn(&mut Value)| acting(name, change).unwrap().unwrap_err();
-        assert_eq!(refused("skip", &|file| file["actions"]["can"]["skip"] = json!({ "title": "Skip" })), NOT_AGREED);
-        assert_eq!(refused("now", &|file| file["actions"]["can"]["now"]["reads"] = json!(false)), NOT_AGREED);
-        assert_eq!(refused("now", &|file| file["actions"]["hosts"] = json!(["example.net"])), NOT_AGREED);
-        assert_eq!(refused("now", &|file| file["actions"]["secrets"] = json!(["OTHER"])), NOT_AGREED);
-        assert_eq!(refused("now", &|file| file["project"] = json!("coach")), "a tile of a project has no actions yet");
-        assert_eq!(refused("now", &|file| file["actions"]["command"] = json!("/bin/sh")), "the actions script must be inside widgets/a/, such as ./actions.mjs");
-        assert!(refused("now", &|file| file["actions"]["hosts"] = json!([])).starts_with("\"actions\".hosts must be a list"));
+        let is_more = |name: &str, change: &dyn Fn(&mut Value)| assert_eq!(refused(name, change).code, Failure::NotAgreed);
+        is_more("skip", &|file| file["actions"]["can"]["skip"] = json!({ "title": "Skip" }));
+        is_more("now", &|file| file["actions"]["can"]["now"]["reads"] = json!(false));
+        is_more("now", &|file| file["actions"]["hosts"] = json!(["example.net"]));
+        is_more("now", &|file| file["actions"]["secrets"] = json!(["OTHER"]));
+        assert_eq!(refused("now", &|file| file["project"] = json!("coach")), Failure::NotStartable.with("a tile of a project has no actions yet"));
+        assert_eq!(refused("now", &|file| file["actions"]["command"] = json!("/bin/sh")).message, "the actions script must be inside widgets/a/, such as ./actions.mjs");
+        assert!(refused("now", &|file| file["actions"]["hosts"] = json!([])).message.starts_with("\"actions\".hosts must be a list"));
     }
 }

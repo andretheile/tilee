@@ -8,7 +8,7 @@ use tilee_rules::computer::Does;
 use tilee_rules::text::{code_points, line};
 
 use crate::computers::{self, Expected};
-use crate::paid::{Priced, dollars};
+use crate::paid::{Priced, SealedKey, dollars};
 use crate::store::{self, Has, Id, Kept, Person};
 use crate::{Models, tells};
 
@@ -85,7 +85,7 @@ pub struct ShownPerson {
 /// A paid model that is about to be added, as the provider has it.
 pub struct NewPaid {
     priced: Priced,
-    key: Option<String>,
+    key: Option<SealedKey>,
 }
 
 impl Models {
@@ -201,12 +201,12 @@ impl Models {
     }
 
     /// How a key to the provider is kept, once that says that it is one.
-    pub async fn takes_key(&self, key: &str) -> Answer<String> {
+    pub async fn takes_key(&self, key: &str) -> Answer<SealedKey> {
         self.0.provider.takes(key.trim()).await
     }
 
     /// Has the paid ones asked with another key ([`Self::takes_key`]) from now on.
-    pub fn keeps_key(&self, everyone: &Everyone<'_>, key: &str) -> Answer<()> {
+    pub fn keeps_key(&self, everyone: &Everyone<'_>, key: &SealedKey) -> Answer<()> {
         Ok(store::keeps_key(everyone, key)?)
     }
 
