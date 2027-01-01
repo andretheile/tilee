@@ -82,7 +82,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   await mira.page.goto('/');
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'To-do' });
   await expect(notice).toContainText('Anna Example offers you “To-do”', COMES);
-  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test cannot prove that it runs an unchanged Tilee.`);
+  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test can’t prove that it runs an unchanged Tilee.`);
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await expect(mira.page.locator(`article.tile[data-widget="${ref}"]`)).toHaveCount(0);
   await offers(mira.page).getByRole('button', { name: 'Take “To-do”' }).click();

@@ -56,7 +56,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await waits.getByRole('button', { name: 'Look at it' }).click();
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.locator('.routine-row[data-waiting]')).toBeFocused();
-  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
   await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
   await expect(proposal).toContainText('Every hour');
   await expect(dialog.locator('.routine-waiting')).toHaveText('waiting for you');

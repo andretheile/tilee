@@ -152,7 +152,7 @@ test('an administrator finds every account with its address, filters them, and d
     );
     await panel.getByLabel('Delete these page accounts too').check();
     await panel.getByRole('button', { name: 'Delete @anna for good' }).click();
-    await expect(dialog.getByTestId('account-deleted')).toHaveText('@anna is being deleted. The server carries it out now.');
+    await expect(dialog.getByTestId('account-deleted')).toHaveText('@anna is being deleted now.');
     // The hub finishes it within seconds; the list, loaded again, no longer has her.
     await expect(async () => {
       await page.reload();

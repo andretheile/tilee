@@ -48,16 +48,16 @@ test('a script that failed three times in a row, or two at one run a day: what i
   });
   let panel = await openNotices(page);
   // Not often enough yet: since when and the script's words, and the tile.
-  const version = entryOf(panel, 'Version could not refresh');
+  const version = entryOf(panel, 'Version couldn’t refresh');
   await expect(version.locator('.notice-sentence').first()).toHaveText(/^Not refreshed since .+\.$/);
   await expect(version.locator('.notice-quote')).toHaveText("The script said: “TypeError: Cannot read properties of undefined (reading 'slice')”");
   await expect(version.locator('.notice-action')).toHaveText(['Show']);
   // A key that is refused.
-  const weather = entryOf(panel, 'Weather could not refresh');
+  const weather = entryOf(panel, 'Weather couldn’t refresh');
   await expect(weather.locator('.notice-sentence').first()).toContainText('The service probably rejects its key or its sign-in, or one of them is missing.');
   await expect(weather.locator('.notice-action')).toHaveText(['Look at the key', 'Have it repaired anyway']);
   // A service that is down: when the next try is. Two failures are enough at one run a day.
-  const echo = entryOf(panel, 'Echo could not refresh');
+  const echo = entryOf(panel, 'Echo couldn’t refresh');
   await expect(echo.locator('.notice-sentence').first()).toContainText('The service is probably down or too busy right now. The next try is in 3 hours.');
   await expect(echo.locator('.notice-action')).toHaveText(['Show', 'Have it repaired anyway']);
 
@@ -76,7 +76,7 @@ test('a script that failed three times in a row, or two at one run a day: what i
 
   // The key's button opens the secrets.
   panel = await openNotices(page);
-  await entryOf(panel, 'Weather could not refresh').getByRole('button', { name: 'Look at the key' }).click();
+  await entryOf(panel, 'Weather couldn’t refresh').getByRole('button', { name: 'Look at the key' }).click();
   await expect(page).toHaveURL(/\/settings\/secrets/);
 
   // In German, the script's English quoted.
@@ -102,13 +102,13 @@ test('failing that began shortly after a change of the tile offers its history f
   });
   await page.goto('/');
   let panel = await openNotices(page);
-  const echo = entryOf(panel, 'Echo could not refresh');
+  const echo = entryOf(panel, 'Echo couldn’t refresh');
   await expect(echo.locator('.notice-sentence').first()).toContainText('There is a newer version of this tile, which may help.');
   await expect(echo.locator('.notice-action')).toHaveText(['Look at the update', 'Have it repaired anyway']);
-  const weather = entryOf(panel, 'Weather could not refresh');
+  const weather = entryOf(panel, 'Weather couldn’t refresh');
   await expect(weather.locator('.notice-sentence')).toHaveText(['The service answered 503.']);
   await expect(weather.locator('.notice-action')).toHaveText(['Show']);
-  const version = entryOf(panel, 'Version could not refresh');
+  const version = entryOf(panel, 'Version couldn’t refresh');
   await expect(version.locator('.notice-sentence').first()).toContainText('It started shortly after a change. You can undo that change in the tile’s history.');
   await expect(version.locator('.notice-action')).toHaveText(['Look at its history', 'Have it repaired anyway']);
   await version.getByRole('button', { name: 'Look at its history' }).click();
@@ -125,6 +125,6 @@ test('failing that began shortly after a change of the tile offers its history f
   await page.goto('/');
   panel = await openNotices(page);
   await expect(noticeOf(panel, 'refresh-failed')).toHaveCount(3);
-  await expect(entryOf(panel, 'Version could not refresh').locator('.notice-action')).toHaveText(['Look at its history']);
+  await expect(entryOf(panel, 'Version couldn’t refresh').locator('.notice-action')).toHaveText(['Look at its history']);
   await expect(panel.getByRole('button', { name: /repaired/ })).toHaveCount(0);
 });

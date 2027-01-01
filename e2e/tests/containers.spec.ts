@@ -694,7 +694,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await until('the check\'s first run', () => procs(W.container).some((p) => p.user === 'claude' && p.args.includes('/opt/fake-cli/claude -p')), 60_000);
 
         const panel = await openChat(page);
-        await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked. Messages you send now wait until the check is done');
+        await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked, which usually takes a minute or two. Messages you send now are answered after that.');
         const input = page.getByLabel('Message to the assistant');
         await input.fill('Are you there? [fake:say Yes, after the check.]');
         await input.press('Enter');
@@ -823,7 +823,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const said = await ask(page, 'assistant', 'Keep an eye on who runs things [fake:run /opt/board-e2e/propose.sh]');
       await expect(said).toContainText('/opt/board-e2e/propose.sh: exit 0');
       const panel = await openChat(page);
-      const card = panel.getByRole('group', { name: 'Routine “Who runs”: waiting for you' });
+      const card = panel.getByRole('group', { name: 'Routine “Who runs”: needs your answer' });
       await expect(card).toBeVisible({ timeout: 30_000 });
       await expect(card.locator('.routine-proposal-prompt')).toHaveText('Say who runs your commands. [fake:run /opt/board-e2e/who.sh]');
       const routine = (await apiJson<{ routines: Array<{ id: string; title: string; approved: boolean }> }>(page, '/api/routines')).routines.find((r) => r.title === 'Who runs')!;

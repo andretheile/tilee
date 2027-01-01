@@ -266,7 +266,7 @@ test('a share withdrawn while changes wait: the person is told', async ({ world,
   await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
   expect(await apiCall(alice.page, server, 'DELETE', `/api/lists/${list}/members/${bob.handle}`)).toBe(200);
   await online(bob.page);
-  await expect(bob.page.locator('.edit-notice')).toHaveText('Your last changes in “Tasks” were not saved. The tile is no longer shared with you.');
+  await expect(bob.page.locator('.edit-notice')).toHaveText('Your last changes in “Tasks” weren’t saved. The tile is no longer shared with you.');
   expect(await ticked(alice.page, 'todo')).toEqual(['- Milk', '- Bread', '- Apples']);
 });
 

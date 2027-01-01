@@ -96,7 +96,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   // A message sent meanwhile waits, and the chat says why.
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
-  await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked. Messages you send now wait until the check is done');
+  await expect(panel.getByTestId('chat-checking')).toContainText('Claude is being checked, which usually takes a minute or two. Messages you send now are answered after that.');
   await page.getByLabel('Message to the assistant').fill('Are you there?');
   await page.getByLabel('Message to the assistant').press('Enter');
   await expect(panel.locator('.chat-msg[data-role="user"] .chat-bubble')).toHaveText('Are you there?');
@@ -118,7 +118,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   await expect(result.locator('[data-point="commands"] .separation-text')).toHaveText('Commands this AI runs can’t read its sign-in.');
   await expect(result.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed');
   await expect(result.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
-  await expect(result.locator('.separation-failed')).toContainText('Tell the administrator of this server. Until it is fixed, do not use Claude for routines that read other people\'s text');
+  await expect(result.locator('.separation-failed')).toContainText('Tell the administrator of this server. Until it is fixed, don’t use Claude for routines that read other people\'s text');
   await result.getByRole('button', { name: 'Show the steps of the last check' }).click();
   const steps = result.getByTestId('separation-steps');
   await expect(steps.locator('tbody tr')).toHaveCount(23);
@@ -433,7 +433,7 @@ test('a stored failed result on a point that is not built shows "Not built yet",
   await section.getByRole('button', { name: 'Start the check' }).click();
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed', { timeout: 15_000 });
   await expect(section.locator('[data-point="network"] .separation-chip')).toHaveText('Failed');
-  await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server. Until it is fixed, do not use Google AI for routines');
+  await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server. Until it is fixed, don’t use Google AI for routines');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'not_built');
 });
 

@@ -295,7 +295,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
     const row = settings.locator('.proposal-row').filter({ hasText: owner.handle });
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = settings.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-project')).toHaveText('It runs the project run_sync, which the gallery does not have: projects/run_sync/ goes with it, version 1.');
+    await expect(opened.getByTestId('proposal-project')).toHaveText('It runs the project run_sync, which the gallery doesn’t have: projects/run_sync/ goes with it, version 1.');
     await expect(opened.getByTestId('proposal-project-files').locator('details.code-file summary code')).toHaveText(['projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json', 'job.py', 'refresh.py', 'projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await shot(settings, 'admin-proposal-files');

@@ -67,7 +67,7 @@ test('the card shows the whole question and every name; nobody hears of it befor
   await expect(card.locator('strong')).toHaveText('Who can drive on Saturday?');
   await expect(card).toContainText('Nobody has been asked yet.');
   await expect(card.getByTestId('prepared-ask-people')).toHaveText('Ivy Example, Theo Example');
-  await expect(card.locator('dd')).toHaveText(['Ivy Example, Theo Example', 'Yes, No', 'As soon as one person says yes. Without a time it ends after 14 days.', /^“Rides”The first “yes” goes into the tile: Saturday, who = their name\.$/]);
+  await expect(card.locator('dd')).toHaveText(['Ivy Example, Theo Example', 'Yes, No', 'As soon as one person says yes. Without a time, it ends after 14 days.', /^“Rides”The first “yes” goes into the tile: Saturday, who = their name\.$/]);
   // Those it is for see nothing of it, on their board or in their bell, and cannot send it either.
   for (const { page } of [theo, ivy]) {
     await page.reload();
@@ -98,7 +98,7 @@ test('"Change" opens the window with everything in it, "No" takes the question a
   await say(ada.page, server);
   // At the tile: a line that opens the newest of them.
   const line = ada.page.locator(pinned('rides')).getByTestId('tile-ask-prepared');
-  await expect(line).toHaveText('A question ready to send: Never sent?');
+  await expect(line).toHaveText('Ready to send: Never sent?');
   await line.click();
   await expect(askWindow(ada.page)).toContainText('Your assistant prepared this. Nobody is asked before you press the button below.');
   await askWindow(ada.page).getByRole('button', { name: 'Don’t ask this' }).click();

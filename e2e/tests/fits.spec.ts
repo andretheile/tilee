@@ -56,10 +56,10 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
   expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Every match needs four cars', conversation: 'assistant' })).toBe(202);
   await expect.poll(() => answers).toEqual([201]);
   await page.locator('.chat-button').click();
-  const card = page.getByRole('group', { name: 'Rule “Every match has four cars”: waiting for you' });
+  const card = page.getByRole('group', { name: 'Allow the rule “Every match has four cars”?' });
   await expect(card.getByTestId('rule-reading')).toContainText('“matches” in “Football”, from today to 14 days ahead, by “date”');
   await expect(card.getByTestId('rule-reading')).toContainText('at least 4 in “drivers”');
-  await expect(card.getByTestId('rule-result')).toContainText(/^2 of 3 do not fit: /);
+  await expect(card.getByTestId('rule-result')).toContainText(/^2 of 3 don’t fit: /);
 
   // Nothing is watched, and Today says nothing, before the person's press.
   const line = page.locator('.today-line', { hasText: 'too few cars' });
@@ -85,7 +85,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
 
   // The builder gives the tile's data another form: the rule says so, and never that all is well.
   await runner.commit('Football keeps its cars otherwise', footballBoard(2));
-  await expect(row.getByTestId('rule-result')).toHaveText('The tile “Football” keeps its data in another form now than when you said yes to the rule.', { timeout: 15_000 });
+  await expect(row.getByTestId('rule-result')).toHaveText('The tile “Football” stores its data differently now than when you switched on the rule.', { timeout: 15_000 });
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   const notice = noticeOf(await openNotices(page), 'rule-unchecked');
   await expect(notice.locator('.notice-title')).toContainText('can no longer check “Every match has four cars”');
@@ -123,7 +123,7 @@ test('a proposal can be turned down, a rule switched off and deleted, and hostil
   await expect(cards).toHaveCount(0);
 
   const row = settings.locator('.routine-row');
-  await expect(row.getByTestId('rule-result')).toContainText('1 of 2 does not fit');
+  await expect(row.getByTestId('rule-result')).toContainText('1 of 2 doesn’t fit');
   // Switched off, it says so and nothing of a result.
   await row.locator('label.switch').click();
   await expect(row.getByRole('switch')).not.toBeChecked();
@@ -159,12 +159,12 @@ test('a rule that asks for each day finds the day nobody has entered, until some
   expect(await store(days([0, 'Kim'], [1, ''], [4, 'Alex']))).toBe(200);
   expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Somebody has to collect every day', conversation: 'assistant' })).toBe(202);
   await page.locator('.chat-button').click();
-  const card = page.getByRole('group', { name: 'Rule “Every day somebody collects”: waiting for you' });
+  const card = page.getByRole('group', { name: 'Allow the rule “Every day somebody collects”?' });
   const reading = card.getByTestId('rule-reading');
   await expect(reading).toContainText('“days” in “Football”, each day, from today to 4 days ahead, by “date”');
   await expect(reading).toContainText('days with an entry in “closed” in “Football”, by “date”');
   await expect(reading).toContainText('an entry on each of these days, and something in “collect”');
-  await expect(card.getByTestId('rule-result')).toHaveText(/^1 day has no entry: .+ 1 of 3 entries does not fit: .+ 1 day is left out\.$/);
+  await expect(card.getByTestId('rule-result')).toHaveText(/^1 day has no entry: .+ 1 of 3 entries doesn’t fit: .+ 1 day is left out\.$/);
   await card.getByRole('button', { name: 'Watch this' }).click();
   await expect(card).toHaveCount(0);
   await page.keyboard.press('Escape');

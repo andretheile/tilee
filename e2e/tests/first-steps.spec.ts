@@ -992,7 +992,7 @@ test("a server without a place left: ready-made tiles work without one, and one'
         const page = await context.newPage();
         await page.goto('/');
         await page.getByRole('button', { name: 'No AI yet' }).click();
-        await expect(offer(page)).toContainText('Example has no place left for your own AI right now. Ready-made tiles work without one.');
+        await expect(offer(page)).toContainText('Example has no room for your own AI right now. You can still use ready-made tiles.');
         await expect(offer(page).getByRole('radiogroup')).toHaveCount(0);
         await expect(offer(page).getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/gallery');
         await offer(page).getByRole('button', { name: 'Run it on your own computer' }).click();
@@ -1021,8 +1021,8 @@ test('a server with an AI of its own: one press asks for its place, and the othe
         const page = await context.newPage();
         await page.goto('/');
         await page.getByRole('button', { name: 'No AI yet' }).click();
-        await expect(offer(page)).toContainText('Server AI is Glimmer 30B here. It needs no subscription and no sign-in.');
-        await expect(offer(page)).toContainText('Glimmer 30B answers, on a computer of whoever runs this server. They could read along.');
+        await expect(offer(page)).toContainText('Server AI is Glimmer 30B here. You don’t need a subscription or a sign-in.');
+        await expect(offer(page)).toContainText('Glimmer 30B runs on the server owner’s computer. They could read this chat.');
         await expect(offer(page).getByRole('radio')).toHaveCount(0);
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('offer-server-ai.png'), fullPage: true });
@@ -1051,7 +1051,7 @@ test("a server that takes only people's own computers: the offer says what that 
         await page.goto('/');
         await step(page).getByRole('button', { name: 'Skip' }).click();
         await step(page).getByRole('button', { name: 'Skip' }).click();
-        await expect(offer(page)).toContainText('On Example, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.');
+        await expect(offer(page)).toContainText('With Example, your AI runs on your own computer, and it needs Docker there. You can use ready-made tiles without it.');
         await offer(page).getByRole('button', { name: 'Show me the steps' }).click();
         const settings = page.getByRole('dialog');
         await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Your AI', exact: true })).toHaveAttribute('aria-current', 'page');

@@ -46,7 +46,7 @@ test('the assistant changes a list and says so in Today; what it proposes to do 
   const settings = settingsWindow(mira.page);
   const run = settings.getByRole('button', { name: 'Run Milk every hour now' });
   await expect(run).toHaveCount(0);
-  await settings.getByRole('group', { name: 'Routine “Milk every hour”: waiting for you' }).getByRole('button', { name: 'Allow' }).click();
+  await settings.getByRole('group', { name: 'Routine “Milk every hour”: needs your answer' }).getByRole('button', { name: 'Allow' }).click();
   await run.click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(mira.inside('todo').getByRole('checkbox', { name: 'Milk' })).toHaveCount(2, { timeout: 60_000 });

@@ -85,7 +85,7 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
   await window.getByLabel('What should be different?').fill(WISH);
   await expect(window.getByRole('alert')).toHaveCount(0);
   await window.getByTestId('wish-send').click();
-  await expect(window.getByRole('status')).toHaveText('Ada Example has your wish. You hear when it is in the tile.');
+  await expect(window.getByRole('status')).toHaveText('Ada Example has your wish. You’ll hear when it is in the tile.');
   await expect(window.getByLabel('What should be different?')).toHaveValue('');
   await expect(window.locator('[data-state="open"]')).toContainText('Ada Example hasn’t answered yet.');
 

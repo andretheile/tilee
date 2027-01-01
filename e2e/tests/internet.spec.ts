@@ -241,7 +241,7 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   await expect.poll(() => proposed).toBe(201);
 
   let dialog = await openRoutines(page);
-  const proposal = dialog.getByRole('group', { name: 'Routine “News reader”: waiting for you' });
+  const proposal = dialog.getByRole('group', { name: 'Routine “News reader”: needs your answer' });
   await expect(proposal.getByTestId('routine-wants-internet')).toContainText('This routine wants to open any page on the internet.');
   await expect(proposal.getByTestId('routine-wants-internet')).toContainText(INTERNET_LEVEL_TEXT.open);
   const row = dialog.locator(`[data-routine="${routineId}"].routine-row`);
@@ -273,7 +273,7 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Let it read my sites', conversation: 'builder' })).toBe(202);
   await expect.poll(() => changed).toBe(200);
   dialog = await openRoutines(page);
-  const again = dialog.getByRole('group', { name: 'Routine “News reader”: waiting for you' });
+  const again = dialog.getByRole('group', { name: 'Routine “News reader”: needs your answer' });
   await expect(again.getByTestId('routine-wants-internet')).toContainText('This routine wants to open pages on your listed sites.');
   const change = again.locator('.routine-change[data-field="internet"]');
   await expect(change.locator('.routine-change-before')).toHaveText('Search');
@@ -388,8 +388,8 @@ test('a level the agent cannot give here is marked with what it gets instead, an
   await runner.reportAgents({ claude: agent({ internetLevels: ['off', 'search'] }) });
   const dialog = await openAgentSettings(page);
   const assistant = dialog.getByRole('radiogroup', { name: 'Internet for Assistant' });
-  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude cannot limit pages to your sites; it will search only.');
-  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude cannot open any page; it will search only.');
+  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t limit pages to your sites; it will search only.');
+  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude can’t open any page; it will search only.');
   await expect(assistant.locator('[data-cannot]')).toHaveCount(2);
   await expect(dialog.getByTestId('internet-pending')).toHaveCount(0);
   await assistant.getByRole('radio', { name: /^Search and your sites/ }).check();
@@ -404,7 +404,7 @@ test('a level the agent cannot give here is marked with what it gets instead, an
 
   const panel = await openChat(page);
   await send(page, 'assistant', '/web');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude cannot limit pages to your sites; it will search only.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude can’t limit pages to your sites; it will search only.');
 });
 
 // The runner's rule: a run is never given more than asked. A run whose agent
@@ -432,7 +432,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   // "Your sites" it gives less of: a note, not a warning.
   await expect(routinesChoice.locator('[data-cannot]')).toHaveCount(2);
   await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveAttribute('data-fit', 'stricter');
-  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude cannot limit pages to your sites; it will search only.');
+  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t limit pages to your sites; it will search only.');
   await dialog.getByTestId('internet-settings').scrollIntoViewIfNeeded();
   await shot(page, 'settings-refuses-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -452,7 +452,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   });
   expect(proposed.status).toBe(201);
   const routines = await openRoutines(page);
-  await expect(routines.getByRole('group', { name: 'Routine “Proposed digest”: waiting for you' }).getByTestId('routine-internet-fit')).toContainText(
+  await expect(routines.getByRole('group', { name: 'Routine “Proposed digest”: needs your answer' }).getByTestId('routine-internet-fit')).toContainText(
     'It won’t start the way it is now. Claude can’t switch its web search off',
   );
   const news = routines.locator('.routine-row').filter({ hasText: 'Morning news' });

@@ -184,7 +184,7 @@ test('the bell shows the number of what waits, and the page sets it on the icon'
   // A sign-in of the agent that ends within three days waits for the person.
   await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * DAY).toISOString() });
   await expect(page.getByTestId('notices-count')).toHaveText('1', { timeout: 10_000 });
-  await expect(bell).toHaveAccessibleName('Notifications: 1 thing waits for you');
+  await expect(bell).toHaveAccessibleName('Notifications: 1 thing needs your answer');
   await expect(page.getByTestId('notices-dot')).toHaveCount(0);
   await expect.poll(async () => (await record(page)).badges.at(-1)).toBe(1);
 });

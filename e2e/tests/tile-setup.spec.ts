@@ -185,7 +185,7 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
   await expect(steps(card(page)).nth(0).getByRole('button')).toHaveCount(0);
 
   expect((await report('failed', 'pip could not install example-sync 1.0.0')).status).toBe(200);
-  await expect(line).toHaveText(/The program for this tile could not be set up: pip could not install example-sync 1\.0\.0/);
+  await expect(line).toHaveText(/The program for this tile couldn’t be set up: pip could not install example-sync 1\.0\.0/);
   await inBoth(page, 'setup-project-failed', tile(page));
   await line.getByRole('button', { name: 'Open the projects in the settings' }).click();
   const settings = page.locator('dialog.settings-dialog');

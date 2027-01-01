@@ -53,7 +53,7 @@ test('names and titles from a stranger’s server are text, and its page reaches
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'Prize' });
   await expect(notice).toContainText(`${name} offers you “<b>Prize</b>”`);
   // The address is what says who it is, and it stands beside the name.
-  await expect(notice).toContainText('From @eve@evil.test. evil.test cannot prove that it runs an unchanged Tilee.');
+  await expect(notice).toContainText('From @eve@evil.test. evil.test can’t prove that it runs an unchanged Tilee.');
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await offers(mira.page).getByRole('button', { name: 'Take “<b>Prize</b>”' }).click();
   const tile = mira.page.locator('article.tile[data-widget="@eve@evil.test/prize"]');
@@ -121,6 +121,6 @@ test('more offers than anybody asked for do not fill the page, and a tile whose 
   await mira.runner.commit('With the tile of Eve', { ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Mira', pinned: [{ widget: ref, x: 0, y: 0, w: 4, h: 4 }] }) });
   await mira.page.goto('/');
   const tile: Locator = mira.page.locator(pinned(ref));
-  await expect(tile).toContainText('“Gift 1” from Eve is not here at the moment');
+  await expect(tile).toContainText('“Gift 1” from Eve is unavailable right now');
   await expect(tile).toContainText('It is on another server, which hasn’t sent it. It comes back by itself.');
 });

@@ -639,8 +639,8 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notifications say what.' })).toBeVisible();
-  await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
+  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. Look in the notifications.' })).toBeVisible();
+  await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather couldn’t refresh', { timeout: 10_000 });
 });
 
 test('at rest the bar\'s hidden buttons take no room: a title two columns wide is not cut, the marks stand at the bar\'s end; under the pointer only the title shortens, nothing on the board moves; in Arrange the size badge covers no mark', async ({ world }) => {

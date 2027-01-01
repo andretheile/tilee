@@ -415,7 +415,7 @@ test('a send that failed because the gallery has the version already: the person
   await page.goto('/');
   const panel = await openNotices(page);
   const failed = noticeOf(panel, 'proposal-failed');
-  await expect(failed).toContainText('“Note” could not go to the gallery for everyone');
+  await expect(failed).toContainText('“Note” couldn’t go to the gallery for everyone');
   await expect(failed).toContainText('The gallery has version 2 of it already. Propose it again as the next version.');
   await failed.getByRole('button', { name: 'Look at it' }).click();
   const stage = page.locator('dialog.share-dialog .copy-stage[data-stage="everyone"]');
@@ -438,7 +438,7 @@ test('the gallery has a newer version that came another way: the person is told 
   const button = stage.getByRole('button', { name: 'Propose it for everyone' });
   await button.click();
   const newer = stage.getByTestId('gallery-newer');
-  await expect(newer).toContainText('The gallery has version 3 of “note-ahead” already. Yours takes its place as version 4');
+  await expect(newer).toContainText('The gallery already has version 3 of “note-ahead”. Yours replaces it as version 4');
   await expect(newer).toContainText('Or give it another name.');
   await expect(stage).toContainText('It becomes version 4 there.');
   expect(await page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);

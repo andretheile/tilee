@@ -122,7 +122,7 @@ test('a look of the gallery is tried on this page alone and kept with one press;
   await expect(harbour.getByRole('button', { name: 'Try it' })).toBeVisible();
   await gallery.publish({ looks: { 'harbour.json': published('harbour', 3), 'kiosk.json': published('kiosk', 1) } });
   await harbour.getByRole('button', { name: 'Take version 3' }).click();
-  await expect(harbour).toContainText('You changed this look. Version 3 takes the place of yours, and your changes are gone.');
+  await expect(harbour).toContainText('You changed this look. Version 3 replaces yours, and your changes are lost.');
   await shot(harbour, 'look-card-question');
   await harbour.getByRole('button', { name: 'Keep mine' }).click();
   await expect.poll(pageColour(page)).toBe('#dff0f0');

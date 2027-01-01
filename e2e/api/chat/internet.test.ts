@@ -331,10 +331,10 @@ describe('what the workspace can give (refusals first)', () => {
       const { text } = ((await send(`/web ${level}`)).body as ChatCommandResponse).notice;
       return text.replace(`The assistant now has “${level}”. ${INTERNET_LEVEL_TEXT[level as 'off']}`, '').trim();
     };
-    expect(await said('sites', ['off', 'search'])).toBe('Claude cannot limit pages to your sites; it will search only.');
-    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude cannot open any page; it will search and open pages on your sites only.');
-    expect(await said('search', ['off', 'open'])).toBe('Claude cannot be kept to searching; it will have no web tools.');
-    expect(await said('sites', ['off', 'open'])).toBe('Claude cannot limit pages to your sites; it will have no web tools.');
+    expect(await said('sites', ['off', 'search'])).toBe('Claude can’t limit pages to your sites; it will search only.');
+    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude can’t open any page; it will search and open pages on your sites only.');
+    expect(await said('search', ['off', 'open'])).toBe('Claude can’t be kept to searching; it will have no web tools.');
+    expect(await said('sites', ['off', 'open'])).toBe('Claude can’t limit pages to your sites; it will have no web tools.');
     // Never more than asked: an agent whose search has no switch does not start a run at "off".
     expect(await said('off', ['search', 'open'])).toBe(
       'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
@@ -349,7 +349,7 @@ describe('what the workspace can give (refusals first)', () => {
     expect(await command('/web')).toBe(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
     await report({ internetLevels: ['off', 'search'] });
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude cannot limit pages to your sites; it will search only.`);
+    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude can’t limit pages to your sites; it will search only.`);
     expect(await command('/web search')).toBe(`The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search}`);
     // The setting is the user's all the same: the trigger carries what they chose.
     await command('/web sites');
@@ -380,7 +380,7 @@ describe('Codex with its environment', () => {
     // `sites` is not offered for Codex: the settings and /web say what it will get, and a run at
     // `sites` starts with search, which the chat says once, calmly.
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} ChatGPT cannot limit pages to your sites; it will search only.`);
+    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} ChatGPT can’t limit pages to your sites; it will search only.`);
     const run = await going('At sites');
     expect(run).toMatchObject({ agent: 'codex', internet: 'sites', sites: ['example.org'] });
     await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note: 'ChatGPT cannot limit pages to your sites' } }, endEvent()]);

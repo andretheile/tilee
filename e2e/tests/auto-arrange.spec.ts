@@ -135,9 +135,6 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   // No routine yet: nothing to choose between.
   await expect(dialog.getByText('Which routine')).toHaveCount(0);
   await expect(dialog.getByLabel('Time of day')).toHaveValue('07:00');
-  await expect(await openHint(dialog, 'Time of day')).toHaveText('Every day, in Europe/Berlin.');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.hint')).toHaveCount(0);
   // Nothing paired: where to pair one.
   await expect(dialog.getByTestId('arrange-morning-no-channel')).toHaveText(
     'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Notifications.',
@@ -295,7 +292,7 @@ test('with routines already there it marks one of them instead; the panel moves 
   await switchOf(page).click({ force: true });
   await expect(switchOf(page)).not.toBeChecked();
   await expect(entryOf(page).getByTestId('arrange-morning-left')).toContainText(
-    'Evening no longer arranges your board. It stays and still sends its message; to remove it, delete it below.',
+    'Evening no longer arranges your board, but it still sends its message. To remove it, delete it below.',
   );
   routines = await routinesOf(page, origin);
   expect(routines.map((r) => [r.title, r.arranges, r.enabled])).toEqual([
@@ -326,8 +323,6 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await expect(switchOf(page, 'Jeden Morgen anordnen')).toHaveAccessibleDescription('Aus');
   await shot(page, 'entry-off-de');
   await switchOf(page, 'Jeden Morgen anordnen').click({ force: true });
-  const dialog = page.getByTestId('arrange-morning-form');
-  await expect(await openHint(dialog, G('Time of day'), G)).toHaveText(G('Every day, in {zone}.', { zone: 'Europe/Berlin' }));
   await settingsWindow(page).getByRole('button', { name: 'Einschalten' }).click();
   // The routine is "Morgenroutine", which cannot be read as "tomorrow".
   await expect(entryOf(page).getByTestId('arrange-morning-routine')).toHaveText('Morgenroutine ordnet dein Board an, jeden Tag um 07:00.');

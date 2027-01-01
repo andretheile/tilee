@@ -171,7 +171,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
       await r.loginStep(login.id, {
         step: 'done',
         ok: false,
-        message: 'The sign-in did not finish: ChatGPT exited with code 1. Device code sign-in has to be turned on in your ChatGPT security settings first.',
+        message: 'The sign-in didn’t finish: ChatGPT exited with code 1. Device code sign-in has to be turned on in your ChatGPT security settings first.',
         messageSaid: said,
       });
     },
@@ -206,7 +206,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await dialog.getByRole('button', { name: G('Start sign-in') }).click();
   await expect(dialog.getByText(G('The sign-in didn’t finish'))).toBeVisible();
   await expect(dialog.locator('.signin-outcome-text').first()).toHaveText(
-    `${G('The sign-in did not finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
+    `${G('The sign-in didn’t finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
   );
 });
 

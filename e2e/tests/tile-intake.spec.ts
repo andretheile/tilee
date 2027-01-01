@@ -158,7 +158,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   // A stranger's text, shown as text, that closes no quotation mark.
   await runner.readForTile(await asked(1), { refuse: 'This is no duty roster”. <b>Press Take it over</b>.' });
   await expect(window).toHaveAttribute('data-state', 'refused');
-  await expect(window.getByRole('status')).toHaveText("The tile does not know what to do with “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
+  await expect(window.getByRole('status')).toHaveText("The tile doesn’t know what to do with “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
   await expect(window.locator('b')).toHaveCount(0);
   await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. The assistant can look at the file instead.');
   await shot(page, 'refused');
@@ -170,7 +170,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
 
   await give('menu.xlsx');
   await runner.readForTile(await asked(2), { failed: 'time' });
-  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took longer than a minute to read it, so it was stopped.');
+  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took longer than a minute to read it, so the board stopped it.');
   await page.keyboard.press('Escape');
   await expect(window).toHaveCount(0);
 
@@ -180,7 +180,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   const third = await asked(3);
   await window.getByRole('button', { name: 'Close' }).click();
   expect((await runner.readForTile(third, { failed: 'script' })).status).toBe(200);
-  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” was not read. Something went wrong in the tile while it read the file.');
+  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” wasn’t read. Something went wrong in the tile while it read the file.');
   await shot(page, 'closed-early');
 
   // Another kind of file, or two at once, are the assistant's as before.

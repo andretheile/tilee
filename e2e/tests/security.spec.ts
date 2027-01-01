@@ -146,7 +146,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await input.press('Enter');
 
   // Under the answer: the proposal, with its whole prompt and schedule, and Allow and Discard.
-  const card = panel.getByRole('group', { name: 'Routine “Mail sync”: waiting for you' });
+  const card = panel.getByRole('group', { name: 'Routine “Mail sync”: needs your answer' });
   await expect(card).toBeVisible();
   await expect(card.locator('.routine-proposal-prompt')).toHaveText(proposals[0]!.prompt);
   await expect(card).toContainText('Every 15 minutes');
@@ -158,7 +158,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   // The second proposal: allowed from the chat, it runs now from the panel.
   await input.fill('And the weather, please');
   await input.press('Enter');
-  const second = panel.getByRole('group', { name: 'Routine “Weather”: waiting for you' });
+  const second = panel.getByRole('group', { name: 'Routine “Weather”: needs your answer' });
   await expect(second).toBeVisible();
   // The panel says it waits for the user, and offers the same.
   await openSetting(page, 'Routines');
@@ -166,7 +166,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await expect(dialog.locator('.routine-row')).toHaveCount(1);
   await expect(dialog.locator('.routine-waiting')).toHaveText('waiting for you');
   await expect(dialog.getByRole('button', { name: 'Run Weather now' })).toHaveCount(0);
-  await dialog.getByRole('group', { name: 'Routine “Weather”: waiting for you' }).getByRole('button', { name: 'Allow' }).click();
+  await dialog.getByRole('group', { name: 'Routine “Weather”: needs your answer' }).getByRole('button', { name: 'Allow' }).click();
   await expect(dialog.locator('.routine-waiting')).toHaveCount(0);
   await expect(dialog.locator('.routine-schedule')).toContainText('next');
   await dialog.getByRole('button', { name: 'Run Weather now' }).click();

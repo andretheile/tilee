@@ -352,7 +352,7 @@ for (const count of [1, 9, 40, 500]) {
       await expect(stars).toHaveCount(Math.min(300, count));
       expect(await wrong(stars)).toEqual([]);
       expect(await opened(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      if (count === 500) await expect(page.getByTestId('memory-sky')).toContainText('200 more pages are not in the picture. Find them by their names.');
+      if (count === 500) await expect(page.getByTestId('memory-sky')).toContainText('200 more pages aren’t in the picture. Find them by their names.');
       await shot(page, `memory-${count}-${width}`);
     });
   }

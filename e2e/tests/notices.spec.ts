@@ -286,7 +286,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   // "Ask the builder to fix it": the builder's chat, the request in its input, nothing sent.
   await broken.getByRole('button', { name: 'Ask the builder to fix it' }).click();
   await expect(panel).toHaveCount(0);
-  await expect(page.getByLabel('Message to the builder')).toHaveValue('The tile owes cannot be shown: one of its files is broken. Fix it so that the tile shows again.');
+  await expect(page.getByLabel('Message to the builder')).toHaveValue('The tile owes can’t be shown: one of its files is broken. Fix it so that the tile shows again.');
 
   // In German.
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
@@ -391,7 +391,7 @@ test.describe('with terms of use and an administrator', () => {
       await page.reload();
       let panel = await openNotices(page);
       expect(await groupsOf(panel)).toEqual(['admin']);
-      await expect(noticeOf(panel, 'admin-terms').locator('.notice-title')).toHaveText('1 person has not accepted the terms of use');
+      await expect(noticeOf(panel, 'admin-terms').locator('.notice-title')).toHaveText('1 person hasn’t accepted the terms of use');
       await page.keyboard.press('Escape');
       await expect(bell(page)).toHaveAccessibleName('Notifications');
 

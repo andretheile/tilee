@@ -94,7 +94,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   await setPage(alice.page, server.url, { enabled: true });
   const stranger = await world.anonymous();
   await stranger.goto(`/${alice.handle}`);
-  await expect(stranger.getByText('Alice Example has not put anything on this page yet.')).toBeVisible();
+  await expect(stranger.getByText('Alice Example hasn’t put anything on this page yet.')).toBeVisible();
   await markPage(stranger);
 
   // Alice ticks "On my page" in the share dialog.
@@ -293,10 +293,10 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   // Two widgets marked while the page is off wait there, and the page says how many.
   await share(alice.page, server.url, 'echo', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and waits there.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and will show once the page is on.');
   await share(alice.page, server.url, 'version', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and wait there.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
 
   // The button opens the page settings, where the page is switched on.
   await off.getByRole('link', { name: 'Open page settings' }).click();
@@ -312,7 +312,7 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   await markPage(alice.page);
   await setPage(alice.page, server.url, { enabled: false });
   await expect(alice.page.getByRole('heading', { name: 'Your page is off' })).toBeVisible();
-  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and wait there.');
+  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
   expect(await isSamePage(alice.page)).toBe(true);
 });
 

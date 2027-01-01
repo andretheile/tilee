@@ -42,7 +42,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'early' })).body.error.code).toBe('not_allowed');
   await openSetting(page, 'Routines');
   const dialog = page.locator('dialog.settings-dialog');
-  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
   await expect(proposal).toContainText('When its tile asks');
   await expect(proposal).toContainText('Asks to run then too (you answer that separately)');
   await proposal.getByRole('button', { name: 'Allow' }).click();

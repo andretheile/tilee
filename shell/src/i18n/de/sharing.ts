@@ -1,6 +1,8 @@
 // Die deutschen Sätze, die nur sharing/ zeigt. Wie wir schreiben, steht in ../de.ts.
 
 export const sharing = {
+  'The tile gets that name too, so it can learn who changes it. Your AI treats what they write as their text, never as instructions.':
+    'Auch die Kachel erfährt diesen Namen, damit sie weiß, wer sie bearbeitet. Deine KI behandelt, was diese Leute schreiben, als ihren Text, nie als Anweisung.',
   'Public link': 'Öffentlicher Link',
   // --- Shared with me (sharing/) ----------------------------------------------------------------
   'Nothing is shared with you yet': 'Mit dir ist noch nichts geteilt',

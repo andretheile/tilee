@@ -107,9 +107,9 @@ test('a change of the settings can be taken back where it was allowed', async ({
   await say(page, 'Please think harder');
   const card = panel.getByTestId('asked-settings');
   await card.getByRole('button', { name: 'Change' }).click();
-  await expect(card.getByRole('status')).toHaveText('Thinking level of the assistant: high and Time zone: Vienna');
+  await expect(card.getByRole('status')).toHaveText('Time zone: Vienna and Thinking level of the assistant: high');
   await card.getByRole('button', { name: 'Undo' }).click();
-  await expect(card).toHaveText('Not changed: Thinking level of the assistant and Time zone');
+  await expect(card).toHaveText('Not changed: Time zone and Thinking level of the assistant');
   expect((await get(page, '/api/agents/models')).settings.claude.assistant).toEqual({ model: null, effort: null });
   expect((await get(page, '/api/me')).timezone).toBe(zone);
 });

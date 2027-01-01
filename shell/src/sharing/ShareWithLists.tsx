@@ -1,5 +1,6 @@
 // The part of a tile's Share dialog about the person's lists, and everyone on this server.
 
+import { WithHint } from '../parts/Hint.tsx';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -45,9 +46,14 @@ export function ShareWithLists({ lists, choice, editors, steps, onChange, onLeav
         {t('Manage your lists')}
       </a>
       {anyEditors && (
-        <p className="share-hint" data-testid="share-edit-hint">
-          {t('Anyone who may tick and add changes it for everybody who sees it, and their name shows with their change.')}
-        </p>
+        <WithHint
+          about={t('Can tick and add')}
+          hint={<p>{t('The tile gets that name too, so it can learn who changes it. Your AI treats what they write as their text, never as instructions.')}</p>}
+        >
+          <p className="share-hint" data-testid="share-edit-hint">
+            {t('Anyone who may tick and add changes it for everybody who sees it, and their name shows with their change.')}
+          </p>
+        </WithHint>
       )}
       {(steps.busy === 'lists' || steps.busy === 'instance') && (
         <p className="share-status" role="status">

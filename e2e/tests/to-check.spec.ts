@@ -282,7 +282,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   for (const [file, text] of Object.entries(many(32))) runner.notes.files.set(file, text);
   await page.reload();
   await offer.getByRole('button', { name: 'No, thanks' }).click();
-  await expect(offer).toContainText('You are not asked again. You can still add such a routine in Settings, Routines.');
+  await expect(offer).toContainText('You won’t be asked again. You can still add such a routine in Settings, Routines.');
   await page.reload();
   await expect(page.getByTestId('memory-picture')).toBeVisible();
   await expect(offer).toHaveCount(0);
