@@ -163,7 +163,14 @@ module.exports = (name, dir) => {
       answer(names.join('\n'));
     }
     // curl beside Caddy or the hub: whether it answers there with a good certificate.
-    if (a === 'run' && line.includes('--entrypoint curl')) answer('', s.inside ? 0 : 60);
+    if (a === 'run' && line.includes('--entrypoint curl')) {
+      if (s.looks === 'slowly') {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+        s.looks = 'done';
+        save();
+      }
+      answer('', s.inside ? 0 : 60);
+    }
     if (a === 'run') answer('');
     if (a === 'exec' && b === 'board-tailscale') {
       const t = s.tunnel;

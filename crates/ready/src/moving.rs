@@ -83,7 +83,9 @@ impl Keeper {
             return Err(Ended::Quietly);
         }
         self.talk.step(&words!("Starting it", "Starte es"), self.rises()).await?;
-        self.talk.step(&words!("Starting the workspaces", "Starte die Arbeitsbereiche"), self.makes_workspaces()).await?;
+        if self.server.has_boards() {
+            self.talk.step(&words!("Starting the workspaces", "Starte die Arbeitsbereiche"), self.makes_workspaces()).await?;
+        }
         _ = remove_file(folder.join(WORKSPACES));
         // What is wrong with the way in now was so before.
         says_whether(&self.server, &self.talk, Duration::from_secs(300)).await;
