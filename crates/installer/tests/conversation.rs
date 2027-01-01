@@ -274,6 +274,24 @@ async fn it_does_what_the_tabs_offer_and_nothing_else() {
 }
 
 /// The setup that is here is of a release that could not say how the server is, and there is no newer one to be had.
+/// Only Docker Desktop has a window to keep closed; what else there is starts as it did, and is left alone.
+#[tokio::test]
+async fn docker_goes_to_the_background_where_it_is_docker_desktop() {
+    let page = Page::open().await;
+    let (_, state) = page.call("state", json!({ "seen": 0 })).await;
+    let state: Value = serde_json::from_str(&state).unwrap();
+    assert_eq!((&state["desktop"], &state["dockerStarts"]), (&Value::Null, &json!(cfg!(target_os = "linux"))));
+    assert_eq!(page.begin("docker", &["background"]).await, 204);
+    let events = page.until(|event| event["type"] == "failed" || event["type"] == "done").await;
+    assert_eq!(events[0], json!({ "type": "step", "text": "Having Docker start in the background" }));
+    if cfg!(target_os = "macos") {
+        let (_, state) = page.call("state", json!({ "seen": 0 })).await;
+        assert_eq!(serde_json::from_str::<Value>(&state).unwrap()["desktop"], json!({ "byItself": true, "withWindow": false }));
+    } else {
+        assert_eq!(events[1]["type"], "failed", "{events:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_older_setup_has_its_menu_until_the_newest_one_is_there() {
     let page = with_a_tilee(&["old", "offline"]).await;

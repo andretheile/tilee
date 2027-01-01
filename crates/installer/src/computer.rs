@@ -12,6 +12,7 @@ use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use serde::Serialize;
 use tilee_setup::of_windows;
 use tokio::process::Command;
 
@@ -37,6 +38,16 @@ pub struct Docker {
     program: PathBuf,
     /// Linux: this session is not in the group "docker" yet, though its person is.
     through_group: bool,
+}
+
+/// How Docker Desktop starts, as its settings say.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Starts {
+    /// As soon as somebody signs in to this computer.
+    pub by_itself: bool,
+    /// With its own window in front.
+    pub with_window: bool,
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -152,22 +163,59 @@ impl Computer {
             let _ = said(command(of_windows("reg.exe")).args(greeted)).await;
         }
         let Some(file) = self.settings_of_docker() else { return Ok(()) };
-        let mut settings = match tokio::fs::read(&file).await {
-            Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,
-            Err(_) => serde_json::Map::new(),
-        };
-        for (name, value) in QUIET {
-            settings.entry(name).or_insert(value.into());
-        }
-        tokio::fs::create_dir_all(file.parent().context("a folder")?).await?;
-        Ok(tokio::fs::write(&file, serde_json::to_vec_pretty(&settings)?).await?)
+        changes(&file, |settings| {
+            for (name, value) in QUIET {
+                settings.entry(name).or_insert(value.into());
+            }
+        })
+        .await
     }
 
-    /// Whether Docker starts when somebody signs in to this computer, as far as that is known.
-    pub async fn docker_starts(&self) -> bool {
-        let Some(file) = self.settings_of_docker() else { return true };
-        let settings = tokio::fs::read(&file).await.ok().and_then(|there| serde_json::from_slice::<serde_json::Value>(&there).ok());
-        settings.is_some_and(|settings| settings["AutoStart"] == true)
+    /// The same for a Docker Desktop that was there before, when somebody wants it: it starts with the computer from now on,
+    /// without its window. It reads that when it starts the next time, and until then nothing in it stops. Windows has a
+    /// switch of its own for what starts with it. Docker hears of that one while it runs, and then writes all its settings
+    /// anew, as it knows them: so they are looked at again until they stay.
+    pub async fn keeps_docker_in_background(&self) -> Result<()> {
+        let file = self.settings_of_docker().context("Docker Desktop's settings")?;
+        if self.system == System::Windows {
+            if said(command(of_windows("reg.exe")).args(["query", ENTRIES, "/v", ENTRY])).await.is_err() {
+                said(command(of_windows("reg.exe")).args(["add", ENTRIES, "/v", ENTRY, "/t", "REG_SZ", "/f", "/d"]).arg(self.desktop())).await?;
+            }
+            said(command(of_windows("reg.exe")).args(["add", SWITCHES, "/v", ENTRY, "/t", "REG_BINARY", "/f", "/d", "000000000000000000000000"])).await?;
+        }
+        for _ in 0..6 {
+            changes(&file, |settings| {
+                for name in ["AutoStart", "OpenUIOnStartupDisabled"] {
+                    settings.insert(name.to_owned(), true.into());
+                }
+            })
+            .await?;
+            if self.system != System::Windows {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            if self.desktop_starts().await == Some(Starts { by_itself: true, with_window: false }) {
+                return Ok(());
+            }
+        }
+        bail!("Docker Desktop has set its settings back: {}", file.display())
+    }
+
+    /// How Docker Desktop starts; none where that is not known, as with another Docker than Docker's.
+    pub async fn desktop_starts(&self) -> Option<Starts> {
+        let settings = tokio::fs::read(self.settings_of_docker()?).await.ok()?;
+        let settings: serde_json::Value = serde_json::from_slice(&settings).ok()?;
+        let mut by_itself = settings["AutoStart"] == true;
+        if by_itself && self.system == System::Windows {
+            let switch = said(command(of_windows("reg.exe")).args(["query", SWITCHES, "/v", ENTRY])).await;
+            by_itself = !switch.is_ok_and(|switch| is_off(&switch));
+        }
+        Some(Starts { by_itself, with_window: settings["OpenUIOnStartupDisabled"] != true })
+    }
+
+    /// Whether Docker starts by itself, as far as that is known, with what `desktop_starts` says.
+    pub fn docker_starts(&self, desktop: Option<Starts>) -> bool {
+        self.system == System::Linux || desktop.is_some_and(|starts| starts.by_itself)
     }
 
     /// Where a program that runs says how to get to its page; for this person alone.
@@ -431,6 +479,23 @@ pub fn last_lines(said: &[u8]) -> String {
     lines[lines.len().saturating_sub(12)..].join("\n")
 }
 
+/// Changes what Docker Desktop keeps of its settings, and leaves the rest of them.
+async fn changes(file: &Path, change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<()> {
+    let mut settings = match tokio::fs::read(file).await {
+        Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,
+        Err(_) => serde_json::Map::new(),
+    };
+    change(&mut settings);
+    tokio::fs::create_dir_all(file.parent().context("a folder")?).await?;
+    Ok(tokio::fs::write(file, serde_json::to_vec_pretty(&settings)?).await?)
+}
+
+/// Whether an entry is switched off, from what `reg query` says of its switch: the first byte is odd then.
+fn is_off(switch: &str) -> bool {
+    let value = switch.split_whitespace().last().and_then(|value| value.get(..2));
+    value.and_then(|first| u8::from_str_radix(first, 16).ok()).is_some_and(|first| first % 2 == 1)
+}
+
 /// For the Bourne shell.
 fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
@@ -480,6 +545,11 @@ if command -v systemctl >/dev/null; then systemctl enable --now docker; fi
 
 /// What Docker Desktop is told in place of its first questions ("Hide onboarding survey" and the like in its settings).
 const QUIET: [(&str, bool); 4] = [("AutoStart", true), ("DisplayedOnboarding", true), ("OpenUIOnStartupDisabled", true), ("ShowInstallScreen", false)];
+
+/// What starts with Windows for this person, the switch of each, which the Task Manager shows, and what Docker calls its own.
+const ENTRIES: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const SWITCHES: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const ENTRY: &str = "Docker Desktop";
 
 /// Windows' own number for "restart to finish".
 const RESTART: i32 = 3010;
@@ -531,16 +601,45 @@ mod tests {
     async fn docker_keeps_its_window_to_itself() {
         let home = tempfile::tempdir().unwrap();
         let mac = Computer { home: home.path().to_owned(), ..computer(System::Mac) };
-        assert!(!mac.docker_starts().await);
+        assert!(!mac.docker_starts(mac.desktop_starts().await));
         mac.quiets_docker().await.unwrap();
-        assert!(mac.docker_starts().await);
+        assert!(mac.docker_starts(mac.desktop_starts().await));
         let file = home.path().join("Library/Group Containers/group.com.docker/settings-store.json");
         std::fs::write(&file, r#"{ "AutoStart": false, "MemoryMiB": 4096 }"#).unwrap();
         mac.quiets_docker().await.unwrap();
         let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!((&settings["AutoStart"], &settings["MemoryMiB"], &settings["OpenUIOnStartupDisabled"]), (&false.into(), &4096.into(), &true.into()));
-        assert!(!mac.docker_starts().await);
+        assert!(!mac.docker_starts(mac.desktop_starts().await));
         computer(System::Linux).quiets_docker().await.unwrap();
+    }
+
+    /// One that was there before changes only when somebody wants that, and keeps everything else.
+    #[tokio::test]
+    async fn a_docker_from_before_goes_to_the_background() {
+        let home = tempfile::tempdir().unwrap();
+        let mac = Computer { home: home.path().to_owned(), ..computer(System::Mac) };
+        assert_eq!(mac.desktop_starts().await, None);
+        let file = home.path().join("Library/Group Containers/group.com.docker/settings-store.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{ "AutoStart": false, "MemoryMiB": 4096 }"#).unwrap();
+        assert_eq!(mac.desktop_starts().await, Some(Starts { by_itself: false, with_window: true }));
+        mac.keeps_docker_in_background().await.unwrap();
+        assert_eq!(mac.desktop_starts().await, Some(Starts { by_itself: true, with_window: false }));
+        let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(settings["MemoryMiB"], 4096);
+        // What cannot be read is not replaced.
+        std::fs::write(&file, "no settings").unwrap();
+        assert!(mac.keeps_docker_in_background().await.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "no settings");
+    }
+
+    #[test]
+    fn windows_has_a_switch_for_each_entry() {
+        let says = |value: &str| format!("\r\n{SWITCHES}\r\n    Docker Desktop    REG_BINARY    {value}\r\n\r\n");
+        for (value, off) in [("030000000000000000000000", true), ("0100000000000000", true), ("020000000000000000000000", false), ("000000000000000000000000", false)] {
+            assert_eq!(is_off(&says(value)), off, "{value}");
+        }
+        assert!(!is_off(""));
     }
 
     #[test]

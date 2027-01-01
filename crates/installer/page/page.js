@@ -3,7 +3,7 @@
 
 import { Conversation } from './conversation.js';
 import { call, isWindow, kept, language, leaves, listen, make, t } from './kit.js';
-import { Logs, PANELS } from './panels.js';
+import { isInBackground, Logs, PANELS } from './panels.js';
 import { chosen, front, Stages } from './setup.js';
 
 const main = document.querySelector('main');
@@ -16,6 +16,8 @@ const app = {
   program: '0.0.0',
   bringsAi: false,
   dockerStarts: true,
+  /** How Docker Desktop starts, where that is known. */
+  desktop: null,
   backups: null,
   /** Somebody is changing the settings, and nothing may be drawn over that. */
   isTyping: false,
@@ -114,7 +116,7 @@ const TITLES = {
   backup: () => t('Back up', 'Sichern'),
   copies: () => t('Copies elsewhere', 'Kopien an einem anderen Ort'),
   remove: () => t('Remove Tilee', 'Tilee entfernen'),
-  docker: () => t('Start Docker', 'Docker starten'),
+  docker: ([how]) => (how ? t('Docker in the background', 'Docker im Hintergrund') : t('Start Docker', 'Docker starten')),
 };
 const TAB_OF = { setup: 'setup', own: 'setup', invite: 'people', password: 'people', suspend: 'people', unsuspend: 'people', ai: 'people', computer: 'ai', set: 'settings', remove: 'settings', backup: 'backups', copies: 'backups' };
 /** These have nothing to read at their end that a line does not say. */
@@ -167,7 +169,7 @@ function ends() {
   const { does, with: words } = conversation.task;
   if (kept.get('seen') === String(round.number) || left) return putsAway();
   if (code === 0 && BRIEF.has(does) && !conversation.hasLink) {
-    notice = does === 'docker' ? null : { text: conversation.lastWords };
+    notice = does === 'docker' && words.length === 0 ? null : { text: conversation.lastWords };
     return putsAway();
   }
   const again = make('button', { type: 'button', class: 'first', onclick: () => void app.begin(gone ? '' : does, words) }, gone ? t('Set it up anew', 'Neu einrichten') : t('Try again', 'Nochmal versuchen'));
@@ -249,7 +251,7 @@ function puts(element, facts = null) {
 
 function panelOf(tab) {
   if (tab === 'setup') return { of: () => [app.known, app.bringsAi], draw: () => (app.known.state?.runs ? chosen(app) : front(app, Boolean(app.known.state))) };
-  if (tab === 'docker') return { of: () => [app.known.docker], draw: withoutDocker };
+  if (tab === 'docker') return { of: () => [app.known.docker, app.desktop], draw: withoutDocker };
   if (tab === 'looking' || !PANELS[tab]) return { of: () => [app.known.docker], draw: () => [make('p', { class: 'hint looking', role: 'status' }, t('Looking at your Tilee …', 'Sehe nach deinem Tilee …'))] };
   return PANELS[tab];
 }
@@ -257,10 +259,17 @@ function panelOf(tab) {
 /** Docker has all of it, so nothing can be said before it runs. */
 function withoutDocker() {
   const isRefused = app.known.docker === 'not-allowed';
+  const canStay = !isRefused && app.desktop && !isInBackground(app.desktop);
   return [
     make('h1', {}, isRefused ? t('Docker does not let you in', 'Docker lässt dich nicht herein') : t('Docker does not run', 'Docker läuft nicht')),
     make('p', { class: 'lead' }, t('Tilee runs inside Docker. Until that is there, nobody gets in, and nothing can be shown here.', 'Tilee läuft in Docker. Bis das da ist, kommt niemand herein, und hier lässt sich nichts zeigen.')),
-    make('div', { class: 'row' }, app.button(isRefused ? t('Go on', 'Weiter') : t('Start Docker', 'Docker starten'), 'docker', [], { class: 'first' })),
+    make(
+      'div',
+      { class: 'row' },
+      app.button(isRefused ? t('Go on', 'Weiter') : t('Start Docker', 'Docker starten'), 'docker', [], { class: 'first' }),
+      canStay && app.button(t('Start it, and always in the background', 'Starten, und künftig immer im Hintergrund'), 'docker', ['background']),
+    ),
+    canStay && make('p', { class: 'hint' }, t('In the background, Docker starts by itself when you sign in to this computer, and its window stays closed.', 'Im Hintergrund startet Docker von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.')),
   ];
 }
 
