@@ -4,7 +4,7 @@
     { "id": "i2", "text": "Bananas", "aisle": "produce", "done": false },
     { "id": "i3", "text": "Spinach", "aisle": "produce", "done": false },
     { "id": "i4", "text": "Wholemeal loaf", "aisle": "bakery", "done": false },
-    { "id": "i5", "qty": "2", "text": "Milk", "aisle": "dairy", "done": false },
+    { "id": "i5", "qty": "2", "text": "Yoghurt", "aisle": "dairy", "done": false },
     { "id": "i6", "text": "Cheddar", "aisle": "dairy", "done": false },
     { "id": "i7", "text": "Chicken thighs", "aisle": "meat", "done": false },
     { "id": "i8", "text": "Penne", "aisle": "pantry", "done": false },
