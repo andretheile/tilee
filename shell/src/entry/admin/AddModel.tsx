@@ -1,11 +1,12 @@
 // Settings, "Server AI": how an administrator adds a model. A computer, mostly one at home, is connected with one line for its
 // terminal; a paid model is picked from the provider's list, with a key and a limit.
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useAction } from '../../parts/action.ts';
 import { CopyField } from '../../parts/CopyField.tsx';
 import { PlugIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { Segmented } from '../../parts/Segmented.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Step } from '../../parts/Steps.tsx';
 import { fold, searchWords } from '../../rules/fold.ts';
@@ -157,6 +158,7 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
 }
 
 const MOST = 1000;
+const USUAL_LIMIT = '5';
 
 /** Whole dollars as they were typed; null for what is no limit. */
 export function limitOf(text: string): number | null {
@@ -167,19 +169,23 @@ export function limitOf(text: string): number | null {
 interface LimitFieldProps {
   text: string;
   onChange: (text: string) => void;
-  /** The person is done with it for now. */
-  onDone?: () => void;
   note?: string | null;
+  /** The button that saves it, where it has one of its own. */
+  children?: ReactNode;
 }
 
 /** What each person can spend a month. */
-export function LimitField({ text, onChange, onDone, note }: LimitFieldProps) {
+export function LimitField({ text, onChange, note, children }: LimitFieldProps) {
+  const id = useId();
   return (
-    <label className="field">
-      <span className="field-label">{t('Limit for each person a month')}</span>
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {t('Limit for each person a month')}
+      </label>
       <span className="model-limit">
         <span aria-hidden="true">{'$'}</span>
         <input
+          id={id}
           className="input"
           type="number"
           inputMode="numeric"
@@ -189,18 +195,13 @@ export function LimitField({ text, onChange, onDone, note }: LimitFieldProps) {
           value={text}
           aria-invalid={limitOf(text) === null || undefined}
           onChange={(event) => onChange(event.target.value)}
-          onBlur={onDone}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || !onDone) return;
-            event.preventDefault();
-            onDone();
-          }}
         />
+        {children}
         <span className="field-hint" role="status">
           {limitOf(text) === null ? t('Whole dollars, from {least} to {most}.', { least: 1, most: MOST }) : note}
         </span>
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -237,9 +238,10 @@ function Paid({ all, onAdded, onClose }: Props) {
   const [offers, setOffers] = useState<readonly PaidModel[] | null>(null);
   const [key, setKey] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
-  const [limit, setLimit] = useState('5');
+  const [limit, setLimit] = useState(USUAL_LIMIT);
   const looks = useAction();
   const adds = useAction();
+  useUnsaved(adds.busy === null && (key !== '' || picked !== null || limit !== USUAL_LIMIT));
   const load = () => looks.run(async () => setOffers(await ask('GET /api/admin/models/paid')));
   useEffect(() => {
     void load();

@@ -73,7 +73,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   const question = again.getByRole('group', { name: 'Remove Old cookbook' });
   await expect(question).toContainText('Your board then has the look Calm. History can bring yours back.');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');

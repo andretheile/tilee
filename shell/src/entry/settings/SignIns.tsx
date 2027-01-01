@@ -1,6 +1,7 @@
 // Settings, Signing in, "Sign-ins": the services that sign the person in; adding one with the password, removing one after asking.
 
 import { useState } from 'react';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, t, tx } from '../../i18n/index.ts';
@@ -78,7 +79,7 @@ function IdentityRow({ identity, noPassword }: { identity: IdentityInfo; noPassw
       <div className="passkey-head">
         <span className="passkey-name">{identity.name}</span>
         <span className="passkey-actions">
-          <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: identity.name })} onClick={() => setConfirming(true)}>
+          <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: identity.name })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
             <TrashIcon size={14} />
           </button>
         </span>
@@ -95,22 +96,11 @@ function IdentityRow({ identity, noPassword }: { identity: IdentityInfo; noPassw
         </p>
       )}
       {confirming && (
-        <div className="passkey-confirm" role="group" aria-label={t('Remove {name}', { name: identity.name })}>
-          <p>
-            {noPassword
-              ? tx('Remove the sign-in with {name}? It no longer signs you in.', { name: <strong>{identity.name}</strong> })
-              : tx('Remove the sign-in with {name}? It no longer signs you in. Your password stays.', { name: <strong>{identity.name}</strong> })}
-          </p>
-          <div className="passkey-confirm-buttons">
-            <button type="button" className="button" onClick={() => setConfirming(false)} disabled={busy}>
-              {t('Keep it')}
-            </button>
-            <button type="button" className="button button-danger" onClick={() => void removeIt()} disabled={busy} aria-busy={busy}>
-              {busy && <SpinnerIcon size={14} />}
-              {t('Remove')}
-            </button>
-          </div>
-        </div>
+        <AskFirst about={t('Remove {name}', { name: identity.name })} yes={t('Remove')} busy={busy} onYes={() => void removeIt()} onNo={() => setConfirming(false)}>
+          {noPassword
+            ? tx('Remove the sign-in with {name}? It no longer signs you in.', { name: <strong>{identity.name}</strong> })
+            : tx('Remove the sign-in with {name}? It no longer signs you in. Your password stays.', { name: <strong>{identity.name}</strong> })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">

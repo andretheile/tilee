@@ -4,7 +4,8 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
-import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { AskFirst } from '../parts/AskFirst.tsx';
+import { CheckIcon, LockIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -249,20 +250,20 @@ function TakeBack({ at, busy, onTakeBack }: { at: string; busy: string | null; o
   const [asking, setAsking] = useState(false);
   return (
     <div className="tile-run-withdraw">
-      {!asking ? (
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(true)} title={fullTime(at)}>
-          {t('Take back the yes')}
-        </button>
-      ) : (
-        <div className="secret-confirm" role="group" aria-label={t('Take back the yes?')}>
-          <p>{t('Take back the yes? Nothing of this tile runs at your connector until you allow it again.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void onTakeBack().then((gone) => gone && setAsking(false))}>
-            {busy === 'withdraw' ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {t('Take it back')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
+      <button type="button" className="button button-small" disabled={busy !== null} aria-expanded={asking} onClick={() => setAsking(true)} title={fullTime(at)}>
+        {t('Take back the yes')}
+      </button>
+      {asking && (
+        <AskFirst
+          about={t('Take back the yes?')}
+          yes={t('Take it back')}
+          busy={busy === 'withdraw'}
+          waits={busy !== null}
+          onYes={() => void onTakeBack().then((gone) => gone && setAsking(false))}
+          onNo={() => setAsking(false)}
+        >
+          {t('Take back the yes? Nothing of this tile runs at your connector until you allow it again.')}
+        </AskFirst>
       )}
     </div>
   );

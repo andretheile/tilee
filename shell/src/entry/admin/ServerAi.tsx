@@ -1,11 +1,14 @@
 // Settings, "Server AI", for administrators: the AI models of this server, on which computer each runs or that it is a paid
-// one, how it stands, and who may use it. What is chosen here holds at once. A model is added in AddModel.tsx.
+// one, how it stands, and who may use it. What is chosen here holds at once, and what is typed with its button. A model is
+// added in AddModel.tsx.
 
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useAction } from '../../parts/action.ts';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
 import { initials } from '../../parts/people.ts';
 import { Segmented } from '../../parts/Segmented.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, formatNumber, t } from '../../i18n/index.ts';
 import { ask, errorSentence, kept, useLoaded, type AdminAccount, type ServerModel, type ServerModelChange, type ServerModelPerson, type Trouble } from '../../server/index.ts';
@@ -138,7 +141,7 @@ function ModelRow({ model: { id: number, model, title: given, on, forChosen, peo
                 {does}
               </p>
             )}
-            <Name given={given} own={own} onChange={(title) => change({ title }, 'name')} />
+            <Name given={given} own={own} busy={busy} onSave={(title) => change({ title }, 'name')} />
             <Segmented
               label={t('Who may use {model}', { model: title })}
               value={forChosen}
@@ -166,7 +169,7 @@ function ModelRow({ model: { id: number, model, title: given, on, forChosen, peo
                 <AddPerson without={people} onAdd={async (handle) => models.put(await ask('PUT /api/admin/models/{id}/people/{handle}', { id, handle }))} />
               </>
             )}
-            {on.is === 'provider' && <Limit dollars={on.dollars} onChange={(dollars) => change({ dollars }, 'limit')} />}
+            {on.is === 'provider' && <Limit dollars={on.dollars} busy={busy} onSave={(dollars) => change({ dollars }, 'limit')} />}
             <p className="field-hint">{whoReads(on)}</p>
             {on.is !== 'server' && (
               <Removal what={on.is === 'computer' ? t('Disconnect') : t('Remove this model')} busy={busy === 'remove'} onRemove={() => void run(async () => models.put(await ask('DELETE /api/admin/models/{id}', { id })), 'remove')}>
@@ -225,6 +228,7 @@ function AddPerson({ without, onAdd }: { without: readonly ServerModelPerson[]; 
   const [text, setText] = useState('');
   const { busy, error, clear, run } = useAction((failure) => (failure instanceof Error && !('code' in failure) ? failure.message : errorSentence(failure)));
   const id = useId();
+  useUnsaved(busy === null && text.trim() !== '');
   const add = async () => {
     await onAdd(meant(text, all));
     setText('');
@@ -275,98 +279,124 @@ function AddPerson({ without, onAdd }: { without: readonly ServerModelPerson[]; 
   );
 }
 
-/** What people here read in place of the model's own name, which is kept as soon as the field is left. */
-function Name({ given = '', own, onChange }: { given: string | undefined; own: string | undefined; onChange: (title: string) => Promise<unknown> }) {
-  const [text, setText] = useState(given);
+interface TypedProps<T> {
+  /** What is being saved at this model. */
+  busy: string | null;
+  onSave: (next: T) => Promise<boolean>;
+}
+
+function SaveTyped({ isSaving, disabled }: { isSaving: boolean; disabled: boolean }) {
+  return (
+    <button type="submit" className="button" disabled={disabled}>
+      {isSaving && <SpinnerIcon size={13} />}
+      {t('Save')}
+    </button>
+  );
+}
+
+/** What people here read in place of the model's own name. */
+function Name({ given = '', own, busy, onSave }: TypedProps<string> & { given: string | undefined; own: string | undefined }) {
+  const [typed, setTyped] = useState<string | null>(null);
   const [isSaved, setSaved] = useState(false);
   const id = useId();
-  useEffect(() => setText(given), [given]);
-  const save = async () => {
-    if (text.trim() === given) return;
-    await onChange(text);
-    setSaved(true);
-  };
+  const changed = typed !== null && typed.trim() !== given;
+  useUnsaved(busy !== 'name' && changed);
   return (
-    <div className="field">
+    <form
+      className="field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!changed || busy !== null) return;
+        void onSave(typed).then((done) => {
+          if (!done) return;
+          setTyped(null);
+          setSaved(true);
+        });
+      }}
+    >
       <label className="field-label" htmlFor={id}>
         {t('Name')}
       </label>
-      <input
-        id={id}
-        className="input"
-        aria-describedby={`${id}-hint`}
-        autoComplete="off"
-        maxLength={MODEL_TITLE_MAX}
-        placeholder={own}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
+      <span className="inline-form">
+        <input
+          id={id}
+          className="input"
+          aria-describedby={`${id}-hint`}
+          autoComplete="off"
+          maxLength={MODEL_TITLE_MAX}
+          placeholder={own}
+          value={typed ?? given}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            setSaved(false);
+          }}
+        />
+        <SaveTyped isSaving={busy === 'name'} disabled={!changed || busy !== null} />
+      </span>
+      <span id={`${id}-hint`} className="field-hint" role="status">
+        {isSaved ? t('Saved.') : t("Everyone here sees this name instead of the model's own. Leave it empty to show that one again.")}
+      </span>
+    </form>
+  );
+}
+
+/** The limit of a paid one. */
+function Limit({ dollars, busy, onSave }: TypedProps<number> & { dollars: number }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [isSaved, setSaved] = useState(false);
+  const text = typed ?? String(dollars);
+  const next = limitOf(text);
+  const changed = next !== dollars;
+  useUnsaved(busy !== 'limit' && changed);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (next === null || !changed || busy !== null) return;
+        void onSave(next).then((done) => {
+          if (!done) return;
+          setTyped(null);
+          setSaved(true);
+        });
+      }}
+    >
+      <LimitField
+        text={text}
+        onChange={(now) => {
+          setTyped(now);
           setSaved(false);
         }}
-        onBlur={() => void save()}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          void save();
-        }}
-      />
-      <span id={`${id}-hint`} className="field-hint" role="status">
-        {isSaved && text === given ? t('Saved.') : t("Everyone here sees this name instead of the model's own. Leave it empty to show that one again.")}
-      </span>
-    </div>
+        note={isSaved ? t('Saved.') : null}
+      >
+        <SaveTyped isSaving={busy === 'limit'} disabled={next === null || !changed || busy !== null} />
+      </LimitField>
+    </form>
   );
 }
 
-/** The limit of a paid one, which is kept as soon as the field is left. */
-function Limit({ dollars, onChange }: { dollars: number; onChange: (dollars: number) => Promise<unknown> }) {
-  const [text, setText] = useState(String(dollars));
-  const [isSaved, setSaved] = useState(false);
-  const typed = limitOf(text);
-  const save = async () => {
-    if (typed === null || typed === dollars) return;
-    await onChange(typed);
-    setSaved(true);
-  };
-  return (
-    <LimitField
-      text={text}
-      onChange={(next) => {
-        setText(next);
-        setSaved(false);
-      }}
-      onDone={() => void save()}
-      note={isSaved && typed === dollars ? t('Saved.') : null}
-    />
-  );
-}
-
-/** Asked once more, in the place of its button. */
+/** Asks first, in a row under its button. */
 function Removal({ what, busy, onRemove, children }: { what: string; busy: boolean; onRemove: () => void; children: ReactNode }) {
   const [isAsking, setAsking] = useState(false);
-  if (!isAsking) {
-    return (
-      <button type="button" className="button button-small button-danger model-removes" disabled={busy} onClick={() => setAsking(true)}>
+  return (
+    <>
+      <button type="button" className="button button-small button-danger model-removes" disabled={busy} aria-expanded={isAsking} onClick={() => setAsking(true)}>
         {busy ? <SpinnerIcon size={11} /> : <TrashIcon size={12} />} {what}
       </button>
-    );
-  }
-  return (
-    <div className="secret-confirm" role="alertdialog" aria-label={what}>
-      <p>{children}</p>
-      <button type="button" className="button button-small" autoFocus onClick={() => setAsking(false)}>
-        {t('Cancel')}
-      </button>
-      <button
-        type="button"
-        className="button button-small button-danger"
-        onClick={() => {
-          setAsking(false);
-          onRemove();
-        }}
-      >
-        {what}
-      </button>
-    </div>
+      {isAsking && (
+        <AskFirst
+          about={what}
+          yes={what}
+          busy={busy}
+          onYes={() => {
+            setAsking(false);
+            onRemove();
+          }}
+          onNo={() => setAsking(false)}
+        >
+          {children}
+        </AskFirst>
+      )}
+    </>
   );
 }
 
@@ -375,6 +405,7 @@ function OtherKey() {
   const [key, setKey] = useState('');
   const [isSaved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
+  useUnsaved(busy === null && key !== '');
   const save = async (event: FormEvent) => {
     event.preventDefault();
     await run(async () => {
