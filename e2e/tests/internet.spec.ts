@@ -466,7 +466,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   await page.emulateMedia({ colorScheme: 'light' });
   // The form says it too.
   await news.getByRole('button', { name: 'Edit Morning news' }).click();
-  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'will not start' })).toContainText('Claude cannot switch its web search off');
+  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'won’t start' })).toContainText('Claude can’t switch its web search off');
   await routines.getByRole('button', { name: 'Cancel' }).click();
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
 

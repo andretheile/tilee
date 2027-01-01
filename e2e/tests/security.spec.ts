@@ -150,7 +150,7 @@ test('a routine the assistant proposes shows in the chat in full, and runs only 
   await expect(card).toBeVisible();
   await expect(card.locator('.routine-proposal-prompt')).toHaveText(proposals[0]!.prompt);
   await expect(card).toContainText('Every 15 minutes');
-  await expect(card).toContainText('It does not run until you allow it.');
+  await expect(card).toContainText('It won’t run until you allow it.');
   // Discard deletes it.
   await card.getByRole('button', { name: 'Discard' }).click();
   await expect(card).toHaveCount(0);

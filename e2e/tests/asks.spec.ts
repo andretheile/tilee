@@ -151,7 +151,7 @@ test('the answer can be changed until it is settled; those asked see numbers and
   await window.getByRole('button', { name: 'Another answer' }).click();
   await window.getByLabel('Answer 3').fill('Neither');
   await window.getByLabel('When is it decided?').selectOption({ label: 'When everyone has answered' });
-  await expect(window.getByLabel('When is it decided?').locator('option')).toHaveText(['One says “Pizza”', '2 say “Pizza”', 'When everyone has answered']);
+  await expect(window.getByLabel('When is it decided?').locator('option')).toHaveText(['As soon as one person says “Pizza”', 'As soon as 2 people say “Pizza”', 'When everyone has answered']);
   await window.getByTestId('ask-send').click();
   await expect(window).toHaveCount(0);
 
@@ -379,12 +379,12 @@ test('with the keyboard alone: from the menu through the window, and the answer 
     if (/^Ask 2 people$/.test(name.trim())) break;
   }
   expect(stops.map((stop) => stop.replace(/^\w{1,2}(?=(Ivy|Theo) )/, '').slice(0, 14))).toEqual([
-    'The answer that counts as “yes”',
+    'The answer tha',
     'Answer 2',
     'Another answer',
     'Ivy Example',
     'Theo Example',
-    'When is it de',
+    'When is it dec',
     ...stops.slice(6, -2).map(() => 'Until when (op'),
     'Cancel',
     'Ask 2 people',

@@ -363,7 +363,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   await openSetting(settings.page(), 'Models');
   const off = settings.locator('[data-kind="assistant"] [data-level="off"]');
   await expect(off).toHaveAttribute('data-cannot', '');
-  await expect(off.locator('.internet-level-cannot')).toContainText('Google AI cannot switch its web search off');
+  await expect(off.locator('.internet-level-cannot')).toContainText('Google AI can’t switch its web search off');
   // The workspace runs it the way numbered 2 and reports `off`: the open settings follow.
   await runner.setAgent('antigravity', antigravity(2));
   await expect(off).not.toHaveAttribute('data-cannot', '');

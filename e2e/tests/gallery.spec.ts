@@ -977,9 +977,9 @@ for (const [device, options] of Object.entries({
     // It is used at once, with the fields that its cover leaves out.
     const inside = opened.frameLocator('iframe');
     await inside.getByRole('textbox', { name: 'New item' }).click();
-    await page.keyboard.type('Milk');
+    await page.keyboard.type('Paprika');
     await page.keyboard.press('Enter');
-    await expect(inside.getByRole('checkbox', { name: 'Milk', exact: true })).toBeVisible();
+    await expect(inside.getByRole('checkbox', { name: 'Paprika', exact: true })).toBeVisible();
 
     // Back closes it, and the gallery stands where it stood.
     await page.goBack();

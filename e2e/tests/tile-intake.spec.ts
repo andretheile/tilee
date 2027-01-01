@@ -82,7 +82,7 @@ async function person(world: World, prefix: string, options: FakeRunnerOptions &
   const give = async (name: string) => {
     await tile.getByRole('button', { name: /^(More for|Mehr zu) Duty roster$/ }).click();
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('menuitem', { name: /^(Add from a file…|Aus einer Datei…)$/ }).click();
+    await page.getByRole('menuitem', { name: /^(Add from a file…|Aus einer Datei\s…)$/ }).click();
     await (await chooser).setFiles({ name, mimeType: SHEET, buffer: Buffer.from('made up') });
   };
   const asked = (n: number) => expect.poll(() => runner.received.filter((t) => t.type === 'intake').length).toBe(n).then(() => runner.received.filter((t) => t.type === 'intake').at(-1)!);

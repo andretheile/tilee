@@ -118,7 +118,7 @@ test('opened: the volume goes once, when the finger lets go; one that fails is t
   await expect.poll(() => ran(runner, 'volume').length).toBe(1);
   expect((ran(runner, 'volume')[0]!.input as { percent: number }).percent).toBeGreaterThan(70);
   await opened.getByRole('button', { name: 'Bath' }).click();
-  await expect(opened.locator('#said')).toHaveText('That didn’t work. Try again.');
+  await expect(opened.locator('#said')).toHaveText('That did not work. Try again.');
   await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
   await inBoth(page, 'actions-opened', page);
   const check = await (await page.request.get('/api/check')).json();
