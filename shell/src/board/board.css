@@ -14,6 +14,176 @@
   white-space: nowrap;
 }
 
+/* The name opens the list of all tiles. It stands where the plain name would: its room for the pointer is outside it. */
+.board-title:has(> .board-find) {
+  min-width: 0;
+  overflow: visible;
+}
+
+.board-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% + 16px);
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-find > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-find > svg {
+  flex: none;
+  opacity: 0.7;
+}
+
+@media (pointer: coarse) {
+  .board-find {
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+}
+
+.board-find:hover {
+  background: var(--hover);
+}
+
+/* While the board is arranged the name is only a name. */
+.board-find:disabled {
+  background: none;
+  cursor: default;
+}
+
+.board-find:disabled > svg {
+  visibility: hidden;
+}
+
+/* The list of all tiles (TileList.tsx): as high whatever the search finds, and only its rows scroll. */
+.dialog.tile-list[open] {
+  display: flex;
+  height: min(76dvh, 600px);
+  overflow: hidden;
+}
+
+@media (min-width: 721px) {
+  .dialog.tile-list[open] {
+    width: min(460px, calc(100vw - 24px));
+  }
+}
+
+.tile-list > .dialog-body {
+  flex: 1;
+  grid-template-rows: auto auto;
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.tile-list-search {
+  position: relative;
+  display: block;
+}
+
+.tile-list-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--board-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.tile-list-search .input {
+  width: 100%;
+  height: 44px;
+  padding-left: 35px;
+}
+
+.tile-list-none {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile-list-rows {
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  outline: none;
+}
+
+.tile-list-rows:empty {
+  display: none;
+}
+
+.tile-list :is(.button, .tile-list-row) {
+  text-decoration: none;
+}
+
+.tile-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-m);
+  color: var(--board-fg);
+}
+
+.tile-list-row:hover,
+.tile-list-row:focus-visible {
+  background: var(--hover);
+}
+
+/* What Enter in the field opens. */
+.tile-list-rows[data-searching]:not(:focus-within) > li:first-child > .tile-list-row {
+  background: var(--hover);
+}
+
+.tile-list-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.tile-list-row > svg {
+  flex: none;
+  color: var(--board-muted);
+}
+
+.tile-list-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-l);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The folder a tile is in, or whose tile it is. */
+.tile-list-in {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .board-date {
   margin-top: 4px;
   color: var(--board-muted);
@@ -1041,18 +1211,53 @@ button.tile-collapse:disabled {
  * Arranging on a narrow screen (PhoneMoves.tsx): over each entry of the column, its buttons
  * in a row at its top end, 44 px each. The layer lets a swipe scroll the board.
  */
+/* Over a row of the column: it is held and dragged anywhere, by its grip at once, and has its two arrows at its end. A swipe scrolls. */
 .arrange-phone {
   position: absolute;
   inset: 0;
   z-index: 3;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-end;
   gap: 6px;
   padding: 4px;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
   border-radius: var(--board-radius);
   background: color-mix(in srgb, var(--board-accent) 4%, transparent);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 45%, transparent);
+}
+
+.cell[data-moving] > .arrange-phone {
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 2px var(--board-accent), var(--shadow-raised);
+  cursor: grabbing;
+}
+
+/* Where the title of the row begins, which stands after it. */
+.arrange-grip {
+  display: grid;
+  place-items: center;
+  width: var(--grip);
+  height: 44px;
+  margin-right: auto;
+  color: var(--board-muted);
+  touch-action: none;
+}
+
+.grid[data-arranging][data-narrow] {
+  --grip: 36px;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
+  padding-left: calc(var(--grip) + 4px);
+}
+
+/* The last row's way up stays where the others have it: who presses on does not send it back. */
+.arrange-phone-button[data-by='-1']:last-child {
+  margin-right: 50px;
 }
 
 .arrange-phone-button {

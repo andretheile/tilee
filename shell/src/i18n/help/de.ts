@@ -63,6 +63,8 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('Taken off the board'))} listet deine eigenen Kacheln auf, die gerade nicht auf dem Board sind, jede mit einem Knopf, der sie zurücklegt.`,
           ),
           'Das Board geht dann zu der neuen Kachel, die einige Sekunden lang einen Rahmen hat.',
+          h('finding', 'Eine Kachel finden'),
+          `Der Name deines Boards ganz oben öffnet ${b(t('All tiles'))}: jede Kachel mit ihrem Namen, auch die in Ordnern, mit einer Suche. Ein Druck auf eine öffnet sie. Am Computer tut die Taste \`/\` dasselbe.`,
           h('buttons', 'Die Knöpfe einer Kachel'),
           `Die Knöpfe einer Kachel stehen rechts in ihrer Titelleiste: das Symbol mit den Ecken, der Pfeil und ${b(t('More'))} (…). Sie erscheinen, solange der Zeiger über der Kachel ist oder die Tastatur in ihr; auf dem Handy sind der Pfeil und ${b(t('More'))} (…) immer da. ${b(t('More'))} (…) sagt, wie aktuell die Kachel ist und wer sie sieht, wie es auch der Tooltip ihres Titels tut, und enthält ${b(t('Share'))}, womit du sie teilst, und ihren ${b(t('History'))}, an dessen Ende ihre ${b(t('Push address'))} steht, über die ein anderes Programm ihr Daten schicken kann. In einem langen Menü steht, was du selten brauchst, hinter ${b(t('More…'))} an seinem Ende.`,
           `${b(t('Change this tile…'))} dort beginnt eine Nachricht an den Builder zu dieser Kachel, und du schreibst, was anders werden soll. ${b(t('Take off the board'))} nimmt die Kachel weg und löscht nichts: ${b(t('Undo'))}, einige Sekunden lang unten am Bildschirm, legt sie zurück, wo sie war, und danach holt ${b(t('Taken off the board'))} unter ${b('+')} sie an einen freien Platz zurück. Um eine Kachel ganz zu entfernen, bitte den Builder. Auf einem Board ohne eigene KI tut es ${b(t('Remove'))} in dieser Liste: Ihre Daten bleiben 7 Tage erhalten, und der ${b(t('History'))} holt sie zurück (${b(t('Bring back'))}).`,
@@ -150,13 +152,13 @@ export const helpDe: HelpWriter = (f) => {
         title: 'Das Board anordnen',
         short: list(
           `Mit ${b(t('Arrange'))} im Kontomenü verschiebst du Kacheln und änderst ihre Größe.`,
-          'Auf dem Handy hat dann jede Kachel zwei Pfeile, die sie nach oben oder unten schieben.',
+          'Auf dem Handy hältst du eine Kachel und ziehst sie, oder du nimmst ihre zwei Pfeile.',
           `Alles wird gleich gespeichert. ${b(t('Done'))} beendet das Anordnen.`,
         ),
         body: p(
           `Mit ${b(t('Arrange'))}, im Kontomenü oben auf deinem Board, verschiebst du Kacheln und änderst ihre Größe; es steht auch im ${b(t('More'))} (…) einer Kachel und eines Ordners. Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern; auf einem Touchscreen halte eine Kachel einen Moment und zieh sie dann. Zwei gleich große Kacheln tauschen die Plätze. Sonst machen die anderen Platz und rücken von selbst wieder zusammen, sodass das Board nie eine Lücke hat, auch nachdem du eine Kachel weggenommen hast. Alles wird gleich gespeichert: ${b(t('Undo'))} nimmt eine Änderung nach der anderen zurück, und ${b(t('Done'))} beendet das Anordnen.`,
           h('phone', 'Auf dem Handy'),
-          `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte. Dort zeigt ${b(t('Arrange'))} jede Kachel und jeden Ordner als ihre Leiste, damit die ganze Reihenfolge auf ein, zwei Bildschirme passt, mit zwei Pfeilen darauf, die sie in der Spalte nach oben oder unten schieben. Diese Reihenfolge gilt nur für schmale Bildschirme: Das Board auf einem breiten Bildschirm behält seine eigene. In einem geöffneten Ordner macht ${b(t('Arrange'))} dasselbe mit seinen Kacheln. Nach ${b(t('Done'))} ist jede Kachel wie vorher: Eine eingeklappte bleibt in der Spalte so hoch wie ihre Titelleiste, und die Kacheln darunter rücken nach oben. Solange deine KI offline ist, lässt sich das Board nicht neu anordnen.`,
+          `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte. Dort zeigt ${b(t('Arrange'))} jede Kachel und jeden Ordner als ihre Leiste, damit die ganze Reihenfolge auf ein, zwei Bildschirme passt. Halte eine kurz und zieh sie, oder zieh sie an den Punkten an ihrem Anfang; ihre zwei Pfeile schieben sie einen Platz nach oben oder unten. Diese Reihenfolge gilt nur für schmale Bildschirme: Das Board auf einem breiten Bildschirm behält seine eigene. In einem geöffneten Ordner macht ${b(t('Arrange'))} dasselbe mit seinen Kacheln. Nach ${b(t('Done'))} ist jede Kachel wie vorher: Eine eingeklappte bleibt in der Spalte so hoch wie ihre Titelleiste, und die Kacheln darunter rücken nach oben. Solange deine KI offline ist, lässt sich das Board nicht neu anordnen.`,
           h('mornings', 'Jeden Morgen von selbst'),
           `Dein Board kann sich auch jeden Morgen selbst anordnen: ${b(at('arrange'))} legt eine Routine ${b(t('Morning#routine'))} zu der Uhrzeit an, die du wählst, oder lässt eine deiner Routinen mit anordnen. Ihr Lauf schickt dir eine kurze Nachricht zum Tag und ordnet deine Kacheln danach, was heute zählt. Dein Board steht dann in dieser Reihenfolge von oben links, jede Kachel in ihrer eigenen Größe, eine eingeklappte als ihre Leiste, und ein Ordner als ein Eintrag, und eine Zeile über den Kacheln sagt, welche Routine es angeordnet hat; ${b(t('Use my own order'))} dort holt deine eigene Reihenfolge für den Rest des Tages zurück. Anordnen von Hand tut das auch: ${b(t('Arrange'))} zeigt immer deine eigene Reihenfolge, und auf dem Handy sagt sein Hinweis, dass die Anordnung von heute endet. Am nächsten Morgen ordnet die Routine wieder an.`,
         ),
@@ -387,7 +389,7 @@ export const helpDe: HelpWriter = (f) => {
       look: {
         title: 'Look und Sprache',
         short: list(
-          `${b(at('look'))}: sechs Stile, hell oder dunkel, die Textgröße und ein eigenes Hintergrundbild.`,
+          `${b(at('look'))}: sechs Looks, hell oder dunkel, die Textgröße und ein eigenes Hintergrundbild.`,
           `${b(at('language'))} wechselt zwischen Deutsch und Englisch.`,
         ),
         body: p(
@@ -572,8 +574,9 @@ export const helpDe: HelpWriter = (f) => {
         body: list(
           'Tab geht zum nächsten Knopf, Link oder Feld, Shift und Tab zurück. Enter oder Leertaste drückt einen Knopf. Escape schließt den Chat, ein Menü oder ein Fenster.',
           'Im Kontomenü und im Menü des + gehen die Pfeiltasten nach oben und unten von Eintrag zu Eintrag.',
+          `Auf dem Board öffnet \`/\` ${b(t('All tiles'))}: Enter öffnet im Suchfeld die erste gefundene Kachel, und die Pfeiltasten gehen durch die Liste.`,
           'Im Fenster der Einstellungen ist die Liste ein Halt der Tab-Taste: Die Pfeiltasten nach oben und unten, Pos1 und Ende bewegen dich darin, und Enter öffnet eine Einstellung und geht zu ihr. `/` geht ins Suchfeld, und Enter öffnet dort die erste gefundene Einstellung. Escape schließt das Fenster; im Suchfeld mit Text leert es zuerst den Text, und auf dem Handy geht es von einer Einstellung zurück zur Liste.',
-          'Beim Anordnen geht Tab von Kachel zu Kachel. Die Pfeiltasten verschieben eine Kachel, und Shift und die Pfeiltasten ändern ihre Größe. Escape beendet das Anordnen.',
+          'Beim Anordnen geht Tab von Kachel zu Kachel. Die Pfeiltasten verschieben eine Kachel, und Shift und die Pfeiltasten ändern ihre Größe. Strg und Z, auf einem Mac Befehlstaste und Z, nehmen die letzte Änderung zurück. Escape beendet das Anordnen.',
           'Im Chat schickt Enter, Shift und Enter beginnen eine neue Zeile; nach / ergänzt Tab einen Befehl. Auf einem Mac oder iPad öffnen und schließen Befehlstaste und K den Chat.',
           `Bei einer Kachel, die jemand anderes mit dir teilt, kommt zuerst ${b(t('Press to use'))}: Drück Enter, dann geht es mit Tab in die Kachel. Nimmt sich eine Kachel die Tastatur von selbst, hält das Board sie an; ${b(t('Show it again'))} holt sie zurück.`,
           `In dieser Hilfe öffnet Enter auf ${b(t('Read more'))} unter einem Thema seine Seite, und ${b(t('Help'))} oben auf der Seite führt zurück. In ${b(t('Search the help'))} öffnet Enter die erste gefundene Stelle, die Pfeiltasten gehen durch die Stellen, und Escape leert das Feld.`,

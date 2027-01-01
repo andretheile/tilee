@@ -91,6 +91,11 @@ test('Escape puts a dragged tile back and keeps arranging; at the lower edge the
   await page.mouse.move(x, 515, { steps: 8 });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
   await expect.poll(() => middle('echo')).toBeCloseTo(515, -1);
+  // No further than the board: held at the edge, the page comes to rest.
+  await page.waitForTimeout(1500);
+  const rest = await page.evaluate(() => window.scrollY);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(rest);
   await page.keyboard.press('Escape');
   await expect(page.locator('.cell[data-moving]')).toHaveCount(0);
   await page.mouse.up();

@@ -41,7 +41,7 @@ const EDGE_SPEED = 1100;
 /** How fast the page scrolls with the pointer at this height: up below 0, and 0 away from the edges. */
 function edgeSpeed(clientY: number): number {
   // While arranging, the bar with Done stands at the top of the window (board.css).
-  const top = Math.max(0, document.querySelector('.arrange-bar')?.getBoundingClientRect().bottom ?? 0);
+  const top = Math.max(0, document.querySelector('.arrange-bar:not([data-narrow]), .arrange-bar[data-narrow] > .arrange-head')?.getBoundingClientRect().bottom ?? 0);
   const near = (distance: number) => Math.min(1, Math.max(0, 1 - distance / EDGE)) * EDGE_SPEED;
   return near(window.innerHeight - clientY) - near(clientY - top);
 }
@@ -142,8 +142,11 @@ function useWhileDragging(dragging: boolean, gridRef: RefObject<HTMLElement | nu
       // A whole pixel at a time, or nothing would come of a slow one.
       rest += (latest.current.speed() * Math.min(now - before, 50)) / 1000;
       before = now;
-      const by = Math.trunc(rest);
-      rest -= by;
+      const whole = Math.trunc(rest);
+      rest -= whole;
+      // Down no further than to the end of the grid: what is dragged hangs below it, and the page would grow with it for ever.
+      const left = Math.ceil((gridRef.current?.getBoundingClientRect().bottom ?? 0) - (window.innerHeight - EDGE));
+      const by = Math.min(whole, Math.max(0, left));
       if (by !== 0) window.scrollBy({ top: by, behavior: 'instant' });
       if (topNow() !== top) latest.current.onMoved();
       top = topNow();
@@ -219,12 +222,12 @@ export function useDrag({ enabled, gridRef, layout, overFolders, onBegin, onEnd 
     setDrag({ index, mode, pointer: press.pointer, touch: press.touch, startX, startY, origin, target: origin, dx: 0, dy: 0, over: null });
   };
 
-  const start = (event: PointerEvent<HTMLElement>, index: number, mode: Mode) => {
+  const start = (event: PointerEvent<HTMLElement>, index: number, mode: Mode, atOnce: boolean) => {
     if (event.button !== 0 || !event.isPrimary || !layout[index]) return;
     const element = event.currentTarget;
     const at = { pointer: event.pointerId, touch: event.pointerType === 'touch', x: event.clientX, y: event.clientY };
     event.stopPropagation();
-    if (at.touch && mode === 'move') {
+    if (at.touch && !atOnce) {
       // A finger moves a tile once it has held it a moment; a swipe before that scrolls the board.
       held.begin(at, () => begin(element, at, index, mode));
       return;
@@ -257,9 +260,9 @@ export function useDrag({ enabled, gridRef, layout, overFolders, onBegin, onEnd 
     drag: active,
     /** Whether a finger holds a tile or drags one. */
     isHeld: () => held.is() || active?.touch === true,
-    /** For the element that an entry is dragged by, or its size. */
-    handlers: (index: number, mode: Mode) => ({
-      onPointerDown: (event: PointerEvent<HTMLElement>) => start(event, index, mode),
+    /** For the element that an entry is dragged by, or its size. `atOnce`: a finger need not hold it first. */
+    handlers: (index: number, mode: Mode, atOnce = mode === 'resize') => ({
+      onPointerDown: (event: PointerEvent<HTMLElement>) => start(event, index, mode, atOnce),
       onPointerMove: move,
       onPointerUp: end,
       onPointerCancel: cancel,

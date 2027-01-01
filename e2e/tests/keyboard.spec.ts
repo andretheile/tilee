@@ -663,7 +663,7 @@ test('the tile whose frame has the keyboard shows a ring, which moves nothing an
   await page.keyboard.type('hi');
   await expect(inside.locator('#v')).toHaveText('typed:hi');
   // Pressed elsewhere: the keyboard leaves, and so does the ring.
-  await page.getByRole('heading', { level: 1 }).click();
+  await page.locator('.board-date').click();
   await expect(frame).not.toHaveAttribute('data-has-keyboard', '');
   expect(await ringed(tile)).toBe(false);
   // Tab into it and out of it: the same.
@@ -760,7 +760,7 @@ test('on a phone: an honest widget that gets the keyboard where no tap is seen s
   await expect(inside.locator('#v')).toHaveText('typed:milk');
   // Ticked, and the person taps the page before the tile is done.
   await inside.locator('#b').tap();
-  await page.getByRole('heading', { level: 1 }).tap();
+  await page.getByText('Nothing for today').tap();
   await expect(frame).not.toHaveAttribute('data-has-keyboard', '');
   await expect(inside.locator('#v')).toHaveText('saved');
   await expect(frame).toHaveAttribute('data-has-keyboard', '');

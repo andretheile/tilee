@@ -238,7 +238,7 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   // A press outside closes it too.
   await bell(page).click();
   await expect(panel).toBeVisible();
-  await page.locator('.board-title').click();
+  await page.locator('.board-date').click();
   await expect(panel).toHaveCount(0);
 });
 

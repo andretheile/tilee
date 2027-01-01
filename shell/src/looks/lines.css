@@ -705,7 +705,16 @@
 }
 
 :root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
-  padding-left: 0;
+  padding-left: var(--grip);
+}
+
+:root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell[data-moving] > .tile {
+  background: var(--board-surface);
+  box-shadow: 0 0 0 2px var(--board-fg);
+}
+
+:root[data-style='lines'] .arrange-grip {
+  justify-items: start;
 }
 
 :root[data-style='lines'] .grid[data-arranging][data-narrow] > .cell > .tile .tile-title {
