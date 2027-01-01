@@ -100,8 +100,20 @@ enum Ended {
 pub async fn round(installer: &Installer, task: &Task) {
     loop {
         let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
-        let ended = match docker(&installer.computer, &said).await {
-            Some(_) if task.does == "docker" => Ended::With(0),
+        let is_ready = task.does != "docker"
+            || task.with.is_empty()
+            || said.step("Having Docker start in the background", "Lasse Docker im Hintergrund starten", installer.computer.keeps_docker_in_background()).await.is_some();
+        let docker = if is_ready { docker(&installer.computer, &said).await } else { None };
+        let ended = match docker {
+            Some(_) if task.does == "docker" => {
+                if !task.with.is_empty() {
+                    said.say(
+                        "Docker starts by itself from now on when you sign in to this computer, and its window stays closed.",
+                        "Docker startet ab jetzt von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.",
+                    );
+                }
+                Ended::With(0)
+            }
             Some(docker) => {
                 let had_tilee = docker.has_tilee().await;
                 let ended = server(installer, &docker, task, &said, had_tilee == Some(true)).await;
@@ -405,7 +417,9 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
     let on = |on: bool| if on { "1" } else { "" };
     let brings_ai = format!("TILEE_BRINGS_AI={}", on(computer.brings_ai()));
     let person = format!("TILEE_PERSON={}", computer.name_of_person());
-    let starts = format!("TILEE_DOCKER_STARTS={}", on(computer.docker_starts().await));
+    // Where it does not, the page offers to change that (panels.js), if Docker's settings are there.
+    let desktop = computer.desktop_starts().await;
+    let starts = format!("TILEE_DOCKER_STARTS={}", on(desktop.is_some() || computer.docker_starts(desktop)));
     let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
     // Never by its name from a registry: this one is here, or it is not the one that was checked.
     let mut args = vec!["run", "--rm", "--interactive", "--pull", "never", "--log-driver", "none", "--volume", &socket];

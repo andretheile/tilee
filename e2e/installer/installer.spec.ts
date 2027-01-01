@@ -19,6 +19,12 @@ const DOCKER = {
   win32: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
 }[process.platform as string] ?? 'docker';
 
+/** Where Docker Desktop keeps its settings; Linux has none. */
+const SETTINGS = {
+  darwin: path.join(os.homedir(), 'Library/Group Containers/group.com.docker/settings-store.json'),
+  win32: path.join(process.env.APPDATA ?? '', 'Docker', 'settings-store.json'),
+}[process.platform as string];
+
 /**
  * The window's engine is a Chromium on Windows, which can be spoken to at this port: a policy of the machine tells it so
  * (installer.yml). For a program with an administrator's rights, as here, it heeds no variable. That of a Mac cannot
@@ -116,6 +122,8 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
       await board.goto('http://localhost:4400/', { timeout: 10_000 });
       await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
     }).toPass(minutes(2));
+
+    if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
 
     await press(page, 'Backups');
     await press(page, 'Back up now');
@@ -338,6 +346,27 @@ async function docker(page: Page, question = 'How do people get to your Tilee?',
   await noOtherWindow();
   console.log(inDocker('load', '--input', images));
   await press(page, 'Try again');
+}
+
+/**
+ * As on a computer whose Docker was there before Tilee Server: it opens its window each time and waits for somebody to start
+ * it. One click changes both, and it reads that when it starts the next time.
+ */
+async function dockerGoesToTheBackground(page: Page, file: string): Promise<void> {
+  const entry = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run', '/v', 'Docker Desktop'];
+  const settings = () => JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  fs.writeFileSync(file, JSON.stringify({ ...settings(), AutoStart: false, OpenUIOnStartupDisabled: false }));
+  if (IN_WINDOW) execFileSync('reg.exe', ['add', ...entry, '/t', 'REG_BINARY', '/d', '030000000000000000000000', '/f']);
+  await expect(page.getByText(/^Docker does not start with this computer, and opens its window each time\./)).toBeVisible(minutes(2));
+  await press(page, 'Keep it in the background');
+  await expect(page.getByRole('status')).toHaveText(/^Docker starts by itself from now on/, minutes(1));
+  await expect(page.getByText(/^Docker does not start with this computer/)).toBeHidden(minutes(1));
+  expect(settings()).toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
+  if (IN_WINDOW) expect(execFileSync('reg.exe', ['query', ...entry], { encoding: 'utf8' })).toMatch(/REG_BINARY\s+0[0246]/);
+  inDocker('desktop', 'restart', '--timeout', '300');
+  await noOtherWindow();
+  expect(settings(), 'Docker keeps to it').toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
+  await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
 }
 
 /** Docker started without a window of its own, with its tour and its sign-in, and so did the Linux in Windows: they only confuse. */

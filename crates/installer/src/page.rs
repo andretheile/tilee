@@ -176,7 +176,8 @@ struct Known {
 async fn state(State(installer): State<Arc<Installer>>, Json(Known { seen }): Json<Known>) -> impl IntoResponse {
     let (number, known) = Look::after(&installer, seen, Duration::from_secs(20)).await;
     let computer = &installer.computer;
-    Json(json!({ "number": number, "program": VERSION, "bringsAi": computer.brings_ai(), "dockerStarts": computer.docker_starts().await, "known": known }))
+    let desktop = computer.desktop_starts().await;
+    Json(json!({ "number": number, "program": VERSION, "bringsAi": computer.brings_ai(), "dockerStarts": computer.docker_starts(desktop), "desktop": desktop, "known": known }))
 }
 
 #[derive(Deserialize)]
@@ -212,7 +213,7 @@ struct Begin {
 /// What the page can have done, and how many words may stand behind it. A shell is not among them.
 const TASKS: [(&str, std::ops::RangeInclusive<usize>); 19] = [
     ("", 0..=0),
-    ("docker", 0..=0),
+    ("docker", 0..=1),
     ("setup", 0..=0),
     ("check", 0..=0),
     ("own", 0..=0),

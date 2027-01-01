@@ -35,8 +35,8 @@
 # installer): each thing said is a line of JSON, each question too, and an answer is a line back (crates/setup
 # has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
 # a small machine of its own and cannot know it; TILEE_PERSON is what the person is called on it, and with
-# TILEE_DOCKER_STARTS=1 Docker starts with the computer already. With TILEE_BRINGS_AI=1 that program can make the
-# computer it runs on the server's AI (crates/ai), and does what is asked of it for that. Three commands are for that
+# TILEE_DOCKER_STARTS=1 Docker starts with the computer already, or that program sees to it. With
+# TILEE_BRINGS_AI=1 that program can make the computer it runs on the server's AI (crates/ai), and does what is asked of it for that. Three commands are for that
 # program alone: watch says how the server is, for as long as somebody listens; own makes the link of whoever set it up
 # and has no account yet; computer [set|remove] is that AI.
 #
