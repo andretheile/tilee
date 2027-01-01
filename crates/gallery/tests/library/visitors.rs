@@ -38,6 +38,10 @@ async fn a_visitor_sees_what_came_with_the_product_and_nothing_of_the_people_her
     assert_eq!(entry(&german, "st_weather")["preview"], weather["preview"]);
     let packing = entry(&list, "gi_product_packing-list");
     assert_eq!((&packing["gallery"], &packing["starter"]), (&json!({ "id": "product", "host": null }), &json!(false)));
+    // One that is made for most of a board's width says so, for where it stands open.
+    for (id, wide) in [("st_weather", None), ("gi_product_packing-list", None), ("gi_product_wochen-whiteboard", Some(&json!(true)))] {
+        assert_eq!((entry(&list, id).get("wide"), hub.gets("ben", &format!("/api/library/{id}")).await.get("wide")), (wide, wide), "{id}");
+    }
     let (tile, page) = hub.gallery.visited(named(packing)).await.unwrap().unwrap();
     assert_eq!((&*tile, page), ("packing-list", hub.gets("ben", "/api/library/gi_product_packing-list").await["files"][0]["content"].as_str().unwrap().to_owned()));
 

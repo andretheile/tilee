@@ -441,6 +441,20 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   await expect(foot).toHaveText(['Run now', 'Edit', 'Delete']);
   for (const button of await foot.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+
+  // Delete asks in words first, and a second press on the same spot deletes nothing.
+  const row = dialog.locator('.routine-row');
+  const question = row.getByRole('group', { name: 'Delete Today?' });
+  await row.getByRole('button', { name: 'Delete Today' }).dblclick();
+  await expect(question).toContainText('Delete “Today”? This cannot be undone. To stop it for a while, switch it off.');
+  for (const button of await question.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  await question.getByRole('button', { name: 'Keep it' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Delete Today' })).toBeFocused();
+  await row.getByRole('button', { name: 'Delete Today' }).click();
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.getByText('No routines yet')).toBeVisible();
 });
 
 // --- new things come into view, and a routine's report leaves a mark --------------------------------

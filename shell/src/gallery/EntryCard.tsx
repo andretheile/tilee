@@ -57,7 +57,7 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
       navigate('/');
     },
   });
-  const shown = { ...cards, entry, example: full && { value: full.example }, needsWorkspace: needs, onHub };
+  const shown = { ...cards, entry, example: full && { value: full.example, wide: full.wide }, needsWorkspace: needs, onHub };
   /** What can be done with it. `opened`: in the tile's window, where the builder can start from it too. */
   const taking = (opened: boolean) => (
     <>
@@ -69,7 +69,7 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
         ) : (
           <>
             {opened && !noBuilder && <TakeButton action="start" titleId={titleId} take={take} />}
-            <TakeButton action="add" titleId={titleId} take={take} primary={opened} />
+            <TakeButton action="add" titleId={titleId} take={take} primary={opened} again={(entry.onBoard ?? []).length > 0} />
           </>
         )}
       </div>
@@ -124,6 +124,15 @@ function useFull(entry: LibraryEntry, live: boolean, onGone: () => void): Librar
   return current;
 }
 
+/** A link to the board, which goes to the tile where it is opened here and not in a tab of its own. */
+const toTile = (widget: string) => ({
+  href: '/',
+  onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+    linkTo('/')(event);
+    if (event.defaultPrevented) toBoard.showTile(widget);
+  },
+});
+
 /** The tile is on the board now: the way there takes the focus that the card's button had. */
 function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLElement | null> }) {
   const boardLink = useRef<HTMLAnchorElement>(null);
@@ -135,16 +144,7 @@ function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLEle
     <p className="gallery-added" role="status">
       <CheckIcon size={13} />
       <span>{t('Added.')}</span>
-      <a
-        ref={boardLink}
-        className="button button-small"
-        href="/"
-        onClick={(event) => {
-          linkTo('/')(event);
-          // Opened here and not in a tab of its own: the board goes to the tile.
-          if (event.defaultPrevented) toBoard.showTile(widget);
-        }}
-      >
+      <a ref={boardLink} className="button button-small" {...toTile(widget)}>
         {t('Open my board')}
       </a>
     </p>
@@ -161,13 +161,13 @@ function ConnectFirst({ titleId }: { titleId: string }) {
   );
 }
 
-/** `titleId`: the card's title: a list of buttons that say the same tells them apart by it. `primary`: what its window is for. */
-function TakeButton({ action, titleId, take, primary = false }: { action: TakeAction; titleId: string; take: Take; primary?: boolean }) {
+/** `titleId`: the card's title: a list of buttons that say the same tells them apart by it. `primary`: what its window is for. `again`: there is one of it on the board. */
+function TakeButton({ action, titleId, take, primary = false, again = false }: { action: TakeAction; titleId: string; take: Take; primary?: boolean; again?: boolean }) {
   const mine = take.busy === action;
   return (
     <button type="button" className={primary ? 'button button-primary' : 'button'} disabled={take.busy !== null || take.waiting} aria-describedby={titleId} onClick={() => take.start(action)}>
       {mine && <SpinnerIcon size={13} />}
-      {mine && take.wakes ? waitingWord() : takeLabel(action, 'gallery')}
+      {mine && take.wakes ? waitingWord() : takeLabel(action, 'gallery', again)}
     </button>
   );
 }
@@ -246,8 +246,8 @@ function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: st
 }
 
 /**
- * The person's tiles taken from this card's source, by their record: which version each has, and for
- * one whose source has a newer version the way to update it, which opens the update's window.
+ * The person's tiles taken from this card's source, by their record: which version each has, the way to
+ * it, and for one whose source has a newer version the way to update it, which opens the update's window.
  */
 function OnBoard({ entry, tiles, titleId, onUpdated }: { entry: LibraryEntry; tiles: TakenTile[]; titleId: string; onUpdated: () => void }) {
   const [open, setOpen] = useState<TakenTile | null>(null);
@@ -256,6 +256,9 @@ function OnBoard({ entry, tiles, titleId, onUpdated }: { entry: LibraryEntry; ti
       {tiles.map((tile) => (
         <p key={tile.widget} data-widget={tile.widget}>
           <CheckIcon size={11} /> <span>{onBoardLine(tile, tiles.length > 1)}</span>
+          <a className="link-button" aria-label={t('Show it: {title}', { title: tile.title })} {...toTile(tile.widget)}>
+            {t('Show it')}
+          </a>
           {tile.newer && (
             <button type="button" className="button button-small" aria-describedby={titleId} onClick={() => setOpen(tile)}>
               {updateLabel(entry.starter ? null : entry.version)}

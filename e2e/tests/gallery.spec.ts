@@ -15,7 +15,7 @@ import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { closeOpened, openCard } from '../support/gallery.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseToAdd, moreWays, noticeOf, openNotices } from '../support/menu.ts';
+import { chooseToAdd, moreWays, noticeOf, openNotices, settingsWindow } from '../support/menu.ts';
 import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -157,7 +157,7 @@ for (const lang of ['en', 'de'] as const) {
 
     // Ideas: title, sentence, what they need, and "Ask for this".
     const ideas = page.locator('section[aria-labelledby="gallery-ideas"] article.gallery-idea');
-    await expect(ideas).toHaveCount(29);
+    await expect(ideas).toHaveCount(26);
     const parcels = idea(page, 'parcels');
     await expect(parcels.locator('.gallery-card-title')).toHaveText(lang === 'de' ? 'Pakete unterwegs' : 'Parcels on their way');
     await expect(parcels.locator('.gallery-idea-needs')).toHaveText(say(lang, 'Needs: {what}', { what: lang === 'de' ? 'Dein Postfach, zum Lesen verbunden' : 'Your mailbox, connected for reading' }));
@@ -236,7 +236,9 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await expect(page.locator('article.gallery-idea')).toHaveCount(0);
   await filters.getByText('Ideas', { exact: true }).click();
   await expect(page.locator('article.gallery-card[data-entry]')).toHaveCount(0);
-  await expect(page.locator('article.gallery-idea')).toHaveCount(29);
+  // Those that the gallery has as tiles already are no ideas any more.
+  await expect(page.locator('article.gallery-idea')).toHaveCount(26);
+  await expect(idea(page, 'packing-list')).toHaveCount(0);
   await filters.getByText('All', { exact: true }).click();
 
   // The search goes to GET /api/library?q= (the hub has no EMBED_URL here: it searches by words).
@@ -264,6 +266,12 @@ test('the filters show starters, entries of people here or ideas; the search ask
   await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('');
   await expect(page.locator('article.gallery-card[data-starter]')).toHaveCount(20);
   await expect(card(page, tally)).toBeVisible();
+  // What the gallery does not have, the builder makes: the words of the search go into its input, and nothing is sent.
+  await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('tide times');
+  await page.getByRole('button', { name: 'Ask the builder for it' }).click();
+  await expect(page).toHaveURL(/\/\?chat=builder$/);
+  await expect(page.getByRole('textbox', { name: 'Message to the builder' })).toHaveValue('Make me a tile for this: tide times');
+  expect(asked.filter((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/chat/messages')).toEqual([]);
 });
 
 test('Add to my board takes it into the first free name and says "Added. Open my board"; Start from this and Ask for this put words into the builder\'s input and send nothing', async ({ world }) => {
@@ -287,6 +295,13 @@ test('Add to my board takes it into the first free name and says "Added. Open my
   // Gone to and marked, below the tiles that were there.
   await expect(page.locator(pinned('weather-2'))).toBeInViewport();
   await expect(page.locator(`.cell[data-new]:has(> ${pinned('weather-2')})`)).toHaveCount(1);
+
+  // The gallery says that it is there now, and leads to it; one more can be added.
+  await page.goto('/gallery');
+  await expect(card(page, 'st_weather').getByRole('button', { name: 'Add another' })).toBeVisible();
+  await card(page, 'st_weather').getByRole('link', { name: 'Show it: ' }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(pinned('weather-2'))).toBeInViewport();
 
   // Start from this: taken, then the builder's chat with "Change <name>: ", the name the take gave
   // the copy (weather and weather-2 are taken), never the entry's title; nothing sent.
@@ -951,10 +966,13 @@ for (const [device, options] of Object.entries({
     await expect(opened).toHaveAccessibleName('Shopping list');
     await expect(page).toHaveURL(/\/gallery\?show=starters&try=st_shopping$/);
     await expect.poll(() => box(opened)).toEqual({ x: 0, y: 0, width, height });
-    // The tile has the window's whole width and most of its height, and its foot is in sight.
+    // The tile is as wide as an opened tile of the board, or as the window where that is narrower, has most of its
+    // height, and its foot is in sight.
     const tile = await box(opened.locator('iframe'));
-    expect([tile.x, tile.width]).toEqual([0, width]);
+    const wide = Math.min(width, 760);
+    expect([tile.x, tile.width]).toEqual([(width - wide) / 2, wide]);
     expect(tile.height).toBeGreaterThan(height * 0.7);
+    await expect(opened.getByText('This is example data. Nothing you change here is kept.')).toBeInViewport({ ratio: 1 });
     await expect(opened.getByRole('button', { name: 'Add to my board' })).toBeInViewport({ ratio: 1 });
     // It is used at once, with the fields that its cover leaves out.
     const inside = opened.frameLocator('iframe');
@@ -985,6 +1003,38 @@ for (const [device, options] of Object.entries({
     await expect(page.locator(pinned('shopping'))).toBeInViewport();
   });
 }
+
+test('the gallery is at the place it was left after the settings, the board and Back', async ({ world }) => {
+  const viewer = await person(world, 'gallery-place-', 'en', { viewport: { width: 1280, height: 800 } });
+  const page = viewer.page;
+  await page.goto('/gallery?show=starters');
+  const shopping = card(page, 'st_shopping');
+  await shopping.scrollIntoViewIfNeeded();
+  const there = () => page.evaluate(() => window.scrollY);
+  // Playwright scrolls the page before it presses what is in the bar, which stays at the top; a person's press does not.
+  const press = (control: Locator) => control.evaluate((el: HTMLElement) => el.click());
+  const left = await there();
+  expect(left).toBeGreaterThan(300);
+  // The settings open over the board and close again.
+  await press(page.locator('.account > button'));
+  await page.locator('.menu-item[data-entry="settings"]').click();
+  const settings = settingsWindow(page);
+  await settings.getByRole('button', { name: 'Close' }).first().click();
+  await expect(page).toHaveURL(/\/gallery\?show=starters$/);
+  await expect.poll(there).toBe(left);
+  // The board, and back.
+  await press(page.locator('.topbar a[href="/"]').first());
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(shopping).toBeInViewport();
+  await expect.poll(there).toBe(left);
+  // A new visit begins at the top.
+  await page.goto('/');
+  await page.goto('/gallery?show=starters');
+  await expect(shopping).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await there()).toBe(0);
+});
 
 test('what another person made is taken from its opened tile after the step, which leads back to it', async ({ world }) => {
   const owner = await person(world, 'gallery-step-owner-', 'en', { name: 'Ottilie Owner' });

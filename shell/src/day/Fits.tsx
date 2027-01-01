@@ -5,6 +5,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
@@ -239,15 +240,20 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
           )}
           <button
             type="button"
-            className={confirming ? 'button button-small button-danger' : 'button button-small'}
+            className="button button-small"
             aria-label={t('Delete {title}', { title: rule.say })}
+            aria-expanded={confirming}
             disabled={busy}
-            onBlur={() => setConfirming(false)}
-            onClick={() => (confirming ? void act(() => deleteRule(id)) : setConfirming(true))}
+            onClick={() => setConfirming(true)}
           >
             <TrashIcon size={12} />
-            {confirming ? t('Delete it') : t('Delete')}
+            {t('Delete')}
           </button>
+          {confirming && (
+            <AskFirst about={t('Delete {title}?', { title: rule.say })} yes={t('Delete')} busy={busy} onYes={() => void act(() => deleteRule(id))} onNo={() => setConfirming(false)}>
+              {t('Delete “{title}”? This cannot be undone. To stop it for a while, switch it off.', { title: rule.say })}
+            </AskFirst>
+          )}
         </div>
       </div>
       <div className="routine-actions">

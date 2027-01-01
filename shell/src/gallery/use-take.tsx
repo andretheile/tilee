@@ -28,9 +28,10 @@ type TakeState =
   | { phase: 'done'; action: TakeAction; widget: string }
   | { phase: 'failed'; action: TakeAction; error: string };
 
-/** The name of a take's button, for each action. */
-export function takeLabel(action: TakeAction, where: Options['where']): string {
+/** The name of a take's button, for each action. `again`: one taken from it is on the board already. */
+export function takeLabel(action: TakeAction, where: Options['where'], again = false): string {
   if (action === 'start') return t('Start from this');
+  if (again) return t('Add another');
   return where === 'gallery' ? t('Add to my board') : t('Take it as it is');
 }
 

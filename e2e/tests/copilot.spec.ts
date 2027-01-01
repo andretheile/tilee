@@ -134,6 +134,7 @@ for (const [kind, viewport, touch] of [
     const signOut = copilot.getByRole('button', { name: 'Sign out now' });
     await expect(signOut).toHaveAttribute('title', SIGN_OUT_TEXT);
     await signOut.click();
+    await copilot.getByRole('button', { name: 'Sign out', exact: true }).click();
     expect(await runner.waitForTrigger('logout')).toMatchObject({ agent: 'copilot' });
     await expect(copilot.getByRole('button', { name: 'Connect' })).toBeVisible();
     await expect(copilot.getByTestId('agent-signed-out')).toHaveText(SIGN_OUT_TEXT);

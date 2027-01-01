@@ -2524,6 +2524,8 @@ export type LibraryEntryFull = {
   files: Array<LibraryFile>;
   /** The made-up data that it is shown with. */
   example: unknown;
+  /** Open, it needs the width of a board. */
+  wide?: boolean;
   /** The hash of these files. Whoever takes the tile names it. */
   hash: Sha256;
   /** What it would have the reader's assistant do, for them to agree to. */
@@ -6605,6 +6607,8 @@ export type VisitorEntry = {
   preview: string;
   /** The made-up data that it is shown with. */
   example: unknown;
+  /** Open, it needs the width of a board. */
+  wide?: boolean;
 };
 
 /** The starters, and the ideas of the galleries. */

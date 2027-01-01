@@ -92,6 +92,9 @@ export const agents = {
     'Pausiert bis {until}. Chat und Routinen warten, Aktualisierungsskripte laufen weiter.',
   '{agent} is signed out as soon as possible. Nothing that needs {agent} runs until you sign in again.':
     '{agent} wird so bald wie möglich abgemeldet. Nichts, was {agent} braucht, läuft, bis du dich neu anmeldest.',
+  'Sign {agent} out?': '{agent} abmelden?',
+  'Sign {agent} out here? Nothing that needs {agent} runs until you sign in again.':
+    '{agent} hier abmelden? Nichts, was {agent} braucht, läuft, bis du dich neu anmeldest.',
   'Connect to use it again.': 'Verbinde ihn, um ihn wieder zu nutzen.',
   'Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.':
     'Die Abmeldung entfernt die Anmeldung von {agent} hier. Deine Sitzung bei {vendor} endet dadurch nicht: Melde dich dort auch ab, wenn du das willst.',

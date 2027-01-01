@@ -172,6 +172,21 @@
   margin-top: 14px;
 }
 
+/* What goes on from here stands under what was not found. */
+.gallery-section > .sub-empty > .button {
+  margin-top: 12px;
+}
+
+/* A visitor's gallery: the product's name is as wide as it is, and begins where the page does. */
+.visitor-gallery .topbar-heading {
+  flex: 0 1 auto;
+  margin-right: auto;
+}
+
+:root[data-backdrop] .visitor-gallery .topbar-heading {
+  margin-left: 0;
+}
+
 /* A press anywhere on the card opens its tile (OpenedEntry.tsx), but for what has a press of its own. */
 .gallery-card-open::after {
   position: absolute;
@@ -202,6 +217,12 @@
   overflow: hidden;
   border: 0;
   border-radius: 0;
+  --opened-beside: max(0px, (100vw - 760px) / 2);
+  --opened-side: calc(var(--opened-beside) + 16px);
+}
+
+:root .dialog.gallery-opened[data-wide] {
+  --opened-beside: 0px;
 }
 
 .gallery-opened-head {
@@ -210,7 +231,7 @@
   align-items: center;
   gap: 8px;
   min-height: 52px;
-  padding: 0 10px 0 20px;
+  padding: 0 10px 0 var(--opened-side);
 }
 
 .gallery-opened-head > h2 {
@@ -227,8 +248,20 @@
 .gallery-opened-says {
   flex: none;
   max-height: 24vh;
-  padding: 0 20px 12px;
+  padding: 0 var(--opened-side) 12px;
   overflow: auto;
+}
+
+.gallery-opened-example {
+  margin-top: 6px;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+/* As wide as an opened tile of the board, in the middle; its words begin where the tile's do. */
+.gallery-opened-tile > .preview {
+  right: var(--opened-beside);
+  left: var(--opened-beside);
 }
 
 .gallery-opened-says > .gallery-card-desc {
@@ -254,7 +287,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px 12px;
-  padding: 10px 20px;
+  padding: 10px var(--opened-side);
 }
 
 .gallery-opened-foot > .gallery-actions {
@@ -273,13 +306,6 @@
     order: -1;
   }
 
-  .gallery-opened-says {
-    padding: 0 16px 12px;
-  }
-
-  .gallery-opened-foot {
-    padding: 10px 16px;
-  }
 }
 
 /* Beside others its words may take two lines, which start where the text does. */
@@ -321,6 +347,13 @@
   gap: 4px 8px;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Several of them: a finger meets one link and not the next. */
+@media (pointer: coarse) {
+  .gallery-on-board p + p {
+    margin-top: 20px;
+  }
 }
 
 .gallery-on-board svg {

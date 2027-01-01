@@ -198,7 +198,21 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   // Without an end there is nothing to say about it.
   await expect(row.getByTestId('agent-access')).toHaveCount(0);
   await expect(row).toHaveAttribute('data-availability', 'ready');
-  await row.getByRole('button', { name: 'Sign out now' }).click();
+  // It asks first, in words: a second press on the same spot ends nothing, nor does Enter, for "Stay signed in" has the focus.
+  const leave = row.getByRole('button', { name: 'Sign out now' });
+  const question = row.getByRole('group', { name: 'Sign Claude out?' });
+  await leave.dblclick();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Stay signed in' }).click();
+  await leave.click();
+  await expect(question).toHaveText(/Nothing that needs Claude runs until you sign in again\./);
+  await expect(question.getByRole('button', { name: 'Stay signed in' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(leave).toBeFocused();
+  expect(runner.received.filter((t) => t.type === 'logout')).toEqual([]);
+  await leave.click();
+  await question.getByRole('button', { name: 'Sign out', exact: true }).click();
   expect(await runner.waitForTrigger('logout')).toMatchObject({ agent: 'claude' });
   await expect(row).toContainText('Not signed in');
 });
