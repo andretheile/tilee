@@ -158,10 +158,10 @@ it('a mail is in the language of the page that it came from, and says why it cam
   const [, english, , german] = await world.mailsTo(BEN);
   expect([english!.subject, english!.text]).toEqual([
     'Your Example password was changed',
-    "The password of the Example board @ben was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
+    "The password of the Example account @ben was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
   ]);
   expect([german!.subject, german!.text]).toEqual([
     'Dein Passwort für Example wurde geändert',
-    'Das Passwort des Boards @ben bei Example wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die Example betreibt, um Hilfe.\n\nAn diese Adresse kannst du nicht antworten. Fragen? Wende dich an die Person, die dich zu Example eingeladen hat.\n',
+    'Das Passwort des Kontos @ben bei Example wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die Example betreibt, um Hilfe.\n\nAn diese Adresse kannst du nicht antworten. Fragen? Wende dich an die Person, die dich zu Example eingeladen hat.\n',
   ]);
 });

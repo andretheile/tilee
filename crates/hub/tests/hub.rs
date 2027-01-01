@@ -141,6 +141,29 @@ async fn the_page_its_files_and_the_api_are_at_one_address() {
 }
 
 #[tokio::test]
+async fn a_server_without_boards_is_the_chat() {
+    let world = World::new().await;
+    build(&world.folder.path().join("build"));
+    let hub = world.start(&[("BOARDS", "off"), ("APP_NAME", "Ours")]).await.unwrap();
+    let begins = world.asks(0, "/").await;
+    assert!(begins.starts_with("HTTP/1.1 303") && begins.contains("location: /chat\r\n") && begins.contains("cache-control: no-store"), "{begins}");
+    // Somebody who comes back from another service to sign in is told how that went.
+    for path in ["/?signin=failed", "/chat", "/settings", "/login", "/invite/aB1"] {
+        let page = world.asks(0, path).await;
+        assert!(page.starts_with("HTTP/1.1 200") && page.contains(r#"<meta name="boards" content="off" />"#), "{path}: {page}");
+    }
+    assert!(world.asks(0, "/chat.webmanifest").await.contains(r#""name":"Ours""#));
+    let options = world.asks(0, "/api/signin/options").await;
+    assert!(options.contains(r#""workspaceMode":"none""#), "{options}");
+    hub.stop().await;
+
+    let hub = world.start(&[]).await.unwrap();
+    let begins = world.asks(0, "/").await;
+    assert!(begins.starts_with("HTTP/1.1 200") && !begins.contains(r#"name="boards""#), "{begins}");
+    hub.stop().await;
+}
+
+#[tokio::test]
 async fn a_board_says_which_scripts_its_tiles_miss_and_an_unread_one_is_read() {
     let world = World::new().await;
     let folder = world.folder.path().join("board");

@@ -341,6 +341,20 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** the computer at home a newer `tilee-ai`, which says that it has the place. With an older one, or with a program of one's own that cannot say how many it has, answers follow one another as before, and the order and the count are there all the same.
 
+## 29. A server can be just the chat
+
+**Question.** A family that wants a chat of its own and no board had to set up both. Each person took a workspace, with its memory and its image, for something they did not open. How does a server begin with the chat alone, and get boards later?
+
+**Decided.** With one setting, `BOARDS=off`, which is the first question of the ready server. The same hub and the same page run, and everything of a board is out of reach: its addresses lead to the chat, and nothing speaks of it. The images for workspaces are not fetched. "Add boards" takes the setting away again, fetches them, and starts the server with them.
+
+**Why not a program of its own.** Accounts, invitations, signing in, the models and who may use them are the same, and so is the way from one to the other: nothing has to be moved.
+
+**Why a workspace only when somebody opens their board.** After "Add boards", a workspace for everyone at once would take a place and memory for people who only chat. So the first visit of an account that came before is put off, and begins with the board itself. If there is no place left then, the board is kept by the hub, as on a server where people bring their own workspace, and each later visit tries again.
+
+**Why not back.** Boards hold what people made. The setting deletes nothing, so an operator can hide them by hand, but no button offers it.
+
+**It costs** a second wording where a sentence speaks of the board, such as on the sign-in page. Where it only meant the account, it now says so on every server.
+
 ## Put off
 
 | What | Why not now | Look again when |

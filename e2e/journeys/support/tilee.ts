@@ -98,8 +98,8 @@ export class Tilee {
       const folder = await machine.run("docker volume create --label board.role=server tilee && docker volume inspect --format '{{.Mountpoint}}' tilee");
       await machine.bring(folder.split('\n').at(-1)!, [path.join(ROOT, 'e2e', 'journeys', 'support', 'compose.journeys.yaml')]);
       await machine.write(`${folder.split('\n').at(-1)!}/.env`, 'COMPOSE_FILE=compose.yaml:compose.journeys.yaml\n');
-      // English; a rented server; a name for it, this one; no second name; the operator's own; yes.
-      const said = await tilee.ready('', ['1', '2', '1', `https://${host}/`, '', operator, 'y']);
+      // English; chat and boards; a rented server; a name for it, this one; no second name; the operator's own; yes.
+      const said = await tilee.ready('', ['1', '1', '2', '1', `https://${host}/`, '', operator, 'y']);
       tilee.#printed = new RegExp(`https://${host}/invite/\\S+`).exec(said)?.[0];
       if (!tilee.#printed) throw new Error(`the ready server printed no invitation:\n${said}`);
       await tilee.#reachable();

@@ -151,6 +151,11 @@ impl World {
         browser
     }
 
+    /// Somebody's who was signed in to the server before it started again.
+    pub fn browser_like(&self, before: &Browser) -> Browser {
+        Browser { cookies: Arc::clone(&before.cookies), ..self.browser() }
+    }
+
     pub fn does(&self, sql: &str) {
         self.db.execute_batch(sql).unwrap();
     }

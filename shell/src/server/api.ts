@@ -3293,7 +3293,8 @@ export type NewAccount = {
 
 /** What administrators see of the accounts that are still to come. */
 export type NewAccounts = {
-  places: Places;
+  /** Null on a server without boards, where nobody needs one. */
+  places: Places | null;
   registration: Registration;
   /** The open ones, and those that ended lately. */
   invitations: Array<Invitation>;
@@ -5648,7 +5649,7 @@ export type ServerModels = {
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
-export type ServerWorkspaceMode = 'provisioned' | 'byo' | 'hybrid';
+export type ServerWorkspaceMode = 'provisioned' | 'byo' | 'hybrid' | 'none';
 
 export type SetsMark = {
   /** The key that a tile chose for what is marked, such as the id of a to-do. */

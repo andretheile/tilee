@@ -158,7 +158,7 @@ async fn a_person_adds_a_provider_and_signs_in_with_it() {
     let stored = server.finds::<String>("SELECT concat_ws(' ', id, user_id, provider, issuer, subject, created_at, last_used_at) FROM account_identities");
     assert_eq!(stored, format!("{id} 1 example {} subject-of-anna 2026-12-24T08:00:00.123Z", server.example.issuer));
     let letters = server.letters().await;
-    assert_eq!((letters.len(), &*letters[0].to, &*letters[0].subject), (1, "Anna@example.org", "Sign-in with Example ID was added to your Tilee board"));
+    assert_eq!((letters.len(), &*letters[0].to, &*letters[0].subject), (1, "Anna@example.org", "Sign-in with Example ID was added to your Tilee account"));
 
     let (browser, later) = (server.browser(), MINUTE);
     server.later(later);
@@ -302,7 +302,7 @@ async fn one_is_removed_unless_it_is_the_last_way_in() {
     let [identity] = anna.identities().await.try_into().unwrap();
     assert_eq!(server.browser_of("berta").removes(&identity).await.status, 404);
     assert_eq!((anna.removes(&identity).await.status, anna.removes(&identity).await.code()), (200, "not_found"));
-    assert_eq!(server.mails().await, ["Anna@example.org: Sign-in with Example ID was removed from your Tilee board"]);
+    assert_eq!(server.mails().await, ["Anna@example.org: Sign-in with Example ID was removed from your Tilee account"]);
     assert_eq!(server.arrives(&server.browser(), "subject-of-anna").await, "/?signin=oidc_unknown");
 
     // Carl has no password.

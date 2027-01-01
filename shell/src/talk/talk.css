@@ -149,7 +149,7 @@
   white-space: nowrap;
 }
 
-.talk-to-board {
+.talk-leads-to {
   flex: none;
   color: var(--board-accent);
   font-size: var(--fs-m);
@@ -157,7 +157,7 @@
   text-decoration: none;
 }
 
-.talk-to-board:hover {
+.talk-leads-to:hover {
   text-decoration: underline;
 }
 
@@ -473,6 +473,12 @@
   text-wrap: balance;
 }
 
+/* In place of the field, where there is no AI yet and whoever runs the server is asked for one. */
+.talk-sets-up {
+  justify-self: center;
+  text-decoration: none;
+}
+
 .talk-about {
   display: grid;
   gap: 6px;
@@ -591,7 +597,7 @@
     order: 1;
   }
 
-  .talk-beginning > .talk-composer {
+  .talk-beginning > :is(.talk-composer, .talk-sets-up) {
     order: 2;
   }
 }

@@ -4,12 +4,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { BoardMark, CloseIcon, MoreIcon, NewTalkIcon, PencilIcon, SignOutIcon, TrashIcon } from '../parts/icons.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
+import { hasBoards } from '../parts/has-boards.ts';
 import { showPageEdge } from '../parts/hooks.ts';
 import { initials } from '../parts/people.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { signOut, useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, type Talk, type Talks } from '../server/index.ts';
+import { settingsPath } from '../words/settings-place.ts';
 import { remove, rename } from './talks.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -221,9 +223,9 @@ function Person() {
         {initials(me.user.name)}
       </span>
       <span className="talk-person-name">{me.user.name}</span>
-      {/* Another page with a policy of its own: it is loaded anew. */}
-      <a className="talk-to-board" href="/">
-        {t('To the board')}
+      {/* Another page with a policy of its own: it is loaded anew. Where nobody has a board there are only the settings. */}
+      <a className="talk-leads-to" href={hasBoards ? '/' : settingsPath(null)}>
+        {hasBoards ? t('To the board') : t('Settings')}
       </a>
       <button
         type="button"

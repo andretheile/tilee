@@ -57,7 +57,7 @@ pub(crate) fn routes(workspaces: &Workspaces) -> Routes {
 
 impl Workspaces {
     /// How the workspace of the caller is paired, who is a person that acts for themselves: 403 `acting_for_another` for
-    /// anybody else, and 404 `not_offered` where the server makes all workspaces.
+    /// anybody else, and 404 `not_offered` where the server makes all workspaces, or has no boards.
     pub fn pairing(&self, everyone: &Everyone<'_>, caller: &Caller) -> Answer<Pairing> {
         let person = self.may_choose(everyone, caller)?;
         let token = everyone.workspace_token(&person.id)?;
@@ -83,8 +83,12 @@ impl Workspaces {
 
     /// The account of a person who acts for themselves and has a choice.
     fn may_choose(&self, everyone: &Everyone<'_>, caller: &Caller) -> Answer<Profile> {
-        if self.making.mode == Mode::Provisioned {
-            let why = "this server makes the workspaces itself (WORKSPACE_MODE=provisioned): there is no workspace of your own to connect here";
+        let why = match self.making.mode {
+            Mode::Provisioned => Some("this server makes the workspaces itself (WORKSPACE_MODE=provisioned): there is no workspace of your own to connect here"),
+            Mode::None => Some("this server is the chat alone (BOARDS=off): there is no board here that could have a workspace"),
+            Mode::Byo | Mode::Hybrid => None,
+        };
+        if let Some(why) = why {
             return Err(Refusal::missing("not_offered", why));
         }
         if caller.person() != Some(&caller.account) {

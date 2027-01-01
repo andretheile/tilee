@@ -164,10 +164,10 @@ async fn a_person_adds_names_and_removes_their_passkeys() {
     assert_eq!(anna.asks("PATCH", &path, json!({ "name": "Old phone" })).await.body["passkey"]["name"], "Old phone");
     let refused = anna.asks("PATCH", &path, json!({ "name": "\u{202e}enohp" })).await;
     assert_eq!((refused.status, refused.code()), (400, "invalid_name"));
-    assert_eq!(world.mails().await, ["Anna@example.org: A passkey was added to your Tilee board"]);
+    assert_eq!(world.mails().await, ["Anna@example.org: A passkey was added to your Tilee account"]);
     assert_eq!(anna.asks("DELETE", &path, json!(null)).await.body, json!({ "ok": true }));
     assert_eq!(anna.asks("DELETE", &path, json!(null)).await.status, 404);
-    assert_eq!(world.mails().await, ["Anna@example.org: A passkey was removed from your Tilee board"]);
+    assert_eq!(world.mails().await, ["Anna@example.org: A passkey was removed from your Tilee account"]);
     let browser = world.browser();
     let options = browser.asks_to_sign_in().await;
     assert_eq!(signed_in(&browser, &phone.sign_in(&options)).await, None);

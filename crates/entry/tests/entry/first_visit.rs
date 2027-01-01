@@ -153,3 +153,41 @@ async fn its_pages_hear_when_the_workspace_is_further() {
     heard.sort();
     assert_eq!(heard, [format!("{account} onboarding"), "operators invitations".into(), "operators invitations".into()]);
 }
+
+/// How far Nora is, and where her board is.
+async fn stands(nora: &Browser) -> [Value; 3] {
+    let visit = nora.sees(VISIT).await;
+    [visit["state"].clone(), visit["workspace"]["state"].clone(), nora.sees("/api/me").await["workspaceMode"].clone()]
+}
+
+#[tokio::test]
+async fn whoever_was_invited_to_the_chat_alone_gets_a_workspace_once_they_open_their_board() {
+    let (chat, nora) = invited_to(World::with(&[("BOARDS", "off"), ("MAX_WORKSPACES", "0")]).await).await;
+    // They talk, and nobody asks them for an AI of their own or makes them anything.
+    let without = [json!("done"), json!("ready"), json!("hub")];
+    assert_eq!(stands(&nora).await, without);
+    assert_eq!(chat.finds::<String>("SELECT state FROM onboarding"), "later");
+
+    // There are boards, and no place yet: theirs is on the hub until there is one.
+    let full = chat.again(&[("MAX_WORKSPACES", "0")]).await;
+    assert_eq!(stands(&full.browser_like(&nora)).await, without);
+    let boards = full.again(&[]).await;
+    let nora = boards.browser_like(&nora);
+    assert_eq!(nora.sees("/api/me").await["workspaceMode"], "hub", "whoever only chats needs none");
+    assert_eq!(stands(&nora).await, [json!("agent"), json!("none"), json!("provisioned")]);
+    assert_eq!(nora.goes_on(json!({ "skip": true })).await.status, 200);
+    assert_eq!(stands(&nora).await, [json!("done"), json!("none"), json!("provisioned")]);
+}
+
+#[tokio::test]
+async fn a_first_visit_that_was_put_off_is_over_for_whoever_has_a_workspace_of_their_own() {
+    let (chat, nora) = invited_to(World::with(&[("BOARDS", "off")]).await).await;
+    let boards = chat.again(&[("WORKSPACE_MODE", "byo")]).await;
+    assert_eq!(stands(&boards.browser_like(&nora)).await, [json!("done"), json!("ready"), json!("hub")]);
+    boards.does("UPDATE users SET workspace_mode = 'byo' WHERE handle = 'nora'");
+    let boards = boards.again(&[("WORKSPACE_MODE", "hybrid")]).await;
+    let nora = boards.browser_like(&nora);
+    assert_eq!(stands(&nora).await[2], "byo");
+    boards.does("UPDATE users SET workspace_mode = 'hub' WHERE handle = 'nora'");
+    assert_eq!(stands(&nora).await, [json!("done"), json!("ready"), json!("hub")], "they chose where their board is");
+}

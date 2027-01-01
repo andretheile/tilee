@@ -67,8 +67,9 @@ export const settings = {
   'login log in security#search': 'Login einloggen Anmeldung Sicherheit',
   'change new password security#search': 'ändern neues Passwort Kennwort Sicherheit',
   'What other people see with what you share. Your handle stays as it is.': 'Was andere bei dem sehen, was du teilst. Dein Benutzername bleibt, wie er ist.',
-  'Your board has no password so far. With one you can sign in without the other service too. Your passkeys and sign-ins stay.':
-    'Dein Board hat bisher kein Passwort. Mit einem kannst du dich auch ohne den anderen Dienst anmelden. Deine Passkeys und Anmeldungen bleiben.',
+  'Your handle stays as it is.': 'Dein Benutzername bleibt, wie er ist.',
+  'Your account has no password so far. With one you can sign in without the other service too. Your passkeys and sign-ins stay.':
+    'Dein Konto hat bisher kein Passwort. Mit einem kannst du dich auch ohne den anderen Dienst anmelden. Deine Passkeys und Anmeldungen bleiben.',
   'A new password signs you out everywhere but here. Your passkeys and your sign-ins with other services stay. They go only when you set a new password after “Forgot your password?” on the sign-in page.':
     'Ein neues Passwort meldet dich überall außer hier ab. Deine Passkeys und deine Anmeldungen über andere Dienste bleiben. Sie gehen nur, wenn du auf der Anmeldeseite nach „Passwort vergessen?“ ein neues festlegst.',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
@@ -77,6 +78,7 @@ export const settings = {
   'Sprache Deutsch German English Englisch translate translation#search': 'language Deutsch German English Englisch übersetzen Übersetzung',
   'Signs you out in this browser. Your board and your routines go on, and your other devices stay signed in.':
     'Meldet dich in diesem Browser ab. Dein Board und deine Routinen laufen weiter, und deine anderen Geräte bleiben angemeldet.',
+  'Signs you out in this browser. Your other devices stay signed in.': 'Meldet dich in diesem Browser ab. Deine anderen Geräte bleiben angemeldet.',
   'log out logout log off sign off leave switch account#search': 'ausloggen Logout abmelden verlassen Konto wechseln',
   'The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.':
     'Der private Ort, an dem deine KI deine Kacheln baut und an dem ihre kleinen Skripte und deine Routinen laufen: auf diesem Server oder auf deinem eigenen Computer.',
@@ -88,6 +90,8 @@ export const settings = {
   'Your board as other people may see it, at an address of its own.': 'Dein Board, wie andere es sehen dürfen, unter einer eigenen Adresse.',
   'Who can make an account here, the places left, and links for people you invite. Each link makes one account.':
     'Wer hier ein Konto anlegen kann, die freien Plätze, und Links für Leute, die du einlädst. Jeder Link ergibt ein Konto.',
+  'Who can make an account here, and links for people you invite. Each link makes one account.':
+    'Wer hier ein Konto anlegen kann, und Links für Leute, die du einlädst. Jeder Link ergibt ein Konto.',
   // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
   'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
     'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
@@ -104,10 +108,10 @@ export const settings = {
   'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before. A password set after “Forgot your password?” removes every passkey and every sign-in with another service.':
     'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Passkeys und alle Anmeldungen über andere Dienste.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
-  'You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.':
-    'Du meldest dich bei deinem Board mit einem Konto an, das du bei einem anderen Dienst hast. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt.',
-  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.':
-    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
+  'You sign in here with an account you have at another service. That service learns that you signed in here, and when; this server keeps only which service it is and the id it gives you.':
+    'Du meldest dich hier mit einem Konto an, das du bei einem anderen Dienst hast. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieser Server speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt.',
+  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this server keeps only which service it is and the id it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.':
+    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieser Server speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
   // --- Settings: Database --------------------------------------------------------------------------
   'The number of rows is the database’s own estimate.': 'Die Zeilenzahl schätzt die Datenbank selbst.',

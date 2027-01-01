@@ -32,15 +32,15 @@ export function ForgotPage() {
   }
   if (step.kind === 'address') {
     return (
-      <AuthLayout title={t('Forgot your password?')} lead={t("Enter the e-mail address of your board. We'll send you a code, and then you choose a new password.")}>
+      <AuthLayout title={t('Forgot your password?')} lead={t("Enter the e-mail address of your account. We'll send you a code, and then you choose a new password.")}>
         <AddressForm start={start} app={app} options={options} initial={step.address} message={step.message} />
         <div className="auth-links">{back}</div>
-        <p className="auth-note">{t('Your board has no e-mail address? Ask the person who runs {app} for a link to set a new password.', { app })}</p>
+        <p className="auth-note">{t('Your account has no e-mail address? Ask the person who runs {app} for a link to set a new password.', { app })}</p>
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("If {address} belongs to a board here, we've sent a code to it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("If {address} belongs to an account here, we've sent a code to it.", { address: <strong>{step.address}</strong> })} />;
   }
   return <NewPassword handle={step.handle} app={app} onExpired={(message) => setStep({ kind: 'address', message })} />;
 }

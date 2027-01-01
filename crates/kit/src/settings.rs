@@ -202,6 +202,8 @@ pub struct Settings {
     pub tiles: Origin,
     pub data_dir: PathBuf,
     pub kind: HubKind,
+    /// People have boards, and not only the plain chat with the server's own AI.
+    pub boards: bool,
     /// People may have pages.
     pub pages: bool,
     /// People may connect a mailbox for their assistant.
@@ -244,6 +246,7 @@ impl Settings {
             tiles,
             data_dir: env.folder("DATA_DIR", "data")?,
             kind: if is_server { HubKind::Server } else { HubKind::Local { workspace: env.folder("WORKSPACE_DIR", "dev-workspace")? } },
+            boards: !is_server || env.switch("BOARDS", true)?,
             pages: is_server && env.switch("PAGES", false)?,
             mailboxes: is_server && env.switch("MAILBOXES", false)?,
             other_servers,
@@ -292,10 +295,11 @@ mod tests {
     fn a_hub_without_settings_is_a_persons_own() {
         let hub = read(&[]).unwrap();
         assert_eq!((hub.origin.as_str(), hub.tiles.as_str(), hub.name.as_str()), ("http://localhost:4400", "http://localhost:4401", "Tilee"));
-        assert!(hub.is_local() && hub.data_dir.is_absolute() && hub.admins.is_empty());
+        assert!(hub.is_local() && hub.data_dir.is_absolute() && hub.admins.is_empty() && hub.boards);
         let hub = read(&[("MODE", " Server "), ("PORT", "80"), ("PAGES", "on"), ("ADMINS", "ann, Bob,,ann"), ("APP_NAME", "")]).unwrap();
         assert_eq!((hub.origin.as_str(), hub.origin.host(), hub.kind, hub.pages, hub.name.as_str()), ("http://localhost", "localhost", HubKind::Server, true, "Tilee"));
         assert_eq!(hub.admins, ["ann", "bob"]);
+        assert!(hub.boards && !read(&[("MODE", "server"), ("BOARDS", "off")]).unwrap().boards && read(&[("BOARDS", "off")]).unwrap().boards);
     }
 
     #[test]
