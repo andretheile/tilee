@@ -41,6 +41,12 @@ export const board = {
   'Take off the board': 'Vom Board nehmen',
   'Nothing in it is deleted; + brings it back': 'Nichts darin wird gelöscht; über + kommt sie zurück',
   '“{title}” is off the board. You find it under +.': '„{title}“ ist nicht mehr auf dem Board. Du findest die Kachel unter +.',
+  // --- All tiles in a list (TileList.tsx) -----------------------------------------------------------
+  'All tiles': 'Alle Kacheln',
+  'Search the tiles': 'Kacheln durchsuchen',
+  Folder: 'Ordner',
+  '{n} tile|{n} tiles': '{n} Kachel|{n} Kacheln',
+  'No tile on your board matches “{text}”.': 'Keine Kachel auf deinem Board passt zu „{text}“.',
   // --- Arranging the board and the page (Arrange) --------------------------------------------------
   'Move and resize tiles': 'Kacheln verschieben und ihre Größe ändern',
   'Your AI is offline, so the board cannot be rearranged now': 'Deine KI ist offline, deshalb lässt sich das Board jetzt nicht anordnen',

@@ -363,7 +363,7 @@ test('after a press on the page, a press in the tile gives a mark 5 seconds afte
   const frame = alice.page.frameLocator(`${pinned('chores')} iframe`);
   await expect(frame.locator('#me')).toHaveText('Alice Owner');
   await alice.page.waitForTimeout(IDLE_MS);
-  await alice.page.locator('h1.board-title').click();
+  await alice.page.locator('.board-date').click();
   // Within 5 seconds of the press on the page: the frame came in while it counted, so no mark.
   await alice.page.waitForTimeout(2_500);
   await frame.locator('#tick').click();
