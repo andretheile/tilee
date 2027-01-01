@@ -1,9 +1,10 @@
-// The chat's keyboard shortcut, and which keys are not meant for the page at all. On Apple
+// The page's keyboard shortcuts, and which keys are not meant for the page at all. On Apple
 // systems Cmd+K opens and closes the chat. Ctrl+K is never taken: on Windows and Linux it is the
 // browser's own key for a search from the address bar (Chrome, Edge, Firefox), and in a text field on
-// an Apple system it deletes to the end of the line. The shortcut never acts while the focus is in
-// anything one types into (a field, the chat's input, an editable area), so a key meant for the text
-// is never taken from it; and the chat keeps what was typed but not sent when it closes (parts/held.ts).
+// an Apple system it deletes to the end of the line. While the board is arranged, Cmd+Z or Ctrl+Z takes
+// back the last change. No shortcut acts while the focus is in anything one types into (a field, the
+// chat's input, an editable area), so a key meant for the text is never taken from it; and the chat
+// keeps what was typed but not sent when it closes (parts/held.ts).
 
 import { useEffect, useRef } from 'react';
 
@@ -35,24 +36,33 @@ function isEditable(target: EventTarget | null): boolean {
  */
 export const isOfInputMethod = (event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean => event.isComposing || event.keyCode === 229;
 
+/** `run` for a key that `isIt` says is the shortcut, unless the focus is in something editable or `closedBy` is on the page. */
+function useShortcut(enabled: boolean, isIt: (event: KeyboardEvent) => boolean, closedBy: string, run: () => void): void {
+  const latest = useRef({ isIt, run });
+  latest.current = { isIt, run };
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!latest.current.isIt(event) || event.defaultPrevented || isOfInputMethod(event)) return;
+      if (isEditable(event.target) || isEditable(document.activeElement)) return;
+      if (document.querySelector(closedBy)) return;
+      event.preventDefault();
+      latest.current.run();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [enabled, closedBy]);
+}
+
 /**
  * Cmd+K on Apple systems calls `toggle`, unless the focus is in something editable or a dialog is open.
  * An opened tile's window is no such dialog: the chat opens in it, and its button shows the shortcut.
  */
 export function useChatShortcut(enabled: boolean, toggle: () => void): void {
-  const latest = useRef(toggle);
-  latest.current = toggle;
-  useEffect(() => {
-    if (!enabled || !onApple()) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
-      if (event.defaultPrevented || isOfInputMethod(event)) return;
-      if (isEditable(event.target) || isEditable(document.activeElement)) return;
-      if (document.querySelector('dialog[open]:not(.tile-sheet)')) return;
-      event.preventDefault();
-      latest.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [enabled]);
+  useShortcut(enabled && onApple(), ({ metaKey, ctrlKey, altKey, shiftKey, key }) => metaKey && !ctrlKey && !altKey && !shiftKey && key.toLowerCase() === 'k', 'dialog[open]:not(.tile-sheet)', toggle);
+}
+
+/** Cmd+Z on Apple systems, Ctrl+Z elsewhere, calls `undo`, unless the focus is in something editable or a dialog is open. */
+export function useUndoShortcut(enabled: boolean, undo: () => void): void {
+  useShortcut(enabled, ({ metaKey, ctrlKey, altKey, shiftKey, key }) => (onApple() ? metaKey && !ctrlKey : ctrlKey && !metaKey) && !altKey && !shiftKey && key.toLowerCase() === 'z', 'dialog[open]', undo);
 }

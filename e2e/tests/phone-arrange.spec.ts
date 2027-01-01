@@ -67,8 +67,7 @@ test('on a phone: Arrange moves tiles up and down in the column; one taken off i
   expect(await readHint(bar, 'Arranging the board')).toContain('The arrows move a tile up or down.');
   // No day's order stood: nothing about it.
   await expect(bar).not.toContainText('today’s order');
-  // Nothing of the wide grid: no gaps to close, no layer to drag, no corner to resize.
-  await expect(bar.getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
+  // Nothing of the wide grid: no layer to drag, no corner to resize.
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
   // And only the order: nothing goes off the board here.
   await expect(page.locator('.arrange-remove, .arrange-tray')).toHaveCount(0);

@@ -73,8 +73,8 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
 
   const px = ({ rows, gaps, bars }: { rows: number; gaps: number; bars: number }) => rows * 88 + gaps * 16 + bars * 38;
   /** Where each entry is drawn in pixels (a row 88, a gap 16, a bar 38), and that none overlaps another in its columns. */
-  const drawnAt = <T extends { x: number; y: number; w: number; h: number }>(day: readonly T[], collapsed: (e: T) => boolean, gaps: 'kept' | 'closed' = 'closed') => {
-    const shown = stackedPlaces(day, collapsed, gaps).map((p) => ({ top: Math.max(...p.top.map(px)), height: px(p.height) }));
+  const drawnAt = <T extends { x: number; y: number; w: number; h: number }>(day: readonly T[], collapsed: (e: T) => boolean) => {
+    const shown = stackedPlaces(day, collapsed).map((p) => ({ top: Math.max(...p.top.map(px)), height: px(p.height) }));
     for (const [i, a] of shown.entries()) {
       expect(a.top).toBeLessThanOrEqual(day[i]!.y * 104);
       for (const [j, b] of shown.entries()) {
@@ -135,7 +135,7 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
     expect(dayPlaces(board, ['a', 'b', 'c', 'd', 'e'], () => false)[3]!.y).toBe(3);
   });
 
-  it('closes a row the packing left free beside a bar (gaps closed), which the person\'s own grid keeps (gaps kept)', () => {
+  it('closes a row the packing left free beside a bar', () => {
     // b is a bar in row 2 under the left half of a; row 2 under a's right half is free; c stands in row 3 under both.
     const layout = [
       { widget: 'a', x: 0, y: 0, w: 4, h: 2 },
@@ -143,7 +143,6 @@ describe('the wide grid in the day\'s order (dayPlaces)', () => {
       { widget: 'c', x: 0, y: 3, w: 4, h: 2 },
     ];
     const bar = (e: (typeof layout)[number]) => e.widget === 'b';
-    expect(drawnAt(layout, bar, 'closed').map((s) => s.top)).toEqual([0, 2 * 88 + 2 * 16, 2 * 88 + 2 * 16 + 38 + 16]);
-    expect(drawnAt(layout, bar, 'kept').map((s) => s.top)).toEqual([0, 2 * 88 + 2 * 16, 3 * 88 + 3 * 16]);
+    expect(drawnAt(layout, bar).map((s) => s.top)).toEqual([0, 2 * 88 + 2 * 16, 2 * 88 + 2 * 16 + 38 + 16]);
   });
 });

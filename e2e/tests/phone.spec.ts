@@ -266,7 +266,7 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   await page.waitForTimeout(700);
   expect(edits()).toBe(before);
 
-  // Held a moment, then dragged two columns to the right: the tile moves, and the page does not scroll.
+  // Held a moment, then dragged over the next one, which is as large: they change places, and the page does not scroll.
   await settle();
   const tile = await box(layer);
   const column = (await box(page.locator('.grid'))).width / 12;
@@ -278,8 +278,8 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   for (let i = 1; i <= 10; i++) await touch('touchMove', x + (i * column * 2.2) / 10, y);
   await touch('touchEnd');
   expect(await page.evaluate(() => window.scrollY)).toBe(rest);
-  const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((p) => p.widget === 'echo' && p.x === 2)));
-  expect(edit.layout?.pinned.find((p) => p.widget === 'echo')).toMatchObject({ x: 2, y: 0 });
+  const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((p) => p.widget === 'echo' && p.x === 4)));
+  expect(edit.layout?.pinned.find((p) => p.widget === 'version')).toMatchObject({ x: 0, y: 0 });
   // The corner takes a finger.
   await expectTappable(page.locator('.arrange-layer[data-widget="echo"] .arrange-resize'), 'the corner');
 });

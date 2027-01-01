@@ -10,6 +10,7 @@
 import type { BoardResponse } from '../server/index.ts';
 import { folderByKey, folderName, folderTiles, isFolder, tileReach, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
 import { firstFree, place } from './layout.ts';
+import { withoutGaps } from './stack.ts';
 import { checkFolderName } from '../rules/board-rules.ts';
 
 /** `phone` of an entry as it is written: kept when it has one. */
@@ -40,6 +41,9 @@ export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
     subTiles,
   };
 }
+
+/** Both say the same of every entry, whoever wrote them. */
+export const isSameLayout = (a: readonly PinnedEntry[], b: readonly PinnedEntry[]): boolean => JSON.stringify(a.map(normalizePinnedEntry)) === JSON.stringify(b.map(normalizePinnedEntry));
 
 /** The board without the tiles that are for its owner alone, on the grid or in a folder: for a wall, which anybody reads. */
 export function withoutOwnersTiles(board: BoardResponse): BoardResponse {
@@ -91,15 +95,17 @@ export function withoutTile(layout: readonly PinnedEntry[], widget: string): Pin
 }
 
 /**
- * The board with the tile of `widget`, taken off it since `before`, back where it stood there: at its
- * old place and size, in its folder when it was in one, with the cover it was. Whatever came to stand
- * there meanwhile moves down. A folder that went with its last tile comes back with it; one that was
+ * The board with the tile of `widget`, taken off it since `before`, back where it stood there: `before`
+ * itself, when nothing else changed since. Else at its old place and size, in its folder when it was in
+ * one, with the cover it was; whatever came to stand there meanwhile moves down. A folder that went with its last tile comes back with it; one that was
  * dissolved meanwhile does not, and the tile goes to the first free place of the board. Null when
  * `before` has no such tile, or it is on the board again.
  */
 export function putBackAt(layout: readonly PinnedEntry[], before: readonly PinnedEntry[], widget: string): PinnedEntry[] | null {
   const tile = tileOf(before, widget);
   if (!tile || tileOf(layout, widget)) return null;
+  const since = withoutTile(before, widget);
+  if (isSameLayout(layout, since) || isSameLayout(layout, withoutGaps(since))) return [...before];
   /** `entry` in the list again, at the turn and the place it had. */
   const back = (entries: readonly PinnedEntry[], entry: PinnedEntry, turn: number) => {
     const next = [...entries];

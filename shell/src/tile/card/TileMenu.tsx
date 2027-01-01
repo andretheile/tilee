@@ -1,6 +1,6 @@
 // Server mode: the menu of a tile or a folder, with everything there is to do with it.
 
-import { useCallback, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
@@ -91,6 +91,9 @@ function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Comm
   ].filter((entry) => entry !== undefined);
 }
 
+/** Where the button of the menu is drawn in place of the tile's bar: while the board is arranged, what the tile is dragged by lies over the bar. */
+export const MenuPlace = createContext<HTMLElement | null>(null);
+
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
  * keeps only this button and full screen. The menu is drawn over the page, not inside the tile, which
@@ -105,6 +108,7 @@ export function TileMenu(props: TileMenuProps) {
   const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const elsewhere = useContext(MenuPlace);
   const close = useCallback(() => setAt(null), []);
   const toggle = () => {
     if (at) return close();
@@ -118,7 +122,7 @@ export function TileMenu(props: TileMenuProps) {
   // A day's limit held a line of it back: said under its notes.
   const lines = phone?.on && phone.held ? [...notes, t('Phone: today’s limit is reached. Its further lines today stay on the board.')] : notes;
   if (groups.length === 0 && lines.length === 0 && !published) return null;
-  return (
+  const menu = (
     <div className="tile-menu" data-open={at ? '' : undefined}>
       <button
         ref={button}
@@ -149,4 +153,5 @@ export function TileMenu(props: TileMenuProps) {
         )}
     </div>
   );
+  return elsewhere && !inHead ? createPortal(menu, elsewhere) : menu;
 }

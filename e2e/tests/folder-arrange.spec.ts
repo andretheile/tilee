@@ -109,7 +109,7 @@ test('arranging the page that follows a board with a folder: tiles of their own,
   await expect(page.locator('.edit-notice')).toHaveCount(0);
 });
 
-test("arranging in an open folder: close gaps moves its tiles up, and the folder keeps its key, name and cover", async ({ world }) => {
+test("arranging in an open folder: its tiles have no gaps, and the folder keeps its key, name and cover", async ({ world }) => {
   const { page, runner } = await world.user('gapfolder', {
     files: () => {
       const files = boardFiles(1);
@@ -131,10 +131,11 @@ test("arranging in an open folder: close gaps moves its tiles up, and the folder
   await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”');
   // Only the folder's tiles are arranged here.
   await expect(page.locator('.arrange-layer')).toHaveCount(2);
-  const close = page.locator('.arrange-head').getByRole('button', { name: 'Close gaps', exact: true });
-  await close.click();
-  await expect(page.locator('.arrange-bar p[aria-live]')).toHaveText('1 tile moved up.');
-  await expect(close).toBeDisabled();
+  const version = page.locator('.arrange-layer[data-widget="version"]');
+  expect(await version.evaluate((layer) => layer.closest<HTMLElement>('.cell')!.style.getPropertyValue('--y'))).toBe('1');
+  await version.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.arrange-bar p[aria-live]')).toHaveText('Version: column 5, row 1, 4 wide and 2 high.');
   const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((e) => e.subTiles?.some((s) => s.widget === 'version' && s.y === 0))));
   expect(edit.layout?.pinned.find((e) => e.folder === 'plan')).toEqual({
     folder: 'plan',
@@ -145,8 +146,8 @@ test("arranging in an open folder: close gaps moves its tiles up, and the folder
     w: 4,
     h: 2,
     subTiles: [
-      { widget: 'version', x: 0, y: 0, w: 4, h: 2 },
-      { widget: 'weather', x: 4, y: 0, w: 4, h: 2 },
+      { widget: 'version', x: 4, y: 0, w: 4, h: 2 },
+      { widget: 'weather', x: 0, y: 0, w: 4, h: 2 },
     ],
   });
   expect(edit.layout?.pinned.find((e) => e.widget === 'linker')).toEqual({ widget: 'linker', x: 0, y: 2, w: 6, h: 2 });
@@ -195,6 +196,7 @@ test("while arranging, a tile dragged onto a folder's cover goes into it, anothe
   // Another account's tile onto "Plan": the cover says it takes it, nothing makes room, and it goes in.
   await drag(`[data-widget="${ref}"]`, 'plan');
   await expect(cell('plan')).toHaveAttribute('data-drop', 'takes');
+  await expect(page.locator('.arrange-over')).toHaveText('Into “Plan”');
   await expect(page.locator('.arrange-target')).toBeHidden();
   await page.mouse.up();
   const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.find((e) => e.folder === 'plan')?.subTiles?.some((s) => s.widget === ref)));
@@ -209,6 +211,7 @@ test("while arranging, a tile dragged onto a folder's cover goes into it, anothe
   const before = runner.received.length;
   await drag('[data-folder="misc"]', 'plan');
   await expect(cell('plan')).toHaveAttribute('data-drop', 'refuses');
+  await expect(page.locator('.arrange-over')).toHaveText('A folder does not go into a folder.');
   await page.mouse.up();
   await expect(page.locator('.arrange-bar p[aria-live], .board-page [aria-live]').filter({ hasText: 'A folder does not go into a folder.' }).first()).toBeAttached();
   await page.waitForTimeout(800);

@@ -18,7 +18,7 @@ export { SharedTile, type TileOfAnother } from './card/SharedTile.tsx';
 export { Tile } from './card/Tile.tsx';
 export { LineWords } from './card/TileCard.tsx';
 export { TileLine } from './card/TileLine.tsx';
-export { TileMenu } from './card/TileMenu.tsx';
+export { MenuPlace, TileMenu } from './card/TileMenu.tsx';
 export { lastEmpty, useQuiet } from './card/collapse.ts';
 export { MemoryBody, PeopleStep, TileGraph, tileOffers, tileQuestions } from './card/places.ts';
 export { tileWrong } from './card/wrong.ts';

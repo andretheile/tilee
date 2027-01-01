@@ -71,6 +71,13 @@ export const HistoryIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An arrow that turns back: what was done is undone. */
+export const UndoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.5 2.75 2.75 5.5 5.5 8.25M2.75 5.5h6.5a3.9 3.9 0 0 1 0 7.8H5.5" />
+  </Svg>
+);
+
 export const RefreshIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M13.25 6.25A5.3 5.3 0 0 0 3.4 4.9M2.75 9.75a5.3 5.3 0 0 0 9.85 1.35" />

@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts';
 import { movedOnPhone } from './layout.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { dueTokens, folderName, folderTokens, isFolder, lineTokens, phoneOrder, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';
-import { boardTitle, Tile, useQuiet } from '../tile/index.ts';
+import { boardTitle, MenuPlace, Tile, useQuiet } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
 import { FolderCover, phoneCover } from './FolderCover.tsx';
 import { useGridPlaces, type DayInGrid } from './grid-places.ts';
@@ -15,7 +15,7 @@ import { keyed, useStandingOrder } from './standing-order.ts';
 import { useArrangeGrid } from './use-arrange-grid.tsx';
 
 interface GridProps {
-  entries: readonly PinnedEntry[];
+  entries: PinnedEntry[];
   drawn: Drawn;
   /** What the grid is, for a screen reader: the board's tiles, or the folder's name. */
   label: string;
@@ -127,8 +127,9 @@ export function Grid({ entries, drawn, label, folder, arranging, removes, newOf,
               data-drop={arrange.dropOn(order)}
               data-new={newOf(entry)}
             >
-              {cell(entry, line, isDue, collapsed)}
-              {arrange.layer(order, entry)}
+              <MenuOver shown={arranging && !inColumn && !removes} layer={arrange.layer(order, entry)}>
+                {cell(entry, line, isDue, collapsed)}
+              </MenuOver>
               {arranging && inColumn && <PhoneMoves entryKey={key} title={nameOf(entry)} folder={isFolder(entry)} first={at === 0} last={at === column.length - 1} onMove={(by) => moveOnPhone(order, key, by)} />}
             </div>
           );
@@ -141,6 +142,18 @@ export function Grid({ entries, drawn, label, folder, arranging, removes, newOf,
         {arrange.target}
       </div>
     </section>
+  );
+}
+
+/** An entry under the layer it is dragged by, while the grid is arranged; `shown`: its menu is over that layer. */
+function MenuOver({ shown, layer, children }: { shown: boolean; layer: ReactNode; children: ReactNode }) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <MenuPlace value={shown ? place : null}>{children}</MenuPlace>
+      {layer}
+      {shown && <div className="arrange-menu" ref={setPlace} />}
+    </>
   );
 }
 
