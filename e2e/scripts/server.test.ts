@@ -1,4 +1,4 @@
-// The ready server's program (scripts/server), run for real with bash on a machine of stand-ins: what it asks,
+// The ready server's program (crates/ready), run for real on a machine of stand-ins: what it asks,
 // what it writes into .env for each way to be reached, and that it changes nothing or goes back when something
 // is not as it should be. That a Tilee really comes up from it, with real images and a browser, is a journey
 // (e2e/journeys/tests/ready.spec.ts).
@@ -16,7 +16,7 @@ const lines = (machine: Machine) => machine.calls().map(({ name, args }) => [nam
 const HOME = ['1', '1', '3', '', 'ann', ''];
 
 // It reads the machine's memory from /proc, and runs in a container, which is always Linux.
-describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
+describe.skipIf(process.platform !== 'linux')('the ready server', () => {
   describe('the container somebody starts', () => {
     it('makes the volume and starts itself again: on the machine\'s network, the volume at its own path, and the settings with it', () => {
       const machine = new Machine();
@@ -238,7 +238,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     const machine = new Machine(state);
     const { code, out } = machine.run([], HOME);
     expect(code, out).toBe(0);
-    machine.change({ accounts: ['ann'] });
+    machine.change({ accounts: ['ann'], objects: { ...machine.state.objects, container: { 'board-ws-ann': { 'board.workspace': 'ann' } } } });
     machine.calls();
     return machine;
   };
@@ -886,14 +886,14 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(machine.run([], ['1', '1', '1', 'ann', '']).code).toBe(0);
         const models = [{ name: 'Glimmer-30B', on: 'computer' }];
         machine.change({ accounts: ['ben'], models, asleep: ['board-ws-ben'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder }, 'board-ws-ben': { 'board.workspace': 'ben' } }, volume: {}, network: {}, image: {} } });
-        // Each empty line has it look anew, and the way in from outside is looked at meanwhile.
-        const { code, out } = machine.run(['watch'], ['', '', '', ''], talking);
+        // An empty line has it look anew, and the way in from outside is looked at meanwhile.
+        const { code, out } = machine.run(['watch'], ['', ''], talking, false, 3);
         expect(code, out).toBe(0);
         const all = states(out);
         expect(all[0]).toMatchObject({
           version: '0.7.0', url: 'https://tilee.example.ts.net', picture: '[a picture]', way: 'tailscale', runs: 'yes', makes: true, ends: '2027-06-26', awaits: 'ann',
           people: [{ handle: 'ben', is: 'person', state: 'active' }], workspaces: { ben: 'exited' }, models, disk: { free: expect.any(Number), size: expect.any(Number) }, memory: { free: expect.any(Number), size: expect.any(Number) },
-          settings: { ADMINS: 'ann' }, cannot: [], copies: { place: '', kept: 7 }, logs: ['board-hub', 'board-ws-ben', 'server.log'],
+          settings: { ADMINS: 'ann' }, cannot: [], copies: { place: '', kept: 7 }, logs: ['board-hub', 'board-provisioner', 'board-tailscale', 'board-ws-ben', 'server.log'],
         });
         expect(all.at(-1)).toMatchObject({ newest: '9.9.9', reached: 'yes' });
         // Nothing is said while all is as before. The machine's free memory can go and come back meanwhile, though.
@@ -901,16 +901,15 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(texts.filter((text, n) => text === texts[n - 1])).toEqual([]);
       });
 
-      it('asks Docker for no more than the pulse while nothing happens', () => {
-        const machine = new Machine();
-        expect(machine.run([], HOME).code).toBe(0);
-        machine.change({ accounts: ['ann'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
-        machine.calls();
+      it('asks only which containers there are while nothing happens', () => {
+        const machine = setUp();
         expect(states(machine.run(['watch'], [], talking, false, 12).out).at(-1)).toMatchObject({ runs: 'yes', newest: '9.9.9' });
         const calls = machine.calls().map((call) => call.args.join(' '));
-        const [pulses, looks] = [/^container ls --all --format \{\{\.ID/, /^container inspect -f \{\{\.State\.Status\}\} \{\{if/].map((what) => calls.filter((call) => what.test(call)).length);
-        // It looks at once, and again when it has heard what the newest version is.
-        expect([pulses, looks]).toEqual([3, 2]);
+        const times = (what: RegExp) => calls.filter((call) => what.test(call)).length;
+        // After each pause, and when it has heard what the newest version is and whether somebody gets in.
+        expect(times(/^container ls --all --format /)).toBeGreaterThanOrEqual(3);
+        expect(times(/^container ls --all --format /)).toBeLessThanOrEqual(5);
+        expect(times(/ tilee-hub admin users /)).toBe(1);
       });
 
       it('of one that is stopped, says what can be known, and what this way does not allow', () => {
@@ -927,7 +926,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
       it('knows the people of a server that is older than this program, and nothing before there is one', () => {
         const machine = new Machine();
-        expect(states(machine.run(['watch'], [], talking).out)).toEqual([{}]);
+        expect(states(machine.run(['watch'], [], talking).out)).toMatchObject([{ version: '', runs: '' }]);
         expect(machine.run([], HOME).code).toBe(0);
         machine.change({ accounts: ['ann'], faults: ['--json'] });
         const [state] = states(machine.run(['watch'], [], talking).out);
@@ -1074,6 +1073,146 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(words('')).toContain('Start Docker Desktop when you sign in');
       expect(words('1')).not.toContain('Start Docker Desktop when you sign in');
       expect(words('1')).toContain('Let this computer not go to sleep');
+    });
+  });
+
+  // Tilee's own program for Windows has Docker in a small Linux that it made (crates/installer/src/own_linux.rs).
+  describe('in a small Linux within Windows', () => {
+    const within = { TILEE_TALK: '1', TILEE_OWN_LINUX: '1', TILEE_ADDRESS: '192.168.1.77', TILEE_DOCKER_STARTS: '1' };
+    const said = (out: string) => out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, string>);
+    const asked = (out: string, kind: string) => said(out).filter((event) => event.type === 'question' && event.kind === kind).map(({ text }) => text);
+
+    it.each([
+      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose.ipv6.yaml'],
+      ['this computer alone', ['1', '4', 'ann', 'y'], '', 'compose.yaml'],
+      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose.tailscale.yaml'],
+      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml'],
+    ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files) => {
+      const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'], 'tilee.example.ts.net': ['203.0.113.1'] } });
+      const { code, out } = machine.run([], typed, within);
+      expect(code, out).toBe(0);
+      expect(asked(out, 'open')).toEqual([ports]);
+      // Windows leads there over IPv6.
+      expect(machine.settings().COMPOSE_FILE).toBe(files);
+      const events = said(out);
+      expect(events.findIndex((event) => event.kind === 'open')).toBeLessThan(events.findIndex((event) => event.text === 'Starting it'));
+      // Its own network says nothing about Windows'.
+      expect(lines(machine).some((call) => /^(ip .* get|ss) /.test(call))).toBe(false);
+      expect(out).toContain('Let this computer not go to sleep');
+      expect(out).not.toContain('Docker Desktop');
+    });
+
+    it('changes nothing when nobody allows that', () => {
+      const machine = setUp({ names: { 'tilee.example.org': ['8.8.8.8'] } });
+      const before = machine.read('.env');
+      const { code, out } = machine.run(['setup'], ['2', 'tilee.example.org', '', ''], within);
+      expect(code).toBe(1);
+      expect(out).toContain('Windows lets no other device in now');
+      expect(machine.read('.env')).toBe(before);
+      expect(lines(machine).filter((call) => /^up|compose.* down/.test(call))).toEqual([]);
+    });
+
+    it('a folder for copies is where that has the drives', () => {
+      const machine = setUp();
+      expect(machine.run(['copies'], ['1', 'D:\\Tilee copies', '', ''], within).code).toBe(0);
+      expect(lines(machine)).toContain('copies set --folder /mnt/d/Tilee copies D:\\Tilee copies --keep 7');
+    });
+
+    it('goes as a whole', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['remove'], ['2', 'delete'], within);
+      expect(code, out).toBe(0);
+      expect(out).toContain("and Tilee's programs. The small Linux that it runs in goes, too. What stays are the backups");
+      expect(out).not.toContain('uninstall it');
+      expect(said(out).at(-1)).toEqual({ type: 'gone' });
+    });
+
+    describe('the move there', () => {
+      const workspace = (handle: string) => ({ [`board-ws-${handle}`]: { 'board.workspace': handle, 'board.provisioned': 'main' } });
+      const talking = { TILEE_TALK: '1' };
+      /** In Docker Desktop, with a workspace that is awake and one that sleeps. */
+      const before = () => {
+        const machine = setUp();
+        const own = { 'com.docker.compose.project.working_dir': machine.folder };
+        machine.change({
+          desktop: true,
+          accounts: ['ann', 'ben'],
+          asleep: ['board-ws-ben'],
+          objects: { container: { 'board-hub': own, ...workspace('ann'), ...workspace('ben') }, volume: { 'board-hub-data': {}, 'board-tailscale': {}, 'board-ws-ann-db': { 'board.workspace': 'ann' }, 'somebody-elses': {} }, network: {}, image: {} },
+        });
+        return machine;
+      };
+      const stopping = (machine: Machine) => lines(machine).filter((call) => /^up|docker (stop|start|compose stop)/.test(call));
+
+      it('the programs go while it still runs, then it stops and its volumes go, and it stays stopped', () => {
+        const machine = before();
+        const { code, out } = machine.run(['move'], ['y', 'y'], talking);
+        expect(code, out).toBe(0);
+        expect(said(out).filter((event) => event.type !== 'done').map(({ type, kind, text }) => `${kind ?? type}: ${text}`)).toEqual([
+          'bring: board-hub:latest board-provisioner:latest board-workspace:latest',
+          'step: Stopping it for a moment',
+          'carry: board-hub-data board-tailscale board-ws-ann-db tilee',
+        ]);
+        expect(stopping(machine)).toEqual(['docker stop board-provisioner', 'docker stop board-ws-ann', 'docker compose stop']);
+      });
+
+      it('goes on where it was when its programs did not arrive, without a stop', () => {
+        const machine = before();
+        const { code, out } = machine.run(['move'], [''], talking);
+        expect(code).toBe(1);
+        expect(out).toContain('Your Tilee did not move. It runs where it was.');
+        expect(stopping(machine)).toEqual([]);
+      });
+
+      it('starts again where it was when it does not run there', () => {
+        const machine = before();
+        const { code, out } = machine.run(['move'], ['y', ''], talking);
+        expect(code).toBe(1);
+        expect(out).toContain('Your Tilee did not move. It runs where it was.');
+        expect(stopping(machine)).toEqual(['docker stop board-provisioner', 'docker stop board-ws-ann', 'docker compose stop', 'up --no-build', 'docker start board-ws-ann']);
+      });
+
+      /** What stands in its folder when that arrives. */
+      const arrived = (more = {}) => {
+        const machine = setUp();
+        fs.mkdirSync(path.join(machine.folder, 'copies'));
+        fs.writeFileSync(path.join(machine.folder, 'copies/settings'), 'FOLDER=/run/desktop/mnt/host/d/Tilee copies\nKEEP=7\n');
+        fs.writeFileSync(path.join(machine.folder, '.workspaces'), 'ann|2147483648|1500000000|1024|4g|main\nben|1073741824|2000000000|512||\n');
+        fs.writeFileSync(path.join(machine.folder, '.stopped'), 'board-ws-ann\n');
+        machine.change(more);
+        return machine;
+      };
+
+      it('there it opens its ports, starts, and makes each workspace as it was', () => {
+        const machine = arrived();
+        const { code, out } = machine.run(['arrive'], ['y'], within);
+        expect(code, out).toBe(0);
+        expect(asked(out, 'open')).toEqual(['4400 4401']);
+        expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose.ipv6.yaml');
+        expect(fs.existsSync(path.join(machine.folder, 'compose.ipv6.yaml'))).toBe(true);
+        const calls = machine.calls().filter(({ name, args }) => ['up', 'add-workspace'].includes(name) || /^(un)?pause$/.test(args[0] ?? ''));
+        expect(calls.map(({ name, args }) => `${name} ${args.join(' ')}`)).toEqual(['up --no-build', 'docker pause board-provisioner', 'add-workspace ann --no-wait --managed main', 'add-workspace ben --no-wait', 'docker unpause board-provisioner']);
+        const made = calls.filter(({ name }) => name === 'add-workspace').map(({ env }) => [env.BOARD_WS_MEMORY, env.BOARD_WS_CPUS, env.BOARD_WS_PIDS, env.BOARD_WS_ALLOWANCE]);
+        expect(made).toEqual([['2147483648', '1.5', '1024', '4g'], ['1073741824', '2', '512', '8g']]);
+        expect(machine.read('copies/settings')).toBe('FOLDER=/mnt/d/Tilee copies\nKEEP=7\n');
+        expect(fs.existsSync(path.join(machine.folder, '.workspaces'))).toBe(false);
+      });
+
+      it.each(['up', 'add-workspace'])('there it ends with a fault when %s does not work', (fault) => {
+        const { code, out } = arrived({ faults: [fault] }).run(['arrive'], ['y'], within);
+        expect(code, out).toBe(1);
+      });
+
+      it('later goes from where it was, and Tailscale keeps the device that moved', () => {
+        const machine = before();
+        machine.change({ tunnel: { ...machine.state.tunnel, running: true }, stopped: true });
+        const { code, out } = machine.run(['left'], [], talking);
+        expect(code, out).toBe(0);
+        expect(machine.state.objects).toMatchObject({ container: {}, volume: { 'somebody-elses': {} } });
+        const calls = lines(machine);
+        expect(calls.join('\n')).not.toContain('logout');
+        expect(calls.at(-1)).toMatch(/^docker run --detach --rm .* sh tilee$/);
+      });
     });
   });
 

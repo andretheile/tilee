@@ -78,7 +78,7 @@ describe('the Dockerfiles build with the classic builder (the server has no Buil
 
   it('every image with a program in Rust compiles the libraries of others in a layer that a change of ours leaves alone', () => {
     const inRust = files.filter((file) => fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8').includes('${RUST_IMAGE}'));
-    expect(inRust.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'workspace.Dockerfile']);
+    expect(inRust.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'server.Dockerfile', 'workspace.Dockerfile']);
     for (const file of inRust) {
       const steps = instructions(fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8'));
       const packages = steps.map((step) => /^RUN sh rust\.sh programs (.+)$/.exec(step)?.[1]).find(Boolean);

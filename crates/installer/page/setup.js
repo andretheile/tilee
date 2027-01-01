@@ -13,11 +13,14 @@ const TITLES = {
   account: () => t('Your own account', 'Dein eigenes Konto'),
 };
 
+/** Windows: a new one does not use the Docker Desktop that is here (setup.rs, `Wanted`). */
+const getsItsOwn = (app) => app.canLeaveDesktop && !app.known.state;
+
 /** What comes, in a line each, for somebody who has not begun. */
-const about = (of, { docker }) =>
+const about = (of, app) =>
   ({
     docker: () =>
-      docker === 'nothing'
+      app.known.docker === 'nothing' || getsItsOwn(app)
         ? t('The program that Tilee runs in. It is installed for you, and your computer asks for your leave.', 'Das Programm, in dem Tilee läuft. Es wird für dich installiert, und dein Rechner fragt dich um Erlaubnis.')
         : t('The program that Tilee runs in.', 'Das Programm, in dem Tilee läuft.'),
     what: () => t('Chat and boards, or just the chat.', 'Chat und Boards, oder nur der Chat.'),
@@ -38,7 +41,7 @@ export class Stages {
   constructor(app) {
     this.#app = app;
     for (const of of ['docker', 'what', 'way', 'person', ...(app.bringsAi ? ['ai'] : []), 'start', 'account']) this.element.append(this.#stage(of));
-    if (app.known.docker === 'ready') this.#leaves(this.#at('docker'));
+    if (app.known.docker === 'ready' && !getsItsOwn(app)) this.#leaves(this.#at('docker'));
   }
 
   #stage(of) {
@@ -47,7 +50,7 @@ export class Stages {
       const isOpen = more.getAttribute('aria-expanded') === 'true';
       more.setAttribute('aria-expanded', String(!isOpen));
     } }, t('Details', 'Details'));
-    return make('li', { class: 'stage next', 'data-stage': of }, make('span', { class: 'mark' }), make('h2', {}, TITLES[of]()), more, make('p', { class: 'about' }, about(of, this.#app.known)), talk);
+    return make('li', { class: 'stage next', 'data-stage': of }, make('span', { class: 'mark' }), make('h2', {}, TITLES[of]()), more, make('p', { class: 'about' }, about(of, this.#app)), talk);
   }
   #at(of) {
     return this.element.querySelector(`[data-stage="${of}"]`);
