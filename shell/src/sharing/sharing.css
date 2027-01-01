@@ -368,12 +368,9 @@
   font-size: var(--fs-s);
 }
 
-/* A tile's Share dialog with its copies for others: wide enough for a copy's preview beside its facts;
-   on a phone it stays the sheet at the bottom. */
-@media (min-width: 721px) {
-  .dialog.share-dialog-copies {
-    width: min(600px, calc(100vw - 24px));
-  }
+/* A tile's Share dialog with its copies for others: wide enough for a copy's preview beside its facts. */
+.dialog.share-dialog-copies {
+  --dialog-width: 600px;
 }
 
 /* ---------------------------------------------------------------- lists, people and what they share */
@@ -667,7 +664,7 @@
 
 /* A folder's Share: the people, then which tiles it shares and which it leaves, with why. */
 .dialog.folder-dialog.folder-share-dialog {
-  width: min(560px, calc(100vw - 24px));
+  --dialog-width: 560px;
 }
 
 .folder-share-tiles {

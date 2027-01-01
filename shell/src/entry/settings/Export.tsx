@@ -1,10 +1,8 @@
-// Taking one's tiles along, the first part of the settings' "Account", above the deletion: one sentence on what the zip
-// file holds and does not, a button that makes it and hands it to the browser as a download, a state while it is made,
+// Settings, Your account, "Download your tiles": a button that makes it and hands it to the browser as a download, a state while it is made,
 // and a failure that says why. Where the workspace cannot give its files, the page says so and offers what the hub holds,
 // saying what is missing from that.
 
-import { useId, useState, type MouseEvent } from 'react';
-import { WithHint } from '../../parts/Hint.tsx';
+import { useState, type MouseEvent } from 'react';
 import { DownloadIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { errorSentence, HubError, notWoken } from '../../server/index.ts';
 import { t, tx } from '../../i18n/index.ts';
@@ -39,11 +37,13 @@ function failureOf(error: unknown): Failure {
   return { text: errorSentence(error), offerHub: false };
 }
 
+/** What is in it, and what is not: behind the "?", and nothing the search of the settings should find it by. */
+export const ExportHint = () => t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.');
+
 export function ExportSettings() {
   const [busy, setBusy] = useState<'own' | 'hub' | null>(null);
   const [done, setDone] = useState<{ instead: boolean; left: number } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const headingId = useId();
   // A board in a workspace is read by its runner, which takes a moment; one the hub keeps does not.
   const fromWorkspace = !session.use().onHub;
 
@@ -64,50 +64,40 @@ export function ExportSettings() {
   };
 
   return (
-    <div className="settings-body export-settings" data-testid="export-settings">
-      <section className="settings-section" aria-labelledby={headingId}>
-        <WithHint
-          about={t('Download your tiles')}
-          hint={t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.')}
-        >
-          <h3 className="settings-heading" id={headingId}>
-            {t('Download your tiles')}
-          </h3>
-        </WithHint>
-        <div className="export-actions">
-          <button type="button" className="button" data-export-button disabled={busy !== null} aria-busy={busy === 'own' || undefined} onClick={() => void download()}>
-            {busy === 'own' ? <SpinnerIcon size={13} /> : <DownloadIcon size={13} />}
-            {busy === 'own' ? t('Making the file…') : t('Download my tiles')}
-          </button>
+    <div className="settings-section export-settings" data-testid="export-settings">
+      <div className="export-actions">
+        <button type="button" className="button" data-export-button disabled={busy !== null} aria-busy={busy === 'own' || undefined} onClick={() => void download()}>
+          {busy === 'own' ? <SpinnerIcon size={13} /> : <DownloadIcon size={13} />}
+          {busy === 'own' ? t('Making the file…') : t('Download my tiles')}
+        </button>
+      </div>
+      {busy !== null && (
+        <p className="field-hint" role="status">
+          {busy === 'own' && fromWorkspace ? t('The files are being gathered. This can take up to a minute.') : t('The file is being made.')}
+        </p>
+      )}
+      {done && (
+        <p className="export-done" role="status">
+          {done.instead ? t('Downloaded what the server holds, without the scripts and other files that are only where your AI runs.') : t('Downloaded.')}
+          {done.left > 0 && ` ${t('{n} file was left out; README.txt in the file says which and why.|{n} files were left out; README.txt in the file says which and why.', { n: done.left })}`}
+        </p>
+      )}
+      {failure && (
+        <div className="export-failure" role="alert">
+          <p className="form-error">{failure.text}</p>
+          {failure.offerHub && (
+            <div className="export-instead">
+              <button type="button" className="button" disabled={busy !== null} aria-busy={busy === 'hub' || undefined} onClick={() => void download('hub')}>
+                {busy === 'hub' ? <SpinnerIcon size={13} /> : <DownloadIcon size={13} />}
+                {t('Download what the server holds')}
+              </button>
+              <p className="field-hint">
+                {t('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.')}
+              </p>
+            </div>
+          )}
         </div>
-        {busy !== null && (
-          <p className="field-hint" role="status">
-            {busy === 'own' && fromWorkspace ? t('The files are being gathered. This can take up to a minute.') : t('The file is being made.')}
-          </p>
-        )}
-        {done && (
-          <p className="export-done" role="status">
-            {done.instead ? t('Downloaded what the server holds, without the scripts and other files that are only where your AI runs.') : t('Downloaded.')}
-            {done.left > 0 && ` ${t('{n} file was left out; README.txt in the file says which and why.|{n} files were left out; README.txt in the file says which and why.', { n: done.left })}`}
-          </p>
-        )}
-        {failure && (
-          <div className="export-failure" role="alert">
-            <p className="form-error">{failure.text}</p>
-            {failure.offerHub && (
-              <div className="export-instead">
-                <button type="button" className="button" disabled={busy !== null} aria-busy={busy === 'hub' || undefined} onClick={() => void download('hub')}>
-                  {busy === 'hub' ? <SpinnerIcon size={13} /> : <DownloadIcon size={13} />}
-                  {t('Download what the server holds')}
-                </button>
-                <p className="field-hint">
-                  {t('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.')}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+      )}
     </div>
   );
 }
@@ -118,14 +108,14 @@ export function DownloadFirst() {
     const part = document.querySelector<HTMLElement>('[data-testid="export-settings"]');
     if (!part) return;
     event.preventDefault();
-    part.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    part.scrollIntoView({ block: 'center', behavior: 'smooth' });
     part.querySelector<HTMLButtonElement>('[data-export-button]')?.focus({ preventScroll: true });
   };
   return (
     <p className="field-hint download-first" data-testid="download-first">
       {tx('You can {download} first.', {
         download: (
-          <a href={settingsPath('account')} onClick={go}>
+          <a href={settingsPath('download')} onClick={go}>
             {t('download your tiles')}
           </a>
         ),

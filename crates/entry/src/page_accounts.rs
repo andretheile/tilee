@@ -19,7 +19,7 @@ use tilee_storage::{Kind, Named, Profile, State as Stands};
 use tilee_workbench::Workbench;
 
 use crate::deletion::{self, Asker, IsDeleted, Sure};
-use crate::entry::{Entry, Person, handle_in, not_signed_in};
+use crate::entry::{Entry, Person, handle_in, name_in, not_signed_in};
 use crate::joining::{Joining, Problem, full};
 use crate::me::Me;
 use crate::store::deleting::With;
@@ -368,8 +368,4 @@ fn unknown() -> Refusal {
 
 fn nobody(handle: &str) -> Refusal {
     Refusal::missing("unknown_user", format!("there is no person \"{}\" here", first_units(handle, 40)))
-}
-
-fn name_in(typed: &str) -> Answer<String> {
-    own_words::account(typed).map_err(|unfit| Refusal::invalid("invalid_body", unfit.to_string()))
 }

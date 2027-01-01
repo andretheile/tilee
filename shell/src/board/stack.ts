@@ -1,7 +1,7 @@
 // Where the entries of the wide grid stand when they are worked out anew: moved up until they meet what is above them, in
 // the day's order, or while some of them are collapsed to their bars.
 
-import { entryKey, GRID_COLUMNS, phoneOrder, type PinnedEntry, type PinnedTile } from '../shared/index.ts';
+import { entryKey, GRID_COLUMNS, isFolder, phoneOrder, type PinnedEntry, type PinnedTile } from '../shared/index.ts';
 
 /**
  * Tiles put into the grid from the top, one after another, each as far up as it goes: the height of
@@ -41,21 +41,44 @@ function stackFromTop() {
   return { highest, put, moveUp };
 }
 
+/** The entries from the top, row by row, as a person reads the grid: their indexes. */
+export const fromTop = (layout: readonly { x: number; y: number }[]): number[] => layout.map((_, index) => index).sort((a, b) => layout[a]!.y - layout[b]!.y || layout[a]!.x - layout[b]!.x);
+
 /**
- * The layout with every tile moved up as far as it goes without overlapping another: from the top
- * (row, then column), each tile goes up until it meets the grid's top or a tile above it. Only `y`
- * changes: each entry keeps its columns, its size and every other field (a folder's tiles and name),
- * and the list keeps its order. An entry that does not move is the same object.
+ * The layout stacked from the top in `order` (the entries' indexes): each goes up until it meets the
+ * grid's top or one that came before it. Only `y` changes: each entry keeps its columns, its size and
+ * every other field (a folder's tiles and name), and the list keeps its order. An entry that does not
+ * move is the same object, and so is a layout in which none does.
  */
-export function closeGaps<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[]): T[] {
+export function stackInOrder<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], order: readonly number[]): T[] {
   const stack = stackFromTop();
-  const result = [...layout];
-  const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
-  for (const { entry, index } of fromTop) {
+  const moved = new Map<number, T>();
+  for (const index of order) {
+    const entry = layout[index]!;
     const { y } = stack.moveUp(entry);
-    if (y !== entry.y) result[index] = { ...entry, y };
+    if (y !== entry.y) moved.set(index, { ...entry, y });
   }
-  return result;
+  return moved.size === 0 ? (layout as T[]) : layout.map((entry, index) => moved.get(index) ?? entry);
+}
+
+/** The layout with every entry moved up as far as it goes without overlapping another, from the top: a board has no gaps. */
+export const closeGaps = <T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[]): T[] => stackInOrder(layout, fromTop(layout));
+
+/** The entries beside and below `day`, the rectangle the day takes at the top left in a look that has it there. Only for showing. */
+export const besideDay = <T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], day: { x: number; y: number; w: number; h: number }): T[] =>
+  closeGaps([day, ...layout]).slice(1) as T[];
+
+/** The same as closeGaps for a board and the tiles of each of its folders. */
+export function withoutGaps<T extends PinnedEntry>(layout: readonly T[]): T[] {
+  let same = true;
+  const inside = layout.map((entry) => {
+    if (!isFolder(entry)) return entry;
+    const subTiles = closeGaps(entry.subTiles);
+    if (subTiles === entry.subTiles) return entry;
+    same = false;
+    return { ...entry, subTiles };
+  });
+  return closeGaps(same ? layout : inside);
 }
 
 /**
@@ -153,26 +176,22 @@ export interface StackedPlace {
 /**
  * Where the entries of a wide grid are drawn while some tiles are collapsed (`collapsed` says which):
  * every entry's top is where the entries above it end. A collapsed tile is as high as its bar, every
- * other entry as high as its rows. An entry with nothing above it in a column asks there for the
- * place its own row begins; below the entry right above it in a column (the lowest of those above
- * that cover it) it asks for that entry's end, one gap, and a full row and gap for each row the person
- * left between the two; its top is the lowest of what its columns ask. So a bar is followed one gap
- * below by what stood under it, also beside an open tile; nothing overlaps, nothing is drawn lower
- * than its own row, a gap a person left stays, and with nothing collapsed every entry is where its
- * rows are. Columns and widths are the entries' own. The lowest of what the columns ask depends on
- * what a row, a gap and a bar measure, so `top` holds every length that can be the lowest (none that
- * is never larger than another in every measure); the page draws the largest. In the layout's order.
- * Only for drawing: the entries are not changed. With `gaps` 'closed' (the day's order, which dayPlaces
- * packed: no row there was left free by a person) an empty row asks for nothing, so every entry
- * follows one gap below what ends lowest above it in its columns, or stands at the top.
+ * other entry as high as its rows. In each of its columns an entry asks for the place one gap below
+ * the end of the one right above it there (the lowest of those above that cover the column), or for the
+ * grid's top; it stands at the lowest of these. So a bar is followed one gap below by what stood under
+ * it, also beside an open tile; nothing overlaps, and nothing is drawn lower than its own row. Columns
+ * and widths are the entries' own. The lowest of what the columns ask depends on what a row, a gap and
+ * a bar measure, so `top` holds every length that can be the lowest (none that is never larger than
+ * another in every measure); the page draws the largest. In the layout's order. Only for drawing: the
+ * entries are not changed.
  */
-export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean, gaps: 'kept' | 'closed' = 'kept'): StackedPlace[] {
-  const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
+export function stackedPlaces<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[], collapsed: (entry: T) => boolean): StackedPlace[] {
   const result = new Array<StackedPlace>(layout.length);
   /** The entries drawn so far, with where they end. */
   const done: { entry: T; bottom: GridLength[] }[] = [];
-  for (const { entry, index } of fromTop) {
-    const asked: GridLength[] = [];
+  for (const index of fromTop(layout)) {
+    const entry = layout[index]!;
+    const asked: GridLength[] = [{ rows: 0, gaps: 0, bars: 0 }];
     for (let column = entry.x; column < entry.x + entry.w; column++) {
       let right: (typeof done)[number] | null = null;
       for (const other of done) {
@@ -180,14 +199,9 @@ export function stackedPlaces<T extends { x: number; y: number; w: number; h: nu
         if (column < was.x || column >= was.x + was.w || was.y + was.h > entry.y) continue;
         if (!right || was.y + was.h > right.entry.y + right.entry.h) right = other;
       }
-      if (!right) {
-        asked.push(gaps === 'kept' ? { rows: entry.y, gaps: entry.y, bars: 0 } : { rows: 0, gaps: 0, bars: 0 });
-        continue;
-      }
-      const between = gaps === 'kept' ? entry.y - (right.entry.y + right.entry.h) : 0;
-      for (const end of right.bottom) asked.push({ rows: end.rows + between, gaps: end.gaps + 1 + between, bars: end.bars });
+      for (const end of right?.bottom ?? []) asked.push({ rows: end.rows, gaps: end.gaps + 1, bars: end.bars });
     }
-    const top = largest(asked.length > 0 ? asked : [{ rows: entry.y, gaps: entry.y, bars: 0 }]);
+    const top = largest(asked);
     const h = Math.max(entry.h, 1);
     const height = collapsed(entry) ? { rows: 0, gaps: 0, bars: 1 } : { rows: h, gaps: h - 1, bars: 0 };
     result[index] = { top, height };

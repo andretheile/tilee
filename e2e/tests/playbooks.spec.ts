@@ -90,7 +90,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
 
   // Settings, under the assistant: every tile's, with its state and the same switch.
   const settings = await openSetting(page, 'Instructions for the assistant');
-  await expect(settings).toHaveAccessibleName('Instructions for the assistant');
+  await expect(settings).toHaveAccessibleName('Rules and instructions');
   const rows = settings.locator('.playbook-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-widget', 'echo');

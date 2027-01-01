@@ -50,9 +50,9 @@ export function OwnComputer({ pairing: { hasToken, managedAvailable, managedSlot
   return (
     <section className="settings-section" aria-labelledby={id}>
       <WithHint about={t('On your own computer')} hint={t('For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.')}>
-        <h3 className="settings-heading" id={id}>
+        <h4 className="settings-heading" id={id}>
           {t('On your own computer')}
-        </h3>
+        </h4>
       </WithHint>
       {!hasToken && <OwnComputerLinks />}
       <p className="field-hint" role="note">
@@ -136,9 +136,9 @@ export function PairedToken({ created, onDone }: { created: WorkspaceToken; onDo
 
   return (
     <section className="settings-section source-token" aria-labelledby={id} data-testid="workspace-token">
-      <h3 className="settings-heading" id={id} tabIndex={-1} ref={headingRef}>
+      <h4 className="settings-heading" id={id} tabIndex={-1} ref={headingRef}>
         {t('Three steps on your computer')}
-      </h3>
+      </h4>
       <ol className="first-steps-list steps-to-follow">
         <Step n={1} state="open" next={false} level={4} title={t('Get the files')}>
           <p>{t('Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.')}</p>

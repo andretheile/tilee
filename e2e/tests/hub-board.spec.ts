@@ -83,7 +83,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
   await row.getByRole('button', { name: /^Bring back/ }).click();
   await expect(panel.getByText(/is back on your board\./)).toBeVisible();
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
   await context.close();
 });
@@ -137,8 +137,8 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   const page = await context.newPage();
   await page.goto('/settings/workspace');
   await expect(page.getByTestId('workspace-handover')).toBeVisible();
-  // Opened at its entry by the address, that entry has the focus.
-  await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Where your AI runs', exact: true })).toBeFocused();
+  // Opened at a part of an entry by the address, that part has the focus.
+  await expect(page.getByRole('dialog', { name: 'Your AI' }).getByRole('region', { name: 'Where your AI runs' })).toBeFocused();
   const handed = ((await (await context.request.get(`${url}/api/workspace/handover`, { headers: runner })).json()) as { handover: { id: string; files: Record<string, string> } }).handover;
   const upload = (files: Record<string, string>, notTaken?: { path: string; reason: string }[]) =>
     context.request.put(`${url}/api/workspace/snapshot/published`, { headers: { ...runner, 'x-board-handover': handed.id }, data: { commit: 'abc1234', files, ...(notTaken ? { notTaken } : {}) } });
@@ -179,7 +179,7 @@ test('on a board on the hub, a gallery card with a script says it needs a worksp
     await expect(todo.getByRole('button', { name: 'Add to my board' })).toBeVisible();
     await weather.getByRole('button', { name: 'Connect your AI first' }).click();
     await expect(page).toHaveURL(/\/settings\/workspace$/);
-    const settings = page.getByRole('dialog', { name: 'Where your AI runs' });
+    const settings = page.getByRole('dialog', { name: 'Your AI' });
     await expect(settings.getByText('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')).toBeVisible();
   } finally {
     await context.close();

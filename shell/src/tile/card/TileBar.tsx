@@ -88,7 +88,7 @@ function Title({ title, hint, at: { onOpen, onClose, titleId, folderCover } }: {
   );
 }
 
-/** The buttons that show under the pointer and on keyboard focus; at rest they take no room (board/board.css). */
+/** The buttons that show under the pointer and on keyboard focus; at rest they take no room (board/board.css). In the same order on the board and in the opened tile. */
 function Actions({ title, at: { onClose, onFull, full }, menu }: { title: string; at: Standing; menu: ReactNode }) {
   // On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by.
   if (!onClose && (wall || !(onFull || menu || full))) return null;
@@ -99,7 +99,6 @@ function Actions({ title, at: { onClose, onFull, full }, menu }: { title: string
           <ExpandIcon size={14} />
         </button>
       )}
-      {!wall && menu}
       {!wall && full && (
         <button
           type="button"
@@ -112,6 +111,7 @@ function Actions({ title, at: { onClose, onFull, full }, menu }: { title: string
           {full.on ? <ShrinkIcon size={14} /> : <ExpandIcon size={14} />}
         </button>
       )}
+      {!wall && menu}
       {onClose && (
         <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
           <CloseIcon size={14} />

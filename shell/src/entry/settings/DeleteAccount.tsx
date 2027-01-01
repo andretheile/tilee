@@ -1,7 +1,7 @@
-// Deleting one's own account: what goes and what does not, the page accounts that go with the person, the password and the
+// Settings, Your account, "Delete your account": what goes and what does not, the page accounts that go with the person, the password and the
 // handle typed again, and one last button. Once deleted, the page is signed out and the sign-in page says so once.
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { WithHint } from '../../parts/Hint.tsx';
 import { TrashIcon } from '../../parts/icons.tsx';
 import { navigate } from '../../parts/hooks.ts';
@@ -102,7 +102,6 @@ function PageAccountsToo({ accounts, going }: { accounts: readonly PageAccount[]
 }
 
 export function DeleteAccount({ me }: { me: Me }) {
-  const headingId = useId();
   // Back from confirming through a sign-in: the form is open again.
   const [asking, setAsking] = useState(() => confirmationFor('account') !== null);
   const { handle } = me.user;
@@ -112,34 +111,29 @@ export function DeleteAccount({ me }: { me: Me }) {
     setAsking(open);
   };
   return (
-    <div className="settings-body account-settings">
-      <section className="settings-section" aria-labelledby={headingId} data-testid="delete-account">
-        <h3 className="settings-heading" id={headingId}>
-          {t('Delete your account')}
-        </h3>
-        {me.admin ? (
-          <WithHint about={t('Delete your account')} hint={administratorText()}>
-            <p className="field-hint" role="note" data-testid="delete-account-admin">
-              {t('You are an administrator of this server, so your account is not deleted from here.')}
-            </p>
-          </WithHint>
-        ) : !asking ? (
-          <div className="secret-form">
-            <button type="button" className="button button-danger" onClick={() => ask(true)}>
-              <TrashIcon size={14} /> {t('Delete account')}
-            </button>
-          </div>
-        ) : (
-          <>
-            <p className="field-hint">
-              {t('Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
-            </p>
-            <WhatGoes mode={me.workspaceMode} />
-            <PageAccountsToo accounts={accounts} going={going} />
-            <Confirm back="account" handle={handle} button={t('Delete my account for good')} busy={busy} error={error} onSubmit={remove} onCancel={() => ask(false)} />
-          </>
-        )}
-      </section>
+    <div className="settings-section" data-testid="delete-account">
+      {me.admin ? (
+        <WithHint about={t('Delete your account')} hint={administratorText()}>
+          <p className="field-hint" role="note" data-testid="delete-account-admin">
+            {t('You are an administrator of this server, so your account is not deleted from here.')}
+          </p>
+        </WithHint>
+      ) : !asking ? (
+        <div className="secret-form">
+          <button type="button" className="button button-danger" onClick={() => ask(true)}>
+            <TrashIcon size={14} /> {t('Delete account')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="field-hint">
+            {t('Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
+          </p>
+          <WhatGoes mode={me.workspaceMode} />
+          <PageAccountsToo accounts={accounts} going={going} />
+          <Confirm back="account" handle={handle} button={t('Delete my account for good')} busy={busy} error={error} onSubmit={remove} onCancel={() => ask(false)} />
+        </>
+      )}
     </div>
   );
 }

@@ -150,9 +150,10 @@ test('what the person decides alone is a page of the settings, which a button op
   const panel = await openChat(page);
   await say(page, 'Give yourself more internet');
   const pages = panel.getByTestId('asked-pages');
-  await expect(pages.getByRole('button')).toHaveText(['Open Models and internet']);
+  await expect(pages.getByRole('button')).toHaveText(['Open Your AI']);
   await pages.getByRole('button').click();
-  await expect(settingsWindow(page).getByRole('heading', { name: 'Models and internet' })).toBeVisible();
+  await expect(settingsWindow(page)).toHaveAccessibleName('Your AI');
+  await expect(settingsWindow(page).getByRole('heading', { name: 'Internet', exact: true })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/settings/models-and-internet');
 });
 

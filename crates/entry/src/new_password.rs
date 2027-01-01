@@ -1,6 +1,8 @@
-//! A new password for somebody who cannot sign in: with the code that their e-mail address was sent, or with a link from
-//! the administrator. Either way it ends every other way into the account, and signs the person in: no session, app or
-//! connector gets in any more, and no workspace of their own, whose board comes back to the hub.
+//! A new password. Somebody who cannot sign in sets it with the code that their e-mail address was sent, or with a link
+//! from the administrator. Either way it ends every other way into the account, and signs the person in: no session, app
+//! or connector gets in any more, and no workspace of their own, whose board comes back to the hub.
+//!
+//! Somebody who is signed in changes it with the one they have, which signs them out everywhere else and no more.
 
 use std::sync::Arc;
 
@@ -10,14 +12,14 @@ use axum::response::{AppendHeaders, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::hash;
-use tilee_kit::typed::{Body, get, post};
-use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Who};
+use tilee_kit::typed::{Body, Done, get, post};
+use tilee_kit::{Answer, Asks, Confirmed, Everyone, Password, Place, Refusal, Routes, Who};
 use tilee_rules::mails::{Ended, Mail, SetWith};
 use tilee_storage::State as Standing;
 use tilee_workspaces::MovedToHub;
 
 use crate::codes::{Claim, Codes, Wants, Whose, no_challenge};
-use crate::entry::{Entry, FromOutside, SignedIn, Way, WithCookies, suspended};
+use crate::entry::{Entry, FromOutside, Person, SignedIn, Way, WithCookies, not_signed_in, suspended};
 use crate::passwords::{Chosen, Passwords};
 use crate::store::ways_in::{self, PasswordSet};
 
@@ -37,6 +39,18 @@ struct New {
     password: Password,
 }
 
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(default)]
+#[schemars(rename = "ChangedPassword", !default)]
+struct Change {
+    /// The one that they have, where they have one.
+    #[schemars(default)]
+    password: Password,
+    new: Password,
+    /// The device that they are at, by the id it has among those of the account, if it shows notifications.
+    device: Option<String>,
+}
+
 /// What is known of a link before a password is set with it.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "ResetLink")]
@@ -46,14 +60,14 @@ struct Link {
     handle: Option<String>,
 }
 
-/// `/api/password-reset` with a code, and `/api/password-resets/{code}` with a link.
+/// `/api/password-reset` with a code, `/api/password-resets/{code}` with a link, and `/api/me/password` with the one they
+/// have.
 pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc<Codes>) -> Routes {
     let all = Arc::new(NewPasswords { entry: Arc::clone(entry), passwords: Arc::clone(passwords), codes: Arc::clone(codes) });
-    Routes::new().at("/api/password-reset", Who::ANYBODY, post(NewPasswords::with_code).with_state(Arc::clone(&all))).at(
-        "/api/password-resets/{code}",
-        Who::ANYBODY,
-        get(NewPasswords::show_link).post(NewPasswords::with_link).with_state(all),
-    )
+    Routes::new()
+        .at("/api/password-reset", Who::ANYBODY, post(NewPasswords::with_code).with_state(Arc::clone(&all)))
+        .at("/api/password-resets/{code}", Who::ANYBODY, get(NewPasswords::show_link).post(NewPasswords::with_link).with_state(Arc::clone(&all)))
+        .at("/api/me/password", Who::PERSON, post(NewPasswords::with_the_old_one).with_state(all))
 }
 
 impl NewPasswords {
@@ -107,6 +121,25 @@ impl NewPasswords {
             Ok((person, set))
         });
         signed_in.await
+    }
+
+    async fn with_the_old_one(State(this): State<Arc<Self>>, _: FromOutside, person: Person, asks: Asks, sent: Body<Change>) -> Answer<(Confirmed, Json<Done>)> {
+        let Change { password, new, device } = sent.json(BODY).await?;
+        let chosen = Chosen::read(&new)?;
+        let confirmed = this.entry.kit.confirm(asks, password, Place::Password).await?;
+        let new = this.passwords.hash(chosen).await?;
+        let (entry, id) = (Arc::clone(&this.entry), Arc::clone(&person.id));
+        let change = this.entry.kit.change_all(move |everyone| {
+            // It may have ended while the password was checked.
+            person.still(everyone)?;
+            if !ways_in::change_password(everyone, &person.id, &new, &person.session, device.as_deref())? {
+                return Err(not_signed_in());
+            }
+            entry.tell(everyone, &person.id, |handle| Mail::PasswordSet { handle, with: SetWith::TheOldOne })
+        });
+        change.await?;
+        this.entry.kit.end_those_who_may_not(Some(&id)).await;
+        Ok((confirmed, Json(Done::IT_IS)))
     }
 
     /// Has `set` give somebody a new password, and signs them in.

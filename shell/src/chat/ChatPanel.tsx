@@ -75,14 +75,14 @@ function WhoAnswers({ onAgents }: { onAgents: () => void }) {
 }
 
 /** The conversation, or in its place that it loads, or that it did not come. */
-function Conversation(props: Omit<ConversationProps, 'attachments' | 'isLate'>) {
+function Conversation(props: Omit<ConversationProps, 'attachments' | 'lateSince'>) {
   const { part, failed, retry } = useChunk(loadConversation);
-  const [isLate] = useState(part === null);
+  const [lateSince] = useState(() => (part ? null : document.activeElement));
   // What the cards under an answer show; kept current from then on.
   useEffect(() => {
     if (part) for (const { load } of underAnswer.all()) load?.();
   }, [part]);
-  if (part) return <part.OpenConversation {...props} isLate={isLate} />;
+  if (part) return <part.OpenConversation {...props} lateSince={lateSince} />;
   const mode = conversationMode(props.conversation);
   return (
     <div className="chat-view" id={`chat-view-${mode}`} role="tabpanel" aria-labelledby={`chat-tab-${mode}`}>

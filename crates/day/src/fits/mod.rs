@@ -433,7 +433,7 @@ fn unknown() -> Refusal {
 }
 
 fn too_many() -> Refusal {
-    let message = format!("there are {MOST} rules already, the most a person can have; one of them has to go first (Settings, What must fit)");
+    let message = format!("there are {MOST} rules already, the most a person can have; one of them has to go first (Settings, Rules and instructions)");
     Refusal::conflict("too_many_rules", message)
 }
 

@@ -925,7 +925,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await page.getByRole('button', { name: 'No AI yet' }).click();
     await offer(page).getByRole('button', { name: 'Run it on your own computer' }).click();
     const settings = page.getByRole('dialog');
-    await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Where your AI runs', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Your AI', exact: true })).toHaveAttribute('aria-current', 'page');
     // What it needs and where the files are, before anything is made; then the warning, with the password.
     await expect(settings.getByRole('link', { name: 'Download the files (ZIP)' })).toHaveAttribute('href', /^https:\/\/github\.com\/.+\.zip$/);
     await settings.getByRole('button', { name: 'Run it on your own computer' }).click();
@@ -953,7 +953,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await page.goto('/gallery');
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
     await todo.getByRole('button', { name: 'Add to my board' }).click();
-    await expect(todo).toContainText('Your board waits for your own computer, and nothing on it can change until then. Start it there, or keep your board here in Settings, Where your AI runs.');
+    await expect(todo).toContainText('Your board waits for your own computer, and nothing on it can change until then. Start it there, or keep your board here in Settings, Your AI, Where your AI runs.');
     await page.goto('/');
 
     // Kept here: the settings ask for the password at once, and the board is the person's again.
@@ -996,7 +996,7 @@ test("a server without a place left: ready-made tiles work without one, and one'
         await expect(offer(page).getByRole('radiogroup')).toHaveCount(0);
         await expect(offer(page).getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/gallery');
         await offer(page).getByRole('button', { name: 'Run it on your own computer' }).click();
-        await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Where your AI runs', exact: true })).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Your AI', exact: true })).toHaveAttribute('aria-current', 'page');
         await expect(page.getByRole('dialog')).toContainText('Every place is taken right now.');
       } finally {
         await context.close();
@@ -1054,7 +1054,7 @@ test("a server that takes only people's own computers: the offer says what that 
         await expect(offer(page)).toContainText('On Example, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.');
         await offer(page).getByRole('button', { name: 'Show me the steps' }).click();
         const settings = page.getByRole('dialog');
-        await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Where your AI runs', exact: true })).toHaveAttribute('aria-current', 'page');
+        await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Your AI', exact: true })).toHaveAttribute('aria-current', 'page');
         await settings.getByRole('button', { name: 'Close', exact: true }).click();
         // After the steps, "Not now" puts the card away, as Hide does.
         await offer(page).getByRole('button', { name: 'Not now' }).click();

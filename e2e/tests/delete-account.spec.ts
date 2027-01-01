@@ -23,8 +23,8 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await page.goto('/');
   await openSetting(page, 'Look');
   const dialog = page.locator('.settings-dialog');
-  await openSetting(dialog.page(), 'Download and delete');
-  await expect(dialog.getByRole('heading', { name: 'Download and delete', level: 2 })).toBeVisible();
+  await openSetting(dialog.page(), 'Your account');
+  await expect(dialog.getByRole('heading', { name: 'Your account', level: 2 })).toBeVisible();
   const section = dialog.getByTestId('delete-account');
   await expect(section).not.toContainText('What goes');
   // With the keyboard: the button opens the form, the password has the focus, and the last button

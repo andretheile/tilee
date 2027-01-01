@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, PRIVACY_TEXT, registered, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
-import { noticeOf, openNotices, settingsEntry } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting, settingsEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
@@ -339,10 +339,10 @@ test('adding an address from the hint in the notices: the password, the code, co
     await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'E-mail address' });
+    const dialog = page.getByRole('dialog', { name: 'Signing in' });
     await expect(dialog).toBeVisible();
     const address = fresh('sam');
-    await dialog.getByLabel('E-mail address').focus();
+    await dialog.getByRole('textbox', { name: 'E-mail address' }).focus();
     await page.keyboard.type(address);
     await page.keyboard.press('Tab');
     await typeAndEnter(page, 'not the password');
@@ -362,17 +362,21 @@ test('adding an address from the hint in the notices: the password, the code, co
     await page.keyboard.press('Enter');
     await account.focus();
     await page.keyboard.press('Enter');
-    await expect(await settingsEntry(page, /^E-mail address/)).toContainText(address);
+    await openSetting(page, 'E-mail address');
+    await expect(dialog.getByRole('region', { name: 'E-mail address' })).toContainText(address);
+    // Back to the list, as on a phone, and out.
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await expect(noticeOf(await openNotices(page), 'address')).toHaveCount(0, { timeout: 10_000 });
     await page.keyboard.press('Escape');
     await account.focus();
     await page.keyboard.press('Enter');
 
     // Changing it: the earlier address is told, with the new one hidden.
-    await (await settingsEntry(page, /^E-mail address/)).focus();
+    await (await settingsEntry(page, 'E-mail address')).focus();
     await page.keyboard.press('Enter');
-    await dialog.getByRole('button', { name: 'Change' }).focus();
+    await dialog.getByRole('button', { name: 'Change', exact: true }).focus();
     await page.keyboard.press('Enter');
     const next = fresh('samuel');
     await page.keyboard.type(next);

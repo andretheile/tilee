@@ -137,6 +137,22 @@ test('Cmd+K inside a tile opens the chat on an Apple system, not from a field; t
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['k']);
 });
 
+test('the first stop of Tab goes past the bar and the day to the first tile; it shows only while it has the focus', async ({ world }) => {
+  const { page } = await board(world, 'fskip');
+  const skip = page.getByRole('button', { name: 'Skip to the tiles' });
+  const inSight = () => skip.evaluate((el) => getComputedStyle(el).clipPath === 'none');
+  expect(await inSight()).toBe(false);
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  expect(await inSight()).toBe(true);
+  await page.keyboard.press('Enter');
+  expect(await focusedName(page)).toBe('Open Zebra');
+  expect(await inSight()).toBe(false);
+  // Arranging, Tab goes to the tiles as it is.
+  await chooseInMenu(page, 'Arrange');
+  await expect(skip).toHaveCount(0);
+});
+
 test('Tab goes through the tiles by their place; a tile moved keeps its frame', async ({ world }) => {
   const { page } = await board(world, 'ftab');
   const order = () => page.locator('.zone-pinned .grid > .cell .tile').evaluateAll((all) => all.map((tile) => (tile as HTMLElement).dataset.widget));

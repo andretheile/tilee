@@ -1,23 +1,24 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { WithHint } from '../parts/Hint.tsx';
-import { CheckIcon, PlusIcon } from '../parts/icons.tsx';
+import { CheckIcon, PlusIcon, UndoIcon } from '../parts/icons.tsx';
+import { useUndoShortcut } from '../parts/shortcut.ts';
 import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
-import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
+import { hasPinnedWidget, parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
-import { withFolderTiles, withTile } from './folders.ts';
-import { closeGaps } from './stack.ts';
+import { withTile } from './folders.ts';
 import type { Here } from './use-here.ts';
 
 interface ArrangeBarProps {
   here: Pick<Here, 'board' | 'look' | 'online' | 'pages' | 'narrow' | 'listed' | 'inColumn' | 'folder' | 'name' | 'arrangement' | 'titleOf'>;
 }
 
-/** What arrange mode is, Close gaps and Done; for the page, the tray of the widgets that are not on it. */
+/** What arrange mode is, Undo and Done; for the page, the tray of the widgets that are not on it. */
 export function ArrangeBar({ here }: ArrangeBarProps) {
   const { board, online, pages, narrow, inColumn, folder, name, arrangement } = here;
-  const { layout, ofPage, followBoard } = arrangement;
+  const { ofPage, followBoard, undo } = arrangement;
+  useUndoShortcut(undo !== undefined, () => undo?.());
   const { section, head } = useHeightInView(inColumn);
   const what = ofPage ? t('Arranging the page') : name ? t('Arranging the folder “{folder}”', { folder: name }) : t('Arranging the board');
   // The column stood in today's order: arranging shows the person's own, and a change ends today's.
@@ -49,7 +50,11 @@ export function ArrangeBar({ here }: ArrangeBarProps) {
           </WithHint>
         </div>
         {!inColumn && follow}
-        {!inColumn && <CloseGaps layout={folder ? folder.subTiles : layout} onClose={(next, said) => arrangement.change(folder ? withFolderTiles(layout, folder.folder, next) : next, said)} />}
+        {/* It keeps the focus when there is nothing more to undo. */}
+        <button type="button" className="button arrange-undo" aria-disabled={undo === undefined} aria-label={t('Undo')} title={undo ? t('Undo the last change') : t('There is no change to undo')} onClick={undo}>
+          <UndoIcon size={14} />
+          <span className="arrange-undo-word">{t('Undo')}</span>
+        </button>
         <button type="button" className="button button-primary" onClick={arrangement.stop}>
           <CheckIcon size={13} />
           {t('Done')}
@@ -101,36 +106,19 @@ function useHeightInView(narrow: boolean) {
 /** How the tiles are arranged here, in the bar's hint. */
 function howTo({ look, listed, inColumn, folder, arrangement }: ArrangeBarProps['here']): ReactNode {
   if (arrangement.ofPage) return t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.");
-  if (listed) return t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
-  if (inColumn) return t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
+  if (listed) return t('Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
+  if (inColumn) return t('Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
   if (folder) return t('Drag a tile to move it, its corner to resize it.');
   return (
     <>
       <span className="arrange-hint-pointer">
-        {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
+        {t('Drag a tile to move it, its corner to resize it. Two of the same size change places; otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
       </span>
       {/* On a touch screen (board.css): a swipe scrolls, so a tile is held first. */}
-      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
+      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it. Two of the same size change places; otherwise the others make room and close up again.')}</span>
       {/* A look may have the day over the first tiles; arranging shows them where they are. */}
       {look.dayColumns !== undefined && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
     </>
-  );
-}
-
-/** Every tile up as far as it goes, in its columns and at its size (closeGaps, as on the page). */
-function CloseGaps({ layout, onClose }: { layout: PinnedEntry[]; onClose: (layout: PinnedEntry[], said: string) => void }) {
-  const closed = closeGaps(layout);
-  const moving = closed.filter((entry, index) => entry !== layout[index]).length;
-  return (
-    <button
-      type="button"
-      className="button arrange-close-gaps"
-      disabled={moving === 0}
-      title={moving === 0 ? t('There is no gap to close') : t('Moves every tile up as far as it goes; columns and sizes stay as they are')}
-      onClick={() => onClose(closed, t('{n} tile moved up.|{n} tiles moved up.', { n: moving }))}
-    >
-      {t('Close gaps')}
-    </button>
   );
 }
 

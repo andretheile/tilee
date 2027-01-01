@@ -265,7 +265,7 @@ test('with the chat open on a wide screen, "Back to the top" stands left of the 
 });
 
 for (const width of [1440, 1024]) {
-  test(`at ${width} with the chat open, the bell and the account stand left of the chat, in both forms of the bar, and so do their menus; the board does not move and the settings window opens over the chat`, async ({ world }) => {
+  test(`at ${width} with the chat open, the bell and the account stand left of the chat, in both forms of the bar, and so do their menus; the tiles keep their places and the settings window opens over the chat`, async ({ world }) => {
     const { page } = await open(world, { width, height: 900 }, false);
     const bar = page.locator('.board-bar');
     const bell = page.getByTestId('notices-button');
@@ -282,9 +282,13 @@ for (const width of [1440, 1024]) {
       expect(b.x + b.width, `${what} left of the chat`).toBeLessThanOrEqual(left);
       expect(b.x, `${what} on the screen`).toBeGreaterThanOrEqual(0);
     };
-    // Only the bar's own room changed: its height, the board's first tile and the title's one line stay.
+    // The bar keeps its height and the title its one line. In a wide window the tiles become narrower at their places, in a
+    // narrower one nothing but the bar's own room changed.
     expect(await box(bar)).toMatchObject({ y: before.bar.y, height: before.bar.height });
-    expect(await box(tile)).toEqual(before.tile);
+    const { width: wide, ...place } = before.tile;
+    expect(await box(tile)).toMatchObject(place);
+    if (width === 1440) expect((await box(tile)).width).toBeLessThan(wide);
+    else expect((await box(tile)).width).toBe(wide);
     await oneRow(page, 'with the chat open');
     await leftOfChat('the bell', bell);
     await leftOfChat('the account', account);

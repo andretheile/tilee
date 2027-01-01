@@ -1,4 +1,4 @@
-// Settings, Board, "Arrange each morning": the board that arranges itself. A routine of the person's
+// Settings, Routines, "Arrange each morning": the board that arranges itself. A routine of the person's
 // own, marked `arranges` (only a session marks one, and at most one routine has the mark), tells them
 // what is on today and sends the day's order of the board; the hub adds the arranging to its run's
 // prompt, so that its own prompt only asks for the message.
@@ -6,8 +6,8 @@
 // Switching it on asks under the switch, and nothing is on before "Switch on": the time (07:00 offered, in the account's time zone), the
 // channels the message also goes to (those the person paired), and, when they have routines, a new
 // routine "Morning" or one of theirs. Switching it off takes the mark away; the routine stays and
-// still sends its message. Where routines cannot run (no workspace, no agent signed in), the entry
-// says so as the routines panel does, and has no switch.
+// still sends its message. Where routines cannot run (no workspace, no agent signed in), there is no switch: the
+// routines say why above it, or it says so itself.
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { agents } from '../agents/index.ts';
@@ -15,7 +15,6 @@ import { WithHint } from '../parts/Hint.tsx';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { SettingsFoot, useUnsaved } from '../parts/settings-foot.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
-import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, useKept, type Agents, type ChannelName, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../words/settings-place.ts';
@@ -27,9 +26,8 @@ import { useSurroundings } from './surroundings.ts';
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
 
-/** Why no routine can arrange the board here, in the routines panel's words; null when one can. */
-function unavailable(onHub: boolean, agents: Agents | null): string | null {
-  if (onHub) return t("Routines run with your own AI, which you don't have here yet.");
+/** Why no routine can arrange the board here; null when one can. A board on the hub says so above its routines. */
+function unavailable(agents: Agents | null): string | null {
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
   if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
@@ -41,37 +39,32 @@ function morningPrompt(): string {
   return t('Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.');
 }
 
-/** `onRoutines`: opens Settings, Routines. */
-export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
+export function ArrangeMorning() {
   const around = useSurroundings();
-  const { onHub } = session.use();
   const { value: data, error: unread } = useKept(routines);
   const { value: told } = useKept(channels);
   const { value: ais } = useKept(agents);
   useEffect(() => {
     void routines.load();
-    // A board on the hub has no AIs.
-    if (!onHub) void agents.load();
+    void agents.load();
     if (around.account !== null) void channels.load();
     // Asked for once, when the entry opens.
   }, []);
 
-  const why = unavailable(onHub, ais);
+  const why = unavailable(ais);
   if (why) {
     return (
-      <div className="settings-body arrange-morning" data-testid="arrange-morning">
-        <p className="dialog-notice" role="status">
-          {why}
-        </p>
-      </div>
+      <p className="dialog-notice" role="status" data-testid="arrange-morning">
+        {why}
+      </p>
     );
   }
-  if (!data) return unread ? <p className="share-hint settings-body">{errorSentence(unread)}</p> : <LoadingRows n={1} />;
-  return <Arranging data={data} channels={usableChannels(told)} onRoutines={onRoutines} />;
+  if (!data) return unread ? <p className="share-hint">{errorSentence(unread)}</p> : <LoadingRows n={1} />;
+  return <Arranging data={data} channels={usableChannels(told)} />;
 }
 
 /** The switch, which says its state, and what is asked before it is on. */
-function Arranging({ data, channels, onRoutines }: { data: Routines; channels: readonly ChannelName[]; onRoutines: () => void }) {
+function Arranging({ data, channels }: { data: Routines; channels: readonly ChannelName[] }) {
   const switchRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,20 +91,13 @@ function Arranging({ data, channels, onRoutines }: { data: Routines; channels: r
     setLeft(null);
     setAsking(!asking);
   };
-  const toRoutines = (
-    <button type="button" className="link-button" onClick={onRoutines}>
-      {t('Show it in Routines')}
-    </button>
-  );
-
   return (
     <div className="settings-body arrange-morning" data-testid="arrange-morning" data-on={marked ? '' : undefined}>
       <section className="settings-section">
         <Switch input={switchRef} marked={marked} busy={busy} onPress={press} />
-        {marked && <p className="arrange-morning-state">{toRoutines}</p>}
         {!marked && left && (
           <p className="arrange-morning-state" role="status" data-testid="arrange-morning-left">
-            {t('{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it in {place}.', { routine: left, place: settingsPlace('routines') })} {toRoutines}
+            {t('{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it below.', { routine: left })}
           </p>
         )}
         {error && (

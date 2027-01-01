@@ -66,7 +66,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
   await expect(line).toHaveCount(0);
   await card.getByRole('button', { name: 'Watch this' }).click();
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('watches this: Every match has four cars. You find it in Settings, What must fit.');
+  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('watches this: Every match has four cars. You find it in Settings, Rules and instructions, What must fit.');
   await page.keyboard.press('Escape');
   await expect(line).toContainText('2 matches: too few cars');
 
@@ -128,9 +128,14 @@ test('a proposal can be turned down, a rule switched off and deleted, and hostil
   await row.locator('label.switch').click();
   await expect(row.getByRole('switch')).not.toBeChecked();
   await expect(row.getByTestId('rule-result')).toHaveText('Switched off: it is not checked.');
-  await row.getByRole('button', { name: 'Delete Every match has a title' }).click();
+  const question = row.getByRole('group', { name: 'Delete Every match has a title?' });
+  await row.getByRole('button', { name: 'Delete Every match has a title' }).dblclick();
+  await expect(question).toContainText('This cannot be undone. To stop it for a while, switch it off.');
+  await question.getByRole('button', { name: 'Keep it' }).click();
+  await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: 'Delete Every match has a title' }).click();
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(settings.locator('.chat-empty-title')).toHaveText('No rules yet');
 });
 

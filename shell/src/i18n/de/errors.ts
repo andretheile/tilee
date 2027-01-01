@@ -63,7 +63,7 @@ export const errors = {
   'The tile does not read this kind of file by itself any more.': 'Die Kachel liest solche Dateien nicht mehr selbst.',
   'This look is no longer there.': 'Diesen Look gibt es nicht mehr.',
   'Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.':
-    'Dein Board hat so viele eigene Looks, wie es haben kann. Entferne einen in den Einstellungen unter Aussehen und versuch es dann noch einmal.',
+    'Dein Board hat so viele eigene Looks, wie es haben kann. Entferne einen in den Einstellungen unter Look und versuch es dann noch einmal.',
   'You changed this look since you took it, so it was not replaced.': 'Du hast diesen Look geändert, seit du ihn genommen hast, darum wurde er nicht ersetzt.',
   'The gallery has a look with exactly these colours, corners and font already.': 'In der Galerie gibt es schon einen Look mit genau diesen Farben, Ecken und dieser Schrift.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
@@ -213,7 +213,7 @@ export const errors = {
     'Die Website hat einen Link gegeben, der keine sichere https-Adresse ist; die Verbindung ist beendet.',
   'The picture is too large.': 'Das Bild ist zu groß.',
   'This picture cannot be used.': 'Dieses Bild geht so nicht.',
-  'This look cannot be used.': 'Dieses Aussehen geht so nicht.',
+  'This look cannot be used.': 'Dieser Look geht so nicht.',
   'There is no such list.': 'Diese Liste gibt es nicht.',
   'This list has as many people as it can have.': 'Auf dieser Liste stehen schon so viele Personen, wie möglich sind.',
   'You already have a list with this name.': 'Du hast schon eine Liste mit diesem Namen.',

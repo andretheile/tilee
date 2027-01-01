@@ -1076,10 +1076,6 @@
   font-weight: var(--fw-strong);
 }
 
-.dialog.tile-setup-dialog {
-  width: min(520px, calc(100vw - 24px));
-}
-
 .tile-setup-dialog .tile-setup {
   position: static;
   overflow: visible;

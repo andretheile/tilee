@@ -31,7 +31,7 @@ export function useHere(whole: BoardResponse, tokens: ThemeTokens) {
   const narrow = useNarrow();
 
   const can = own && !wall;
-  const arrangement = useArrangement({ board, can, pages, narrow, titleOf });
+  const arrangement = useArrangement({ board, can, pages, narrow, inColumn: narrow || look.list === true, titleOf });
   const { ofPage, layout } = arrangement;
   // A look whose board is a list has the phone's order on every screen, also to arrange it; the person's
   // own page is arranged on its grid.

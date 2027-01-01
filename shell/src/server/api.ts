@@ -820,6 +820,15 @@ export type ChangedFile = {
   removed: number | null;
 };
 
+export type ChangedPassword = {
+  /** The one that they have, where they have one. */
+  password?: string;
+  /** A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it. */
+  new: string;
+  /** The device that they are at, by the id it has among those of the account, if it shows notifications. */
+  device?: string;
+};
+
 /** Things of one list that had the same done to them: how many, and the names of the first that have one. */
 export type ChangedThings = {
   count: number;
@@ -1168,7 +1177,7 @@ export type ComputerDoes =
 };
 
 /** Where the page asks for it. What was confirmed for one place does not count for another. */
-export type ConfirmPlace = 'workspace' | 'connectors' | 'address' | 'passkeys' | 'sign-ins' | 'page-accounts' | 'accounts' | 'account' | 'apps';
+export type ConfirmPlace = 'workspace' | 'connectors' | 'address' | 'password' | 'passkeys' | 'sign-ins' | 'page-accounts' | 'accounts' | 'account' | 'apps';
 
 export type ConfirmReturn = {
   /** Where the page asked for it. */
@@ -2524,6 +2533,8 @@ export type LibraryEntryFull = {
   files: Array<LibraryFile>;
   /** The made-up data that it is shown with. */
   example: unknown;
+  /** Open, it needs the width of a board. */
+  wide?: boolean;
   /** The hash of these files. Whoever takes the tile names it. */
   hash: Sha256;
   /** What it would have the reader's assistant do, for them to agree to. */
@@ -3118,8 +3129,9 @@ export type MyAnswers = {
   answers: Array<MyAnswer>;
 };
 
-/** What somebody chooses: their time zone, their language or both. */
+/** What somebody chooses: what they are called, their time zone and their language, or one of them. */
 export type MyChoice = {
+  name?: string;
   timezone?: string;
   language?: Language;
   /** The language is a page's guess from the browser, which never takes the place of what somebody chose. */
@@ -6605,6 +6617,8 @@ export type VisitorEntry = {
   preview: string;
   /** The made-up data that it is shown with. */
   example: unknown;
+  /** Open, it needs the width of a board. */
+  wide?: boolean;
 };
 
 /** The starters, and the ideas of the galleries. */
@@ -7180,6 +7194,7 @@ export interface Routes {
   'POST /api/me/identities/{id}': { body: WithPassword; answer: ProviderPage };
   'GET /api/me/page': { answer: PageSettings };
   'PUT /api/me/page': { body: PageChosen; answer: PageSettings };
+  'POST /api/me/password': { body: ChangedPassword; answer: Done };
   'GET /api/me/people': { answer: MyAnswers };
   'GET /api/me/storage': { answer: StorageUse };
   'POST /api/me/terms': { body: TermsAccepted; answer: Me };

@@ -94,7 +94,7 @@ interface ShelfProps {
   hint?: string;
   /** The filter shows this kind alone, and says it: the heading is for a screen reader. */
   alone?: boolean;
-  empty: string;
+  empty: React.ReactNode;
   count: number;
   id: string;
   /** Empty, it says nothing: other kinds follow. */
@@ -112,13 +112,25 @@ export function Shelf({ heading, hint, alone = false, empty, count, id, hideEmpt
           {heading}
         </h2>
       </WithHint>
-      {count === 0 ? <p className="sub-empty">{empty}</p> : <div className="gallery-grid">{children}</div>}
+      {count === 0 ? <div className="sub-empty">{empty}</div> : <div className="gallery-grid">{children}</div>}
     </section>
   );
 }
 
-/** Those that fit the search, of every kind. */
-export const FoundShelf = ({ q, ...rest }: { q: string } & Pick<ShelfProps, 'count' | 'children'>) => <Shelf heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} id="gallery-found" {...rest} />;
+/** Those that fit the search, of every kind. `ask`: what goes on from here when none does. */
+export const FoundShelf = ({ q, ask, ...rest }: { q: string; ask?: React.ReactNode } & Pick<ShelfProps, 'count' | 'children'>) => (
+  <Shelf
+    heading={t('Tiles that fit')}
+    empty={
+      <>
+        <p>{t('No tile here fits “{q}”.', { q })}</p>
+        {ask}
+      </>
+    }
+    id="gallery-found"
+    {...rest}
+  />
+);
 
 type KindProps = { filter: GalleryFilter } & Pick<ShelfProps, 'count' | 'children'>;
 

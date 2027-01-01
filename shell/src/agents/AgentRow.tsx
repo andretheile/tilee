@@ -1,5 +1,7 @@
 // One agent in the settings: how it stands, and what can be done with it.
 
+import { useState } from 'react';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import type { Action } from '../parts/action.ts';
 import { agentRuns } from '../words/agent-names.ts';
 import { AlertIcon, ClockIcon, KeyIcon, SpinnerIcon } from '../parts/icons.tsx';
@@ -53,6 +55,8 @@ export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow
   const available = availability(agent, now);
   const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
   const leaving = busy === `logout:${name}`;
+  const [asked, setAsked] = useState(false);
+  const canLeave = hasSignIn(name) && agent.signedIn !== false;
   return (
     <li className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
       <div className="agent-text">
@@ -103,20 +107,37 @@ export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow
             {agent.signedIn === false ? t('Connect') : t('Sign in')}
           </button>
         )}
-        {hasSignIn(name) && agent.signedIn !== false && (
+        {canLeave && (
           <button
             type="button"
             className="button button-small"
             title={signedOutText(name)}
             disabled={!reachable || busy !== null || signOut === 'going'}
             data-waiting={leaving && waking ? '' : undefined}
-            onClick={() => void run(() => signOutAgent(name).then(onSignedOut), `logout:${name}`)}
+            aria-expanded={asked}
+            onClick={() => setAsked(true)}
           >
             {(leaving || signOut === 'going') && <SpinnerIcon size={12} />}
             {leaving && waking ? waitingWord() : t('Sign out now')}
           </button>
         )}
       </div>
+      {canLeave && asked && (
+        <AskFirst
+          about={t('Sign {agent} out?', { agent: AGENT_SERVICES[name] })}
+          yes={t('Sign out')}
+          no={t('Stay signed in')}
+          busy={leaving}
+          waits={!reachable || busy !== null || signOut === 'going'}
+          onYes={() => {
+            setAsked(false);
+            void run(() => signOutAgent(name).then(onSignedOut), `logout:${name}`);
+          }}
+          onNo={() => setAsked(false)}
+        >
+          {t('Sign {agent} out here? Nothing that needs {agent} runs until you sign in again.', { agent: AGENT_SERVICES[name] })}
+        </AskFirst>
+      )}
     </li>
   );
 }

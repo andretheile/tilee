@@ -120,6 +120,19 @@ impl Everyone<'_> {
     /// an account leaves the devices as they are, as nothing is sent to them meanwhile.
     pub fn end_sessions(&self, account: &str) -> Result<()> {
         self.db.execute("DELETE FROM sessions WHERE user_id = ?", [account])?;
+        self.forget_devices(account)
+    }
+
+    /// The same of every session but the one in which its person just showed who they are, and of every device but the
+    /// one that they are at, if it is one of theirs.
+    pub fn end_other_sessions(&self, account: &str, session: &str, device: Option<&str>) -> Result<()> {
+        self.db.execute("DELETE FROM sessions WHERE user_id = ? AND hash <> ?", [account, session])?;
+        self.db.execute("DELETE FROM devices WHERE user_id = ? AND id IS NOT ?", params![account, device])?;
+        let stays = self.db.query_row("SELECT EXISTS (SELECT 1 FROM devices WHERE user_id = ?)", [account], |row| row.get(0))?;
+        if stays { Ok(()) } else { self.forget_devices(account) }
+    }
+
+    fn forget_devices(&self, account: &str) -> Result<()> {
         self.db.execute("DELETE FROM devices WHERE user_id = ?", [account])?;
         self.db.execute("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'", [account])?;
         self.db.execute("DELETE FROM device_waits WHERE user_id = ?", [account])?;

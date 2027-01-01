@@ -777,6 +777,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       let agents = await openAgents(page);
       const claude = agents.locator('[data-agent="claude"]');
       await claude.getByRole('button', { name: 'Sign out now' }).click();
+      await claude.getByRole('button', { name: 'Sign out', exact: true }).click();
       await expect(claude).toHaveAttribute('data-signed-in', 'false', { timeout: 60_000 });
       await signInClaude(page, agents, W.container, '4 hours');
       await expect(claude).toHaveAttribute('data-availability', 'ready', { timeout: 30_000 });

@@ -1,7 +1,7 @@
 // The bar's menu and the settings window. The menu holds the page's entries, Help and First steps, and
 // the person's: "Settings", the way back when acting for a page account, "Sign out". "Settings" opens one window with
-// a list of every entry on the left, under the headings Board, Agent, Data, Sharing and Account, and
-// the chosen entry on the right. What the list holds for an ordinary person, an administrator, a
+// a list of every entry on the left, under the headings Board, AI, Data, Sharing and Account, and
+// the chosen entry on the right, several things together in some of them. What the list holds for an ordinary person, an administrator, a
 // person acting for a page account and a board without pages; the search; the keys of the menu and
 // of the window; the window's address and the browser's back; an entry that leads out of the
 // window; the marks; a phone; German.
@@ -70,12 +70,11 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 }
 
 const PERSON = {
-  Board: ['Look', 'Arrange each morning', 'Board history'],
-  AI: ['Your AI', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
+  Board: ['Look', 'Board history'],
+  AI: ['Your AI', 'Routines', 'Rules and instructions', 'Notifications'],
   Data: ['Keys and passwords', 'Database'],
-  // Your name in tiles comes once a tile asked for it.
-  Sharing: ['Your page', 'Page settings', 'Your lists'],
-  Account: ['Language', 'Time zone', 'Download and delete', 'Sign out'],
+  Sharing: ['Your page', 'Your lists'],
+  Account: ['Your account', 'Signing in'],
   // What few boards need, folded.
   Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
 };
@@ -95,9 +94,8 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   // The right side: the entry's title.
   await expect(dialog).toHaveAccessibleName('Look');
   await expect(dialog.getByRole('heading', { level: 2, name: 'Look' })).toBeVisible();
-  // The storage lines show under Data only near the limit; the time zone shows its value.
+  // The storage lines show under Data only near the limit.
   await expect(settingsList(page).getByTestId('storage')).toHaveCount(0);
-  await expect(settingsList(page).getByRole('link', { name: /^Time zone/ }).locator('.settings-entry-value')).not.toBeEmpty();
   // Choosing another entry shows it on the right.
   await settingsList(page).getByRole('link', { name: 'Keys and passwords' }).click();
   await expect(dialog).toHaveAccessibleName('Keys and passwords');
@@ -176,9 +174,9 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   const search = settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' });
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(list.getByRole('link', { name: 'Arrange each morning' })).toBeFocused();
+  await expect(list.getByRole('link', { name: 'Board history' })).toBeFocused();
   await page.keyboard.press('End');
-  await expect(list.getByRole('link', { name: 'Sign out' })).toBeFocused();
+  await expect(list.getByRole('link', { name: 'Signing in' })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(list.getByRole('link', { name: 'Look' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
@@ -195,9 +193,9 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(settingsWindow(page)).toHaveAccessibleName('Models and internet');
+  await expect(settingsWindow(page)).toHaveAccessibleName('Rules and instructions');
   await expect(settingsWindow(page).locator('.settings-content')).toBeFocused();
-  await expect(page).toHaveURL(/\/settings\/models-and-internet$/);
+  await expect(page).toHaveURL(/\/settings\/rules-and-instructions$/);
   // "/" goes to the search; Escape clears it first, and closes the window after that.
   await page.keyboard.press('/');
   await expect(search).toBeFocused();
@@ -206,7 +204,7 @@ test('the window\'s keys: the list is one stop of Tab with arrows, Home and End;
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
   await expect(settingsWindow(page)).toBeVisible();
-  expect((await shown(page)).length).toBeGreaterThan(10);
+  expect((await shown(page)).length).toBeGreaterThan(8);
   await page.keyboard.press('Escape');
   await expect(settingsWindow(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
@@ -226,9 +224,10 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   // A project's settings are on its card: the word in either language finds Projects.
   await search.fill('project Einstellungen');
   await expect.poll(() => shown(page)).toEqual(['Projects']);
-  // A word from a name, in another case.
+  // A word from a name, in another case; of something that stands in an entry, which the list names beside it.
   await search.fill('ZONE');
   await expect.poll(() => shown(page)).toEqual(['Time zone']);
+  await expect(settingsList(page).getByRole('link')).toHaveAccessibleName('Time zone Your account');
   // Enter opens the first found.
   await search.fill('telegram');
   await expect.poll(() => shown(page)).toEqual(['Notifications']);
@@ -237,7 +236,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   await expect(page).toHaveURL(/\/settings\/messages$/);
   // Nothing found.
   await search.fill('zebra');
-  await expect(dialog.locator('.settings-none')).toHaveText('No setting matches “zebra”.');
+  await expect(dialog.locator('.settings-none').getByRole('status')).toHaveText('No setting matches “zebra”.');
   await expect(settingsList(page).getByRole('link')).toHaveCount(0);
   await search.fill('');
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).toBeVisible();
@@ -255,7 +254,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   await suche.fill('projekte einstellungen');
   await expect.poll(() => shown(page)).toEqual([de.Projects]);
   await suche.fill('zebra');
-  await expect(fenster.locator('.settings-none')).toHaveText(de['No setting matches “{text}”.'].replace('{text}', 'zebra'));
+  await expect(fenster.locator('.settings-none').getByRole('status')).toHaveText(de['No setting matches “{text}”.'].replace('{text}', 'zebra'));
 });
 
 /**
@@ -264,40 +263,50 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
  */
 const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
   en: {
-    Look: ['dark mode', 'night', 'theme', 'design', 'wallpaper', 'background picture', 'photo', 'font size', 'bigger text', 'colour', 'color', 'slow'],
+    Look: ['dark mode', 'night', 'theme', 'design', 'wallpaper', 'background picture', 'photo', 'font size', 'bigger text', 'colour', 'color', 'slow', 'wall mode', 'tablet', 'kiosk'],
     'Arrange each morning': ['morning', 'summary', 'sort'],
     'Board history': ['history', 'undo', 'restore', 'backup', 'deleted tile', 'old version', 'go back'],
     'Your AI': ['AI', 'ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Grok', 'subscription', 'agent sign-in', 'connect', 'usage'],
-    'Models and internet': ['cost', 'price', 'model', 'faster', 'internet'],
+    Models: ['cost', 'price', 'model', 'faster'],
+    Internet: ['internet', 'web'],
     Routines: ['reminder', 'schedule', 'every day', 'alarm'],
     'What must fit': ['rule', 'warn', 'conflict'],
     Notifications: ['notification', 'alert', 'reminder', 'push', 'Telegram', 'messages', 'email'],
     'Keys and passwords': ['key', 'password', 'API key', 'token', 'secret'],
     Database: ['storage'],
     Connectors: ['smart home', 'Raspberry'],
-    'Page settings': ['public', 'website', 'share'],
+    'Your page': ['public', 'website', 'share'],
     'Your lists': ['share', 'family', 'friends', 'groups'],
     'Your name in tiles': ['privacy'],
     Language: ['language', 'German', 'Deutsch', 'translate'],
     'Time zone': ['clock', 'time'],
-    'Download and delete': ['export', 'download', 'backup', 'delete my account', 'close account', 'privacy'],
+    Name: ['name', 'rename'],
+    'Download your tiles': ['export', 'download', 'backup'],
+    'Delete your account': ['delete my account', 'close account', 'privacy'],
+    Password: ['password', 'change password'],
+    'Signing in': ['sign in', 'security'],
     'Sign out': ['log out', 'logout', 'sign out', 'log off'],
   },
   de: {
-    Look: ['Dunkelmodus', 'dunkel', 'Design', 'Hintergrundbild', 'Foto', 'Schriftgröße', 'grosser', 'Farbe'],
+    Look: ['Dunkelmodus', 'dunkel', 'Design', 'Aussehen', 'Hintergrundbild', 'Foto', 'Schriftgröße', 'grosser', 'Farbe', 'Wandmodus', 'Tablet'],
     'Board history': ['Verlauf', 'rückgängig', 'wiederherstellen', 'Sicherung', 'gelöschte Kachel', 'Version'],
     'Your AI': ['KI', 'ChatGPT', 'Abo', 'Anmeldung', 'verbinden'],
-    'Models and internet': ['Kosten', 'Preis', 'Modell', 'schneller'],
+    Models: ['Kosten', 'Preis', 'Modell', 'schneller'],
+    Internet: ['Internet'],
     Routines: ['Erinnerung', 'Zeitplan', 'täglich', 'Wecker'],
     'What must fit': ['Regel', 'warnen', 'Konflikt'],
     Notifications: ['Mitteilung', 'Benachrichtigung', 'Erinnerung', 'Nachrichten', 'Hinweis', 'E-Mail', 'Email'],
     'Keys and passwords': ['Passwort', 'Kennwort', 'Schlüssel', 'Secret', 'API'],
     Connectors: ['Connector', 'Smart Home'],
-    'Page settings': ['teilen', 'öffentlich', 'Website'],
+    'Your page': ['teilen', 'öffentlich', 'Website'],
     'Your lists': ['teilen', 'Familie', 'Freunde'],
     Language: ['Sprache', 'Englisch', 'English', 'language'],
     'Time zone': ['Uhrzeit'],
-    'Download and delete': ['Export', 'Backup', 'herunterladen', 'Konto löschen', 'kündigen', 'Datenschutz'],
+    Name: ['Name', 'umbenennen'],
+    'Download your tiles': ['Export', 'Backup', 'herunterladen'],
+    'Delete your account': ['Konto löschen', 'kündigen', 'Datenschutz'],
+    Password: ['Passwort', 'Passwort ändern'],
+    'Signing in': ['anmelden', 'Sicherheit'],
     'Sign out': ['abmelden', 'ausloggen', 'Logout'],
   },
 };
@@ -327,11 +336,12 @@ test('the search finds the words people use, in both languages; a sentence finds
   const search = dialog.getByRole('searchbox');
   await search.fill('how do I change the background picture');
   await expect.poll(() => shown(page)).toEqual(['Look']);
-  // The entry signs out from its own button: Enter in the search only opens it.
+  // The account signs out from its own button: Enter in the search only leads to it.
   await search.fill('log out');
   await expect.poll(() => shown(page)).toEqual(['Sign out']);
   await search.press('Enter');
-  await expect(dialog).toHaveAccessibleName('Sign out');
+  await expect(dialog).toHaveAccessibleName('Your account');
+  await expect(dialog.locator('[data-part="sign-out"]')).toBeFocused();
   await expect(page).toHaveURL(/\/settings\/sign-out$/);
   await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -375,9 +385,12 @@ test('an entry that leads out of the window carries the mark, closes the window 
   await expect(page.getByRole('heading', { level: 1, name: 'Your lists' })).toBeVisible();
   await expect(page).toHaveURL(/\/lists$/);
   await expect(settingsWindow(page)).toHaveCount(0);
+  // The page's own settings lead to the page, from a button that says so.
   await page.goto('/');
-  await openSettings(page);
-  await settingsList(page).getByRole('link', { name: /^Your page/ }).click();
+  const dialog = await openSetting(page, 'Your page');
+  await expect(dialog).toHaveAccessibleName('Your page');
+  await dialog.getByRole('switch', { name: 'Show my page' }).click({ force: true });
+  await dialog.getByRole('button', { name: 'Open your page' }).click();
   await expect(page).toHaveURL(new RegExp(`/${handle}$`));
   await expect(settingsWindow(page)).toHaveCount(0);
 });
@@ -409,22 +422,25 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await page.goto('/');
     await page.getByRole('button', { name: 'Account: Chief Admin' }).waitFor();
     expect(await structure(page)).toEqual({
-      Board: ['Look', 'Arrange each morning', 'Board history'],
-      AI: ['Your AI', 'Where your AI runs', 'Models and internet', 'Routines', 'What must fit', 'Notifications', 'Instructions for the assistant'],
-      Data: ['Keys and passwords', 'Database'],
-      Sharing: ['Your page', 'Page settings', 'Your lists'],
-      Account: ['Language', 'Time zone', 'Passkeys', 'Download and delete', 'Sign out'],
-      Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
+      ...PERSON,
       // The administrator's entries, under a heading of their own at the end.
       Admin: ['Server AI', 'Accounts', 'New accounts'],
     });
     const dialog = settingsWindow(page);
-    for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {
+    for (const name of (await shown(page)).filter((name) => name !== 'Your lists')) {
       await openSetting(page, new RegExp(`^${name}`));
       await expect(dialog, name).toHaveAccessibleName(name);
       await expect(dialog.getByRole('heading', { level: 2, name }), name).toBeVisible();
       await expect(settingsList(page).locator('[aria-current="page"] .settings-entry-name'), name).toHaveText(name);
     }
+    // What stands in an entry with others, each under its own name.
+    const parts = () => dialog.locator('.settings-part-name').allTextContents();
+    await openSetting(page, 'Your AI');
+    await expect.poll(parts).toEqual(['Models', 'Internet', 'Where your AI runs']);
+    await openSetting(page, 'Your account');
+    await expect.poll(parts).toEqual(['Name', 'Language', 'Time zone', 'Download your tiles', 'Sign out', 'Delete your account']);
+    await openSetting(page, 'Signing in');
+    await expect.poll(parts).toEqual(['Password', 'Passkeys']);
     // Page accounts: the administrator reads the server's command.
     await openSetting(page, 'Page accounts');
     await expect(await openHint(dialog, 'New page account')).toContainText('Its board has no AI of its own yet. Ask your administrator to set it up.');
@@ -446,20 +462,21 @@ test('acting for a page account: "Back to your own board" before "Sign out" and 
     expect(await menuNames(page)).toEqual(['Arrange', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
-      Sharing: ['Its page', 'Page settings', 'Your lists'],
-      Account: ['Language', 'Time zone', 'Download your tiles', 'Sign out'],
+      Sharing: ['Its page', 'Your lists'],
+      // Nobody signs in to it.
+      Account: ['Your account'],
       // A connector is a person's own: none while acting for a page account.
       Advanced: ['Projects', 'Publishing', 'Page accounts'],
     });
-    await settingsList(page).getByRole('link', { name: 'Download your tiles' }).click();
-    await expect(settingsWindow(page)).toHaveAccessibleName('Download your tiles');
+    await settingsList(page).getByRole('link', { name: 'Your account' }).click();
+    await expect(settingsWindow(page).locator('.settings-part-name')).toHaveText(['Name', 'Language', 'Time zone', 'Download your tiles', 'Sign out']);
     await expect(page).toHaveURL(/\/settings\/account$/);
   } finally {
     await own.stop();
   }
 });
 
-test('a board without pages: Sharing has no page and no page settings', async ({ browser }) => {
+test('a board without pages: Sharing has no page', async ({ browser }) => {
   const own = await ownHub(browser, { PAGES: 'off' }, 'nils', 'Nils Example');
   try {
     await own.page.goto('/');
@@ -534,12 +551,12 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect(await menuNames(page)).toEqual([de.Arrange, de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'KI', 'Daten', 'Teilen', 'Konto', 'Erweitert']);
-  expect(held.KI).toEqual(['Deine KI', 'Modelle und Internet', 'Routinen', 'Was passen muss', 'Mitteilungen', 'Anweisungen für den Assistenten']);
-  expect(held.Konto).toEqual(['Sprache', 'Zeitzone', 'Herunterladen und löschen', 'Abmelden']);
+  expect(held.KI).toEqual(['Deine KI', 'Routinen', 'Regeln und Anweisungen', 'Mitteilungen']);
+  expect(held.Konto).toEqual(['Dein Konto', 'Anmelden']);
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
-  // Not in the list before a tile asked for it; a search finds it, and its address opens it.
-  await expect(settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' })).toHaveCount(0);
-  await settingsWindow(page).getByRole('searchbox').fill('Dein Name');
+  // What stands on the page of the lists; a search finds it, and leads there.
+  await settingsWindow(page).getByRole('searchbox').fill('Dein Name in');
   await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();
-  await expect(settingsWindow(page)).toHaveAccessibleName('Dein Name in Kacheln');
+  await expect(page).toHaveURL(/\/lists#your-name-in-tiles$/);
+  await expect(page.getByRole('heading', { name: 'Dein Name in Kacheln' })).toBeInViewport();
 });

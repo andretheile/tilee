@@ -12,13 +12,15 @@ interface Props extends Omit<ComponentProps<'div'>, 'children' | 'title' | 'onRe
   title: string;
   /** The size, shown while it is another one. */
   size: { w: number; h: number } | null;
+  /** What letting it go here does, while it is dragged over a folder's cover. */
+  over: string | null;
   /** Takes the tile off; none where that is in the tile's own menu. */
   onRemove?: () => void;
   /** What the corner does with the pointer. */
   corner: ComponentProps<'span'>;
 }
 
-export function ArrangeLayer({ entry, title, size, onRemove, corner, ...layer }: Props) {
+export function ArrangeLayer({ entry, title, size, over, onRemove, corner, ...layer }: Props) {
   const folder = isFolder(entry);
   const place = describePlace(entry);
   return (
@@ -41,6 +43,11 @@ export function ArrangeLayer({ entry, title, size, onRemove, corner, ...layer }:
       {size && (
         <span className="arrange-size" aria-hidden="true">
           {size.w} × {size.h}
+        </span>
+      )}
+      {over && (
+        <span className="arrange-over" aria-hidden="true">
+          {over}
         </span>
       )}
       {onRemove && !folder && (

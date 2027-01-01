@@ -289,9 +289,9 @@ async fn each_kind_of_run_has_the_model_that_was_chosen_for_it() {
         said(&read).last().unwrap().1.to_owned()
     };
     changes("INSERT INTO model_spent (model, account, month, spent) VALUES (7, 'anna', '2026-12', 5000000000); UPDATE models SET title = 'The good one' WHERE id = 7").await;
-    assert_eq!(last().await, "Not started: your $5 for “The good one” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.");
+    assert_eq!(last().await, "Not started: your $5 for “The good one” this month are used up. Choose another model in Settings, Your AI, or wait until next month.");
     changes("UPDATE models SET for_chosen = 1 WHERE id = 7").await;
-    assert_eq!(last().await, "Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.");
+    assert_eq!(last().await, "Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Your AI.");
 }
 
 #[tokio::test]

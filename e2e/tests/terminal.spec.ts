@@ -4,7 +4,7 @@
 
 import type { Page } from '@playwright/test';
 import { themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, openSetting, takeOff, tileMenu } from '../support/menu.ts';
+import { adjustLook, openSetting, takeOff, tileMenu, useLook } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type World } from '../support/server.ts';
 
@@ -95,9 +95,8 @@ test('a tile\'s title stands in the line of its frame, Today is a frame with its
   const fonts = () => frame(page, 'echo').locator('html').evaluate(() => [...new Set([...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family.replaceAll('"', '')))].sort());
   await expect.poll(fonts).toEqual(['Iosevka Tilee', 'Tilee Blocks']);
   // Another look needs none of them, and has the space between the tiles that is its own.
-  const dialog = await openSetting(page, 'Look');
-  await dialog.getByRole('radio', { name: /^Calm:/ }).click();
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await openSetting(page, 'Look');
+  await useLook(page, /^Calm:/);
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
   await expect.poll(gap).toBe(16);
 });

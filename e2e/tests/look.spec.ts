@@ -48,7 +48,7 @@ async function ready(world: World, prefix: string, options: UserOptions & { onRu
 }
 
 async function openSettings(page: Page, tab: 'Look' | 'AI' = 'Look') {
-  const dialog = await openSetting(page, tab === 'Look' ? 'Look' : 'Models and internet');
+  const dialog = await openSetting(page, tab === 'Look' ? 'Look' : 'Models');
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -350,7 +350,7 @@ test('the look says why it cannot change while the workspace is offline', async 
   await expect(dialog.getByText(/Your AI is offline, so the look cannot be changed now/)).toBeVisible();
   await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Soft/ })).toBeDisabled();
   // The agent settings live in the hub and still work.
-  await openSetting(dialog.page(), 'Models and internet');
+  await openSetting(dialog.page(), 'Models');
   await expect(dialog.getByLabel('Model for Builder')).toBeEnabled();
 });
 
@@ -442,7 +442,7 @@ test('at phone width the settings fit, and nothing scrolls sideways', async ({ w
   await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(phone.width);
   await (await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Paper/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-style', 'paper');
-  await openSetting(dialog.page(), 'Models and internet');
+  await openSetting(dialog.page(), 'Models');
   await expect(dialog.getByLabel('Model for Routines')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
 });

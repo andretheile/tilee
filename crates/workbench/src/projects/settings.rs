@@ -233,8 +233,9 @@ pub(super) fn propose(own: &Own<'_>, project: &str, name: &str, value: &str, by:
         return Err(Refusal::forbidden("consent_setting", message));
     }
     if setting.is_the_accounts() {
-        let (what, place) = if setting.kind == Kind::TimeZone { ("time zone", "Settings, Time zone") } else { ("language", "Settings, Language") };
-        let message = format!("{name} is always the account's {what}, never set for the project: the person changes it in {place}, for everything at once. Tell them so.");
+        let what = if setting.kind == Kind::TimeZone { "time zone" } else { "language" };
+        let message =
+            format!("{name} is always the account's {what}, never set for the project: the person changes it in Settings, Your account, for everything at once. Tell them so.");
         return Err(Refusal::conflict("account_setting", message));
     }
     let invalid = |message: String| Refusal::invalid("invalid_value", message);

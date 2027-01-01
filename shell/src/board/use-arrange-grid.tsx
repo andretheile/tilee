@@ -1,15 +1,15 @@
 // Arrange mode: the owner moves and resizes the tiles of the pinned grid by hand, with the pointer or the keyboard. Taking
 // a tile off the board is in the tile's own menu, and adding one under the bar's "+" (AddMenu.tsx); only the page's own
-// arrangement, whose tiles have neither, is filled and emptied here. Moves and sizes snap to the grid; a tile placed onto
-// others pushes them down; tiles are at least 2 by 1. In one column, as on a narrow screen, nothing is dragged: there
-// buttons move the tiles up and down (PhoneMoves.tsx).
+// arrangement, whose tiles have neither, is filled and emptied here. Moves and sizes snap to the grid, and the others make
+// room and close up again (settle, layout.ts); tiles are at least 2 by 1. In one column, as on a narrow screen, nothing is
+// dragged: there buttons move the tiles up and down (PhoneMoves.tsx).
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { t } from '../i18n/index.ts';
 import { GRID_COLUMNS, isFolder, type PinnedEntry } from '../shared/index.ts';
 import { ArrangeLayer } from './ArrangeLayer.tsx';
 import { withoutTile } from './folders.ts';
-import { describePlace, fit, place, type Rect } from './layout.ts';
+import { describePlace, settle, stepped, type Rect } from './layout.ts';
 import { useDrag } from './use-drag.ts';
 
 interface ArrangeOptions {
@@ -17,7 +17,7 @@ interface ArrangeOptions {
   enabled: boolean;
   /** Tiles are taken off here too, with a button and the Delete key: on the page's own arrangement. */
   removes: boolean;
-  layout: readonly PinnedEntry[];
+  layout: PinnedEntry[];
   /** The title of an entry: a tile's, or a folder's name. */
   titleOf: (entry: PinnedEntry) => string;
   onChange: (layout: PinnedEntry[], said: string) => void;
@@ -31,25 +31,24 @@ interface ArrangeOptions {
 /** What each arrow key adds to the place, or with Shift to the size. */
 const STEPS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-/** The place of an entry after this key, or with Shift its size; null for a key that is no arrow. */
-function stepped(entry: Rect, { key, shiftKey }: KeyboardEvent): Rect | null {
+/** The layout after this key at entry `index`, or with Shift after its size changed: the same one where the key changes nothing; null for a key that is no arrow. */
+function afterKey(layout: PinnedEntry[], index: number, { key, shiftKey }: KeyboardEvent): PinnedEntry[] | null {
   const step = STEPS[key];
-  if (!step) return null;
+  const entry = layout[index];
+  if (!step || !entry) return null;
   const [dx, dy] = step;
-  if (shiftKey) return fit({ ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy });
-  return fit({ ...entry, x: entry.x + dx, y: entry.y + dy });
+  return shiftKey ? settle(layout, index, { ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy }) : stepped(layout, index, dx, dy);
 }
 
 /** What a folder's cover does with an entry that is let go over it: it takes a tile, and refuses a folder. */
 const dropped = (entry: PinnedEntry | undefined): 'takes' | 'refuses' => (entry && isFolder(entry) ? 'refuses' : 'takes');
 
-const isSame = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const at = ({ x, y, w, h }: Rect) => ({ '--x': x + 1, '--y': y + 1, '--w': w, '--h': h });
 
 /**
  * Arranging the pinned grid, for the grid's own cells (so that no widget frame moves in the page and
  * reloads). While a tile is dragged it follows the pointer, a dashed outline shows where it will land,
- * and the tiles in the way move down to make room.
+ * and the others stand as they will then.
  */
 export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, onInto }: ArrangeOptions) {
   const gridRef = useRef<HTMLDivElement>(null);
@@ -58,9 +57,9 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
   // The tile resized with the keyboard, until the focus leaves it: it shows its size as one being dragged does.
   const [sized, setSized] = useState<number | null>(null);
 
-  const put = (index: number, rect: Rect) => {
-    const entry = layout[index];
-    if (entry && !isSame(rect, entry)) onChange(place(layout, index, rect), t('{title}: {place}.', { title: titleOf(entry), place: describePlace(rect) }));
+  const settled = (index: number, next: PinnedEntry[]) => {
+    const entry = next[index];
+    if (entry && next !== layout) onChange(next, t('{title}: {place}.', { title: titleOf(entry), place: describePlace(entry) }));
   };
 
   /** A tile goes off the page; it stays on the board. */
@@ -82,7 +81,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     onEnd: ({ index, target, over }) => {
       const into = over !== null ? layout[over] : undefined;
       if (into && isFolder(into)) onInto?.(index, into.folder);
-      else put(index, target);
+      else settled(index, settle(layout, index, target));
     },
   });
 
@@ -95,19 +94,30 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
       remove(index);
       return;
     }
-    const rect = stepped(entry, event);
-    if (!rect) return;
+    const next = afterKey(layout, index, event);
+    if (!next) return;
     event.preventDefault();
-    if (isSame(rect, entry)) return;
+    if (next === layout) return;
     setSized(event.shiftKey ? index : null);
-    put(index, rect);
+    settled(index, next);
   };
+
+  // Arranging that began in a tile's own menu begins with that tile.
+  useLayoutEffect(() => {
+    if (enabled) document.activeElement?.closest('.tile-menu')?.closest('.cell')?.querySelector<HTMLElement>('.arrange-layer')?.focus({ preventScroll: true });
+  }, [enabled]);
 
   // Keyboard focus stays on the tile that moved.
   useEffect(() => {
     if (!enabled || focus === null || drag) return;
     if (document.activeElement?.closest('.arrange-layer')) layers.current.get(focus)?.focus({ preventScroll: true });
   }, [enabled, layout, focus, drag]);
+
+  // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.
+  const moving = drag && drag.over === null ? drag : null;
+  const { x = 0, y = 0, w = 0, h = 0 } = moving?.target ?? {};
+  const shown = useMemo(() => (moving ? settle(layout, moving.index, { x, y, w, h }) : layout), [layout, moving?.index, x, y, w, h]);
+  const over = drag && drag.over !== null ? layout[drag.over] : undefined;
 
   const layer = (index: number, entry: PinnedEntry) =>
     enabled && (
@@ -119,6 +129,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
         entry={entry}
         title={titleOf(entry)}
         size={drag?.index === index && drag.mode === 'resize' ? drag.target : sized === index ? entry : null}
+        over={over && drag?.index === index ? (isFolder(entry) ? t('A folder does not go into a folder.') : t('Into “{folder}”', { folder: titleOf(over) })) : null}
         onRemove={removes ? () => remove(index) : undefined}
         corner={handlers(index, 'resize')}
         {...handlers(index, 'move')}
@@ -134,8 +145,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
 
   return {
     gridRef,
-    // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.
-    shown: drag && drag.over === null ? place(layout, drag.index, drag.target) : layout,
+    shown,
     /** Where a cell is drawn: the dragged one stays at its place and follows the pointer. */
     cellStyle: (index: number, entry: Rect): Record<string, string | number | undefined> => {
       const moved = drag?.index === index && drag.mode === 'move' ? drag : null;
@@ -146,6 +156,6 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     /** The layer over a cell that takes the pointer and the keyboard. */
     layer,
     /** The dashed outline where a dragged tile will land. */
-    target: drag?.mode === 'move' && drag.over === null ? <div className="arrange-target" aria-hidden="true" style={at(drag.target) as CSSProperties} /> : null,
+    target: moving?.mode === 'move' ? <div className="arrange-target" aria-hidden="true" style={at(shown[moving.index]!) as CSSProperties} /> : null,
   };
 }

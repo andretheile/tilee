@@ -37,7 +37,7 @@ impl Socket {
         if run.opens_pages {
             return no(
                 "web_open",
-                "This run may open web pages (the person's internet setting for it is \"sites\" or \"open\"), and a page's address could carry a mail's text out, so mail is not read in it. The person can set it to \"off\" or \"search\" in Settings, Models and internet.",
+                "This run may open web pages (the person's internet setting for it is \"sites\" or \"open\"), and a page's address could carry a mail's text out, so mail is not read in it. The person can set it to \"off\" or \"search\" in Settings, Your AI.",
             );
         }
         Ok(run)

@@ -1,13 +1,12 @@
 // How much internet the assistant and the routines have.
 
-import { useRef, useState } from 'react';
-import { WithHint } from '../parts/Hint.tsx';
-import { useReveal } from '../parts/hooks.ts';
+import { useState } from 'react';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { cannotText, levelName } from '../words/internet.ts';
-import { errorSentence, kept, useKept, type InternetSettings } from '../server/index.ts';
+import { errorSentence, kept, useKept, useLoaded, type InternetSettings as Internet } from '../server/index.ts';
 import { AGENT_SERVICES, INTERNET_LEVELS, internetFit, type AgentName, type InternetLevel } from '../shared/index.ts';
-import { agentOf, agents, setInternet } from './agents.ts';
+import { agentOf, agents, models, setInternet } from './agents.ts';
 import { SiteList } from './SiteList.tsx';
 
 /** The kinds of run that have a level of internet (INTERNET_LEVELS). */
@@ -21,15 +20,26 @@ const INTERNET_AGENT_NOTES: Partial<Record<AgentName, () => string>> = {
   copilot: () => t('GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
 };
 
-/**
- * The level for the assistant and for routines, and the list of sites when a level uses it or it has
- * names. What stays true at every level stands behind the title's "?".
- */
-export function InternetChoice({ internet: saved, noBuilder, atInternet }: { internet: InternetSettings; noBuilder: boolean; atInternet: boolean }) {
-  const sectionRef = useRef<HTMLElement>(null);
-  // Opened from a run that did not start for its level of internet: the choice is what to look at,
-  // once the dialog is open and while what is above it still grows.
-  useReveal(sectionRef, atInternet);
+/** What stays true at every level, behind the "?" of the internet. */
+export function InternetHint({ noBuilder }: { noBuilder: boolean }) {
+  const active = useKept(agents).value?.active;
+  return (
+    <>
+      <p>{t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}</p>
+      <p>{noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
+      {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
+    </>
+  );
+}
+
+/** Settings, Your AI, Internet. */
+export function InternetSettings() {
+  const { value: runs } = useLoaded(models);
+  return runs ? <Levels internet={runs.internet} /> : <LoadingRows n={2} />;
+}
+
+/** The level for the assistant and for routines, and the list of sites when a level uses it or it has names. */
+function Levels({ internet: saved }: { internet: Internet }) {
   const [status, setStatus] = useState<{ kind: InternetKind; text: string; error: boolean } | null>(null);
   // The level just chosen shows at once, before the hub has answered; a refusal puts it back.
   const [chosen, setChosen] = useState<Partial<Record<InternetKind, InternetLevel>>>({});
@@ -60,21 +70,7 @@ export function InternetChoice({ internet: saved, noBuilder, atInternet }: { int
   };
 
   return (
-    <section ref={sectionRef} className="settings-section internet" aria-labelledby="internet-title" data-testid="internet-settings">
-      <WithHint
-        about={t('Internet')}
-        hint={
-          <>
-            <p>{t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}</p>
-            <p>{noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
-            {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
-          </>
-        }
-      >
-        <h3 className="settings-heading" id="internet-title">
-          {t('Internet')}
-        </h3>
-      </WithHint>
+    <div className="settings-section" data-testid="internet-settings">
       <div className="internet-kinds">
         {INTERNET_KINDS.map((kind) => (
           <fieldset key={kind} className="internet-kind" data-kind={kind}>
@@ -113,6 +109,6 @@ export function InternetChoice({ internet: saved, noBuilder, atInternet }: { int
         ))}
       </div>
       {showSites && <SiteList sites={internet.sites} used={internet.assistant === 'sites' || internet.routine === 'sites' || routineSites} />}
-    </section>
+    </div>
   );
 }

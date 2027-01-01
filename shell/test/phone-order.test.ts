@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { addToFolder, moveIntoFolder, newFolderWith, normalizePinnedEntry, takeOutOfFolder, withFolderTiles, withoutTile } from '../src/board/folders.ts';
-import { movedOnPhone } from '../src/board/layout.ts';
+import { movedOnPhone, placedOnPhone } from '../src/board/layout.ts';
 import { phoneOrder, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, phone?: number) => ({ widget, x, y, w: 4, h: 2, ...(phone === undefined ? {} : { phone }) });
@@ -26,6 +26,16 @@ describe('the order of the column', () => {
     expect(movedOnPhone(up, 1, -1)).toBeNull();
     expect(movedOnPhone(up, 2, 1)).toBeNull();
     expect(names(phoneOrder(movedOnPhone(up, 1, 1)!))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('dragged to a place of the column, the ones between move up or down by one; its own place, or none of the column, is nothing', () => {
+    const board = [t('a', 0, 0), t('b', 4, 0), t('c', 0, 2), t('d', 4, 2)];
+    expect(names(phoneOrder(placedOnPhone(board, 0, 2)!))).toEqual(['b', 'c', 'a', 'd']);
+    expect(names(phoneOrder(placedOnPhone(board, 3, 0)!))).toEqual(['d', 'a', 'b', 'c']);
+    expect(placedOnPhone(board, 1, 1)).toBeNull();
+    expect(placedOnPhone(board, 1, 4)).toBeNull();
+    expect(placedOnPhone(board, 1, -1)).toBeNull();
+    expect(placedOnPhone(board, 9, 0)).toBeNull();
   });
 });
 

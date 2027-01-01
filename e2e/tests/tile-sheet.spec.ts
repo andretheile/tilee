@@ -7,7 +7,7 @@
 // button gives the tile back. A press on a free spot of a cover opens the tile too, marked or not, one
 // on its button or field does not, and only a person's press under the pointer does.
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { tileMenuEntry, tileMenuWindows } from '../support/menu.ts';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
 
@@ -484,9 +484,13 @@ test("the bar's icon opens a tile as large as the window, by mouse and keyboard;
   const { page } = await board(world, 'sheetfullicon', false, 1440);
   const icon = page.locator(pinned('note')).getByRole('button', { name: 'Open Note in full screen' });
   await page.locator(pinned('note')).hover();
+  // Full screen, then the menu: the same order on the board and in the opened tile.
+  const order = (within: Locator) => within.locator('.tile-actions button').evaluateAll((all) => all.map((button) => button.getAttribute('aria-label')));
+  expect(await order(page.locator(pinned('note')))).toEqual(['Open Note in full screen', 'More for Note']);
   await icon.click();
   await expect(page).toHaveURL(/\/widget\/note\?full$/);
   await fills(page, 1440);
+  expect(await order(sheet(page))).toEqual(['Leave full screen', 'More for Note', 'Close Note']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);

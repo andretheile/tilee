@@ -2,11 +2,12 @@
 // move). It holds the entries placed in Now first, then the lines the tiles on the board say (`board.setNow`; someone
 // else's tile named with its owner) whose window is open, the soonest to end first; what a line says is overdue, and
 // then what it says is due today (`due`), comes before both. At rest one row of them, at most one per tile; "Show all
-// ({n})" shows every line of every tile in place, "Show less" goes back. With nothing to say it is a low bar, and on a
+// ({n})" shows every line of every tile at the tile's place, its name once over them, "Show less" goes back. With nothing to say it is a low bar, and on a
 // board without a tile it is not there. Above the lines, the assistant's note when it wrote one, outside the count of
 // one row. A line hidden or finished can be brought back for some seconds ("Undo", today.ts).
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useWide } from '../parts/beside-chat.ts';
 import { dayOf } from '../parts/calendar.ts';
 import { CalendarLeaf } from '../parts/CalendarLeaf.tsx';
 import { CloseIcon } from '../parts/icons.tsx';
@@ -19,13 +20,13 @@ import { openFromToday } from '../parts/sheet.ts';
 import { errorSentence, type BoardResponse } from '../server/index.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, type ThemeStyle, type ThemeTokens } from '../shared/index.ts';
 import { shownTitle, tileNameOutside } from '../tile/index.ts';
-import { linesOf, timesOf, type LinesNow } from './today-lines.ts';
+import { byTile, linesOf, timesOf, type LinesNow } from './today-lines.ts';
 import { TodayLineItem } from './TodayLine.tsx';
 import { useTodayNow, type Today, type TodayHidden } from './today.ts';
 
-/** Today's columns of lines on a desk by the window's width; a phone (useNarrow) has one. */
-const TODAY_FOUR = '(min-width: 1100px)';
-const TODAY_THREE = '(min-width: 840px)';
+/** From which width of the page on Today has four or three columns of lines; a narrower one has two, a phone (useNarrow) one. */
+const TODAY_FOUR = 1100;
+const TODAY_THREE = 840;
 /** How many lines Today shows at rest on a phone, one under the other. */
 const TODAY_PHONE_LINES = 3;
 /** A note of up to this many characters is short enough for a headline in a look that has it as one. */
@@ -48,14 +49,6 @@ export interface TodayPlace {
   open: ReadonlySet<string> | null;
 }
 
-function subscribeMedia(onChange: () => void): () => void {
-  const lists = [TODAY_FOUR, TODAY_THREE].map((query) => window.matchMedia(query));
-  for (const list of lists) list.addEventListener('change', onChange);
-  return () => {
-    for (const list of lists) list.removeEventListener('change', onChange);
-  };
-}
-
 /**
  * How many lines Today shows at rest: one row of columns on a desk, three on a phone; two rows of two
  * where it is a tile of some of the grid's `columns` (null: as wide as the board) or stands beside a
@@ -63,10 +56,12 @@ function subscribeMedia(onChange: () => void): () => void {
  */
 function useTodayRoom(columns: number | null, calendar: boolean): { columns: number; lines: number } {
   const narrow = useNarrow();
-  const wide = useSyncExternalStore(subscribeMedia, () => (window.matchMedia(TODAY_FOUR).matches ? 4 : window.matchMedia(TODAY_THREE).matches ? 3 : 2));
+  const four = useWide(TODAY_FOUR);
+  const three = useWide(TODAY_THREE);
   if (narrow) return { columns: 1, lines: TODAY_PHONE_LINES };
   const part = columns ?? GRID_COLUMNS;
   if (part < GRID_COLUMNS || calendar) return { columns: part > 4 ? 2 : 1, lines: 4 };
+  const wide = four ? 4 : three ? 3 : 2;
   return { columns: wide, lines: wide };
 }
 
@@ -192,8 +187,12 @@ export function TodayPart({ today, place }: { today: Today; place: TodayPlace })
       {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => today.hide({ kind: 'note', at: note.at })} />}
-          {shown.map((line) => (
-            <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
+          {byTile(shown).map(({ key, lines }) => (
+            <li key={key} className="today-tile">
+              {lines.map((line) => (
+                <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
+              ))}
+            </li>
           ))}
         </ul>
       )}

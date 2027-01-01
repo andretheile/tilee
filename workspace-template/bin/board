@@ -2933,7 +2933,7 @@ async function ruleCommand(args) {
   }
   if (sub === 'add') return ruleAdd(rest);
   if (['remove', 'delete', 'enable', 'disable', 'watch'].includes(sub)) {
-    throw new CliError(`Only the user ${sub === 'watch' ? 'says yes to a rule, on its card in the chat' : 'switches or deletes a rule'} (Settings, What must fit). To change one, propose it anew: bin/board rule add - --replaces <id>.`);
+    throw new CliError(`Only the user ${sub === 'watch' ? 'says yes to a rule, on its card in the chat' : 'switches or deletes a rule'} (Settings, Rules and instructions). To change one, propose it anew: bin/board rule add - --replaces <id>.`);
   }
   throw usageError(`Unknown rule command "${sub}".`);
 }

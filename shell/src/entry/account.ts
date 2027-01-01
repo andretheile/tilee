@@ -3,7 +3,7 @@
 
 import { chooseLanguage as showLanguage, languageMeant, setLanguage, type Language } from '../i18n/index.ts';
 import { madeOf } from '../parts/store.ts';
-import { ask, askSigninOptions, kept, useKept, type AddressStarted, type CodeResent, type Me } from '../server/index.ts';
+import { ask, askOnce, askSigninOptions, kept, useKept, type AddressStarted, type CodeResent, type Me } from '../server/index.ts';
 
 /** What the hub says of whoever is signed in. */
 export const account = kept('GET /api/me');
@@ -74,6 +74,18 @@ export async function setTimezone(timezone: string): Promise<void> {
   const now = await ask('PUT /api/me', { body: { timezone } });
   account.change((me) => ({ ...me, user: now.user, timezone: now.timezone }));
   void kept('GET /api/routines').again();
+}
+
+/** What the person is called: theirs, also while the session acts for a page account. */
+export async function rename(name: string): Promise<void> {
+  const now = await ask('PUT /api/me', { body: { name } });
+  account.change((me) => ({ ...me, user: now.user, ...(now.actor && { actor: now.actor }) }));
+}
+
+/** A new password, with the one there is, or after a confirmation through a sign-in. Every other session ends, and the notifications on every device but this one (`device`). */
+export async function changePassword(password: string, next: string, device: string | null): Promise<void> {
+  await askOnce('POST /api/me/password', { body: { password, new: next, ...(device && { device }) } });
+  account.change(({ noPassword: _, ...me }) => me);
 }
 
 /** The switch of the settings: the page changes at once, the choice is kept in this browser, and with an account (`saved`) in that too. */

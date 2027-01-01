@@ -41,6 +41,14 @@ export const board = {
   'Take off the board': 'Vom Board nehmen',
   'Nothing in it is deleted; + brings it back': 'Nichts darin wird gelöscht; über + kommt sie zurück',
   '“{title}” is off the board. You find it under +.': '„{title}“ ist nicht mehr auf dem Board. Du findest die Kachel unter +.',
+  // --- The keyboard's first stop (SkipToTiles.tsx) ---------------------------------------------------
+  'Skip to the tiles': 'Zu den Kacheln springen',
+  // --- All tiles in a list (TileList.tsx) -----------------------------------------------------------
+  'All tiles': 'Alle Kacheln',
+  'Search the tiles': 'Kacheln durchsuchen',
+  Folder: 'Ordner',
+  '{n} tile|{n} tiles': '{n} Kachel|{n} Kacheln',
+  'No tile on your board matches “{text}”.': 'Keine Kachel auf deinem Board passt zu „{text}“.',
   // --- Arranging the board and the page (Arrange) --------------------------------------------------
   'Move and resize tiles': 'Kacheln verschieben und ihre Größe ändern',
   'Your AI is offline, so the board cannot be rearranged now': 'Deine KI ist offline, deshalb lässt sich das Board jetzt nicht anordnen',
@@ -49,17 +57,16 @@ export const board = {
   'What to arrange': 'Was du anordnest',
   "Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.":
     'Besucher sehen die Kacheln, die sie sehen dürfen, in dieser Reihenfolge; die übrigen fallen weg, und der Rest rückt auf. Wer was sieht, legst du weiter im Teilen-Dialog jeder Kachel fest.',
-  'Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
-    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
-  'Hold a tile a moment, then drag it to move it; drag its corner to resize it.':
-    'Halte eine Kachel kurz gedrückt und zieh sie dann, um sie zu verschieben; zieh ihre Ecke, um die Größe zu ändern.',
+  'Drag a tile to move it, its corner to resize it. Two of the same size change places; otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
+    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Zwei gleich große tauschen die Plätze; sonst machen die anderen Platz und rücken wieder zusammen. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
+  'Hold a tile a moment, then drag it to move it; drag its corner to resize it. Two of the same size change places; otherwise the others make room and close up again.':
+    'Halte eine Kachel kurz gedrückt und zieh sie dann, um sie zu verschieben; zieh ihre Ecke, um die Größe zu ändern. Zwei gleich große tauschen die Plätze; sonst machen die anderen Platz und rücken wieder zusammen.',
   "The page shows your board's order again": 'Die Seite zeigt wieder die Reihenfolge deines Boards',
   "Use the board's order": 'Reihenfolge des Boards verwenden',
-  'Close gaps': 'Lücken schließen',
-  'There is no gap to close': 'Es gibt keine Lücke zu schließen',
-  'Moves every tile up as far as it goes; columns and sizes stay as they are':
-    'Schiebt jede Kachel so weit nach oben, wie es geht; Spalten und Größen bleiben, wie sie sind',
-  '{n} tile moved up.|{n} tiles moved up.': '{n} Kachel ist nach oben gerückt.|{n} Kacheln sind nach oben gerückt.',
+  'Undo the last change': 'Die letzte Änderung rückgängig machen',
+  'There is no change to undo': 'Es gibt nichts rückgängig zu machen',
+  'The last change is undone.': 'Die letzte Änderung ist rückgängig gemacht.',
+  'Into “{folder}”': 'In „{folder}“',
   'Your AI is offline: changes wait here and are not saved until it is back.':
     'Deine KI ist offline: Änderungen warten hier und werden erst gespeichert, wenn sie wieder da ist.',
   'Tiles not on the page': 'Kacheln, die nicht auf der Seite sind',
@@ -78,8 +85,8 @@ export const board = {
   'Drag to resize': 'Ziehen, um die Größe zu ändern',
   'column {x}, row {y}, {w} wide and {h} high': 'Spalte {x}, Zeile {y}, {w} breit und {h} hoch',
   'Move tiles up and down': 'Kacheln nach oben und unten verschieben',
-  'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.':
-    'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist.',
+  'Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.':
+    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist.',
   'You are changing your own order; today’s order ends.': 'Du änderst deine eigene Anordnung; die Anordnung von heute endet.',
   'Folder {title}': 'Ordner {title}',
   'Move {title} up': '{title} nach oben schieben',
@@ -123,9 +130,9 @@ export const board = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   'Back to the board: {title}': 'Zurück zum Board: {title}',
   // --- Settings: Look ------------------------------------------------------------------------------
-  'In this look the day stands at the top left. What it covers moves down.': 'In diesem Aussehen steht der Tag oben links. Was er verdeckt, rückt nach unten.',
-  'The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
-    'Die Pfeile schieben eine Kachel hinauf oder hinunter. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Stile auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
+  'In this look the day stands at the top left. What it covers moves down.': 'In diesem Look steht der Tag oben links. Was er verdeckt, rückt nach unten.',
+  'Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
+    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Looks auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
   // --- /welcome, the first visit -------------------------------------------------------------------
   'The private place on the server where your AI builds your board. This usually takes less than a minute.':
     'Der private Ort auf dem Server, an dem deine KI dein Board baut. Das dauert meist weniger als eine Minute.',

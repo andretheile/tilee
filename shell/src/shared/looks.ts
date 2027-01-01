@@ -61,7 +61,7 @@ export interface StyleLook {
   today?: 'headline' | 'titled';
   /**
    * The day is the grid's first tile, at the top left and this many columns wide (all of them below
-   * 1000 pixels); what it covers moves down (shell/src/board/layout.ts, besideDay). Only for showing: the
+   * 1000 pixels); what it covers moves down (shell/src/board/stack.ts, besideDay). Only for showing: the
    * places in board.json stay, and arranging shows them without it.
    */
   dayColumns?: number;

@@ -238,7 +238,7 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   // A press outside closes it too.
   await bell(page).click();
   await expect(panel).toBeVisible();
-  await page.locator('.board-title').click();
+  await page.locator('.board-date').click();
   await expect(panel).toHaveCount(0);
 });
 
@@ -294,7 +294,7 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   panel = await openNotices(page);
   await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'owes (Extra)' }));
   await expect(panel.getByRole('button', { name: G('Ask the builder to fix it') })).toBeVisible();
-  await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Aussehen' }))).toBeVisible();
+  await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Look' }))).toBeVisible();
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
 
   // The board's own file broken: what the person sees, and the builder to fix it.

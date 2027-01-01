@@ -1,4 +1,4 @@
-// Settings, "Sign-ins": the services that sign the person in; adding one with the password, removing one after asking.
+// Settings, Signing in, "Sign-ins": the services that sign the person in; adding one with the password, removing one after asking.
 
 import { useState } from 'react';
 import { PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
@@ -6,11 +6,9 @@ import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, t, tx } from '../../i18n/index.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
 import { ask, askOnce, errorSentence, HubError, useLoaded, type IdentityInfo, type IdentityProvider } from '../../server/index.ts';
-import { settingsPlace } from '../../words/settings-place.ts';
 import { identities, useAccount } from '../account.ts';
 import { leaveFor } from '../leaving-for.ts';
 import { confirmationFor, usePasswordAgain } from '../password-again.tsx';
-import { useSurroundings } from '../surroundings.ts';
 
 /** Where the page keeps, across the trip, which sign-in it went to add: said once it is in the list. */
 const ADDING_KEY = 'board-sign-in-adding';
@@ -32,24 +30,6 @@ async function remove(id: string): Promise<void> {
   void identities.load();
 }
 
-/** Where an account without a password can set one, and what that removes. */
-function SetPassword() {
-  const { appName: app } = useSurroundings();
-  const address = useAccount()?.address;
-  const codes = useServerOptions()?.codes;
-  const text = address
-    ? t('Your board has no password. To set one, use “Forgot your password?” on the sign-in page with your e-mail address. A password set that way removes your sign-ins with other services and your passkeys.')
-    : codes
-      ? t('Your board has no password. To set one, add an e-mail address in {place}, then use “Forgot your password?” on the sign-in page. A password set that way removes your sign-ins with other services and your passkeys.', { place: settingsPlace('address') })
-      : t('Your board has no password. To set one, ask the person who runs {app} for a link. A password set that way removes your sign-ins with other services and your passkeys.', { app });
-  return (
-    <p className="field-hint" data-testid="set-a-password">
-      {text}
-    </p>
-  );
-}
-
-/** Settings, "Sign-ins". */
 export function SignInsSettings() {
   const { value, error } = useLoaded(identities);
   const noPassword = useAccount()?.noPassword === true;
@@ -74,7 +54,6 @@ export function SignInsSettings() {
         </ul>
       )}
       {missing.length > 0 && <AddSignIn providers={missing} />}
-      {noPassword && <SetPassword />}
     </div>
   );
 }
@@ -191,7 +170,7 @@ function AddSignIn({ providers }: { providers: readonly IdentityProvider[] }) {
         })();
       }}
     >
-      <h3 className="settings-heading">{t('Add a sign-in with {name}', { name: open.name })}</h3>
+      <h4 className="settings-heading">{t('Add a sign-in with {name}', { name: open.name })}</h4>
       {again.without ? (
         again.field
       ) : (

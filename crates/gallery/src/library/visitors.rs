@@ -62,6 +62,9 @@ struct Seen<'a> {
     preview: String,
     /// The made-up data that it is shown with.
     example: Value,
+    /// Open, it needs the width of a board.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    wide: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -129,7 +132,7 @@ impl Library {
             _ => return None,
         };
         let preview = format!("{}/gallery/{named}/{}/", self.kit.settings.tiles.as_str(), entry.facts.version);
-        Some(Seen { about: entry.about(language), preview, example: self.example(whole, language, &Zone::utc()) })
+        Some(Seen { about: entry.about(language), preview, example: self.example(whole, language, &Zone::utc()), wide: whole.is_wide() })
     }
 
     /// The page at such an address, of which `named` is what stands after `/gallery/`, and what the tile is called.

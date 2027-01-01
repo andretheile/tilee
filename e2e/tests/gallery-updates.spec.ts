@@ -109,7 +109,7 @@ for (const lang of ['en', 'de'] as const) {
     // Version 1 on the board, nothing newer: the card says so, and offers no update.
     await page.goto('/gallery');
     const entry = card(page, tally);
-    await expect(entry.getByTestId('gallery-on-board')).toHaveText(say(lang, 'On your board: version {n}', { n: 1 }));
+    await expect(entry.getByTestId('gallery-on-board').locator('span').first()).toHaveText(say(lang, 'On your board: version {n}', { n: 1 }));
     await expect(entry.getByRole('button', { name: /Update|Aktualisieren/ })).toHaveCount(0);
 
     // Version 2 comes, with a script.
@@ -197,7 +197,7 @@ test('a tile changed on the board is said so; changed again after the dialog, it
   expect(viewer.runner.head?.files['widgets/tally/index.html']).toBe(PAGE(2));
   // The card says what is on the board now.
   await dialog.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
-  await expect(card(page, tally).getByTestId('gallery-on-board')).toHaveText('On your board: version 2');
+  await expect(card(page, tally).getByTestId('gallery-on-board').locator('span').first()).toHaveText('On your board: version 2');
 });
 
 /** The viewer took the tally of somebody else and changed its page, and there is version 2. */
@@ -251,7 +251,7 @@ for (const lang of ['en', 'de'] as const) {
     expect(runner.updates).toEqual([{ widget: 'tally', version: 2 }]);
     expect(runner.head?.files['widgets/tally/index.html']).toBe(both![0]!.content);
     await dialog.locator('.dialog-foot').getByRole('button', { name: say(lang, 'Close') }).click();
-    await expect(card(page, tally).getByTestId('gallery-on-board')).toHaveText(say(lang, 'On your board: version {n}', { n: 2 }));
+    await expect(card(page, tally).getByTestId('gallery-on-board').locator('span').first()).toHaveText(say(lang, 'On your board: version {n}', { n: 2 }));
   });
 }
 

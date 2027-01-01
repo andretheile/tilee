@@ -28,5 +28,19 @@
     "apps-with-access",
     "account"
   ],
-  "neverNamed": ["server-ai", "accounts", "new-accounts", "proposed-for-everyone", "sign-out"]
+  "neverNamed": [
+    "rules-and-instructions",
+    "internet",
+    "your-lists",
+    "your-name",
+    "download-your-tiles",
+    "delete-your-account",
+    "signing-in",
+    "password",
+    "sign-out",
+    "server-ai",
+    "accounts",
+    "new-accounts",
+    "proposed-for-everyone"
+  ]
 }

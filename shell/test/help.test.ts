@@ -18,6 +18,7 @@ import { helpEn } from '../src/i18n/help/en.ts';
 import { HELP_GROUPS, HELP_PARTS } from '../src/i18n/help/parts.ts';
 import type { HelpFacts, HelpText, HelpWriter } from '../src/i18n/help/writing.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
+import { settingsPlace } from '../src/words/settings-place.ts';
 import { scanFile, scanShell, SHELL_SRC, type Scan } from './i18n-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -279,10 +280,10 @@ describe('true for this server', () => {
         expect(spoken[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);
         expect(spoken[language].imprint.test(text.parts['more-help'].body), `${said}: the imprint`).toBe(options.imprint);
         expect(spoken[language].privacy.test(all), `${said}: the privacy notice`).toBe(options.privacy);
-        const pageLabels = ['Show my page', 'On my page', 'Page settings'];
         setLanguage(language);
+        const pageLabels = ['Show my page', 'On my page', settingsPlace('page')];
         for (const label of pageLabels) {
-          const shown = language === 'de' ? de[label as keyof typeof de] : label;
+          const shown = language === 'de' ? (de[label as keyof typeof de] ?? label) : label;
           if (!options.pages) expect(all, `${said}: ${label}`).not.toContain(shown);
           else expect(text.parts.sharing.body, `${said}: ${label}`).toContain(shown);
         }

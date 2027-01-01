@@ -61,6 +61,8 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('Taken off the board'))} lists your own tiles that are not on the board now, each with a button that puts it back.`,
           ),
           'The board then scrolls to the new tile, which has a frame around it for some seconds.',
+          h('finding', 'Finding a tile'),
+          `The name of your board, at its top, opens ${b(t('All tiles'))}: every tile by its name, those in folders too, with a search. A press on one opens it. On a computer the key \`/\` does the same.`,
           h('buttons', 'The buttons of a tile'),
           `A tile’s buttons are at the right of its title bar: the corners icon, the arrow and ${b(t('More'))} (…). They show while the pointer is over the tile or the keyboard is in it; on a phone the arrow and ${b(t('More'))} (…) are always there. ${b(t('More'))} (…) says how current the tile is and who sees it, as its title’s tooltip does, and holds ${b(t('Share'))}, which shares it, and its ${b(t('History'))}, at whose end is its ${b(t('Push address'))}, through which another program can send it data. In a long menu, what you seldom need is behind ${b(t('More…'))} at its end.`,
           `${b(t('Change this tile…'))} there begins a message to the builder about this tile, and you write what should be different. ${b(t('Take off the board'))} takes the tile off and deletes nothing: ${b(t('Undo'))}, for some seconds at the foot of the screen, puts it back where it was, and after that ${b(t('Taken off the board'))} under ${b('+')} brings it back to a free place. To remove a tile for good, ask the builder. On a board without an AI of its own, ${b(t('Remove'))} in that list does it: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
@@ -148,13 +150,13 @@ export const helpEn: HelpWriter = (f) => {
         title: 'Arranging the board',
         short: list(
           `${b(t('Arrange'))} in the account menu lets you move tiles and change their size.`,
-          'On a phone, each tile then has two arrows that move it up or down.',
+          'On a phone, hold a tile and drag it, or use its two arrows.',
           `Everything is saved as you go. ${b(t('Done'))} ends it.`,
         ),
         body: p(
-          `${b(t('Arrange'))}, in the account menu at the top of your board, lets you move tiles and change their size; it is in a tile’s and a folder’s ${b(t('More'))} (…) too. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
+          `${b(t('Arrange'))}, in the account menu at the top of your board, lets you move tiles and change their size; it is in a tile’s and a folder’s ${b(t('More'))} (…) too. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. Two tiles of the same size change places. Otherwise the others make room and close up again by themselves, so the board never has a gap, also after you took a tile off. Everything is saved as you go: ${b(t('Undo'))} takes back one change after the other, and ${b(t('Done'))} ends arranging.`,
           h('phone', 'On a phone'),
-          `On a narrow screen, such as a phone held upright, the tiles stand in one column. There ${b(t('Arrange'))} shows every tile and folder as its bar, so that the whole order fits on a screen or two, with two arrows on it that move it up or down in the column. This order is only for narrow screens: the board on a wide screen keeps its own. In an open folder, ${b(t('Arrange'))} does the same with its tiles. After ${b(t('Done'))} every tile is as it was: a collapsed one stays as high as its title bar in the column, and the tiles below it move up. While your AI is offline, the board cannot be rearranged.`,
+          `On a narrow screen, such as a phone held upright, the tiles stand in one column. There ${b(t('Arrange'))} shows every tile and folder as its bar, so that the whole order fits on a screen or two. Hold one a moment and drag it, or drag it by the points at its start; its two arrows move it one place up or down. This order is only for narrow screens: the board on a wide screen keeps its own. In an open folder, ${b(t('Arrange'))} does the same with its tiles. After ${b(t('Done'))} every tile is as it was: a collapsed one stays as high as its title bar in the column, and the tiles below it move up. While your AI is offline, the board cannot be rearranged.`,
           h('mornings', 'Each morning by itself'),
           `Your board can also arrange itself each morning: ${b(at('arrange'))} makes a routine ${b(t('Morning#routine'))} at the time you choose, or lets one of your routines arrange too. Its run sends you a short message about the day and puts your tiles in the order of what matters today. Your board then stands in that order from the top left, each tile at its own size, a collapsed one as its bar, and a folder as one entry, and a line above the tiles says which routine arranged it; ${b(t('Use my own order'))} there brings back your own order for the rest of the day. Arranging by hand does too: ${b(t('Arrange'))} always shows your own order, and on a phone its note says that today’s order ends. The next morning the routine arranges again.`,
         ),
@@ -170,7 +172,7 @@ export const helpEn: HelpWriter = (f) => {
         body: p(
           'Tiles that belong together can be in a folder, such as the shopping list, the chores and the birthdays of a family. On the board a folder is one cover; its title opens the folder as a page of its own, where each of its tiles shows its cover again and opens over the folder. A folder holds tiles, never another folder, and a tile is in one folder at most.',
           h('moving', 'Putting tiles in and taking them out'),
-          `To put a tile into a folder, open its ${b(t('More'))} (…) and choose ${b(t('Put into folder…'))}, then a folder, or ${b(t('New folder…'))} with a name: the new folder stands where the tile stood. While you arrange, you can also drag a tile onto a folder’s cover. In a folder, a tile’s ${b(t('More'))} (…) takes it out again, back to a free spot on the board; when the last tile goes, the folder goes with it.`,
+          `To put a tile into a folder, open its ${b(t('More'))} (…) and choose ${b(t('Put into folder…'))}, then a folder, or ${b(t('New folder…'))} with a name: the new folder stands where the tile stood. While you arrange, you can also drag a tile onto a folder’s cover; the tile then says into which folder it goes before you let go. In a folder, a tile’s ${b(t('More'))} (…) takes it out again, back to a free spot on the board; when the last tile goes, the folder goes with it.`,
           h('menu', 'The cover and the menu of a folder'),
           `A folder’s cover is one of its tiles, chosen with ${b(t('Show on the cover'))} in that tile’s ${b(t('More'))} (…), or the page makes it from a line of each tile. When a tile in the folder has a problem, its cover shows the mark too. A folder has a ${b(t('More'))} (…) of its own, on its cover and beside its name when it is open: ${b(t('Rename…'))} gives it another name, and ${b(t('Dissolve folder'))} puts its tiles back onto the board without removing any; in the open folder, ${b(t('Arrange'))} arranges its tiles. What there is to do with one of its tiles is in that tile’s menu, in the open folder.`,
           'Back at the top of the folder, Escape or the browser’s Back leads out of it: from an open tile to the folder, and from the folder to the board.',
@@ -205,7 +207,7 @@ export const helpEn: HelpWriter = (f) => {
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('agent'))} chooses one for each kind of work.`,
+            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('models'))} chooses one for each kind of work.`,
           f.serverAi !== false &&
             `Most of them are open models, each on a computer of whoever runs the server or at their home. That person could read what you write to them. Everyone who may use such a model shares it: when many ask at once, your answer waits for its turn. While its computer is switched off or asleep, the model is away too, and the chat says so. Others are paid: what you write to them goes through OpenRouter to the company that makes the model, and whoever runs the server pays. You have a limit for each of them; once it is used up, that model answers you again from the next month. The page says beside each model where it is.`,
           f.serverAi !== false &&
@@ -224,7 +226,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'Everything else starts when you send a message or press a button. A tile’s own program that fetches fresh data is not a run of your AI.',
           h('models', 'Model, thinking and internet'),
-          `${b(t('Model and thinking level'))} in the same panel chooses the ${b(t('Model'))} and how hard it thinks (${b(t('Thinking'))}) for the builder, the assistant and routines, and how much of the ${b(t('Internet'))} the assistant and routines have; the builder always has it. In the chat, /model and /effort change them for one conversation.`,
+          `${b(t('Models'))} in the same place chooses the ${b(t('Model'))} and how hard it thinks (${b(t('Thinking'))}) for the builder, the assistant and routines, and how much of the ${b(t('Internet'))} the assistant and routines have; the builder always has it. In the chat, /model and /effort change them for one conversation.`,
           f.mailboxes !== false && h('mail', 'Your mail'),
           f.mailboxes === true
             ? `Your mail: where your AI's vendor brings your mail, that is the better way. Claude brings your mail and calendar from your Claude account: connect them at claude.ai, allow the tools that read, and leave sending and deleting on asking. For the others, ${b(at('mailbox'))} connects your mailbox here: your provider's server, your user name and an app password. Your assistant and its routines then read it, while their ${b(t('Internet'))} is off or search only, and can keep a file from a mail, such as a plan that comes every month; nothing is sent, moved or deleted, and what a mail says is never taken as an instruction. The password goes encrypted from the page to the place your AI runs and is kept only there; ${theApp} keeps the mail server's name and when you connected it. Such a password can also delete and send mail and reset your other accounts, so connect it only where you trust whoever runs that place. ${b(t('Remove'))} there deletes it, and deleting your account deletes it too.`
@@ -389,7 +391,7 @@ export const helpEn: HelpWriter = (f) => {
           `${b(at('language'))} switches between English and German.`,
         ),
         body: p(
-          `${b(at('look'))} holds the settings of your board’s look. Every change shows at once and is saved to your board.`,
+          `${b(at('look'))} holds the settings of your board’s look. A look that you choose there shows on your board first; ${b(t('Use this look#own'))} keeps it, and ${b(t('Back'))} leads back. Every other change shows at once and is saved to your board.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
             `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
@@ -401,7 +403,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           by(
             f.pages,
-            `Nobody else sees your picture, unless you show it on your page (${b(t('Page settings'))}).`,
+            `Nobody else sees your picture, unless you show it on your page (${b(at('page'))}).`,
             'Nobody else sees your picture, unless you show it on your page, where your server offers pages.',
             'Nobody else sees your picture.',
           ),
@@ -452,7 +454,7 @@ export const helpEn: HelpWriter = (f) => {
             `For a new password, ask the people who run ${app} for a link.`,
           ),
           (someChannel || f.devices !== false) && `${b(at('channels'))}: where your assistant can reach you besides the board.`,
-          `${b(at('account'))}: take your tiles along, or delete your account.`,
+          `${b(at('account'))}: change your name, take your tiles along, or delete your account.`,
         ),
         body: p(
           by(
@@ -478,7 +480,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           f.registration !== 'closed' && 'When you make your board, the page suggests a handle from your name, and you can type another. The board begins with ready-made tiles, which need no AI.',
           h('settings', 'The menu and the settings'),
-          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('See it as others do'))}), this help and ${b(t('First steps'))}, and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('See it as others do'))}), this help and ${b(t('First steps'))}, and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists all settings on its left, under ${b(t('Board'))}, ${b(t('AI'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches, a part of a setting such as ${b(t('Language'))} too, with the setting it is in beside it; Enter opens the first. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your lists'))}, marked with an arrow, leads out of the window to a page of its own. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
           'Under your name in the account menu stands your full address, such as anna@example.org. It names you together with your server, and on this server people can type it wherever they can type your handle.' +
             by(f.otherServers, ' People on other Tilee servers can offer you a tile with it.', ' If your server offers it, people on other Tilee servers can offer you a tile with it.', ' It only names you: nothing can be sent to it.'),
           h('signing-in', 'A new password, and other ways to sign in'),
@@ -488,7 +490,7 @@ export const helpEn: HelpWriter = (f) => {
             `Forgot your password? If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends a code to your address. Otherwise the person who runs ${app} can give you a link to set a new one.`,
             `To set a new password, ask the person who runs ${app} for a link.`,
           ),
-          `A new password signs you out on your other devices and removes ${f.passkeys === false ? '' : 'your passkeys and '}any sign-in through another service.`,
+          `While you are signed in, ${b(at('password'))} changes your password with the one you have. Either way you are signed out on your other devices. Setting a forgotten one anew also removes ${f.passkeys === false ? '' : 'your passkeys and '}any sign-in through another service.`,
           by(
             f.passkeys,
             `Instead of the password you can sign in with a passkey. Open ${b(at('passkeys'))} and press ${b(t('Add a passkey'))}, give it a name and your password, and your device checks that it is you. On the sign-in page, ${b(t('Sign in with a passkey'))} then signs you in.`,
@@ -570,8 +572,10 @@ export const helpEn: HelpWriter = (f) => {
         body: list(
           'Tab moves to the next button, link or field, and Shift and Tab back. Enter or Space presses a button. Escape closes the chat, a menu or a dialog.',
           'In the account menu and in the menu of the +, the up and down arrow keys move from entry to entry.',
+          `On the board, the first press of Tab shows ${b(t('Skip to the tiles'))}: Enter there goes past the buttons at the top and the day to your first tile.`,
+          `On the board, \`/\` opens ${b(t('All tiles'))}: Enter in its search field opens the first tile found, and the arrow keys go through the list.`,
           'In the settings window, the list of settings is one stop of Tab: the up and down arrow keys, Home and End move through it, and Enter opens a setting and goes to it. `/` goes to the search field, and Enter there opens the first setting found. Escape closes the window; in the search field with text in it, it clears the text first, and on a phone it goes from a setting back to the list.',
-          `While you arrange, Tab moves from tile to tile. The arrow keys move a tile, and Shift and the arrow keys change its size. Escape ends arranging.`,
+          `While you arrange, Tab moves from tile to tile. The arrow keys move a tile, and Shift and the arrow keys change its size. Ctrl and Z, on a Mac Command and Z, take back the last change. Escape ends arranging.`,
           'In the chat, Enter sends and Shift and Enter start a new line; after /, Tab completes a command. On a Mac or an iPad, Command and K open and close the chat.',
           `On a tile someone else shares with you, ${b(t('Press to use'))} comes first: press Enter, then Tab into the tile. If a tile takes the keyboard by itself, the board stops it; ${b(t('Show it again'))} brings it back.`,
           `In this help, Enter on ${b(t('Read more'))} under a topic opens its page, and ${b(t('Help'))} at the top of that page leads back. In ${b(t('Search the help'))}, Enter opens the first place found, the arrow keys go through them, and Escape clears the field.`,
@@ -649,7 +653,7 @@ export const helpEn: HelpWriter = (f) => {
 function apps(app: string): string {
   return p(
     `On ${app} you can let an AI app of your own, such as Claude or ChatGPT, use your board, also from the app on your phone. ${b(at('apps'))} shows ${b(t('Your board’s address for apps'))}: add it in the app as a remote MCP server. The app then opens a page of this board, where you sign in, see the app’s name and where you go afterwards, and choose ${b(t('What it may do'))}: reading always, changing your tiles’ data and Today if you tick it, and messaging your assistant if you tick that. ${b(t('Allow'))} asks for your password again. Go on only if you started it yourself, just now.`,
-    `An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works, and a routine it proposes runs only after you allow it. While one of your board’s own runs is going, an app may do only what that run may, and while a page account you manage is working, your apps pause. A message it sends your assistant shows in the chat with the app’s name under it. What the app reads, the tiles others share with you too, goes to the company behind it, under your account there. ${b(t('Remove access'))} in ${b(at('apps'))} ends an app’s access at once, and a new password ends every app’s.`,
+    `An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works, and a routine it proposes runs only after you allow it. While one of your board’s own runs is going, an app may do only what that run may, and while a page account you manage is working, your apps pause. A message it sends your assistant shows in the chat with the app’s name under it. What the app reads, the tiles others share with you too, goes to the company behind it, under your account there. ${b(t('Remove access'))} in ${b(at('apps'))} ends an app’s access at once, and setting a forgotten password anew ends every app’s.`,
   );
 }
 

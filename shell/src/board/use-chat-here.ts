@@ -53,7 +53,7 @@ export function useChatHere({ board, tokens, onHub, tile, folder, titleOf, onFir
     under: tile ? titleOf(tile) : ((folder && nameOf(folder)) ?? undefined),
     onAgents: () => openSettings('agents'),
     onFirstSteps,
-    onInternet: () => openSettings('agent', 'internet'),
+    onInternet: () => openSettings('internet'),
     onShow: about ? showAbout(about) : undefined,
   });
 }

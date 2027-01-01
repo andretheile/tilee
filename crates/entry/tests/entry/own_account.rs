@@ -54,6 +54,23 @@ async fn somebody_chooses_their_time_zone_and_their_language() {
 }
 
 #[tokio::test]
+async fn somebody_is_called_what_they_choose() {
+    let world = World::new().await;
+    let anna = world.browser_of("anna");
+    let named = anna.sets(json!({ "name": "  Anna   Berg " })).await;
+    assert_eq!((named.status, &named.body["user"]["name"]), (200, &json!("Anna Berg")));
+    for name in ["", "anna@example", "Anna (admin)", "\u{202e}anna", &"a".repeat(41)] {
+        assert_eq!(anna.sets(json!({ "name": name, "timezone": "UTC" })).await.code(), "invalid_name", "{name:?}");
+    }
+    assert_eq!(anna.sets(json!({ "name": 42 })).await.code(), "invalid_body");
+    assert_eq!((&anna.sees("/api/me").await["user"]["name"], anna.has_set().await), (&json!("Anna Berg"), [json!(null), json!(null)]));
+    // It is the person's also while they act for a page account.
+    anna.acts_for("choir").await;
+    let acting = anna.sets(json!({ "name": "Anna B." })).await;
+    assert_eq!((&acting.body["actor"]["name"], &acting.body["user"]["handle"]), (&json!("Anna B."), &json!("choir")));
+}
+
+#[tokio::test]
 async fn a_guess_never_takes_the_place_of_a_language_that_somebody_has() {
     let world = World::new().await;
     let anna = world.browser_of("anna");

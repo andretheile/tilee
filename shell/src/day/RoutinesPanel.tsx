@@ -1,6 +1,6 @@
 // The settings' Routines: the person's routines, their runs today, and making or changing one.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { availability, chooseAgent, models, untilText } from '../agents/index.ts';
 import { littleLeft } from '../parts/Hint.tsx';
 import { PlusIcon } from '../parts/icons.tsx';
@@ -24,8 +24,14 @@ import { useSurroundings } from './surroundings.ts';
 /** How many routines a person can have. */
 const ROUTINES_MAX = 20;
 
-/** `onTitle`: the title over the panel while a routine is made or changed; null for the entry's own. */
-export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => void }) {
+interface RoutinesPanelProps {
+  /** The title over the panel while a routine is made or changed; null for the entry's own. */
+  onTitle: (title: string | null) => void;
+  /** What stands above the list, and not above the form. */
+  children: ReactNode;
+}
+
+export function RoutinesPanel({ onTitle, children }: RoutinesPanelProps) {
   const around = useSurroundings();
   const { value: data, error } = useKept(routines);
   const now = useNow(20_000);
@@ -56,6 +62,7 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
       ) : (
         <>
           {data && <Notices data={data} now={now} />}
+          {children}
           {!data ? (
             error ? (
               <p className="share-hint">{errorSentence(error)}</p>

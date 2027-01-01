@@ -19,6 +19,7 @@ use tilee_rules::Language;
 use tilee_rules::addresses::Server;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
+use tilee_rules::own_words;
 use tilee_rules::text::trim;
 
 use crate::me::Me;
@@ -218,6 +219,11 @@ impl Takes for FromOutside {}
 /// The address that a body has.
 pub(crate) fn address_of(typed: &Value) -> Answer<EmailAddress> {
     typed.as_str().and_then(EmailAddress::read).ok_or_else(|| Refusal::invalid("invalid_address", "that is not an e-mail address"))
+}
+
+/// What an account is to be called.
+pub(crate) fn name_in(typed: &str) -> Answer<String> {
+    own_words::account(typed).map_err(|unfit| Refusal::invalid("invalid_name", unfit.to_string()))
 }
 
 /// The handle that somebody means who typed this.
