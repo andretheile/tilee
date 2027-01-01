@@ -212,7 +212,6 @@ impl OwnLinux {
         // Where WSL has Windows' own network, somebody set that up, and both would want the same port.
         let network = said(&mut self.inside(&["wslinfo", "--networking-mode"])).await.unwrap_or_default();
         let leads = if network.trim() == "mirrored" { "no" } else { "yes" };
-        // An empty word would be lost on the way, and one that begins with "-" is the name of a parameter to PowerShell.
         as_administrator(&self.makings.powershell, OPENS, &[&format!("ports:{before}"), &format!("ports:{wanted}"), leads]).await?;
         Ok(tokio::fs::write(self.folder.join("ports"), wanted).await?)
     }

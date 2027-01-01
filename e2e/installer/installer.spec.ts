@@ -235,7 +235,7 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
     home = `${new URL(board.url()).origin}/`;
     expect(home).toMatch(/^http:\/\/\d+\.\d+\.\d+\.\d+:4400\/$/);
     await getsBoard(board);
-    await expect(async () => void inDocker('exec', 'board-ws-mira', 'sh', '-c', 'echo "from before" > ~/note.txt')).toPass(minutes(5));
+    await expect(async () => void inDocker('exec', 'board-ws-mira', 'sh', '-c', 'echo "from before" > /home/note.txt')).toPass(minutes(5));
     closesWindow(before.installer.pid!);
     await before.ended();
   } finally {
@@ -259,7 +259,7 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
     await press(page, 'Overview');
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(2));
     await isThere(board, home);
-    await expect(async () => expect(inDocker('exec', 'board-ws-mira', 'sh', '-c', 'cat ~/note.txt')).toBe('from before\n')).toPass(minutes(5));
+    await expect(async () => expect(inDocker('exec', 'board-ws-mira', 'sh', '-c', 'cat /home/note.txt')).toBe('from before\n')).toPass(minutes(5));
 
     // What is in Docker Desktop goes once somebody says so, and the one that runs now stays.
     await press(page, 'Delete it there');

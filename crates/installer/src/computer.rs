@@ -568,6 +568,7 @@ pub(crate) async fn as_administrator(powershell: &Path, script: &str, args: &[&s
 /// What PowerShell has to run so that Windows asks for an administrator, runs `script` with these arguments and gives
 /// back how it ended.
 fn asks_for_administrator(script: &Path, args: &[&str]) -> String {
+    debug_assert!(args.iter().all(|word| !word.is_empty() && !word.starts_with('-')), "PowerShell loses the one and takes the other for a parameter's name: {args:?}");
     // Each argument in double quotes, as the new process reads them, within PowerShell's single ones.
     let quoted = |word: &str| format!("'\"{}\"'", word.replace('\'', "''"));
     let mut words = vec![

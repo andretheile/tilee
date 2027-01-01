@@ -15,54 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  words:
-    runs-on: windows-2025
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          $source = Get-Content -Raw crates/installer/src/own_linux.rs
-          $script = [regex]::Match($source, '(?s)const OPENS: &str = r#"(.*?)"#;').Groups[1].Value
-          Set-Content "$env:RUNNER_TEMP\script.ps1" $script
-          foreach ($try in @(@('-', '-4400,4401'), @('ports:', 'ports:4400,4401'), @('ports:4400,4401', 'ports:80'), @('ports:80', 'ports:'))) {
-            $log = "$env:RUNNER_TEMP\script.log"; Remove-Item $log -ErrorAction SilentlyContinue
-            $words = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$env:RUNNER_TEMP\script.ps1`" `"$($try[0])`" `"$($try[1])`" `"yes`" `"$log`""
-            $p = Start-Process powershell.exe -ArgumentList $words -Wait -PassThru -NoNewWindow
-            "$try ended with $($p.ExitCode)"
-            if (Test-Path $log) { Get-Content $log | Select-Object -Skip 18 } else { 'no log' }
-            netsh interface portproxy show all
-            Get-NetFirewallRule -Name 'Tilee-Server' -ErrorAction SilentlyContinue | Get-NetFirewallPortFilter | Format-List Protocol, LocalPort
-          }
-
-  program:
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - run: |
-          RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
-          mkdir out
-          cp target/x86_64-pc-windows-msvc/release/tilee-server.exe out/Tilee-Server-Windows.exe
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: program
-          path: out/*
-          retention-days: 1
-
   try:
     name: ${{ matrix.test }}
-    needs: [program]
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +38,8 @@ jobs:
         with:
           name: program
           path: installer
+          run-id: 53187226046
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: images-to-try
