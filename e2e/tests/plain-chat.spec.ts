@@ -272,3 +272,41 @@ test('it is an app of its own for a home screen, and speaks German', async ({ br
   await fitsWidth(page);
   await context.close();
 });
+
+test('whoever waits for the model sees how many people are before them, in the chat of the board too', async ({ world, server, model }, testInfo) => {
+  await Promise.all([createAccount(server, 'uma', 'Uma Example'), createAccount(server, 'vera', 'Vera Example')]);
+  const [umas, veras] = [await world.page('uma'), await world.page('vera', PHONE)];
+  await Promise.all([umas.goto('/chat'), veras.goto('/chat')]);
+  Object.assign(model, { pauseMs: 100, answers: (question: string) => (question === 'Count' ? 'One more. '.repeat(400) : `You said: ${question}`) });
+  await asks(umas, 'Count');
+  await expect(umas.locator('[data-writes]')).toContainText('One more.');
+  await asks(veras, 'Am I next?');
+  await expect(veras.locator('[data-writes]')).toHaveText('One moment, 1 person is before you.');
+
+  // A build asks the model as well, as the agent in a workspace does.
+  const { runner, page } = await world.user('will', { name: 'Will Example' });
+  await runner.reportAgents({ server: { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' } });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  const chat = page.getByRole('complementary', { name: 'Chat' });
+  await chat.getByRole('textbox', { name: 'Message to the builder' }).fill('A list of things to do');
+  await page.keyboard.press('Enter');
+  const run = await runner.waitForTrigger('agent-run');
+  const builds = page.request.post('/api/model/v1/chat/completions', {
+    headers: { authorization: `Bearer ${(run.servedModel as { key: string }).key}` },
+    data: { model: 'org/glimmer:30b', stream: true, messages: [{ role: 'user', content: 'Build it' }] },
+  });
+  const live = chat.locator('.chat-working');
+  await expect(live).toHaveText('One moment, 2 people are before you.');
+  await fitsWidth(veras);
+  await veras.screenshot({ path: testInfo.outputPath('waits-phone.png') });
+  await page.screenshot({ path: testInfo.outputPath('waits-board.png') });
+  // Also where the page is opened only now.
+  await page.reload();
+  await expect(live).toHaveText('One moment, 2 people are before you.');
+
+  await umas.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(answers(veras)).toHaveText(/You said: Am I next/);
+  await expect(live).toHaveText('Server AI is starting…');
+  expect(await (await builds).text()).toContain('Build');
+});

@@ -48,6 +48,9 @@ pub(crate) enum Is<'a> {
         at: usize,
         state: State,
         text: &'a str,
+        /// How many people come before, while it waits for its turn.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<usize>,
     },
     /// Why there is no answer.
     Failed {
@@ -71,7 +74,7 @@ impl Talks {
     pub(crate) fn answers(&self, place: Place, model: String, thinks: bool) {
         let this = self.clone();
         self.0.kit.work.begin(async move {
-            this.tells(&place.person, &place.talk, Is::Writes { at: 0, state: State::Waits, text: "" });
+            this.tells(&place.person, &place.talk, Is::Writes { at: 0, state: State::Waits, text: "", before: None });
             let said = select! {
                 biased;
                 () = place.stopped() => Ok(Some(Ended::Stopped)),
@@ -116,13 +119,18 @@ impl Talks {
                             return Ok(Some(Ended::TooLong));
                         }
                     }
-                    Some(Piece::Thinks) if place.thinks() => self.tells(person, talk, Is::Writes { at: 0, state: State::Thinks, text: "" }),
+                    Some(waits @ (Piece::Waits(_) | Piece::Reads)) => {
+                        let before = if let Piece::Waits(before) = waits { Some(before) } else { None };
+                        place.waits(before);
+                        self.tells(person, talk, Is::Writes { at: 0, state: State::Waits, text: "", before });
+                    }
+                    Some(Piece::Thinks) if place.thinks() => self.tells(person, talk, Is::Writes { at: 0, state: State::Thinks, text: "", before: None }),
                     Some(Piece::Thinks) => {}
                     None => return Ok(spoken.was_too_long().then_some(Ended::TooLong)),
                 },
                 () = sleep_until(tells.unwrap_or_else(Instant::now)), if tells.is_some() => {
                     let text = mem::take(&mut more);
-                    self.tells(person, talk, Is::Writes { at: told, state: State::Writes, text: &text });
+                    self.tells(person, talk, Is::Writes { at: told, state: State::Writes, text: &text, before: None });
                     told += text.encode_utf16().count();
                     tells = None;
                 }

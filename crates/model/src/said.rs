@@ -79,7 +79,7 @@ pub(crate) struct Said {
     pub held: Box<dyn Any + Send>,
 }
 
-type Comes = Pin<Box<dyn Future<Output = Answer<Said>> + Send>>;
+pub(crate) type Comes = Pin<Box<dyn Future<Output = Answer<Said>> + Send>>;
 
 enum Stage {
     Waits(Comes),

@@ -21,9 +21,10 @@ use tilee_kit::{Answer, Everyone, Kit, Refusal, Routes, Sent, Time, Who, bearer}
 use tilee_net::StatusCode;
 use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
 use tilee_rules::text::line;
-use tokio::sync::{Mutex as Place, Notify, OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{Mutex as Place, Notify, mpsc};
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::queue::Places;
 use crate::store::{self, Id};
 use crate::{ModelsChanged, OfferChanged, WITHIN, away, tells};
 
@@ -66,8 +67,6 @@ struct Computer {
     id: Id,
     /// The hash of its token.
     token: String,
-    /// It answers one question at a time.
-    place: Arc<Semaphore>,
     now: Mutex<Now>,
     /// Told when a line may have something to say.
     changed: Notify,
@@ -123,13 +122,18 @@ impl Computers {
         self.of(id)?.now().does.clone()
     }
 
-    /// Has it answer this, once it is done with what it was asked before. The place is free again when what this gives is
-    /// dropped.
-    pub async fn asks(&self, id: Id, body: Vec<u8>) -> Answer<(Told, OwnedSemaphorePermit)> {
-        let computer = self.of(id).ok_or_else(off)?;
-        // Nobody closes it.
-        let place = Arc::clone(&computer.place).acquire_owned().await.map_err(|_| off())?;
-        Ok((computer.asks(body).await?, place))
+    /// How many answers it writes at once.
+    pub fn places(&self, id: Id) -> Places {
+        let beside = match self.does(id) {
+            Some(Does::Serving { beside, .. }) => usize::from(beside),
+            _ => 0,
+        };
+        Places { all: 1, beside }
+    }
+
+    /// Has it answer this, for whoever has a place there.
+    pub async fn asks(&self, id: Id, body: Vec<u8>) -> Answer<Told> {
+        self.of(id).ok_or_else(off)?.asks(body).await
     }
 
     pub fn routes(&self) -> Routes {
@@ -207,7 +211,7 @@ impl Computers {
 
 impl Computer {
     fn new(kit: &Arc<Kit>, id: Id, token: String) -> Arc<Self> {
-        Arc::new(Self { kit: Arc::clone(kit), id, token, place: Arc::new(Semaphore::new(1)), now: Mutex::default(), changed: Notify::new() })
+        Arc::new(Self { kit: Arc::clone(kit), id, token, now: Mutex::default(), changed: Notify::new() })
     }
 
     /// Has it answer this. The answer begins with its first piece.
@@ -311,7 +315,7 @@ impl Computer {
             return Ok(false);
         }
         let (asks, context) = match does {
-            Does::Serving { model, context } => (model.clone(), Some(*context)),
+            Does::Serving { model, context, .. } => (model.clone(), Some(*context)),
             Does::Fetching { model, .. } | Does::Starting { model } | Does::Failing { model, .. } => (model.clone(), None),
         };
         let (kit, id, token) = (Arc::clone(&self.kit), self.id, self.token.clone());

@@ -12,6 +12,8 @@ use tilee_kit::{RunKind, Time};
 use tilee_rules::said::Said;
 use tilee_rules::text::{first_units, units};
 
+use crate::conversation::Conversation;
+
 /// The longest answer that a run gives, in UTF-16 units. Nor does a page get more of what it says on the way.
 pub(crate) const ANSWER: usize = 100_000;
 /// How many lines of what it does are shown.
@@ -32,6 +34,7 @@ struct Table {
 struct One {
     account: Arc<str>,
     kind: RunKind,
+    conversation: Conversation,
     has: Secrets,
     /// The workspace has it.
     sent: bool,
@@ -52,6 +55,9 @@ pub(crate) struct SoFar {
     activity: VecDeque<String>,
     /// Their codes, null where a line has none.
     activity_said: VecDeque<Option<Said>>,
+    /// While it waits for the server's AI: how many other people come before, or none where something else of its account does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<usize>,
 }
 
 /// What a run shows to the hub, as hashes.
@@ -72,21 +78,21 @@ pub(crate) struct Its {
 
 impl Going {
     /// A run goes from now on, and whoever has its token acts for it.
-    pub fn begins(&self, run: Its, has: Secrets, now: Time) {
-        self.goes(run, has, now, false);
+    pub fn begins(&self, run: Its, conversation: Conversation, has: Secrets, now: Time) {
+        self.goes(run, conversation, has, now, false);
     }
 
     /// A run went already when the hub stopped, so its workspace has it. Nothing changes for one that is known.
-    pub fn went_on(&self, run: Its, has: Secrets, now: Time) {
-        self.goes(run, has, now, true);
+    pub fn went_on(&self, run: Its, conversation: Conversation, has: Secrets, now: Time) {
+        self.goes(run, conversation, has, now, true);
     }
 
-    fn goes(&self, Its { account, run, kind }: Its, has: Secrets, now: Time, sent: bool) {
+    fn goes(&self, Its { account, run, kind }: Its, conversation: Conversation, has: Secrets, now: Time, sent: bool) {
         let Table { runs, tokens, model_keys } = &mut *self.table();
         if let Entry::Vacant(place) = runs.entry(run) {
             tokens.insert(has.token.clone(), Arc::clone(place.key()));
             model_keys.extend(has.model_key.clone().map(|(key, _)| (key, Arc::clone(place.key()))));
-            place.insert(One { account, kind, has, sent, heard: sent, last: now, so_far: SoFar::default() });
+            place.insert(One { account, kind, conversation, has, sent, heard: sent, last: now, so_far: SoFar::default() });
         }
     }
 
@@ -135,6 +141,15 @@ impl Going {
     /// The model that a run of the server's AI works with, if it names one.
     pub fn model_of(&self, run: &str) -> Option<String> {
         self.with(run, |one| one.has.model_key.clone())??.1
+    }
+
+    /// So many people come before the run at the server's AI, or it waits no longer. The answer is the conversation that it goes
+    /// in.
+    pub fn waits(&self, run: &str, before: Option<usize>) -> Option<Conversation> {
+        self.with(run, |one| {
+            one.so_far.before = before;
+            one.conversation.clone()
+        })
     }
 
     /// The run goes no longer.
