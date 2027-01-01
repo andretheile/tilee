@@ -629,6 +629,10 @@
   flex: 1 1 240px;
 }
 
+.far-row > .secret-confirm {
+  flex: 1 1 100%;
+}
+
 .far-row .row-meta {
   flex-wrap: wrap;
 }

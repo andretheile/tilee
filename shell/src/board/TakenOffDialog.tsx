@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { linkTo, navigate } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
@@ -67,44 +68,25 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
             {off.map(({ name, title, size }) => (
               <li key={name} data-widget={name}>
                 <span className="taken-off-title">{title}</span>
-                {removing === name ? (
-                  <div className="secret-confirm" role="group" aria-label={t('Remove {title}', { title })}>
-                    <p>{t('Remove {title} for good? Its data is kept for 7 days, and you can bring it back in History.', { title })}</p>
-                    <button
-                      type="button"
-                      className="button button-small button-danger"
-                      autoFocus
-                      disabled={busy !== null}
-                      onClick={() => void run(() => removeTile(name)).then((gone) => gone && setRemoving(null))}
-                    >
+                <span className="taken-off-actions">
+                  {mayRemove && (
+                    <button type="button" className="button button-small" aria-label={t('Remove {title}', { title })} aria-expanded={removing === name} disabled={busy !== null} onClick={() => ask(name)}>
                       {t('Remove')}
                     </button>
-                    <button type="button" className="button button-small" disabled={busy !== null} onClick={() => ask(null)}>
-                      {t('Cancel')}
-                    </button>
-                    {error && (
-                      <p className="form-error" role="alert">
-                        {error}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <span className="taken-off-actions">
-                    {mayRemove && (
-                      <button type="button" className="button button-small" aria-label={t('Remove {title}', { title })} onClick={() => ask(name)}>
-                        {t('Remove')}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="button button-small button-primary"
-                      disabled={!online}
-                      aria-label={`${word}: ${title}`}
-                      onClick={() => put(name, size)}
-                    >
-                      {word}
-                    </button>
-                  </span>
+                  )}
+                  <button type="button" className="button button-small button-primary" disabled={!online || busy !== null} aria-label={`${word}: ${title}`} onClick={() => put(name, size)}>
+                    {word}
+                  </button>
+                </span>
+                {removing === name && (
+                  <AskFirst about={t('Remove {title}', { title })} yes={t('Remove')} busy={busy !== null} onYes={() => void run(() => removeTile(name)).then((gone) => gone && setRemoving(null))} onNo={() => ask(null)}>
+                    {t('Remove {title} for good? Its data is kept for 7 days, and you can bring it back in History.', { title })}
+                  </AskFirst>
+                )}
+                {removing === name && error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
                 )}
               </li>
             ))}

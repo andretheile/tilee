@@ -53,6 +53,13 @@ const TREE = (version, image) => ({
   'scripts/update-workspaces': `${STUB('update-workspaces')}if [ -f "$HOME/kill-on-update" ]; then pkill -KILL -f -- "$(cat "$HOME/kill-on-update")"; sleep 1; exit 1; fi\nexit "$(cat "$HOME/update-exit" 2>/dev/null || echo 0)"\n`,
 });
 
+/** The words of a list in a script, whose line begins with `before`. */
+const listed = (file, before) => {
+  const line = lines(file).find((each) => each.startsWith(before));
+  assert.ok(line, `${file} has no line that begins with ${before}`);
+  return line.slice(before.length).match(/[\w.-]+/g);
+};
+
 /** A machine with an installation, a repository in GitHub's place, GitHub's API and the stand-ins. */
 function world(opts = {}) {
   const stage = opts.stage ?? 'dev';
@@ -738,6 +745,14 @@ exit "$code"
     assert.equal(w.deploy(['run']).code, 0);
     assert.match(w.log(), /the hub could not say/);
     assert.deepEqual(w.ran(), []);
+  });
+});
+
+describe('what an installation keeps for itself', () => {
+  it('is in a copy of the server too, but for what has a copy of its own or is made anew', () => {
+    const kept = listed(DEPLOY, 'read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ');
+    const copied = listed(path.join(HERE, '..', '..', '..', 'scripts', 'copies'), 'KEPT=(');
+    assert.deepEqual(kept, [...copied, 'models', 'workspace-token', 'copies']);
   });
 });
 

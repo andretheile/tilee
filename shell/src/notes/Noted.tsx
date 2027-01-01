@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { Facts } from '../parts/Facts.tsx';
 import { ChatIcon, SearchIcon, TrashIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -281,35 +282,28 @@ function CannotBeShown({ left, more, busy, onRemove }: { left: readonly NoteLeft
   );
 }
 
-/** "Delete all", which asks once more. */
+/** "Delete all", which asks first. */
 function DeleteAll({ busy, onDelete }: { busy: boolean; onDelete: () => void }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <button type="button" className="button button-small button-danger knows-clear" onClick={() => setAsking(true)}>
+  return (
+    <>
+      <button type="button" className="button button-small button-danger knows-clear" aria-expanded={asking} onClick={() => setAsking(true)}>
         {t('Delete all')}
       </button>
-    );
-  }
-  return (
-    <div className="dialog-notice dialog-notice-action" role="group" aria-label={t('Delete all')}>
-      <p>{t('Delete everything it noted? This can’t be undone.')}</p>
-      <span className="knows-done-actions">
-        <button type="button" className="button button-small" autoFocus onClick={() => setAsking(false)}>
-          {t('Keep it')}
-        </button>
-        <button
-          type="button"
-          className="button button-small button-danger"
-          disabled={busy}
-          onClick={() => {
+      {asking && (
+        <AskFirst
+          about={t('Delete all')}
+          yes={t('Delete all')}
+          busy={busy}
+          onYes={() => {
             setAsking(false);
             onDelete();
           }}
+          onNo={() => setAsking(false)}
         >
-          {t('Delete all')}
-        </button>
-      </span>
-    </div>
+          {t('Delete everything it noted? This can’t be undone.')}
+        </AskFirst>
+      )}
+    </>
   );
 }

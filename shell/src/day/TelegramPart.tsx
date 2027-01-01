@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { useAction, type Action } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { WithHint } from '../parts/Hint.tsx';
 import { CheckIcon, ExternalIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { fullTime, useNow } from '../parts/hooks.ts';
@@ -80,20 +81,13 @@ function Paired({ telegram, bot, action: { busy, run }, onUnpaired }: { telegram
       </WithHint>
       <AsksSwitch on={telegram.asks} busy={busy !== null} hint={t('With a button for each answer. The person who asks sees what you press.')} onChange={(asks) => void run(() => setTelegram({ asks }))} />
       <AssistantSwitch on={telegram.assistant} busy={busy !== null} onChange={(assistant) => void run(() => setTelegram({ assistant }))} />
-      {confirm ? (
-        <div className="secret-confirm" role="group" aria-label={t('Unpair Telegram?')}>
-          <span>{t('Unpair? The board forgets the chat and sends nothing there any more. Messages already in Telegram stay there.')}</span>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={unpair}>
-            {busy ? <SpinnerIcon size={12} /> : null} {t('Unpair')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirm(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
-      ) : (
-        <button type="button" className="button button-small button-danger" onClick={() => setConfirm(true)}>
-          <TrashIcon size={12} /> {t('Unpair')}
-        </button>
+      <button type="button" className="button button-small button-danger" aria-expanded={confirm} onClick={() => setConfirm(true)}>
+        <TrashIcon size={12} /> {t('Unpair')}
+      </button>
+      {confirm && (
+        <AskFirst about={t('Unpair Telegram?')} yes={t('Unpair')} busy={busy !== null} onYes={unpair} onNo={() => setConfirm(false)}>
+          {t('Unpair? The board forgets the chat and sends nothing there any more. Messages already in Telegram stay there.')}
+        </AskFirst>
       )}
     </>
   );

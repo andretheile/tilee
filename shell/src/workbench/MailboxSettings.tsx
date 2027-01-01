@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { agentOf, agents } from '../agents/index.ts';
 import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -171,17 +172,17 @@ function Connected({ held: { server, setAt, refused }, ready, onBusy, onReplace,
         <span className="secret-meta" title={fullTime(setAt)}>
           {t('Connected {when}', { when: relativeTime(setAt, now) })}
         </span>
-        {ready && busy === null && !asking && (
+        {ready && (busy === null || removing) && (
           <span className="secret-actions">
-            <button type="button" className="button button-small" onClick={test}>
+            <button type="button" className="button button-small" disabled={removing} onClick={test}>
               {t('Test#mailbox')}
             </button>
             {!refused && (
-              <button type="button" className="button button-small" onClick={onReplace}>
+              <button type="button" className="button button-small" disabled={removing} onClick={onReplace}>
                 {t('Replace')}
               </button>
             )}
-            <button type="button" className="button button-small button-danger" onClick={() => setAsking(true)}>
+            <button type="button" className="button button-small button-danger" aria-expanded={asking} onClick={() => setAsking(true)}>
               <TrashIcon size={12} /> {t('Remove')}
             </button>
           </span>
@@ -199,15 +200,9 @@ function Connected({ held: { server, setAt, refused }, ready, onBusy, onReplace,
         </p>
       )}
       {asking && (
-        <div className="secret-confirm" role="group" aria-label={t('Remove the mailbox?')}>
-          <p>{t('Remove the mailbox? The user name and the password are deleted, and your assistant can no longer read your mail.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={removing} data-waiting={removing && waking ? '' : undefined} onClick={remove}>
-            {removing ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {removing && waking ? waitingWord() : t('Remove')}
-          </button>
-          <button type="button" className="button button-small" disabled={removing} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
+        <AskFirst about={t('Remove the mailbox?')} yes={removing && waking ? waitingWord() : t('Remove')} busy={removing} waits={busy !== null} onYes={remove} onNo={() => setAsking(false)}>
+          {t('Remove the mailbox? The user name and the password are deleted, and your assistant can no longer read your mail.')}
+        </AskFirst>
       )}
       {(error !== null || tested) && (
         <p className={error === null ? 'secret-status' : 'form-error'} role={error === null ? 'status' : 'alert'} data-testid="mailbox-answer">

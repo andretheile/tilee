@@ -346,10 +346,12 @@ test('the New accounts entry on a phone, in the dark, with the keyboard only', a
     const background = await dialog.evaluate((el) => (getComputedStyle(el).backgroundColor.match(/\d+/g) ?? []).slice(0, 3).reduce((sum, v) => sum + Number(v), 0));
     expect(background).toBeLessThan(200);
 
-    // Withdrawing with the keyboard: the question takes the focus, and Enter withdraws.
+    // Withdrawing with the keyboard: the question takes the focus, at the button that keeps it, and the one before it withdraws.
     const row = dialog.locator('.inv', { hasText: 'Cleo from the choir' });
     await row.getByRole('button', { name: 'Withdraw the invitation for Cleo from the choir' }).focus();
     await page.keyboard.press('Enter');
+    await expect(row.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(row.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toHaveCount(0);

@@ -75,6 +75,8 @@ export const sharing = {
   'Decline “{title}”': '„{title}“ ablehnen',
   'Give back': 'Zurückgeben',
   'Give it back': 'Zurückgeben',
+  'Give “{title}” back? You no longer see the tile then, and only {name} can share it with you again.':
+    '„{title}“ zurückgeben? Du siehst die Kachel dann nicht mehr, und nur {name} kann sie wieder mit dir teilen.',
   'Give “{title}” back to {name}': '„{title}“ an {name} zurückgeben',
   'With other servers': 'Mit anderen Servern',
   '{title} to {person}': '{title} an {person}',

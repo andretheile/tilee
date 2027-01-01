@@ -13,7 +13,7 @@ import { widgetRef } from '../shared/index.ts';
 import { answerPeople } from '../tile/index.ts';
 import { askStops, unstopAsks } from './asks.ts';
 import { answers, clearOwnMarks } from './shares.ts';
-import { entryName, settingsPath } from '../words/settings-place.ts';
+import { entryName, peopleLead, settingsPath } from '../words/settings-place.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** Nothing where no tile asked yet and nobody was told not to ask again, unless the page's address asks for it. */
@@ -32,10 +32,7 @@ export function NameInTiles() {
   const title = entryName('people');
   return (
     <section ref={ref} className="sub-section people-settings" aria-labelledby={id}>
-      <WithHint
-        about={title}
-        hint={t('When a tile wants to know the people it is shared with, it asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile saved while it showed your name stays there even if you change your mind.')}
-      >
+      <WithHint about={title} hint={peopleLead()}>
         <h2 id={id} className="sub-heading">
           {title}
         </h2>

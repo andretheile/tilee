@@ -8,13 +8,11 @@ use tilee_kit::Answer;
 use tokio::select;
 use tokio::sync::watch;
 
-use crate::broke_off;
 use crate::offer::Needs;
 use crate::queue::Before;
 use crate::said::{Comes, Said};
+use crate::{BYTES_A_TOKEN, broke_off};
 
-/// A cautious guess at how much text one token is: fewer bytes than of any European language.
-const BYTES_A_TOKEN: usize = 3;
 /// A conversation is a short one as long as it takes no more than this part of what the model reads at once. Beside it there
 /// is room for nearly everything that an agent works with, and a model that has too little for both lets one wait.
 const SHORT: u32 = 6;

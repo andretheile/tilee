@@ -2002,7 +2002,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* Two sentences: its two buttons stand together under them. */
-.chat-tile-confirm p {
+.chat-scope-choice .secret-confirm p {
   flex-basis: 100%;
 }
 

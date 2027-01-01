@@ -3,6 +3,7 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { WithHint } from '../parts/Hint.tsx';
 import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { useUnsaved } from '../parts/settings-foot.tsx';
@@ -131,12 +132,12 @@ export function StoredKey({ name, updatedAt, usedBy, place, ready }: Stored & { 
         <span className="secret-meta" title={t('Set {when}', { when: fullTime(updatedAt) })}>
           {usedBy.length === 0 ? t('Used by no tile') : t('Used by {widgets}', { widgets: joinAnd(usedBy.map(titleOf)) })}
         </span>
-        {ready && mode === 'idle' && (
+        {ready && mode !== 'replace' && (
           <span className="secret-actions">
-            <button type="button" className="button button-small" onClick={() => setMode('replace')}>
+            <button type="button" className="button button-small" disabled={deleting} onClick={() => setMode('replace')}>
               {t('Replace')}
             </button>
-            <button type="button" className="button button-small button-danger" aria-label={t('Delete {name}', { name })} onClick={() => setMode('delete')}>
+            <button type="button" className="button button-small button-danger" aria-label={t('Delete {name}', { name })} aria-expanded={mode === 'delete'} onClick={() => setMode('delete')}>
               <TrashIcon size={12} />
             </button>
           </span>
@@ -151,15 +152,9 @@ export function StoredKey({ name, updatedAt, usedBy, place, ready }: Stored & { 
         </div>
       )}
       {ready && mode === 'delete' && (
-        <div className="secret-confirm" role="group" aria-label={t('Delete {name}?', { name })}>
-          <p>{t('Delete {name}? Scripts that use it no longer get it.', { name })}</p>
-          <button type="button" className="button button-small button-danger" disabled={deleting} data-waiting={deleting && waking ? '' : undefined} onClick={() => void run(remove)}>
-            {deleting ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {deleting && waking ? waitingWord() : t('Delete')}
-          </button>
-          <button type="button" className="button button-small" disabled={deleting} onClick={() => setMode('idle')}>
-            {t('Keep it')}
-          </button>
-        </div>
+        <AskFirst about={t('Delete {name}?', { name })} yes={deleting && waking ? waitingWord() : t('Delete')} busy={deleting} onYes={() => void run(remove)} onNo={() => setMode('idle')}>
+          {t('Delete {name}? Scripts that use it no longer get it.', { name })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">

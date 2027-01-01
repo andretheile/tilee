@@ -33,8 +33,8 @@ use serde_json::Value;
 use tilee_kit::limits::{Open, Opened};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Run, RunKind, Sent, Turns, Who, bearer};
-use tilee_net::{Ask, Net, StatusCode, Url};
-use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
+use tilee_net::{Ask, Failure, Net, StatusCode, Url};
+use tilee_rules::agents::{CONTEXT_LEAST, ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
 use tokio::select;
 use tokio::sync::watch;
@@ -45,8 +45,8 @@ pub use commands::commands;
 use computers::Computers;
 pub use computers::Expected;
 pub use offer::{Offer, OfferChanged, Offers, On, Stands};
-pub use paid::Priced;
 use paid::Provider;
+pub use paid::{Priced, SealedKey};
 use queue::{Asks, Before, Places, Queue};
 use said::{Said, Told};
 pub use spoken::{Conversation, Piece, Speaker, Spoken};
@@ -63,8 +63,8 @@ const REFUSED: usize = 64 * 1024;
 const WHY: usize = 300;
 /// The tokens of a conversation when nobody says how many: what fits a graphics card of 16 GB beside a model.
 const CONTEXT: u64 = 65_536;
-/// An agent is told some 15,000 tokens before anything is asked of it, and needs as much again to work in.
-const CONTEXT_LEAST: u64 = 32_768;
+/// A cautious guess at how much text one token is: fewer bytes than of any European language.
+const BYTES_A_TOKEN: usize = 3;
 /// One answer has a quarter of them, and never more than this.
 const ANSWER_MOST: u32 = 16_384;
 
@@ -225,8 +225,12 @@ impl Models {
         let (answer, held): (Told, Box<dyn std::any::Any + Send>) = match (&offer.on, &offer.needs.paid, &self.0.program) {
             (_, Some(paid), _) => {
                 let turn = self.0.turns.at(&format!("{} {}", offer.id, asks.account).into()).await;
-                let (ask, bill) = self.0.provider.question(offer, paid, &asks.account, body, turn).await?;
-                (Told::Service(self.asks(&self.0.provider.net, ask).await?, Some(Box::new(bill))), Box::new(here))
+                let (ask, mut bill) = self.0.provider.question(offer, paid, &asks.account, body, turn).await?;
+                let asked = self.0.provider.net.ask_configured(ask, WITHIN).await;
+                if asked.as_ref().is_err_and(|failure| !failure.may_have_arrived()) {
+                    bill.is_free();
+                }
+                (Told::Service(asked.map_err(|failure| self.not_there(&failure))?, Some(Box::new(bill))), Box::new(here))
             }
             (On::Computer { .. }, ..) => {
                 let mut ticket = self.queue(offer.id).joins(self.0.computers.places(offer.id), asks, before);
@@ -238,7 +242,8 @@ impl Models {
                 ticket.comes().await;
                 let mut ask = Ask::post(program.at.clone(), "application/json", written(&body)?);
                 ask.headers.extend(program.key.clone().map(|key| (header::AUTHORIZATION, key)));
-                (Told::Service(self.asks(&program.net, ask).await?, None), Box::new((here, ticket)))
+                let asked = program.net.ask_configured(ask, WITHIN).await;
+                (Told::Service(asked.map_err(|failure| self.not_there(&failure))?, None), Box::new((here, ticket)))
             }
             _ => return Err(away()),
         };
@@ -251,11 +256,9 @@ impl Models {
         Arc::clone(queues.entry(id).or_default())
     }
 
-    async fn asks(&self, net: &Net, ask: Ask) -> Answer<tilee_net::Answer> {
-        net.ask_configured(ask, WITHIN).await.map_err(|failure| {
-            self.fails(failure.code());
-            away()
-        })
+    fn not_there(&self, failure: &Failure) -> Refusal {
+        self.fails(failure.code());
+        away()
     }
 
     /// The answer, if it is one.
@@ -293,7 +296,7 @@ impl Program {
         let name = ServedName::try_from(name).map_err(|_| {
             Wrong(format!("MODEL_NAME must be a name of letters, digits and . _ : - with at most two \"/\" in it, as the program at MODEL_URL knows the model; got \"{name}\""))
         })?;
-        let context = env.count("MODEL_CONTEXT", CONTEXT_LEAST, 4_000_000, CONTEXT)?;
+        let context = env.count("MODEL_CONTEXT", CONTEXT_LEAST.into(), 4_000_000, CONTEXT)?;
         let (all, beside) = (env.count("MODEL_AT_ONCE", 1, 1000, 1)?, env.count("MODEL_BESIDE", 0, 1000, 0)?);
         let (Ok(context), Ok(all), Ok(beside)) = (context.try_into(), all.try_into(), beside.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;

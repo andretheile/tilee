@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAction, type Action } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { CheckIcon, ChevronIcon, ExternalIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
@@ -73,26 +74,16 @@ function useEntries(board: BoardResponse, tileChat: TileChat | null, { busy, run
   ].filter((group) => group.length > 0);
 }
 
-/** The question before a tile chat is removed. It takes the focus. */
+/** The question before a tile chat is removed. */
 function Removal({ tileChat, isFolderChat, action: { busy, run }, onKeep }: { tileChat: TileChat; isFolderChat: boolean; action: Action; onKeep: () => void }) {
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => keep.current?.focus(), []);
   const { title, telegramLink, widget } = tileChat;
   return (
-    <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
-      <p>
-        {telegramLink
-          ? t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there.', { title })
-          : t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.', { title })}{' '}
-        {isFolderChat ? t('What it noted about you stays. A new chat of this folder will know it.') : t('What it noted about you stays. A new chat of this tile will know it.')}
-      </p>
-      <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => removeTileChat(widget))}>
-        {t('Remove')}
-      </button>
-      <button ref={keep} type="button" className="button" disabled={busy !== null} onClick={onKeep}>
-        {t('Keep')}
-      </button>
-    </div>
+    <AskFirst about={t('Remove this tile chat?')} yes={t('Remove')} busy={busy !== null} onYes={() => void run(() => removeTileChat(widget))} onNo={onKeep}>
+      {telegramLink
+        ? t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there.', { title })
+        : t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.', { title })}{' '}
+      {isFolderChat ? t('What it noted about you stays. A new chat of this folder will know it.') : t('What it noted about you stays. A new chat of this tile will know it.')}
+    </AskFirst>
   );
 }
 

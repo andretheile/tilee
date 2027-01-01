@@ -455,7 +455,7 @@ test('the gallery has a newer version that came another way: the person is told 
   const server = page.locator('dialog.share-dialog .copy-stage[data-stage="server"]');
   await expect(server).toContainText('Version 1. People here can take it.');
   await server.getByRole('button', { name: 'Withdraw' }).click();
-  await server.getByRole('button', { name: 'Withdraw' }).click();
+  await server.getByRole('group', { name: 'Withdraw it?' }).getByRole('button', { name: 'Withdraw' }).click();
   await server.getByTestId('server-consent').getByRole('checkbox').check();
   await server.getByRole('button', { name: 'Offer it here' }).click();
   await expect(server).toContainText('Version 2. People here can take it.');

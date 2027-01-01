@@ -15,8 +15,8 @@ import { AdvancedLooks } from './AdvancedLooks.tsx';
 import { Background } from './Background.tsx';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
-import { leavesOpen, lookStyle, withLook, withStyle } from './theme-file.ts';
-import { useThemeOnItsWay, type HasLook } from './theme.ts';
+import { leavesOpen, withLook, withStyle } from './theme-file.ts';
+import { useThemeOnItsWay, wears, type HasLook } from './theme.ts';
 import { useDraftLook, type ChangeLook } from './use-draft.ts';
 
 /** `shown`: the size of the letter that stands for the choice, a step of the page's type scale. */
@@ -53,14 +53,14 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
         <h3 className="settings-heading">{t('Choose a look')}</h3>
         <p className="field-hint">{t('You try it on your board first, then decide whether to keep it.')}</p>
         {/* The one that the board has goes back to how it came. */}
-        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (!draft.look && lookStyle(draft) === style ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (wears(draft, { style }) ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
 
       {(looks.length > 0 || onBuilder) && (
         <OwnLooks
           looks={looks}
           theme={draft}
-          onPick={(look) => (draft.look === look.name ? change((now) => withLook(now, look)) : tryOut(look.name))}
+          onPick={(look) => (wears(draft, look) ? change((now) => withLook(now, look)) : tryOut(look.name))}
           onRemove={remove}
           shares={shares}
           onBuilder={onBuilder && (() => onBuilder(t('Make me a look for my board: ')))}

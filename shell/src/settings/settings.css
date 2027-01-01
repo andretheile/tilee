@@ -73,23 +73,11 @@
 }
 
 .settings-search {
-  position: relative;
-  display: block;
   margin: 0 12px 8px;
-}
-
-.settings-search svg {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  color: var(--board-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
 }
 
 .settings-search .input {
   height: 34px;
-  padding-left: 31px;
   font-size: var(--fs-m);
 }
 

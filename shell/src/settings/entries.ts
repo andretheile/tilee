@@ -6,7 +6,7 @@ import { account } from '../entry/index.ts';
 import { fold } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
 import { kept } from '../server/index.ts';
-import { entryName, settingsPlace, type SettingsEntry, type SettingsSpot } from '../words/settings-place.ts';
+import { entryName, peopleLead, settingsPlace, type SettingsEntry, type SettingsSpot } from '../words/settings-place.ts';
 import type { Here } from './offered.ts';
 
 /**
@@ -128,7 +128,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   // Each answer to a tile that knows its people, to change at any time.
   people: {
-    lead: () => t('When a tile wants to know the people it is shared with, it asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile saved while it showed your name stays there even if you change your mind.'),
+    lead: peopleLead,
     words: () => t('privacy shown name question ask stop#search'),
   },
   // The AI models of the server: on which computers, paid ones, and who may use which.

@@ -4,6 +4,7 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { LoadingCards } from '../parts/Skeleton.tsx';
 import { revealNextLook } from '../parts/hooks.ts';
@@ -126,31 +127,33 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
   const renew = () => void run(() => renewLook(look, one.name, theme));
   return (
     <>
-      {asking ? (
-        <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Replace yours?')}>
-          <p>{t('You changed this look. Version {version} replaces yours, and your changes are lost.', { version })}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={renew}>
-            {busy && <SpinnerIcon size={12} />} {t('Replace it')}
-          </button>
-          <button
-            type="button"
-            className="button button-small"
-            disabled={busy !== null}
-            onClick={() => {
-              clear();
-              setAsking(false);
-            }}
-          >
-            {t('Keep mine')}
-          </button>
-        </div>
-      ) : (
-        <p data-name={one.name}>
-          <CheckIcon size={11} /> <span>{t('Your look “{title}” is version {version} of it.', { title: own ? ownLookTitle(own) : one.name, version: formatNumber(one.version) })}</span>
-          <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy !== null} onClick={() => (one.changed ? setAsking(true) : renew())}>
-            {busy && <SpinnerIcon size={12} />} {t('Take version {version}', { version })}
-          </button>
-        </p>
+      <p data-name={one.name}>
+        <CheckIcon size={11} /> <span>{t('Your look “{title}” is version {version} of it.', { title: own ? ownLookTitle(own) : one.name, version: formatNumber(one.version) })}</span>
+        <button
+          type="button"
+          className="button button-small"
+          aria-describedby={titleId}
+          aria-expanded={one.changed ? asking : undefined}
+          disabled={busy !== null}
+          onClick={() => (one.changed ? setAsking(true) : renew())}
+        >
+          {busy && !asking && <SpinnerIcon size={12} />} {t('Take version {version}', { version })}
+        </button>
+      </p>
+      {asking && (
+        <AskFirst
+          about={t('Replace yours?')}
+          yes={t('Replace it')}
+          no={t('Keep mine')}
+          busy={busy !== null}
+          onYes={renew}
+          onNo={() => {
+            clear();
+            setAsking(false);
+          }}
+        >
+          {t('You changed this look. Version {version} replaces yours, and your changes are lost.', { version })}
+        </AskFirst>
       )}
       <Failed>{error}</Failed>
     </>
@@ -169,27 +172,18 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
     <>
       {mine.isRemoved && <p className="gallery-proposal-reason">{t('An administrator took this look out of the gallery. Only you still see it here.')}</p>}
       <div className="gallery-actions">
-        {open === 'withdraw' ? (
-          <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Withdraw “{title}”?', { title: look.title })}>
-            <p>{t('Withdraw “{title}” from the gallery? Anyone who took it keeps theirs, and yours stays on your board.', { title: look.title })}</p>
-            <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void run(() => withdrawLook(look.id))}>
-              {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
-            </button>
-            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setOpen(null)}>
-              {t('Keep it')}
-            </button>
-          </div>
-        ) : (
-          <>
-            <button type="button" className="button" aria-describedby={titleId} onClick={() => setOpen('withdraw')}>
-              {t('Withdraw')}
-            </button>
-            {own && !mine.isRemoved && (
-              <button type="button" className="button" aria-describedby={titleId} onClick={() => setOpen('share')}>
-                {t('Share this look…')}
-              </button>
-            )}
-          </>
+        <button type="button" className="button" aria-describedby={titleId} aria-expanded={open === 'withdraw'} onClick={() => setOpen('withdraw')}>
+          {t('Withdraw')}
+        </button>
+        {own && !mine.isRemoved && (
+          <button type="button" className="button" aria-describedby={titleId} disabled={busy !== null} onClick={() => setOpen('share')}>
+            {t('Share this look…')}
+          </button>
+        )}
+        {open === 'withdraw' && (
+          <AskFirst about={t('Withdraw “{title}”?', { title: look.title })} yes={t('Withdraw')} busy={busy !== null} onYes={() => void run(() => withdrawLook(look.id))} onNo={() => setOpen(null)}>
+            {t('Withdraw “{title}” from the gallery? Anyone who took it keeps theirs, and yours stays on your board.', { title: look.title })}
+          </AskFirst>
         )}
       </div>
       {proposal && (
