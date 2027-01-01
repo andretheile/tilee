@@ -179,7 +179,7 @@ describe('the countdown starter on a board', () => {
       const a = await board.frame('a').evaluate(() => [document.getElementById('count').textContent, document.getElementById('unit').textContent, document.body.classList.contains('today')]);
       assert.deepEqual(a, ['Today!', 'at 06:40', true]);
       const b = await board.frame('b').evaluate(() => [document.getElementById('count').textContent, document.getElementById('unit').textContent, document.getElementById('when').textContent, document.getElementById('edit').textContent]);
-      assert.deepEqual(b, ['3', 'days ago', 'How did it go? Set the next date.', 'Set a date']);
+      assert.deepEqual(b, ['3', 'days ago', 'How did it go? Set the next date.', 'Pick the day']);
     } finally {
       await board.close();
     }

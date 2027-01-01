@@ -2,7 +2,7 @@
   "folders": [
     {"id":"home","name":"Haushalt","icon":"🏡"},
     {"id":"trip","name":"Urlaub am See","icon":"⛵"},
-    {"id":"food","name":"Rezepte","icon":"🥞"}
+    {"id":"food","name":"Rezepte","icon":"🍳"}
   ],
   "notes": [
     {"id":"h1","folder":"home","title":"Heizung","text":"Der Installateur war da und hat die Pumpe getauscht.\n\n- Der Druck soll zwischen **1,5 und 2 bar** bleiben\n- Nachfüllen am Hahn hinter dem Kessel\n\n- [x] Rechnung bezahlen\n- [ ] Nächste Wartung ausmachen","edited":"@hour-70h"},

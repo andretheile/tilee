@@ -6,10 +6,10 @@
   "tags": ["notes", "notebook", "learning", "study", "school", "markdown", "shared"],
   "en": {
     "title": "Notebook",
-    "description": "Your notes, in a folder for each subject and linked with [[links]], with a graph of how they hang together. The graph also shows what your assistant has noted, to you alone. Ask it for a summary, study questions or to-dos of a subject, and it names the note behind each point. Brings in Markdown files or a small Obsidian vault as a copy."
+    "description": "Your notes by subject. Link one to another by writing its name in [[double brackets]], and see all of them as a map. Ask your assistant for a summary or for questions to study with, and it says which note each point is from. You can bring in Markdown files or a small Obsidian vault."
   },
   "de": {
     "title": "Notizbuch",
-    "description": "Deine Notizen, nach Themen geordnet und mit [[Links]] verbunden, und ein Graph, der zeigt, wie sie zusammenhängen. Er zeigt auch, was dein Assistent sich notiert hat, aber nur dir. Bitte ihn um Zusammenfassung, Lernfragen oder Aufgaben zu einem Thema: Er nennt zu jedem Punkt die Notiz. Markdown-Dateien oder ein kleiner Obsidian-Vault kommen als Kopie herein."
+    "description": "Deine Notizen nach Themen. Verbinde sie, indem du den Namen einer anderen in [[doppelte Klammern]] schreibst, und sieh alle als Karte. Bitte deinen Assistenten um eine Zusammenfassung oder um Fragen zum Lernen, und er sagt, aus welcher Notiz jeder Punkt kommt. Markdown-Dateien oder einen kleinen Obsidian-Vault kannst du mitbringen."
   }
 }

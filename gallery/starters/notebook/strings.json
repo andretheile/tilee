@@ -7,8 +7,7 @@
     "notes1": "1 note",
     "notesN": "{n} notes",
     "more": "+ {n} more",
-    "emptyTitle": "An empty notebook",
-    "emptyText": "Open it to add your first subject.",
+    "emptyTitle": "What do you want to find again later?",
     "emptyRead": "Notes show up here.",
     "welcome": "Start your notebook",
     "welcomeText": "Make a folder for each subject, write notes in it, and let the assistant sum them up.",
@@ -92,7 +91,8 @@
     "tagged": "Search {t}",
     "makeNote": "Create this note",
     "lastNote": "{f}, {when}",
-    "general": "Notes"
+    "general": "Notes",
+    "emptyStart": "Add a subject"
   },
   "de": {
     "search": "Notizen durchsuchen",
@@ -102,8 +102,7 @@
     "notes1": "1 Notiz",
     "notesN": "{n} Notizen",
     "more": "+ {n} weitere",
-    "emptyTitle": "Ein leeres Notizbuch",
-    "emptyText": "Öffne es und leg dein erstes Thema an.",
+    "emptyTitle": "Was willst du später wiederfinden?",
     "emptyRead": "Hier erscheinen Notizen.",
     "welcome": "Fang dein Notizbuch an",
     "welcomeText": "Leg für jedes Thema einen Ordner an, schreib Notizen hinein und lass sie vom Assistenten zusammenfassen.",
@@ -187,6 +186,7 @@
     "tagged": "{t} suchen",
     "makeNote": "Diese Notiz anlegen",
     "lastNote": "{f}, {when}",
-    "general": "Notizen"
+    "general": "Notizen",
+    "emptyStart": "Thema anlegen"
   }
 }

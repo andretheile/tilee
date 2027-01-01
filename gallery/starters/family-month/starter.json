@@ -7,10 +7,10 @@
   "people": true,
   "en": {
     "title": "Family month",
-    "description": "Who brings the child to nursery and who collects, for the whole month. Worked out from shift plans and working hours. Read a month's shifts from an Excel file: it is read on your device, and only the row you pick is kept. Shows days nobody can cover, room for sport on the way and good days for baking."
+    "description": "Who takes the child to nursery and who collects, for the whole month. You enter working hours and shifts, and the tile shows the days when nobody can. It can read the shifts from an Excel file: that happens on your device, and only the row you pick is kept. It also finds room for sport on the way and good days for baking."
   },
   "de": {
     "title": "Familienmonat",
-    "description": "Wer das Kind in die Kita bringt und wer es holt, für den ganzen Monat. Berechnet aus Schichtplänen und Arbeitszeiten. Liest die Schichten eines Monats aus einer Excel-Datei: auf deinem Gerät, und nur die gewählte Zeile bleibt. Zeigt Tage, an denen niemand kann, Platz für Sport auf dem Weg und gute Tage zum Backen."
+    "description": "Wer das Kind in die Kita bringt und wer es holt, für den ganzen Monat. Du trägst Arbeitszeiten und Schichten ein, und die Kachel zeigt die Tage, an denen niemand kann. Die Schichten liest sie auch aus einer Excel-Datei: Das passiert auf deinem Gerät, und nur die Zeile, die du wählst, bleibt. Sie findet auch Platz für Sport auf dem Weg und gute Tage zum Backen."
   }
 }

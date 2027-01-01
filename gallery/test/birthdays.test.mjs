@@ -70,8 +70,8 @@ describe('the birthdays starter on a board', () => {
       }));
       assert.equal(view.today, true);
       assert.deepEqual(view.hero, ['Maya', 'Birthday today', 'turns 30 Bring cake']);
-      assert.deepEqual(view.week, [['Nov29', 'Samturns 34', 'in 2 days'], ['Dec3', 'Grandma Roseturns 85 Ring her, she loves a card', 'in 6 days']]);
-      assert.deepEqual(view.later, ['Dad', 'Ellie', 'Leo (godson)', 'Mrs Okafor', 'Uncle Frank']);
+      assert.deepEqual(view.week, [['Nov29', 'Samturns 34', 'in 2 days'], ['Dec3', 'Grandmaturns 85 Ring her, she loves a card', 'in 6 days']]);
+      assert.deepEqual(view.later, ['Emil', 'Alex', 'Kim', 'Mrs Okafor']);
       assert.equal(view.noYear, 'Next door, flowers', 'no age without a year');
       assert.deepEqual(await board.problems(), []);
     } finally {
@@ -87,7 +87,7 @@ describe('the birthdays starter on a board', () => {
     const cover = board.locator('cover');
     try {
       assert.equal(await cover.locator('#hero-name').textContent(), 'Maya');
-      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam', 'Grandma Rose', 'Dad']);
+      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam', 'Grandma', 'Emil']);
       assert.equal(await cover.locator('#lists').isVisible(), false);
       assert.equal(await cover.getByRole('button', { name: 'Add a birthday' }).isVisible(), false);
       assert.equal(await cover.locator('#hero-open').isDisabled(), true);
@@ -101,7 +101,7 @@ describe('the birthdays starter on a board', () => {
       await open.getByLabel('Name').fill('Noor');
       await open.getByLabel('Birthday', { exact: true }).fill('1990-11-28');
       await open.getByRole('button', { name: 'Save' }).click();
-      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor","Sam","Grandma Rose"]', { message: 'the cover follows' });
+      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor","Sam","Grandma"]', { message: 'the cover follows' });
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

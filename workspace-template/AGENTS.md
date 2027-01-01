@@ -118,13 +118,13 @@ Every widget gets a base under its own styles, which always win. Use the classes
 | Classes | `t-figure t-lead t-row t-check t-meter t-now t-chip t-warn t-urgent t-muted t-label t-button t-primary t-field t-empty t-fade t-cover t-detail` |
 
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
-- Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
+- Shadows: `var(--board-shadow)` on raised parts, `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
 - Adapt to tiles from 200x88 px (300x32 as a folder's cover line) to the board's width, and to a phone (356 px wide, as high as its content, `t-fill` on `<body>` for one that must fill; opened 390x714, check 390x390 too; a finger), never sideways. Read `manual/phone.md` before a chart, a list or a form.
-- Lead with the main number (`t-figure`) or line (`t-lead`); short labels, no "·" between words; one accent.
+- Lead with what it'd say aloud (`t-lead`), or the number it is for (`t-figure`); short labels, no "·"; one accent.
 - At rest a tile is a cover: that lead, as many items as fit, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`. Read `manual/cover.md` before you write or reshape a widget's page: sizes, classes, `board.fitRows`.
 - Read `manual/deep.md` before you build a tile with several areas (plan, stock): it has a menu, tabs and windows.
-- Empty: `is-empty` on `<body>` and a `t-empty` naming the first step, that your page hides once filled. One the person fills invites while its data is `null` and sets `is-empty` once emptied (`data !== null && <nothing>`); others set it while `null`. Missing fields never throw.
+- Empty: `is-empty` on `<body>` and a `t-empty` your page hides once filled. One the person fills asks over its blank form (`t-blank`) while its data is `null` and sets `is-empty` once emptied (`data !== null && <nothing>`); others set it while `null`. Missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
 - Charts: inline SVG in the variables' colours (see `examples/weather`) or a library from a CDN below; label only values that matter.
 

@@ -30,15 +30,16 @@
     "loadingText": "The first ones appear in a moment.",
     "noneTitle": "No photos in the album yet",
     "noneText": "New ones appear here within half an hour.",
-    "emptyTitle": "No album yet",
-    "emptyText": "Connect an iCloud shared album with “Connect an album” at the top of the tile. To get its link on your iPhone:",
+    "emptyTitle": "Which photos do you want to see every day?",
+    "emptyText": "“Connect an album” at the top of the tile asks for the link of an iCloud shared album.",
     "emptyReadOnly": "Nothing to show yet.",
     "helpNewName": "iOS 27:",
     "helpNew": "make a shared album in Photos, choose “Anyone with the Link” under Sharing Options, and copy the link. Whoever has it can also find out your name, your email address at Apple and where the photos were taken.",
     "helpOldName": "iOS 26 and earlier:",
     "helpOld": "open the shared album’s details, switch on “Public Website”, and copy the link.",
     "helpWhoName": "Who sees the photos:",
-    "helpWho": "whoever has the link sees the whole album, and whoever sees this tile sees the photos in it. So take an album made for this."
+    "helpWho": "whoever has the link sees the whole album, and whoever sees this tile sees the photos in it. So take an album made for this.",
+    "emptyWhere": "To get that link on your iPhone:"
   },
   "de": {
     "photos": "Fotos",
@@ -71,14 +72,15 @@
     "loadingText": "Die ersten erscheinen gleich.",
     "noneTitle": "Noch keine Fotos im Album",
     "noneText": "Neue erscheinen hier innerhalb einer halben Stunde.",
-    "emptyTitle": "Noch kein Album",
-    "emptyText": "Verbinde ein geteiltes iCloud-Album mit „Album verbinden“ oben an der Kachel. So kommst du auf dem iPhone an seinen Link:",
+    "emptyTitle": "Welche Fotos willst du jeden Tag sehen?",
+    "emptyText": "„Album verbinden“ oben an der Kachel fragt nach dem Link eines geteilten iCloud-Albums.",
     "emptyReadOnly": "Noch nichts zu zeigen.",
     "helpNewName": "iOS 27:",
     "helpNew": "Leg in Fotos ein geteiltes Album an, wähl in den Freigabeoptionen „Jeder mit dem Link“ und kopier den Link. Wer ihn hat, kann auch deinen Namen, deine E-Mail-Adresse bei Apple und die Aufnahmeorte der Fotos herausfinden.",
     "helpOldName": "iOS 26 und früher:",
     "helpOld": "Öffne die Details des geteilten Albums, schalte „Öffentliche Website“ ein und kopier den Link.",
     "helpWhoName": "Wer die Fotos sieht:",
-    "helpWho": "Wer den Link hat, sieht das ganze Album, und wer diese Kachel sieht, sieht die Fotos darin. Nimm also ein Album, das dafür gemacht ist."
+    "helpWho": "Wer den Link hat, sieht das ganze Album, und wer diese Kachel sieht, sieht die Fotos darin. Nimm also ein Album, das dafür gemacht ist.",
+    "emptyWhere": "So kommst du auf dem iPhone an den Link:"
   }
 }

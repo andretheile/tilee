@@ -53,6 +53,8 @@
   .tiny { display: none; flex: none; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 
   .empty { flex: 1; min-height: 0; overflow-y: auto; }
+  .t-blank .hour { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; padding: 8px 0; border-top: 1px solid var(--board-border); font-size: var(--t-s); }
+  .t-blank .hour:first-child { border-top: 0; }
   .help { margin: 6px 0 0; padding-left: 18px; font-size: var(--t-s); color: var(--board-muted); display: grid; gap: 3px; text-align: left; }
   .help strong { color: var(--board-fg); font-weight: 600; }
 
@@ -90,7 +92,7 @@
 </style>
 </head>
 <body>
-<div class="top">
+<div class="top" id="top">
   <h2 class="today t-lead" id="today"></h2>
   <button class="manage t-detail" id="manage" type="button" aria-label="{{t.calendars}}" title="{{t.calendars}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
 </div>
@@ -100,8 +102,14 @@
 <div class="agenda t-fade t-detail" id="agenda"></div>
 <p class="tiny" id="tiny"></p>
 <div class="empty t-empty" id="empty" hidden>
-  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="hour">10:00<i style="width: 55%"></i></div>
+    <div class="hour">14:00<i style="width: 40%"></i></div>
+    <div class="hour">18:00<i style="width: 62%"></i></div>
+  </div>
   <span id="empty-text">{{t.emptyText}}</span>
+  <span class="t-detail" id="empty-where">{{t.emptyWhere}}</span>
   <ul class="help t-detail" id="help">
     <li><strong>{{t.helpGoogleName}}</strong> {{t.helpGoogle}}</li>
     <li><strong>{{t.helpOutlookName}}</strong> {{t.helpOutlook}}</li>
@@ -304,7 +312,9 @@
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', none && board.data !== null);
     $('agenda').hidden = none;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('top').hidden = none;   // then the question leads
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    for (const id of ['empty-text', 'empty-where', 'help']) $(id).hidden = board.readOnly === true;
 
     const sections = [];
     if (!days.has(today)) days.set(today, []);

@@ -6,10 +6,10 @@
   "tags": ["meter", "electricity", "gas", "water", "energy", "chart"],
   "en": {
     "title": "Meter readings",
-    "description": "Electricity, gas and water, from the readings you type in. Use per month against the year before, and a projection for the billing year against your plan, with what you may have to pay or get back."
+    "description": "How much electricity, gas and water you use. Type in what the meter says now and then. You see each month next to the same month last year, and whether you’ll have to pay extra or get money back."
   },
   "de": {
     "title": "Zählerstände",
-    "description": "Strom, Gas und Wasser aus den Ständen, die du einträgst. Verbrauch pro Monat im Vergleich zum Vorjahr und eine Hochrechnung fürs Abrechnungsjahr gegen deinen Abschlag, mit Nachzahlung oder Erstattung."
+    "description": "Wie viel Strom, Gas und Wasser du verbrauchst. Trag ab und zu ein, was auf dem Zähler steht. Du siehst jeden Monat neben dem Vorjahr und ob du nachzahlen musst oder Geld zurückbekommst."
   }
 }
