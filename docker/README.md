@@ -55,10 +55,12 @@ What has a page on the board already, such as open invitations or a paid model f
 | | The file | What it does where there is no Docker |
 |---|---|---|
 | **macOS**, one of the last three versions, 8 GB of memory | `Tilee-Server-Mac.dmg`, for Apple's and Intel's processors | Fetches Docker Desktop from docker.com, checks that Docker, Inc. signed it, and installs it after your yes |
-| **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | The same, and WSL 2, the part of Windows that Docker needs. That takes a restart, after which it goes on by itself |
+| **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | Makes [a small Linux of its own](#on-windows-a-small-linux-of-its-own) with Docker in it. It needs no Docker Desktop. Where WSL 2, the part of Windows for that, is not there yet, the computer restarts once, after which it goes on by itself |
 | **Debian, Ubuntu** and what is made of them | `Tilee-Server-Linux-amd64.deb`, `Tilee-Server-Linux-arm64.deb` | Installs Docker Engine with [Docker's own script](https://get.docker.com), and lets you use Docker |
 
-Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts with the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it. Where it opens its window each time, or does not start by itself, the overview says so, and “Keep it in the background” changes both: from then on it starts when you sign in to the computer, with its window closed. Nothing stops for that. Let the computer not go to sleep, or nobody gets in meanwhile.
+Let the computer not go to sleep, or nobody gets in meanwhile.
+
+Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts when you sign in to the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it. Where your Tilee is in one that opens its window each time, or does not start by itself, the overview says so, and “Keep it in the background” changes both: from then on it starts when you sign in, with its window closed. Nothing stops for that.
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
@@ -66,9 +68,22 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. The tab "AI" does it later, takes another model, or takes it away.
 
-**Taking it away.** "Remove Tilee completely" in the settings deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+**Taking it away.** "Remove Tilee completely" in the settings deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows its small Linux and its own entry in the Start menu. Docker stays where it was for more than Tilee, and so does the computer's entry at Tailscale, which you delete there.
 
-**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's, and `TILEE_SERVER_IMAGE=<image>` another image of the ready server, whose signature is not checked then.
+**Another Docker than Docker's.** On a Mac and on Linux it takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and on Windows one to use instead of a Linux of its own, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's, and `TILEE_SERVER_IMAGE=<image>` another image of the ready server, whose signature is not checked then.
+
+#### On Windows, a small Linux of its own
+
+Docker needs a Linux. On Windows Tilee Server makes one for itself alone: [Alpine](https://alpinelinux.org), as it is published, in WSL 2, with Docker from Alpine's own packages (about 150 MB to fetch). Everything of your Tilee is in there, in one file below `%LOCALAPPDATA%\Tilee Server`. It shows no window, and no other program uses it.
+
+- **It starts with the computer.** A scheduled task of Windows, “Tilee Server”, starts it, and brings it back within five minutes when something stopped it, such as an update of WSL. Where your own account is an administrator's, that is before anybody signs in. For any other account it is when you sign in, as Windows wants your password for the rest.
+- **It keeps itself up to date.** Each time it starts, it fetches what Alpine has corrected. A newer Tilee Server takes it on to a newer Alpine.
+- **Windows asks an administrator** when it is set up, and when other devices are to get in: for the home network, and for the way through your own router. Tilee Server then opens the ports it needs in Windows' firewall and no others, and leads them to the small Linux.
+- **WSL with settings of your own** works too. With `networkingMode=mirrored` in `.wslconfig` Windows leads nothing, and the ports are opened in the firewall that WSL has of its own.
+
+**Out of Docker Desktop.** A Tilee that is in Docker Desktop already stays there until you say otherwise: “Move out of Docker Desktop” in the settings brings everything into a small Linux of its own, with the address, accounts, boards, files and the sign-ins of the agents. That takes some minutes, in which nobody gets in for a while, and room for a second copy on the disk. When something goes wrong, the Tilee in Docker Desktop runs on as before. When all went well, it stays there, stopped, until you press “Delete it there”. After that you can uninstall Docker Desktop, if you use it for nothing else.
+
+**A look inside.** `wsl -d Tilee -u root` opens a shell in it. There `docker ps` says what runs, and `/var/log/tilee-docker.log` what Docker itself writes.
 
 ### Just the chat
 
@@ -344,7 +359,7 @@ iptables -I DOCKER-USER -s "$SUBNET" -d "$SUBNET" -j ACCEPT      # once per work
 
 `-I` inserts at the top, so an `ACCEPT` added after the `DROP` is checked first. The `ACCEPT` rule is one per workspace, with that workspace's own subnet on both sides: with the range on both sides it would let one workspace reach another. The rules are lost on reboot unless you save them (`iptables-save`, or your distribution's firewall service).
 
-On Docker Desktop (a Mac or Windows machine), `host.docker.internal` also reaches the machine's own `127.0.0.1`: do not run workspaces there next to anything sensitive.
+On Docker Desktop, `host.docker.internal` also reaches the machine's own `127.0.0.1`: do not run workspaces there next to anything sensitive.
 
 ### The first account and its workspace
 
@@ -400,7 +415,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `HUB_IMAGE` | The published image the hub runs, with its checksum, for the hub to name to other servers. `scripts/up` sets it itself, whatever `.env` says | set by `scripts/up` |
 | `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
 | `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
-| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant | `127.0.0.1` |
+| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant. `compose.ipv6.yaml` publishes them on every IPv6 address as well, for a home network | `127.0.0.1` |
 | `TRUSTED_PROXIES` | Your own reverse proxy's address, only without a proxy variant (Caddy and Traefik set it themselves): the only address whose `X-Forwarded-For` the hub believes. Never a range that covers a workspace's network | none: believed from nobody |
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 

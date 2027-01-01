@@ -24,6 +24,8 @@ use crate::setup::{VOLUME, event, image, listen, starts_program};
 const WITHOUT_PAGE: Duration = Duration::from_secs(60);
 /// How long until Docker is asked again what is here.
 const PAUSE: Duration = Duration::from_secs(3);
+/// How long one answer of Docker's may take here. One that is being put out can owe it for ever.
+const ANSWER: Duration = Duration::from_secs(60);
 /// So many lines of a log are kept for the page.
 const LINES: usize = 3000;
 
@@ -49,8 +51,8 @@ pub struct Look {
     asked: Mutex<Instant>,
     /// Something was done, so that it may be different now.
     again: Notify,
-    /// The Tilee is gone, and nothing may hold what is left of it.
-    gone: Notify,
+    /// The Tilee is gone, or in another Docker from now on, and nothing may hold what is left of it.
+    gone: watch::Sender<()>,
     logs: Mutex<Option<Log>>,
     written: watch::Sender<()>,
 }
@@ -79,7 +81,7 @@ impl Default for Look {
             begun: false.into(),
             asked: Mutex::new(Instant::now()),
             again: Notify::new(),
-            gone: Notify::new(),
+            gone: watch::channel(()).0,
             logs: Mutex::new(None),
             written: watch::channel(()).0,
         }
@@ -123,11 +125,18 @@ impl Look {
         self.again.notify_one();
     }
 
+    /// Looks at another Docker from now on, in which the Tilee is that was in this one.
+    pub fn follows(&self) {
+        *locked(&self.logs) = None;
+        self.gone.send_replace(());
+        self.looks_again();
+    }
+
     /// Lets go of everything that is part of a Tilee: it is deleted.
     pub fn lets_go(&self) {
         *locked(&self.logs) = None;
         self.knows(|known| (known.has_tilee, known.state, known.cannot_say) = (Some(false), None, false));
-        self.gone.notify_waiters();
+        self.gone.send_replace(());
     }
 
     fn is_wanted(&self) -> bool {
@@ -149,6 +158,8 @@ async fn goes_on(installer: Arc<Installer>) {
     loop {
         let mut pause = PAUSE;
         if look.is_wanted() && look.has_to_see(installer.talk.is_running()) {
+            // From here on, so that none is missed while Docker is still asked.
+            let gone = look.gone.subscribe();
             let found = installer.computer.docker().await;
             let name = match &found {
                 Found::Nothing => "nothing",
@@ -157,7 +168,7 @@ async fn goes_on(installer: Arc<Installer>) {
                 Found::Ready(_) => "ready",
             };
             let has_tilee = match &found {
-                Found::Ready(docker) => docker.has_tilee().await,
+                Found::Ready(docker) => tokio::time::timeout(ANSWER, docker.has_tilee()).await.ok().flatten(),
                 Found::Nothing => Some(false),
                 Found::Stopped(_) | Found::NotAllowed(_) => None,
             };
@@ -173,7 +184,7 @@ async fn goes_on(installer: Arc<Installer>) {
                 (pause, silent) = (PAUSE * 5, 0);
             }
             if let (Found::Ready(docker), Some(true)) = (&found, has_tilee) {
-                match listens(&installer, docker).await {
+                match listens(&installer, docker, gone).await {
                     // Three times is no accident.
                     Heard::Nothing => silent += 1,
                     Heard::Refusal => silent = 3,
@@ -198,10 +209,11 @@ enum Heard {
     State,
 }
 
-/// Hears how the server is until that program ends, there is a newer one, or nobody wants to know it any more.
-async fn listens(installer: &Arc<Installer>, docker: &Docker) -> Heard {
+/// Hears how the server is until that program ends, there is a newer one, this Tilee is `gone`, or nobody wants to know it
+/// any more.
+async fn listens(installer: &Arc<Installer>, docker: &Docker, mut gone: watch::Receiver<()>) -> Heard {
     let (look, image) = (&installer.look, image());
-    let before = docker.id_of(&image).await;
+    let Ok(before) = tokio::time::timeout(ANSWER, docker.id_of(&image)).await else { return Heard::Nothing };
     if before.is_none() {
         return if installer.fetches_newest(docker).await.is_ok() { Heard::State } else { Heard::Refusal };
     }
@@ -212,7 +224,7 @@ async fn listens(installer: &Arc<Installer>, docker: &Docker) -> Heard {
         }
         docker.id_of(&image).await
     });
-    let Ok(mut program) = starts_program(installer, docker, "", &["watch"]).await else { return Heard::Nothing };
+    let Ok(Ok(mut program)) = tokio::time::timeout(ANSWER, starts_program(installer, docker, "", &["watch"])).await else { return Heard::Nothing };
     let (Some(output), Some(mut input)) = (program.stdout.take(), program.stdin.take()) else { return Heard::Nothing };
     let (says, mut lines) = mpsc::channel(16);
     listen(output, says);
@@ -256,7 +268,7 @@ async fn listens(installer: &Arc<Installer>, docker: &Docker) -> Heard {
                 }
                 let _ = input.flush().await;
             }
-            () = look.gone.notified() => return heard,
+            _ = gone.changed() => return heard,
             () = tokio::time::sleep(PAUSE) => if !look.is_wanted() {
                 return heard;
             },

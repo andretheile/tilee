@@ -36,11 +36,15 @@
 # has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
 # a small machine of its own and cannot know it; TILEE_PERSON is what the person is called on it, and with
 # TILEE_DOCKER_STARTS=1 Docker starts with the computer already, or that program sees to it. With
-# TILEE_BRINGS_AI=1 that program can make the computer it runs on the server's AI (crates/ai), and does what is asked of it for that. Three commands are for that
-# program alone: watch says how the server is, for as long as somebody listens; own makes the link of whoever set it up
-# and has no account yet; computer [set|remove] is that AI.
+# TILEE_BRINGS_AI=1 that program can make the computer it runs on the server's AI (crates/ai), and does what is asked of it for
+# that. With TILEE_OWN_LINUX=1 Docker is in a small Linux that the program made for Tilee on a Windows, and it opens Windows'
+# ports to that. Six commands are for that program alone: watch says how the server is, for as long as somebody listens; own
+# makes the link of whoever set it up and has no account yet; computer [set|remove] is that AI; and a server moves out of
+# Docker Desktop into such a Linux with move, where it was, arrive, where it goes, and left, which deletes the one before.
 #
 # Every sentence a person sees is here in English and in German.
+#
+# This program moves to Rust (crates/ready), one command after another; watch is there already.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -268,7 +272,7 @@ again() {
     --volume "$SOCKET:/var/run/docker.sock" --volume "$VOLUME:/tilee" --volume "$folder:$folder" ${backup[@]+"${backup[@]}"} \
     --env "TILEE_FOLDER=$folder" --env "TILEE_IMAGE=$image" --env "TILEE_LANGUAGE=$LANGUAGE" --env "TILEE_IMAGES=${TILEE_IMAGES:-}" \
     --env "TILEE_TALK=$TALK" --env "TILEE_ADDRESS=${TILEE_ADDRESS:-}" --env "TILEE_BRINGS_AI=${TILEE_BRINGS_AI:-}" \
-    --env "TILEE_PERSON=${TILEE_PERSON:-}" --env "TILEE_DOCKER_STARTS=${TILEE_DOCKER_STARTS:-}" \
+    --env "TILEE_PERSON=${TILEE_PERSON:-}" --env "TILEE_DOCKER_STARTS=${TILEE_DOCKER_STARTS:-}" --env "TILEE_OWN_LINUX=${TILEE_OWN_LINUX:-}" \
     --env "BOARD_DOCKER_SOCKET=$SOCKET" --env BOARD_HOST_NETWORK=1 --env "TERM=${TERM:-xterm}" \
     ${OFFICIAL_BUILD_REPOSITORY:+--env "OFFICIAL_BUILD_REPOSITORY=$OFFICIAL_BUILD_REPOSITORY"} \
     "$image" "$@"
@@ -327,8 +331,10 @@ newest_image() {
 
 compose() { (cd "$FOLDER" && docker compose "$@"); }
 
-# Docker Desktop: Docker runs in a small machine of its own, whose addresses and ports say nothing.
 on_desktop() { [[ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" == "Docker Desktop" ]]; }
+in_own_linux() { [[ -n "${TILEE_OWN_LINUX:-}" ]]; }
+# Docker runs in a small machine within this one, whose addresses and ports say nothing.
+is_within() { in_own_linux || on_desktop; }
 
 # This machine's address in its own network, or on the internet.
 own_address() {
@@ -336,7 +342,7 @@ own_address() {
     printf '%s\n' "$TILEE_ADDRESS"
     return 0
   fi
-  if on_desktop; then return 0; fi
+  if is_within; then return 0; fi
   ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
 }
 
@@ -353,12 +359,29 @@ addresses_of() { { getent ahostsv4 "$1" 2>/dev/null || true; } | awk '{ print $1
 # Stops when another program has one of these ports.
 need_ports() {
   local port taken=()
-  if on_desktop || container_running "$CADDY"; then return 0; fi
+  if is_within || container_running "$CADDY"; then return 0; fi
   for port in "$@"; do
     [[ -z "$(ss --no-header --listening --tcp --numeric "sport = :$port" 2>/dev/null)" ]] || taken+=("$port")
   done
   [[ ${#taken[@]} -eq 0 ]] || stop "Another program on this machine uses port ${taken[*]}, which Tilee needs for this. Stop that program, or start again and choose another way. A server that already has a web server in front: docker/README.md, \"Behind an existing Traefik\"." \
     "Ein anderes Programm auf diesem Rechner benutzt Port ${taken[*]}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Ein Server, der schon einen Webserver davor hat: docker/README.md, „Behind an existing Traefik“."
+}
+
+# Has the program that made this small Linux let other devices in at the ports of the way that is set up, and at no others.
+# Without that, Windows leads only itself here.
+open_ports() {
+  local ports=""
+  in_own_linux || return 0
+  case "$(way_now)" in
+    home) if [[ "$(url_now)" != http://localhost:* ]]; then ports="4400 4401"; fi ;;
+    name | address)
+      ports="80 443"
+      if [[ "$(tiles_url_now)" == *:8443 ]]; then ports+=" 8443"; fi
+      ;;
+  esac
+  event question kind open text "$ports"
+  IFS= read -r ANSWER || ANSWER=""
+  [[ "$ANSWER" == y ]]
 }
 
 # ---------------------------------------------------------------- the settings
@@ -378,7 +401,7 @@ compose_files() {
   all="$(env_setting COMPOSE_FILE)"
   while IFS= read -r file; do
     case "$file" in
-      "" | compose.yaml | compose.proxy.yaml | compose.one-name.yaml | compose.address.yaml | compose.tailscale.yaml | compose.traefik.yaml | compose.traefik.acme.yaml) ;;
+      "" | compose.yaml | compose.proxy.yaml | compose.one-name.yaml | compose.address.yaml | compose.ipv6.yaml | compose.tailscale.yaml | compose.traefik.yaml | compose.traefik.acme.yaml) ;;
       *) kept="$kept:$file" ;;
     esac
   done < <(tr ':' '\n' <<<"$all")
@@ -616,7 +639,7 @@ write_way() {
     tailscale) set_setting COMPOSE_FILE "$(compose_files :compose.tailscale.yaml)" ;;
     name) set_setting COMPOSE_FILE "$(compose_files ":compose.proxy.yaml$([[ "$TILES" != *:8443 ]] || echo :compose.one-name.yaml)")" ;;
     address) set_setting COMPOSE_FILE "$(compose_files :compose.proxy.yaml:compose.one-name.yaml:compose.address.yaml)" ;;
-    home) set_setting COMPOSE_FILE "$(compose_files "")" ;;
+    home) set_setting COMPOSE_FILE "$(compose_files "$(if in_own_linux && [[ "$NAME" != localhost ]]; then echo :compose.ipv6.yaml; fi)")" ;;
   esac
   if [[ "$WAY" == home ]]; then
     set_setting BOARD_HOST ""
@@ -1038,6 +1061,7 @@ way_back() {
   gap
   mv "$FOLDER/.env.before" "$FOLDER/.env"
   compose down --remove-orphans >>"$LOG" 2>&1 || true
+  open_ports || true
   step "Going back to how it was" "Stelle den alten Zustand wieder her" "$FOLDER/scripts/up" --no-build || true
   exit 1
 }
@@ -1119,6 +1143,11 @@ setup() {
     stop "Docker Compose does not take these settings (see above); one of the compose files you added yourself may not fit this way. Nothing was changed." \
       "Docker Compose nimmt diese Einstellungen nicht an (siehe oben); vielleicht passt eine Compose-Datei, die du selbst ergänzt hast, nicht zu diesem Weg. Nichts wurde geändert."
   fi
+  if ! open_ports; then
+    mv "$FOLDER/.env.before" "$FOLDER/.env"
+    stop "Windows lets no other device in now: nobody said yes to that, or another program of this computer uses the same ports. Start again, and choose another way if it stays so. Nothing was changed." \
+      "Windows lässt jetzt kein anderes Gerät herein: Niemand hat dem zugestimmt, oder ein anderes Programm dieses Rechners benutzt dieselben Ports. Fang noch einmal an, und wähle einen anderen Weg, wenn es so bleibt. Nichts wurde geändert."
+  fi
   if ((again_now)); then
     # Two ways cannot be up at once: the old one goes first, and comes back when the new one does not get there.
     trap way_back EXIT
@@ -1186,7 +1215,7 @@ setup() {
   fi
   tell "You invite your family with $(command_or_menu invite "" "Invite somebody" "Jemanden einladen"), or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself." \
     "Deine Familie lädst du mit $(command_or_menu invite "" "Invite somebody" "Jemanden einladen") ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."
-  if on_desktop; then
+  if is_within; then
     tell "Let this computer not go to sleep, or nobody gets in meanwhile." "Lass diesen Computer nicht in den Ruhezustand gehen, sonst kommt solange niemand herein."
     if [[ -z "${TILEE_DOCKER_STARTS:-}" ]]; then
       tell "And in Docker Desktop, Settings, General, switch on \"Start Docker Desktop when you sign in to your computer\"." \
@@ -1341,11 +1370,14 @@ start_nights() {
     --entrypoint "$FOLDER/scripts/copies" "$TILEE_IMAGE" nightly >/dev/null
 }
 
-# A folder of this computer by the path that Docker has for it: Docker Desktop on Windows has the drives in a folder.
+# Where a Linux within a Windows has its drives, each as a folder.
+DRIVES_OF_DESKTOP=/run/desktop/mnt/host
+DRIVES=/mnt
+# A folder of this computer by the path that Docker has for it.
 path_for_docker() {
   local path="$1"
-  if on_desktop && [[ "$path" =~ ^([A-Za-z]):[\\/](.*)$ ]]; then
-    printf '/run/desktop/mnt/host/%s/%s\n' "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")" "$(tr '\\' '/' <<<"${BASH_REMATCH[2]}")"
+  if [[ "$path" =~ ^([A-Za-z]):[\\/](.*)$ ]] && is_within; then
+    printf '%s/%s/%s\n' "$(if in_own_linux; then echo "$DRIVES"; else echo "$DRIVES_OF_DESKTOP"; fi)" "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")" "$(tr '\\' '/' <<<"${BASH_REMATCH[2]}")"
   else
     printf '%s\n' "$path"
   fi
@@ -1590,6 +1622,89 @@ to_newest() {
   again board-server:latest update
 }
 
+# ---- out of Docker Desktop, into the small Linux that Tilee's own program made
+
+# What each workspace was made with, a line each: its container is made anew where it goes.
+workspaces_as_made() {
+  local names
+  names="$(of_workspaces container | grep '^board-ws-' || true)"
+  [[ -n "$names" ]] || return 0
+  xargs docker container inspect -f "{{index .Config.Labels \"$WORKSPACE_LABEL\"}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{with .HostConfig.PidsLimit}}{{.}}{{else}}-1{{end}}|{{range .Config.Env}}{{\$its := split . \"=\"}}{{if eq (index \$its 0) \"BOARD_ALLOWANCE\"}}{{index \$its 1}}{{end}}{{end}}|{{with index .Config.Labels \"$PROVISIONED_LABEL\"}}{{.}}{{end}}" <<<"$names"
+}
+make_workspaces() {
+  local handle memory nano pids allowance machine managed
+  # As in scripts/update-workspaces, the provisioner makes none of its own beside that.
+  docker pause "$PROVISIONER_CONTAINER" || true
+  while IFS='|' read -r handle memory nano pids allowance machine; do
+    managed=()
+    if [[ -n "$machine" ]]; then managed=(--managed "$machine"); fi
+    if ! BOARD_WS_MEMORY="$memory" BOARD_WS_CPUS="$(awk -v nano="$nano" 'BEGIN { print nano / 1000000000 }')" BOARD_WS_PIDS="$pids" BOARD_WS_ALLOWANCE="${allowance:-8g}" \
+      BOARD_WS_SUBNETS="$(env_setting PROVISION_SUBNETS | grep . || echo 10.84.0.0/16)" "$FOLDER/scripts/add-workspace" "$handle" --no-wait ${managed[@]+"${managed[@]}"} </dev/null; then
+      docker unpause "$PROVISIONER_CONTAINER" || true
+      return 1
+    fi
+  done <"$FOLDER/.workspaces"
+  docker unpause "$PROVISIONER_CONTAINER" || true
+}
+
+# Where it was: it stands still while that program copies its volumes, and goes on here if they do not get there.
+move() {
+  local name images="" volumes
+  alone
+  for name in hub provisioner workspace; do
+    if docker image inspect "board-$name:latest" >/dev/null 2>&1; then images+=" board-$name:latest"; fi
+  done
+  event question kind bring text "${images# }"
+  IFS= read -r ANSWER || ANSWER=""
+  if [[ "$ANSWER" != y ]]; then
+    tell "Your Tilee did not move. It runs where it was." "Dein Tilee ist nicht umgezogen. Es läuft, wo es war."
+    exit 1
+  fi
+  workspaces_as_made >"$FOLDER/.workspaces"
+  step "Stopping it for a moment" "Halte es kurz an" rest || exit 1
+  volumes="$({
+    for name in $OWN_VOLUMES; do if volume_exists "$name"; then echo "$name"; fi; done
+    of_workspaces volume
+    echo "$VOLUME"
+  } | paste -sd ' ' -)"
+  event question kind carry text "$volumes"
+  IFS= read -r ANSWER || ANSWER=""
+  rm -f "$FOLDER/.workspaces"
+  if [[ "$ANSWER" == y ]]; then return 0; fi
+  step "Starting it where it was" "Starte es, wo es war" rise || exit 1
+  tell "Your Tilee did not move. It runs where it was." "Dein Tilee ist nicht umgezogen. Es läuft, wo es war."
+  exit 1
+}
+
+# Where it goes, with its volumes.
+arrive() {
+  alone
+  if [[ -f "$FOLDER/copies/settings" ]]; then sed -i "s#^FOLDER=$DRIVES_OF_DESKTOP/#FOLDER=$DRIVES/#" "$FOLDER/copies/settings"; fi
+  # As write_way has it, and maybe of a release from before that file.
+  if [[ "$(way_now)" == home && "$(url_now)" != http://localhost:* ]]; then
+    cp "$here/../compose.ipv6.yaml" "$FOLDER/"
+    set_setting COMPOSE_FILE "$(compose_files :compose.ipv6.yaml)"
+  fi
+  rm -f "$FOLDER/.stopped"
+  open_ports || exit 1
+  step "Starting it" "Starte es" rise || exit 1
+  step "Starting the workspaces" "Starte die Arbeitsbereiche" make_workspaces || exit 1
+  rm -f "$FOLDER/.workspaces"
+  # What is wrong with the way in now was so before.
+  reachable 300 || true
+}
+
+# Where it was, once nobody needs that any more.
+left() {
+  alone
+  # Stopped, its device at Tailscale is not signed out: the one that moved has the same.
+  if ! step "Deleting it" "Lösche es" delete_stopped; then
+    stop "Some of it is still there. Try it again." "Ein Teil ist noch da. Versuche es noch einmal."
+  fi
+  delete_own_volume
+}
+delete_stopped() { rest && delete_all; }
+
 # ---- locking somebody out, and letting them in again
 
 suspend() {
@@ -1637,7 +1752,7 @@ rest() {
   compose stop
 }
 rise() {
-  "$FOLDER/scripts/up" --no-build
+  "$FOLDER/scripts/up" --no-build || return 1
   # One that slept is woken when somebody comes.
   if [[ -f "$FOLDER/.stopped" ]]; then
     xargs docker start <"$FOLDER/.stopped" || true
@@ -1758,7 +1873,7 @@ change_settings() {
   tell "Saved." "Gespeichert."
 }
 
-# ---- watching it
+# ---- whether it runs
 
 # How the server is: yes, it runs; starting; stopped; or no, when it is there and does not work.
 runs_now() {
@@ -1768,135 +1883,6 @@ runs_now() {
     running* | restarting* | paused*) echo no ;;
     *) echo stopped ;;
   esac
-}
-# Whether somebody gets in: yes, no, or signed-out when Tailscale no longer knows this machine.
-reached_now() {
-  if [[ "$(way_now)" == tailscale ]] && is_signed_out; then echo signed-out; elif answers_here >/dev/null 2>&1; then echo yes; else echo no; fi
-}
-# The accounts as JSON. A hub from before 0.6.16 has them for people alone.
-people_now() {
-  local said line is state all=""
-  said="$(hub_admin users --json 2>/dev/null || true)"
-  if [[ "$said" == \[*\] ]]; then
-    printf '%s' "$said"
-    return
-  fi
-  said="$(hub_admin users 2>/dev/null)" || return 0
-  while IFS= read -r line; do
-    if [[ -z "$line" || "$line" == HANDLE* ]]; then continue; fi
-    is=person state=active
-    if [[ "$line" == *"[page account]"* ]]; then is=page; fi
-    if [[ "$line" == *"[suspended]"* ]]; then state=suspended; fi
-    all+="${all:+,}{\"handle\":$(json "${line%% *}"),\"is\":\"$is\",\"state\":\"$state\"}"
-  done <<<"$said"
-  printf '[%s]' "$all"
-}
-# The models that are there for everybody or for some, as JSON; nothing from a hub that cannot say it.
-models_now() {
-  local said
-  said="$(hub_admin models 2>/dev/null || true)"
-  if [[ "$said" == \[*\] ]]; then printf '%s' "$said"; fi
-}
-# What each workspace does, by the handle, as JSON.
-workspaces_now() {
-  local names name state all=""
-  names="$(of_workspaces container | grep '^board-ws-' || true)"
-  while [[ -n "$names" ]] && read -r name state; do
-    all+="${all:+,}$(json "${name#/board-ws-}"):$(json "$state")"
-  done < <([[ -z "$names" ]] || xargs docker container inspect -f '{{.Name}} {{.State.Status}}' <<<"$names" 2>/dev/null || true)
-  printf '{%s}' "$all"
-}
-settings_now() {
-  local name value all=""
-  for name in $SETTINGS; do
-    value="$(env_setting "$name")"
-    if [[ -n "$value" ]]; then all+="${all:+,}\"$name\":$(json "$value")"; fi
-  done
-  printf '{%s}' "$all"
-}
-# Lines as a list of texts in JSON.
-list_of_lines() {
-  local line all=""
-  while IFS= read -r line; do if [[ -n "$line" ]]; then all+="${all:+,}$(json "$line")"; fi; done
-  printf '[%s]' "$all"
-}
-
-# What is different as soon as something happens here: each container, whether it runs, and whether it says that it is well.
-pulse_now() { docker container ls --all --format '{{.ID}} {{.State}} {{.Status}}' 2>/dev/null | awk '{ print $1, $2, match($0, /\([^)]*\)$/) ? substr($0, RSTART) : "" }'; }
-
-# Says how the server is (State in crates/setup), and again whenever that has changed, until nobody listens any more. A
-# line from there has it look at everything at once. Else that is done twice a minute, or when the pulse is another one: it
-# asks Docker a dozen things, which a small computer would feel for as long as the window is open.
-watch() {
-  local last="" now line code runs spaces before="" pulse felt="" slow=0 aside old newest url picture="" of_url="" people="" models="" ends="" awaits="" disk="" memory="" makes state
-  local -A due=([newest]=0 [reached]=0)
-  if ! is_set_up; then
-    printf '{"type":"state","state":{}}\n'
-    return
-  fi
-  # What can take a minute is looked at beside the rest, and what it said lies there.
-  aside="$(mktemp -d)"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$aside'" EXIT
-  # Waits a moment for a line; false once nobody is there any more.
-  listens() {
-    code=0
-    IFS= read -r -t 5 line || code=$?
-    if ((code == 0)); then slow=0; fi
-    # More than 128 says that nobody wrote anything.
-    ((code == 0 || code > 128))
-  }
-  while :; do
-    pulse="$(pulse_now || true; cat "$aside/newest" "$aside/reached" "$FOLDER/copies/state.json" 2>/dev/null || true)"
-    if ((SECONDS < slow)) && [[ "$pulse" == "$felt" ]]; then
-      listens || return 0
-      continue
-    fi
-    felt="$pulse"
-    runs="$(runs_now)"
-    url="$(url_now)"
-    if [[ "$url" != "$of_url" ]]; then picture="$(qrencode -t SVG -m 2 -o - -- "$url" || true)" of_url="$url"; fi
-    spaces="$(workspaces_now)"
-    # A new account has a new workspace.
-    if ((SECONDS >= slow)) || [[ "$runs $spaces" != "$before" ]]; then
-      slow=$((SECONDS + 30))
-      people="" models="" ends="" awaits=""
-      if [[ "$runs" == yes ]]; then
-        people="$(people_now)" models="$(models_now)" awaits="$(still_to_come)"
-        if [[ "$(way_now)" == tailscale ]]; then ends="$(tunnel_says Self.KeyExpiry | cut -c1-10)"; fi
-      fi
-      # Docker has its data where this volume is.
-      disk="$(df --block-size=1000000000 --output=avail,size "$MOUNTED" | awk 'NR == 2 { printf "{\"free\":%d,\"size\":%d}", $1, $2 }')"
-      memory="$(awk '/^MemTotal:/ { size = $2 } /^MemAvailable:/ { free = $2 } END { printf "{\"free\":%d,\"size\":%d}", int(free / 102400) * 100, size / 1024 }' /proc/meminfo)"
-    fi
-    if ((SECONDS >= due[newest])); then
-      due[newest]=$((SECONDS + 3600))
-      { newest_release >"$aside/newest.new" && mv "$aside/newest.new" "$aside/newest"; } 2>/dev/null &
-    fi
-    if [[ "$runs" != yes ]]; then
-      rm -f "$aside/reached"
-      due[reached]=0
-    elif ((SECONDS >= due[reached])); then
-      # A new name at Tailscale takes its time, and somebody may be waiting for it.
-      due[reached]=$((SECONDS + $([[ "$(cat "$aside/reached" 2>/dev/null)" == yes ]] && echo 300 || echo 60)))
-      { reached_now >"$aside/reached.new" && mv "$aside/reached.new" "$aside/reached"; } 2>/dev/null &
-    fi
-    before="$runs $spaces"
-    old="$(version_of "$FOLDER")"
-    newest="$(newer_of "$(version_of "$RELEASE")" "$(cat "$aside/newest" 2>/dev/null || echo 0)")"
-    if [[ "$(newer_of "$old" "$newest")" == "$old" ]]; then newest=""; fi
-    makes=false
-    if container_running "$PROVISIONER_CONTAINER" && ! container_restarting "$PROVISIONER_CONTAINER"; then makes=true; fi
-    now="{\"version\":$(json "$old"),\"newest\":$(json "$newest"),\"url\":$(json "$url"),\"picture\":$(json "$picture"),\"way\":$(json "$(way_now)")"
-    now+=",\"runs\":\"$runs\",\"makes\":$makes,\"reached\":$(json "$(cat "$aside/reached" 2>/dev/null || true)"),\"ends\":$(json "$ends"),\"awaits\":$(json "$awaits")"
-    now+="${people:+,\"people\":$people},\"workspaces\":$spaces${models:+,\"models\":$models},\"disk\":$disk,\"memory\":$memory"
-    now+=",\"settings\":$(settings_now),\"cannot\":$(cannot_now | list_of_lines),\"copies\":$(copies_now),\"logs\":$({ of_server; of_workspaces container; echo server.log; } | list_of_lines)}"
-    if [[ "$now" != "$last" ]]; then
-      printf '{"type":"state","state":%s}\n' "$now"
-      last="$now"
-    fi
-    listens || return 0
-  done
 }
 
 # ---- deleting it
@@ -1964,15 +1950,26 @@ delete_all() {
   [[ -z "$(of_server; of_workspaces container; of_workspaces volume)" ]]
 }
 
+# This program's folder is the last volume, which goes once nothing uses it: a moment after this has ended.
+delete_own_volume() {
+  docker run --detach --rm --pull never --network none --log-driver none --volume "$BOARD_DOCKER_SOCKET:/var/run/docker.sock" --entrypoint sh "$TILEE_IMAGE" \
+    -c 'n=0; until docker volume rm "$1" || [ "$n" -ge 120 ]; do n=$((n + 1)); sleep 1; done' sh "$VOLUME" >/dev/null
+}
+
 remove() {
-  local people computers way name backup_first="" word what="the boards, files, chats and tiles of everybody" was="die Boards, Dateien, Chats und Kacheln von allen" theirs="their workspaces, " ihre="ihre Arbeitsbereiche "
+  local people computers way name backup_first="" word around="" um="" what="the boards, files, chats and tiles of everybody" was="die Boards, Dateien, Chats und Kacheln von allen" theirs="their workspaces, " ihre="ihre Arbeitsbereiche "
   has_boards || what="the accounts and conversations of everybody" was="die Konten und Unterhaltungen von allen" theirs="" ihre=""
   alone
   way="$(way_now)"
   name="$(url_now)"
   people="$(hub_admin users 2>/dev/null | awk '$1 != "HANDLE" { print $1 }' | paste -sd ',' - | sed 's/,/, /g' || true)"
-  tell "This deletes your Tilee from this machine, for good: the server, $what${people:+ ($people)}, ${theirs}and Tilee's programs. Docker and everything else in it stay as they are$([[ -n "$TALK" ]] && echo ", and so do the backups in your folder \"Tilee Backups\"" || echo ". The backups beside the server go with it")." \
-    "Das löscht dein Tilee von diesem Rechner, für immer: den Server, $was${people:+ ($people)}, ${ihre}und die Programme von Tilee. Docker und alles andere darin bleiben, wie sie sind$([[ -n "$TALK" ]] && echo ", ebenso die Sicherungen in deinem Ordner „Tilee Backups“" || echo ". Die Sicherungen neben dem Server gehen mit")."
+  if in_own_linux; then
+    around="The small Linux that it runs in goes, too" um="Auch das kleine Linux, in dem es läuft, geht mit"
+  else
+    around="Docker and everything else in it stay as they are" um="Docker und alles andere darin bleiben, wie sie sind"
+  fi
+  tell "This deletes your Tilee from this machine, for good: the server, $what${people:+ ($people)}, ${theirs}and Tilee's programs. $around$([[ -n "$TALK" ]] && echo "$(in_own_linux && echo ". What stays are" || echo ", and so do") the backups in your folder \"Tilee Backups\"" || echo ". The backups beside the server go with it")." \
+    "Das löscht dein Tilee von diesem Rechner, für immer: den Server, $was${people:+ ($people)}, ${ihre}und die Programme von Tilee. $um$([[ -n "$TALK" ]] && echo "$(in_own_linux && echo ". Es bleiben" || echo ", ebenso") die Sicherungen in deinem Ordner „Tilee Backups“" || echo ". Die Sicherungen neben dem Server gehen mit")."
   if [[ -n "$TALK" ]]; then
     choose "Back up before that?" "Vorher sichern?" 1 "Back up first" "Erst sichern" "No backup" "Keine Sicherung" "Keep Tilee: nothing is deleted" "Tilee behalten: Nichts wird gelöscht"
     if [[ "$ANSWER" == 1 ]]; then backup_first=1; fi
@@ -2013,9 +2010,7 @@ remove() {
   if ! step "Deleting it" "Lösche es" delete_all; then
     stop "Some of it is still there. Try it again." "Ein Teil ist noch da. Versuche es noch einmal."
   fi
-  # This program's folder is the last volume, which goes once nothing uses it: a moment after this has ended.
-  docker run --detach --rm --pull never --network none --log-driver none --volume "$BOARD_DOCKER_SOCKET:/var/run/docker.sock" --entrypoint sh "$TILEE_IMAGE" \
-    -c 'n=0; until docker volume rm "$1" || [ "$n" -ge 120 ]; do n=$((n + 1)); sleep 1; done' sh "$VOLUME" >/dev/null
+  delete_own_volume
   tell "Your Tilee is deleted." "Dein Tilee ist gelöscht."
   case "$way" in
     tailscale)
@@ -2032,7 +2027,7 @@ remove() {
       "Eine KI kam von $computers. Ihr Programm ist noch dort: tilee-ai remove löscht es, samt Modell."
   fi
   if [[ -n "$TALK" ]]; then
-    tell "If you installed Docker only for this, uninstall it as you do with any other program." "Hast du Docker nur dafür installiert, dann deinstalliere es wie jedes andere Programm."
+    if ! in_own_linux; then tell "If you installed Docker only for this, uninstall it as you do with any other program." "Hast du Docker nur dafür installiert, dann deinstalliere es wie jedes andere Programm."; fi
     event gone
   else
     tell "This program itself goes with: docker image rm $(official_name server)" "Dieses Programm selbst löschst du mit: docker image rm $(official_name server)"
@@ -2119,7 +2114,7 @@ second() {
   fi
   rm -f "$MOUNTED/$probe"
   chmod 700 "$FOLDER"
-  export BOARD_ENV_FILE="$FOLDER/.env"
+  export BOARD_ENV_FILE="$FOLDER/.env" TILEE_RELEASE="$RELEASE"
   if [[ -z "$LANGUAGE" ]]; then LANGUAGE="$(cat "$FOLDER/.language" 2>/dev/null || echo "${TALK:+en}")"; fi
   if [[ "$LANGUAGE" != de && "$LANGUAGE" != en ]]; then
     LANGUAGE=""
@@ -2139,8 +2134,8 @@ second() {
   case "$command" in
     "") if is_set_up; then menu; else setup; fi ;;
     setup) setup ;;
-    watch) watch ;;
-    check | own | invite | password | suspend | unsuspend | ai | backup | copies | update | remove)
+    watch) exec tilee-ready watch ;;
+    check | own | invite | password | suspend | unsuspend | ai | backup | copies | update | remove | move | arrive | left)
       need_set_up
       case "$command" in update | backup) alone ;; esac
       "$command" "$@"

@@ -242,6 +242,24 @@ pub enum Question {
     },
     /// Not for them either: the installer does this with `tilee-ai`.
     Ai(ForAi),
+    /// Nor this, where the server is in the small Linux that the installer made on a Windows (`TILEE_OWN_LINUX`): Windows lets
+    /// other devices in at these ports and at no others. Is answered with `y`, or with nothing when it did not work.
+    Open {
+        #[serde(rename = "text")]
+        ports: String,
+    },
+    /// Nor the next two. The installer copies these images into that Linux, while the server still runs. Is answered with `y`,
+    /// or with nothing when it did not work.
+    Bring {
+        #[serde(rename = "text")]
+        images: String,
+    },
+    /// Then it copies these volumes of the stopped server there, and has it `arrive`. Is answered with `y` once it runs there,
+    /// or with nothing.
+    Carry {
+        #[serde(rename = "text")]
+        volumes: String,
+    },
     /// One of a newer program, which cannot go on with this installer.
     #[serde(other)]
     Unknown,

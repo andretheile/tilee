@@ -86,6 +86,7 @@ module.exports = (name, dir) => {
     if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
     answer('done');
   }
+  if (name === 'add-workspace') answer('', s.faults.includes('add-workspace') ? 1 : 0);
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
     if (args.includes('keep-key')) s.typed = fs.readFileSync(0, 'utf8');
@@ -143,10 +144,12 @@ module.exports = (name, dir) => {
     if (a === 'image' && b === 'inspect') answer(line.includes('image.version') ? s.newest : '[]');
     if (a === 'container' && b === 'inspect') {
       const which = args.at(-1);
+      // What the workspaces were made with, which each have a name after their person here.
+      if (format.includes('.HostConfig.NanoCpus')) answer(args.slice(4).map((one) => `${one.slice('board-ws-'.length)}|2147483648|1500000000|1024|${one.endsWith('ben') ? '' : '4g'}|main`).join('\n'));
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running && !s.stopped, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
       // Several at once, which is how the workspaces are looked at.
       if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
       if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));
@@ -167,7 +170,7 @@ module.exports = (name, dir) => {
       answer('');
     }
     if (a === 'logs') answer(s.log);
-    if (a === 'restart') answer(args[1]);
+    if (a === 'restart' || a === 'pause' || a === 'unpause') answer(args[1]);
     if (a === 'stop' || a === 'start') {
       const names = args.slice(1);
       s.asleep = a === 'stop' ? [...s.asleep, ...names] : s.asleep.filter((one) => !names.includes(one));

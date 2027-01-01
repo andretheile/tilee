@@ -9,12 +9,13 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::json;
 use tilee_setup::{Event, Question};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
-use tokio::process::Child;
+use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
 use crate::ai::Ai;
 use crate::computer::{self, Computer, Docker, Found, Installed, System};
 use crate::official::{self, Unsigned};
+use crate::own_linux::OwnLinux;
 use crate::page::Installer;
 use crate::talk::{Talk, Task};
 
@@ -100,29 +101,21 @@ enum Ended {
 pub async fn round(installer: &Installer, task: &Task) {
     loop {
         let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
-        let is_ready = task.does != "docker"
-            || task.with.is_empty()
-            || said.step("Having Docker start in the background", "Lasse Docker im Hintergrund starten", installer.computer.keeps_docker_in_background()).await.is_some();
-        let docker = if is_ready { docker(&installer.computer, &said).await } else { None };
-        let ended = match docker {
-            Some(_) if task.does == "docker" => {
-                if !task.with.is_empty() {
-                    said.say(
-                        "Docker starts by itself from now on when you sign in to this computer, and its window stays closed.",
-                        "Docker startet ab jetzt von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.",
-                    );
+        let ended = match &*task.does {
+            "docker" => starts_docker(&installer.computer, !task.with.is_empty(), &said).await,
+            "move" => moves(installer, &said).await,
+            "left" => deletes_left(installer, &said).await,
+            _ => match docker(&installer.computer, &said, Wanted::of(task)).await {
+                Some(docker) => {
+                    let had_tilee = docker.has_tilee().await;
+                    let ended = server(installer, &docker, task, &said, had_tilee == Some(true)).await;
+                    if docker.has_tilee().await == Some(true) && !installer.is_kept.swap(true, Ordering::Relaxed) {
+                        stays(&installer.computer, &said, had_tilee != Some(true)).await;
+                    }
+                    ended
                 }
-                Ended::With(0)
-            }
-            Some(docker) => {
-                let had_tilee = docker.has_tilee().await;
-                let ended = server(installer, &docker, task, &said, had_tilee == Some(true)).await;
-                if docker.has_tilee().await == Some(true) && !installer.is_kept.swap(true, Ordering::Relaxed) {
-                    stays(&installer.computer, &said, had_tilee != Some(true)).await;
-                }
-                ended
-            }
-            None => Ended::With(1),
+                None => Ended::With(1),
+            },
         };
         let is_over = match ended {
             Ended::With(code) => {
@@ -142,6 +135,23 @@ pub async fn round(installer: &Installer, task: &Task) {
     }
 }
 
+/// Starts Docker, and where somebody wants that has it do so by itself from now on, without its window.
+async fn starts_docker(computer: &Computer, in_background: bool, said: &Said<'_>) -> Ended {
+    if in_background && said.step("Having Docker start in the background", "Lasse Docker im Hintergrund starten", computer.keeps_docker_in_background()).await.is_none() {
+        return Ended::With(1);
+    }
+    if docker(computer, said, Wanted::Present).await.is_none() {
+        return Ended::With(1);
+    }
+    if in_background {
+        said.say(
+            "Docker starts by itself from now on when you sign in to this computer, and its window stays closed.",
+            "Docker startet ab jetzt von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.",
+        );
+    }
+    Ended::With(0)
+}
+
 /// There is something to look after from now on, so whoever wants to do that has to find this program again.
 async fn stays(computer: &Computer, said: &Said<'_>, is_new: bool) {
     match computer.keeps_program().await {
@@ -159,11 +169,48 @@ async fn stays(computer: &Computer, said: &Said<'_>, is_new: bool) {
     }
 }
 
+/// Which Tilee somebody wants Docker for. Where Docker Desktop is on a Windows that makes a difference: a new one needs
+/// none.
+#[derive(Clone, Copy, PartialEq)]
+enum Wanted {
+    /// The one that is here.
+    Present,
+    /// That one, or a new one where there is none.
+    Any,
+    /// A new one, whatever may be in a Docker Desktop that does not run.
+    New,
+}
+
+impl Wanted {
+    fn of(task: &Task) -> Self {
+        match (&*task.does, task.with.is_empty()) {
+            ("", true) => Self::Any,
+            ("", false) => Self::New,
+            _ => Self::Present,
+        }
+    }
+}
+
 /// Docker, answering; None when it did not get that far, which was said.
-async fn docker(computer: &Computer, said: &Said<'_>) -> Option<Docker> {
+async fn docker(computer: &Computer, said: &Said<'_>, wanted: Wanted) -> Option<Docker> {
     loop {
-        match computer.docker().await {
+        let found = computer.docker().await;
+        if computer.own_linux().is_some_and(|linux| !linux.is_used()) {
+            let is_for_it = match &found {
+                Found::Nothing => true,
+                Found::Ready(docker) if wanted == Wanted::Any => !docker.has_any_tilee().await,
+                _ => wanted == Wanted::New,
+            };
+            if is_for_it {
+                return linux(computer, said, false).await;
+            }
+        }
+        match found {
             Found::Ready(docker) => return Some(docker),
+            Found::Nothing if computer.system == System::Windows => {
+                said.stop("Docker Desktop is not on this computer any more.", "Docker Desktop ist nicht mehr auf diesem Rechner.");
+                return None;
+            }
             Found::Nothing => install(computer, said).await?,
             Found::NotAllowed(_) => {
                 said.say(
@@ -174,14 +221,14 @@ async fn docker(computer: &Computer, said: &Said<'_>) -> Option<Docker> {
                 said.step("Allowing it", "Erlaube es", computer.allow()).await?;
             }
             Found::Stopped(_) if computer.can_start() => {
-                if computer.system != System::Linux {
+                if computer.system != System::Linux && !computer.uses_own_linux() {
                     said.say(
                         "If a window of Docker's own opens meanwhile, close it: you need no account there, and it goes on here.",
                         "Geht zwischendurch ein eigenes Fenster von Docker auf, dann schließe es: Ein Konto brauchst du dort nicht, und weiter geht es hier.",
                     );
                 }
                 let started = said.step("Starting Docker (the first time this takes some minutes)", "Starte Docker (das erste Mal dauert ein paar Minuten)", start(computer)).await;
-                if started.is_none() && !not_started(computer, said).await {
+                if started.is_none() && !not_started(computer, said, computer.uses_own_linux()).await {
                     return None;
                 }
             }
@@ -208,9 +255,59 @@ async fn start(computer: &Computer) -> Result<()> {
     Ok(())
 }
 
+/// Windows: makes the small Linux with Docker in it. It is the one from then on, unless somebody `moves` there, who is to see
+/// first that everything has arrived.
+async fn linux(computer: &Computer, said: &Said<'_>, moves: bool) -> Option<Docker> {
+    let linux = computer.own_linux()?;
+    if !linux.is_prepared().await {
+        if !moves {
+            said.say(
+                "Tilee gets a small Linux of its own on this computer, for which Windows has a place (WSL), and in it Docker, an open-source program. Both keep it apart from everything else here. They are fetched now, from alpinelinux.org (about 150 MB), and start with this computer from then on, without a window. Next, your computer asks whether that is allowed, or for an administrator’s password.",
+                "Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL), und darin Docker, ein quelloffenes Programm. Beides trennt es von allem anderen hier. Es wird jetzt geholt, von alpinelinux.org (etwa 150 MB), und startet dann immer mit diesem Rechner, ohne Fenster. Als Nächstes fragt dein Rechner, ob das erlaubt ist, oder nach dem Passwort eines Administrators.",
+            );
+            said.choose("Set it up?", "Einrichten?", &[("Go on", "Weiter")]).await;
+        }
+        let prepared = said
+            .step(
+                "Preparing Windows (look out for a window of your computer that asks for your leave)",
+                "Bereite Windows vor (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
+                linux.prepares(computer),
+            )
+            .await?;
+        if prepared == Installed::AfterRestart {
+            restarts(
+                computer,
+                said,
+                "Windows is prepared. The computer has to be restarted once, then it goes on here.",
+                "Windows ist vorbereitet. Der Rechner muss einmal neu starten, dann geht es hier weiter.",
+            )
+            .await;
+            return None;
+        }
+    }
+    loop {
+        let makes = async {
+            linux.makes(said.talk).await?;
+            if moves { Ok(()) } else { linux.is_the_one(false).await }
+        };
+        if said.step("Fetching the small Linux, and Docker", "Hole das kleine Linux und Docker", makes).await.is_some()
+            && said.step("Starting Docker", "Starte Docker", linux.starts()).await.is_some()
+        {
+            return Some(linux.docker());
+        }
+        if !not_started(computer, said, true).await {
+            return None;
+        }
+    }
+}
+
 /// Whether to try once more.
-async fn not_started(computer: &Computer, said: &Said<'_>) -> bool {
+async fn not_started(computer: &Computer, said: &Said<'_>, in_own_linux: bool) -> bool {
     let (english, german) = match computer.system {
+        _ if in_own_linux => (
+            "It does not run. Often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
+            "Es läuft nicht. Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
+        ),
         System::Windows => (
             "Docker was started and does not answer. Open Docker Desktop and see what it says there: often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
             "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht: Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
@@ -243,6 +340,15 @@ async fn not_started(computer: &Computer, said: &Said<'_>) -> bool {
     }
 }
 
+/// Windows: what comes next comes after a restart.
+async fn restarts(computer: &Computer, said: &Said<'_>, english: &str, german: &str) {
+    said.say(english, german);
+    let answers = [("Restart now", "Jetzt neu starten"), ("I restart it later, and open this again then", "Ich starte ihn später neu und öffne das hier dann wieder")];
+    if said.choose("Save what is open elsewhere first.", "Speichere erst, was sonst noch offen ist.", &answers).await == 1 {
+        restart(computer, said).await;
+    }
+}
+
 async fn restart(computer: &Computer, said: &Said<'_>) {
     if said.step("Restarting the computer", "Starte den Rechner neu", computer.restart()).await.is_some() {
         said.say("Sign in again afterwards: this page opens by itself.", "Melde dich danach wieder an: Diese Seite öffnet sich von selbst.");
@@ -268,38 +374,19 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
         return Some(());
     }
     let folder = Folder::new()?;
-    let name = match computer.system {
-        System::Mac => "Docker.dmg",
-        System::Windows => "Docker Desktop Installer.exe",
-        System::Linux => "get-docker.sh",
-    };
-    let file = folder.0.join(name);
-    said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
-    let installed = said
-        .step(
-            "Installing Docker (look out for a window of your computer that asks for your leave)",
-            "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
-            computer.install(&file),
-        )
-        .await?;
+    let file = folder.0.join(if computer.system == System::Mac { "Docker.dmg" } else { "get-docker.sh" });
+    said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download()?, &file)).await?;
+    said.step(
+        "Installing Docker (look out for a window of your computer that asks for your leave)",
+        "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
+        computer.install(&file),
+    )
+    .await?;
     // Without it Docker shows its own window, which can be closed.
     if let Ok(Err(why)) = tokio::time::timeout(Duration::from_secs(10), computer.quiets_docker()).await {
         eprintln!("tilee-server: Docker's settings: {why:#}");
     }
-    match installed {
-        Installed::Yes => Some(()),
-        Installed::AfterRestart => {
-            said.say(
-                "Docker is installed. The computer has to be restarted once, then it goes on here.",
-                "Docker ist installiert. Der Rechner muss einmal neu starten, dann geht es hier weiter.",
-            );
-            let answers = [("Restart now", "Jetzt neu starten"), ("I restart it later, and open this again then", "Ich starte ihn später neu und öffne das hier dann wieder")];
-            if said.choose("Save what is open elsewhere first.", "Speichere erst, was sonst noch offen ist.", &answers).await == 1 {
-                restart(computer, said).await;
-            }
-            None
-        }
-    }
+    Some(())
 }
 
 /// A folder that is this person's alone and goes with the work it was made for.
@@ -420,7 +507,9 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
     // Where it does not, the page offers to change that (panels.js), if Docker's settings are there.
     let desktop = computer.desktop_starts().await;
     let starts = format!("TILEE_DOCKER_STARTS={}", on(desktop.is_some() || computer.docker_starts(desktop)));
-    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
+    // The Docker that answers there is in Tilee's own small Linux, to which this program leads Windows' ports.
+    let own_linux = format!("TILEE_OWN_LINUX={}", on(docker.is_in_own_linux()));
+    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts, &own_linux];
     // Never by its name from a registry: this one is here, or it is not the one that was checked.
     let mut args = vec!["run", "--rm", "--interactive", "--pull", "never", "--log-driver", "none", "--volume", &socket];
     args.extend(env.iter().flat_map(|setting| ["--env", setting]));
@@ -430,7 +519,8 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
 }
 
 async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task, said: &Said<'_>) -> Result<Ended> {
-    let words: Vec<&str> = std::iter::once(&task.does).filter(|does| !does.is_empty()).chain(&task.with).map(String::as_str).collect();
+    // What stands behind no command is for this program.
+    let words: Vec<&str> = if task.does.is_empty() { Vec::new() } else { std::iter::once(&task.does).chain(&task.with).map(String::as_str).collect() };
     let mut program = starts_program(installer, docker, if said.german { "de" } else { "en" }, &words).await?;
     // Closed once somebody goes back to the start: the program ends with the question that it waits at, and puts back what it
     // had changed until then.
@@ -465,6 +555,9 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
                 let answer = ai.answer(wanted, said).await;
                 (!said.went_back.load(Ordering::Relaxed)).then_some(answer)
             }
+            Question::Open { ports } => Some(yes(lets_in(&installer.computer, &ports, said).await)),
+            Question::Bring { images } => Some(yes(brings(installer, docker, &images, said).await)),
+            Question::Carry { volumes } => Some(yes(Box::pin(carries(installer, docker, &volumes, said)).await)),
             Question::Unknown => {
                 is_newer = true;
                 None
@@ -482,9 +575,14 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
     }
     let code = program.wait().await?.code().unwrap_or(1);
     if is_gone {
-        // What is left goes once nobody holds it.
-        let images = [image, official::PUBLISHED, "board-server:latest"];
-        let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
+        let clears = async {
+            match installer.computer.own_linux().filter(|_| docker.is_in_own_linux()) {
+                Some(linux) => linux.goes().await,
+                // What is left goes once nobody holds it.
+                None => docker.forgets(&own_images(image)).await,
+            }
+        };
+        let is_done = said.step("Clearing up", "Räume auf", clears).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
     }
     if is_newer {
@@ -495,6 +593,206 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
         return Ok(Ended::With(1));
     }
     Ok(if answers.is_some() { Ended::With(code) } else { Ended::Back })
+}
+
+/// By all of their names, those that only this program uses.
+fn own_images(image: &str) -> [&str; 3] {
+    [image, official::PUBLISHED, "board-server:latest"]
+}
+
+/// An answer to a question that the person never sees.
+fn yes(is_done: bool) -> String {
+    if is_done { "y" } else { "" }.to_owned()
+}
+
+/// Windows: lets the home network in at these ports of the small Linux, and at no others.
+async fn lets_in(computer: &Computer, ports: &str, said: &Said<'_>) -> bool {
+    let Some(linux) = computer.own_linux() else { return true };
+    let ports: Vec<u16> = ports.split_whitespace().filter_map(|port| port.parse().ok()).collect();
+    if linux.has_open(&ports).await {
+        return true;
+    }
+    let (english, german) = if ports.is_empty() {
+        (
+            "Having Windows let nobody else in any more (look out for a window that asks for your leave)",
+            "Lasse Windows niemand anderen mehr herein (achte auf ein Fenster, das um Erlaubnis fragt)",
+        )
+    } else {
+        (
+            "Having Windows let other devices in (look out for a window that asks for your leave)",
+            "Lasse Windows andere Geräte herein (achte auf ein Fenster, das um Erlaubnis fragt)",
+        )
+    };
+    said.step(english, german, linux.opens(&ports)).await.is_some()
+}
+
+// ---- Out of Docker Desktop
+
+/// Moves the Tilee of this computer out of Docker Desktop into a small Linux of its own. Where it was, it stays as it is, and
+/// goes on there when something fails.
+async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
+    let computer = &installer.computer;
+    let Some(linux) = computer.own_linux().filter(|linux| !linux.is_used()) else { return Ended::With(1) };
+    let Some(before) = docker(&computer.before_own_linux(), said, Wanted::Present).await else { return Ended::With(1) };
+    said.say(
+        "Your Tilee gets a small Linux of its own on this computer, for which Windows has a place (WSL). Everything moves there: accounts, boards, files, settings and the address. The Linux starts with this computer, also while nobody is signed in, and shows no window.",
+        "Dein Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL). Alles zieht dorthin um: Konten, Boards, Dateien, Einstellungen und die Adresse. Das Linux startet mit diesem Rechner, auch wenn niemand angemeldet ist, und zeigt kein Fenster.",
+    );
+    said.say(
+        "It takes some minutes, and for a part of them nobody gets in. Your computer asks whether that is allowed. In Docker Desktop everything stays as it is, until you delete it there.",
+        "Das dauert ein paar Minuten, und einen Teil davon kommt niemand herein. Dein Rechner fragt, ob das erlaubt ist. In Docker Desktop bleibt alles, wie es ist, bis du es dort löschst.",
+    );
+    if said.choose("Move it now?", "Jetzt umziehen?", &[("Move it", "Umziehen"), ("Not now", "Jetzt nicht")]).await != 1 {
+        said.say("Nothing was changed.", "Nichts wurde geändert.");
+        return Ended::With(0);
+    }
+    if self::linux(computer, said, true).await.is_none() {
+        return Ended::With(1);
+    }
+    let ended = server(installer, &before, &Task { does: "move".to_owned(), with: Vec::new() }, said, true).await;
+    if !linux.is_used() {
+        let _ = linux.goes().await;
+        return Ended::With(1);
+    }
+    installer.look.follows();
+    said.say(
+        "Your Tilee runs without Docker Desktop now. Look whether everything is there. Then delete what is still in Docker Desktop: the overview has a button for that.",
+        "Dein Tilee läuft jetzt ohne Docker Desktop. Sieh nach, ob alles da ist. Dann lösche, was noch in Docker Desktop liegt: In der Übersicht ist ein Knopf dafür.",
+    );
+    if !installer.is_kept.swap(true, Ordering::Relaxed) {
+        stays(computer, said, false).await;
+    }
+    ended
+}
+
+/// Copies these images to the small Linux, and the one of the ready server itself: nothing is fetched or checked once more.
+async fn brings(installer: &Installer, from: &Docker, images: &str, said: &Said<'_>) -> bool {
+    let Some(linux) = installer.computer.own_linux() else { return false };
+    let image = image();
+    let names: Vec<&str> = ["image", "save", &image].into_iter().chain(images.split_whitespace()).collect();
+    let mut amount = Amount::of(said.talk);
+    let pours = pours(from.command(&names), linux.docker().command(&["image", "load", "--quiet"]), &mut amount);
+    said.step("Copying Tilee's programs", "Kopiere die Programme von Tilee", pours).await.is_some()
+}
+
+/// Copies these volumes of a Tilee that was stopped for it to the small Linux, and has it run there. Whether it does; if not,
+/// nothing of it is left there, before the other one starts again.
+async fn carries(installer: &Installer, from: &Docker, volumes: &str, said: &Said<'_>) -> bool {
+    let computer = &installer.computer;
+    let Some(linux) = computer.own_linux() else { return false };
+    let to = linux.docker();
+    let is_there = async {
+        let mut amount = Amount::of(said.talk);
+        for volume in volumes.split_whitespace() {
+            copies(from, &to, volume, &mut amount).await.with_context(|| volume.to_owned())?;
+        }
+        Ok(())
+    };
+    let runs = said.step("Copying everything to its new place", "Kopiere alles an seinen neuen Ort", is_there).await.is_some()
+        && matches!(speak(installer, &to, &image(), &Task { does: "arrive".to_owned(), with: Vec::new() }, said).await, Ok(Ended::With(0)))
+        && linux.is_the_one(true).await.is_ok();
+    if !runs {
+        let _ = linux.goes().await;
+    }
+    runs
+}
+
+/// Copies a volume with its labels, by which scripts/server knows its own.
+async fn copies(from: &Docker, to: &Docker, volume: &str, amount: &mut Amount<'_>) -> Result<()> {
+    let labels = computer::said(&mut from.command(&["volume", "inspect", "--format", "{{range $name, $value := .Labels}}{{$name}}={{$value}}{{println}}{{end}}", volume])).await?;
+    let labels = labels.lines().filter(|label| !label.trim().is_empty()).flat_map(|label| ["--label", label.trim()]);
+    computer::said(&mut to.command(&["volume", "create"].into_iter().chain(labels).chain([volume]).collect::<Vec<_>>())).await?;
+    let (image, mount) = (image(), format!("type=volume,source={volume},target=/volume"));
+    let tar = |does: &[&'static str]| -> Vec<String> {
+        let contained = ["run", "--rm", "--interactive", "--network", "none", "--log-driver", "none", "--pull", "never", "--mount", &mount, "--entrypoint", "tar", &image];
+        let all = ["--xattrs", "--xattrs-include=*", "--acls", "--numeric-owner", "-C", "/volume", "-f", "-"];
+        contained.iter().chain(does).chain(&all).map(|word| (*word).to_owned()).chain((does[0] == "-c").then(|| ".".to_owned())).collect()
+    };
+    let (packs, unpacks) = (tar(&["-c", "--sparse"]), tar(&["-x", "-p"]));
+    let words = |words: &[String], docker: &Docker| docker.command(&words.iter().map(String::as_str).collect::<Vec<_>>());
+    pours(words(&packs, from), words(&unpacks, to), amount).await
+}
+
+/// How much of something has arrived, which the page shows every 50 MB.
+struct Amount<'a> {
+    talk: &'a Talk,
+    bytes: u64,
+}
+
+impl<'a> Amount<'a> {
+    fn of(talk: &'a Talk) -> Self {
+        Self { talk, bytes: 0 }
+    }
+
+    fn comes(&mut self, bytes: usize) {
+        let (before, now) = (self.bytes, self.bytes + bytes as u64);
+        self.bytes = now;
+        if before / 50_000_000 != now / 50_000_000 {
+            self.talk.tell(json!({ "type": "progress", "text": format!("{} MB", now / 50_000_000 * 50) }));
+        }
+    }
+}
+
+/// Gives what one program writes to another.
+async fn pours(mut from: Command, mut to: Command, amount: &mut Amount<'_>) -> Result<()> {
+    let mut from = from.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut to = to.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+    let (mut written, mut read) = (from.stdout.take().context("its output")?, to.stdin.take().context("its input")?);
+    let flows = async move {
+        let mut piece = vec![0; 1 << 20];
+        loop {
+            let length = written.read(&mut piece).await?;
+            if length == 0 {
+                return read.shutdown().await;
+            }
+            read.write_all(&piece[..length]).await?;
+            amount.comes(length);
+        }
+    };
+    let (flowed, gave, took) = tokio::join!(flows, from.wait_with_output(), to.wait_with_output());
+    for ended in [took?, gave?] {
+        if !ended.status.success() {
+            bail!("{}", computer::last_lines(&ended.stderr));
+        }
+    }
+    Ok(flowed?)
+}
+
+/// Deletes the Tilee in Docker Desktop that moved into the small Linux.
+async fn deletes_left(installer: &Installer, said: &Said<'_>) -> Ended {
+    let computer = &installer.computer;
+    let Some(linux) = computer.own_linux().filter(OwnLinux::has_left_one) else { return Ended::With(1) };
+    let answers = [("Delete it there", "Dort löschen"), ("Keep it", "Behalten")];
+    let question = (
+        "In Docker Desktop, your Tilee is still as it was before it moved, with everybody’s data of that day. Delete it there, for good? The one that runs now stays.",
+        "In Docker Desktop liegt dein Tilee, wie es vor dem Umzug war, mit den Daten aller von jenem Tag. Dort löschen, für immer? Das jetzige bleibt.",
+    );
+    if said.choose(question.0, question.1, &answers).await != 1 {
+        said.say("Nothing was deleted.", "Nichts wurde gelöscht.");
+        return Ended::With(0);
+    }
+    let desktop = computer.before_own_linux();
+    if desktop.docker().await != Found::Nothing {
+        let Some(docker) = docker(&desktop, said, Wanted::Present).await else { return Ended::With(1) };
+        if docker.has_any_tilee().await {
+            let ended = server(installer, &docker, &Task { does: "left".to_owned(), with: Vec::new() }, said, true).await;
+            if !matches!(ended, Ended::With(0)) {
+                return ended;
+            }
+        }
+        if said.step("Clearing up", "Räume auf", docker.forgets(&own_images(&image()))).await.is_none() {
+            return Ended::With(1);
+        }
+    }
+    if let Err(why) = linux.is_the_one(false).await {
+        said.talk.tell(Event::Stop { text: format!("{why:#}") });
+        return Ended::With(1);
+    }
+    said.say(
+        "It is deleted. If you use Docker Desktop for nothing else, you can uninstall it, as any other program.",
+        "Es ist gelöscht. Benutzt du Docker Desktop sonst für nichts, kannst du es deinstallieren, wie jedes andere Programm.",
+    );
+    Ended::With(0)
 }
 
 pub(crate) fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mpsc::Sender<String>) {
