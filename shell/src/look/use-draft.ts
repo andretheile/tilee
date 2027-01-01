@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { revealNextLook } from '../parts/hooks.ts';
 import type { OwnLook } from '../server/index.ts';
-import { DEFAULT_THEME, type ThemeFile, type ThemeStyle } from '../shared/index.ts';
+import { DEFAULT_THEME, type ThemeFile } from '../shared/index.ts';
 import { tidyTheme, withoutLook } from './theme-file.ts';
 import { closeSettings } from '../parts/settings-window.ts';
-import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, type HasLook } from './theme.ts';
+import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, type FromSettings, type HasLook } from './theme.ts';
 
 /** The look is sent this long after the last change. */
 const SEND_AFTER_MS = 600;
@@ -44,7 +44,7 @@ export function useDraftLook(board: HasLook) {
   };
 
   /** Shows a look on the board itself, out of the settings. It is kept there, or the way back leads here again. */
-  const tryOut = (look: string | { style: ThemeStyle }) => {
+  const tryOut = (look: FromSettings) => {
     // A change that still waits goes first: the look comes over it.
     if (dirty.current) void save(latest.current);
     revealNextLook();

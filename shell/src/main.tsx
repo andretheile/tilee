@@ -17,6 +17,7 @@ import './looks/glaze.css';
 import './looks/leaf.css';
 import './looks/lines.css';
 import './looks/terminal.css';
+import './looks/parts.css';
 import './lite.css';
 
 const root = document.getElementById('root');

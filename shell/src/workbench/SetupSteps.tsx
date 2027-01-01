@@ -5,6 +5,7 @@
 
 import { useId } from 'react';
 import { useAction } from '../parts/action.ts';
+import { useWithoutOwnCss } from '../parts/own-css.ts';
 import { PlayIcon, PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { Step, type StepState } from '../parts/Steps.tsx';
@@ -48,6 +49,8 @@ export function SetupSteps(props: SettingUp) {
   const { setup, tile, manifest, level, onProjects } = props;
   const { steps, done } = setup;
   const its = useJobsOf(tile);
+  // Here the person types a key and starts what may reach a service.
+  useWithoutOwnCss();
   const project = useProject(manifest.project);
   const ready = !manifest.project || project?.state === 'ready';
   const first = steps.findIndex((step) => !done.has(step.id));

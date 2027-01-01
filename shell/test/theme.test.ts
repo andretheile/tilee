@@ -11,6 +11,7 @@ import {
   DEFAULT_THEME,
   effectiveTileOpacity,
   FONT_STACKS,
+  lookForTile,
   presetOf,
   resolveTheme,
   STYLE_LOOKS,
@@ -29,7 +30,6 @@ import {
   themeTokenSet,
   type ThemeVariant,
   TILE_BACKDROP,
-  tileLook,
   tokensForAnotherAccount,
   variantsOf,
   worstTileColour,
@@ -518,12 +518,15 @@ describe('the variants of a look', () => {
 
 describe('what a tile is given', () => {
   const { tokens: cases } = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/theme.json', import.meta.url), 'utf8')) as {
-    tokens: { file: unknown; theme: ThemeFile; tokens: unknown; css: string }[];
+    tokens: { file: unknown; theme: ThemeFile; tokens: unknown; css: string; cssDark?: string }[];
   };
 
-  it.each(cases)('is what the hub gives it, of $file', ({ theme: file, tokens, css }) => {
-    const given = themeTokenSet(file);
-    expect(given).toEqual(tokens);
-    expect(createHash('sha256').update(tileLook(given.light)).digest('hex')).toBe(css);
+  it.each(cases)('is what the hub gives it, of $file', ({ theme: file, tokens, css, cssDark = css }) => {
+    // The person's own CSS is for their own tiles alone, and stands in no case.
+    const given = themeTokenSet({ ...file, css: {} });
+    const [light, dark] = [lookForTile(given.light), lookForTile(given.dark)];
+    expect({ ...given, light: light.theme, dark: dark.theme }).toEqual(tokens);
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+    expect([sha256(light.look), sha256(dark.look)]).toEqual([css, cssDark]);
   });
 });

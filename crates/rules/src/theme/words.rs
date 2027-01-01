@@ -43,7 +43,7 @@ words! {
 }
 words! {
     #[schemars(rename = "ThemeFont")]
-    Font, "a font" { Atelier = "atelier", System = "system", Serif = "serif", Mono = "mono", Rounded = "rounded" }
+    Font, "a font" { Atelier = "atelier", System = "system", Serif = "serif", Mono = "mono", Rounded = "rounded", Plain = "plain" }
 }
 words! {
     #[schemars(rename = "ThemeFontSize")]

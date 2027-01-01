@@ -54,6 +54,8 @@ pub(crate) struct Shown<'a> {
     /// What tells this page from every other one, so that a version that is known is not made again.
     pub source: Option<&'a str>,
     pub theme: &'a Theme,
+    /// CSS of the person's own, for the one whose tile it is, on their own board.
+    pub own_css: &'a str,
     pub language: Option<Language>,
     pub pictures: BTreeMap<String, String>,
     pub lacks_scripts: bool,
@@ -139,6 +141,7 @@ impl Frames {
             page: html,
             source: Some(&source),
             theme: &page.theme,
+            own_css: if matches!(address, Address::Own { .. }) { page.theme.css_for_own_tiles() } else { "" },
             language: language(uri.query()),
             pictures,
             lacks_scripts,
@@ -149,9 +152,12 @@ impl Frames {
 
     /// The document of a page, for a request with the headers `asked`.
     pub async fn show(&self, asked: &HeaderMap, shown: Shown<'_>) -> Response {
-        let Shown { account, name, page, source, theme, language, pictures, lacks_scripts, kept } = shown;
+        let Shown { account, name, page, source, theme, own_css, language, pictures, lacks_scripts, kept } = shown;
         let tokens = theme.tokens();
-        let look = tokens.tile_css();
+        let mut look = tokens.tile_css();
+        if !own_css.is_empty() {
+            look = look + "\n" + own_css;
+        }
         let tile = tilee_document::Tile { name, page, language, theme: &tokens, look: &look, pictures: &pictures, lacks_scripts };
         let headers = HeaderMap::from_iter([(header::CACHE_CONTROL, HeaderValue::from_static(kept))]);
         let make = |is_there: &mut dyn FnMut(&str) -> bool| {

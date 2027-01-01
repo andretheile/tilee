@@ -18,6 +18,7 @@
 
 import type { ThemeDensity, ThemeFile, ThemeFont, ThemeFontSize, ThemeStyle, ThemeVariant } from './theme-file.ts';
 import { STYLE_LOOKS, wornTheme } from './looks.ts';
+import { partsOpacity, partsOver, type LookParts } from './parts.ts';
 import { accentForeground, contrastRatio, ensureContrast, hexToRgb, normalizeHexColor, over, withAlpha } from './theme/colour.ts';
 import { COLOR_PLATES, own, presetOf, STYLE_PRESETS, STYLE_VARIANTS } from './theme/presets.ts';
 
@@ -61,7 +62,7 @@ export function themeBase(style: unknown): ThemeFile {
 
 /**
  * Resolved theme, as handed to widgets in `board.theme`: every widget, one's own and another
- * account's, gets exactly these fields. A colour plate is not among them: its
+ * account's, gets exactly these fields, but for the last two (looks.ts, `lookForTile`). A colour plate is not among them: its
  * colours are already in `bg`, `surface` and the rest, so its name never reaches a frame.
  */
 export interface ThemeTokens {
@@ -98,6 +99,10 @@ export interface ThemeTokens {
   glow: string;
   /** How solid tiles are: below 1 only while there is a background behind them. */
   tileOpacity: number;
+  /** How the look draws its parts. A tile is given those inside it as CSS (looks.ts, `tileLook`). */
+  parts?: LookParts;
+  /** CSS of the person's own, for the inside of their own tiles. */
+  tileCss?: string;
 }
 
 /** Both colour schemes for one theme.json, so a document can pick before the shell answers. */
@@ -122,6 +127,7 @@ export const FONT_STACKS: Record<ThemeFont, string> = {
   // Local fonts only: nothing is ever loaded from another site.
   rounded:
     'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, source-sans-pro, sans-serif',
+  plain: '"MS Sans Serif", "Microsoft Sans Serif", Arial, "Liberation Sans", Helvetica, sans-serif',
 };
 
 /** `fontSize` as the zoom factor the SDK applies to a widget's root element. */
@@ -191,7 +197,10 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
   const plate = own(COLOR_PLATES, theme.palette);
   const palette = plate ? plate[mode] : preset[mode];
   const customPalette = plate !== undefined;
-  const tileOpacity = effectiveTileOpacity(theme);
+  // A style that is drawn in its own way has no other parts.
+  const parts = look.own?.length ? undefined : partsOver(theme.parts, wears?.parts);
+  const tileOpacity = theme.background.kind === 'none' ? partsOpacity(parts) : effectiveTileOpacity(theme);
+  const tileCss = (theme.css ?? wears?.css)?.tiles;
   const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant, wears }, mode);
   const direction = mode === 'light' ? 'darker' : 'lighter';
 
@@ -266,6 +275,8 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
     shadow: palette.shadow,
     glow,
     tileOpacity,
+    ...(parts ? { parts } : {}),
+    ...(tileCss ? { tileCss } : {}),
   };
 }
 
