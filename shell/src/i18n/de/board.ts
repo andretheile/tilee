@@ -49,17 +49,16 @@ export const board = {
   'What to arrange': 'Was du anordnest',
   "Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.":
     'Besucher sehen die Kacheln, die sie sehen dürfen, in dieser Reihenfolge; die übrigen fallen weg, und der Rest rückt auf. Wer was sieht, legst du weiter im Teilen-Dialog jeder Kachel fest.',
-  'Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
-    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
-  'Hold a tile a moment, then drag it to move it; drag its corner to resize it.':
-    'Halte eine Kachel kurz gedrückt und zieh sie dann, um sie zu verschieben; zieh ihre Ecke, um die Größe zu ändern.',
+  'Drag a tile to move it, its corner to resize it. Two of the same size change places; otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.':
+    'Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um die Größe zu ändern. Zwei gleich große tauschen die Plätze; sonst machen die anderen Platz und rücken wieder zusammen. Mit der Tastatur: Die Pfeiltasten verschieben die ausgewählte Kachel, Umschalt und die Pfeiltasten ändern ihre Größe.',
+  'Hold a tile a moment, then drag it to move it; drag its corner to resize it. Two of the same size change places; otherwise the others make room and close up again.':
+    'Halte eine Kachel kurz gedrückt und zieh sie dann, um sie zu verschieben; zieh ihre Ecke, um die Größe zu ändern. Zwei gleich große tauschen die Plätze; sonst machen die anderen Platz und rücken wieder zusammen.',
   "The page shows your board's order again": 'Die Seite zeigt wieder die Reihenfolge deines Boards',
   "Use the board's order": 'Reihenfolge des Boards verwenden',
-  'Close gaps': 'Lücken schließen',
-  'There is no gap to close': 'Es gibt keine Lücke zu schließen',
-  'Moves every tile up as far as it goes; columns and sizes stay as they are':
-    'Schiebt jede Kachel so weit nach oben, wie es geht; Spalten und Größen bleiben, wie sie sind',
-  '{n} tile moved up.|{n} tiles moved up.': '{n} Kachel ist nach oben gerückt.|{n} Kacheln sind nach oben gerückt.',
+  'Undo the last change': 'Die letzte Änderung rückgängig machen',
+  'There is no change to undo': 'Es gibt nichts rückgängig zu machen',
+  'The last change is undone.': 'Die letzte Änderung ist rückgängig gemacht.',
+  'Into “{folder}”': 'In „{folder}“',
   'Your AI is offline: changes wait here and are not saved until it is back.':
     'Deine KI ist offline: Änderungen warten hier und werden erst gespeichert, wenn sie wieder da ist.',
   'Tiles not on the page': 'Kacheln, die nicht auf der Seite sind',

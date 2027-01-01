@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, normalizePinnedEntry, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/board/folders.ts';
+import { withoutGaps } from '../src/board/stack.ts';
 import { allPinnedWidgets, folderTiles, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
@@ -69,6 +70,14 @@ describe('a tile taken off, put back where it was (shell/src/board/folders.ts)',
     // On the board again by another way, or never there: nothing to put back.
     expect(putBackAt(board, board, 'a')).toBeNull();
     expect(putBackAt(board, board, 'z')).toBeNull();
+  });
+
+  it('as it was, when what stood below came up meanwhile and nothing else changed', () => {
+    // Without the wide one, the last one comes up to the top, where it would stand above the wide one's old place.
+    const before = [tile('tall', 0, 0, 4, 3), tile('wide', 0, 3, 8, 1), tile('last', 4, 4, 4, 1)];
+    const now = withoutGaps(withoutTile(before, 'wide'));
+    expect(now[1]).toEqual(tile('last', 4, 0, 4, 1));
+    expect(putBackAt(now, before, 'wide')).toEqual(before);
   });
 
   it('what stands there meanwhile moves down', () => {

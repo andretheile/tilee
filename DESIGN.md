@@ -38,6 +38,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - Each control beside what it changes, what belongs together close together, and one part of a view that leads.
 - One container for all pages, and its whole width before anything wraps or is cut.
 - Nothing moves while a page loads, under the pointer or when something is chosen; a chosen entry keeps its weight.
+- The board's grid has no gaps. Where a tile is dragged, as few others move as can be: two of the same size change places. Before the person lets go the board shows what will be, and every step of arranging can be undone.
 
 **Behaviour**
 - **One window at a time.** A window opened from another takes its place and has an arrow back to it (`shell/src/parts/windows.ts`).

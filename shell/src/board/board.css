@@ -774,7 +774,7 @@ button.tile-collapse:disabled {
 
 /*
  * Where the board's bar stays in view (above), Arrange's bar sticks under its smaller form
- * (--bar-pinned, use-pinned-bar.ts), so that its explanation, Close gaps and Done stay in view while the
+ * (--bar-pinned, use-pinned-bar.ts), so that its explanation, Undo and Done stay in view while the
  * board scrolls, also when Arrange starts lower on the board. A long tray scrolls inside it. What the
  * keyboard's focus scrolls to stays clear of both (--arrange-bar, its height, ArrangeBar.tsx).
  */
@@ -835,10 +835,32 @@ button.tile-collapse:disabled {
   gap: 14px;
 }
 
-/* Close gaps keeps its name on one line beside the lead, which wraps instead. */
-.arrange-close-gaps {
+/* Undo keeps its name on one line beside the lead, which wraps instead; on a narrow screen it is its sign. */
+.arrange-undo {
   flex: none;
   white-space: nowrap;
+}
+
+.arrange-undo[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.arrange-undo[aria-disabled='true']:is(:hover, :active) {
+  background: var(--board-surface);
+  transform: none;
+}
+
+@media (max-width: 720px) {
+  .arrange-undo {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .arrange-undo-word {
+    display: none;
+  }
 }
 
 .arrange-lead {
@@ -922,6 +944,44 @@ button.tile-collapse:disabled {
   font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
+}
+
+/* The tile's or the folder's own menu, at the place it has in the bar, over the layer that takes the pointer. */
+.arrange-menu {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 4;
+}
+
+.cell[data-moving] > .arrange-menu {
+  visibility: hidden;
+}
+
+.arrange-menu .tile-action {
+  background: var(--board-surface);
+  box-shadow: 0 0 0 1px var(--board-border);
+  color: var(--board-fg);
+  opacity: 1;
+}
+
+/* What letting go does, on the dragged tile itself, which covers the folder under it. */
+.arrange-over {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 6px 14px;
+  border-radius: var(--radius-l);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: center;
+  transform: translate(-50%, -50%);
 }
 
 .arrange-remove {

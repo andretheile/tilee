@@ -529,12 +529,12 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   // With a change: the day's order ends, and the grid is the person's own, changed.
   await chooseInMenu(page, 'Arrange');
   await page.locator('.arrange-layer[data-widget="quote"]').focus();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
   await expect(line).toHaveCount(0);
-  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
-  await expect.poll(() => pinnedNow().find((e) => e.widget === 'quote')).toEqual({ widget: 'quote', x: 8, y: 6, w: 4, h: 1 });
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 2, 4, 1], news: [8, 3, 4, 3] });
+  await expect.poll(() => pinnedNow().find((e) => e.widget === 'quote')).toEqual({ widget: 'quote', x: 8, y: 2, w: 4, h: 1 });
   expect(await framesKept(page)).not.toContain(false);
 
   // The way back: another day's order, then Use my own order; the grid is the person's own again.
@@ -543,7 +543,7 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   await expect(line).toBeVisible();
   await own.click();
   await expect(line).toHaveCount(0);
-  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 2, 4, 1], news: [8, 3, 4, 3] });
   await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
   expect(await framesKept(page)).not.toContain(false);
 });
