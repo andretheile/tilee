@@ -127,12 +127,12 @@ describe('messages in and answers out', () => {
     world.telegram.message(CHAT, { sticker: { file_id: 'sticker1' } });
     await world.said(CHAT, 'You can only send text, pictures and files');
     world.telegram.message(CHAT, { text: 'turn the heating on', date: Math.floor((Date.now() - 16 * MINUTE_MS) / 1000) });
-    await world.said(CHAT, 'too late to act on');
+    await world.said(CHAT, 'too late, so it wasn’t sent to your assistant');
     assistant.runner.close();
     await waitFor(async () => !(await world.online('alice')));
     await world.taken(world.telegram.text(CHAT, 'hello'));
     // It is waited for, as it may have just restarted.
-    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('not running'))).toBe(false);
+    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('offline'))).toBe(false);
     await world.pass(2 * MINUTE_MS);
     await world.said(CHAT, 'your AI is offline');
     expect(await asked()).toEqual([]);
@@ -282,7 +282,7 @@ describe('what the board says of it', () => {
     expect((await world.said(80101, 'connected to @bert')).text).toContain('Is this not your account? Send /unpair.');
     const own = await pairingCode(world, 'alice');
     world.telegram.text(80101, own.code);
-    expect((await world.said(80101, 'so that code was not used')).text).toContain('If this is not your account, send /unpair');
+    expect((await world.said(80101, 'so the code wasn’t used')).text).toContain('Send /unpair first.');
     // From another chat, /unpair is a stranger's: nothing of this one changes.
     world.telegram.text(80102, '/unpair');
     await world.said(80102, STRANGER);

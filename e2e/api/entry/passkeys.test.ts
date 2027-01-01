@@ -304,7 +304,7 @@ describe('a server that moves to another address', () => {
     expect(world.logged('passkeys.address-changed')).toEqual([expect.stringMatching(/from=localhost to=board\.localhost/)]);
     expect(world.logged('passkeys.other-address')).toEqual([expect.stringMatching(/address=localhost passkeys=1 accounts=1/)]);
     const [told, ...more] = await world.mailsTo('admin@example.org');
-    expect([told!.subject, told!.text, more]).toEqual(['Example: passkeys made for localhost no longer work', expect.stringContaining('1 passkeys of 1 accounts were made for another address'), []]);
+    expect([told!.subject, told!.text, more]).toEqual(['Example: passkeys made for localhost no longer work', expect.stringContaining('1 passkeys of 1 accounts no longer sign in'), []]);
 
     const again = await world.signedIn('anna');
     expect((await again.api('GET', '/api/passkeys')).body).toMatchObject({ address: 'board.localhost', passkeys: [{ madeFor: 'localhost', fits: false, problem: 'address' }] });

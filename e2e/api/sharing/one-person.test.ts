@@ -268,7 +268,7 @@ it('a tile that knows its people knows those named one by one, and forgets whoev
   expect((await answer('carol')).status).toBe(404);
   // With the last person the switch goes, and with each their answer.
   expect((await sharing.stop('alice', 'bob')).body.people).not.toBe(true);
-  expect((await sharing.log('alice')).some(({ change }) => change.includes('no longer shared with anyone by name'))).toBe(true);
+  expect((await sharing.log('alice')).some(({ change }) => change.includes('isn’t shared with anyone by name any longer'))).toBe(true);
   await sharing.give('alice', 'bob');
   await sharing.share('alice', { people: true });
   expect(await people()).not.toContain('Bob Example');

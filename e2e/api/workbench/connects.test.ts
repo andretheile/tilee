@@ -130,7 +130,7 @@ test('a link that is no plain https address is shown to nobody, and ends it', as
   for (const url of ['http://www.strava.com/oauth/authorize', 'javascript:alert(1)', 'https://admin@accounts.example.org/authorize', 'https://:pass@www.strava.com/oauth', 'not a link']) {
     const id = await starts();
     expect(refusal(await step(id, { step: 'link', url, note: 'Go' })), url).toEqual([403, 'link_not_allowed']);
-    expect(await end(page, id), url).toMatchObject({ ok: false, message: expect.stringContaining('not a plain https address'), messageSaid: { code: 'connect.link_not_https' } });
+    expect(await end(page, id), url).toMatchObject({ ok: false, message: expect.stringContaining('isn’t a plain https address'), messageSaid: { code: 'connect.link_not_https' } });
     await waitFor(() => triggers(runner, 'connect-cancel').find((trigger) => trigger.connect === id));
     expect((await now()).connect).toBeNull();
   }

@@ -166,7 +166,7 @@ describe('the first yes entered in the tile', () => {
     await asking.write('bob', 'alice/rides', { ...RIDES, other: 2, days: [{ ...RIDES.days[0], who: 'Bob' }, RIDES.days[1]] });
     expect(await yes(id)).toBe('changed');
     expect((await asking.inRides()).data).toMatchObject({ days: [{ who: 'Bob' }, {}] });
-    expect(await asking.phone()).toEqual(['Tile "Rides": Carol said yes: Who can drive on Thursday? Not in the tile: somebody changed the place for it meanwhile.']);
+    expect(await asking.phone()).toEqual(['Tile "Rides": Carol said yes: Who can drive on Thursday? Not entered: someone has changed that place since.']);
 
     await asking.put('alice', RIDES, 'rides');
     const again = await asking.ask('alice', ['carol'], { change: DRIVES });

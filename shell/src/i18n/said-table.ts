@@ -455,12 +455,12 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
     t('{agent} can’t limit pages to your sites here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.', levels(v, 'lowest')),
   'internet.impossible.open': (v) =>
     t('{agent} can’t open pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.', levels(v, 'lowest')),
-  'internet.reduced.search.off': (v) => t('{agent} can’t search without opening pages. This run had no internet.', v),
-  'internet.reduced.sites.off': (v) => t('{agent} can’t limit pages to your sites. This run had no internet.', v),
-  'internet.reduced.sites.search': (v) => t('{agent} can’t limit pages to your sites. This run only searched.', v),
-  'internet.reduced.open.off': (v) => t('{agent} can’t open pages. This run had no internet.', v),
-  'internet.reduced.open.search': (v) => t('{agent} can’t open pages. This run only searched.', v),
-  'internet.reduced.open.sites': (v) => t('{agent} can’t open pages. This run only searched and opened pages on your sites.', v),
+  'internet.reduced.search.off': (v) => t('{agent} can’t search without opening pages.', v),
+  'internet.reduced.sites.off': (v) => t('{agent} can’t limit pages to your sites.', v),
+  'internet.reduced.sites.search': (v) => t('{agent} can’t limit pages to your sites.', v),
+  'internet.reduced.open.off': (v) => t('{agent} can’t open pages.', v),
+  'internet.reduced.open.search': (v) => t('{agent} can’t open pages.', v),
+  'internet.reduced.open.sites': (v) => t('{agent} can’t open just any page.', v),
 
   // --- What a run is doing: its activity lines (runner) ----------------------------------------
   'activity.working': () => t('Working'),

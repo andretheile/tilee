@@ -364,7 +364,7 @@ describe('the runner', () => {
     // The runner is told to stop it, and the next message runs.
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string; run: string }).type === 'run-cancel');
     expect(await nextRun(2)).toMatchObject({ run: second.id });
-    expect((await chat()).messages.some((m) => m.notice === 'failed' && /No word from your AI/.test(m.text))).toBe(true);
+    expect((await chat()).messages.some((m) => m.notice === 'failed' && /Your AI didn’t respond for 5 minutes/.test(m.text))).toBe(true);
   });
 });
 
