@@ -124,11 +124,11 @@ impl Computers {
 
     /// How many answers it writes at once.
     pub fn places(&self, id: Id) -> Places {
-        let beside = match self.does(id) {
-            Some(Does::Serving { beside, .. }) => usize::from(beside),
-            _ => 0,
+        let (beside, context) = match self.does(id) {
+            Some(Does::Serving { beside, context, .. }) => (beside, context),
+            _ => (0, 0),
         };
-        Places { all: 1, beside }
+        Places { all: 1, beside: beside.into(), room: usize::try_from(context).unwrap_or(usize::MAX) }
     }
 
     /// Has it answer this, for whoever has a place there.

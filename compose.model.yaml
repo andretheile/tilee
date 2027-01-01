@@ -23,8 +23,7 @@ services:
         max-file: "3"
     init: true
     # The hub asks for MODEL_AT_ONCE answers at once at most, each about MODEL_CONTEXT tokens, and for a
-    # short one beside them (MODEL_BESIDE above). That one takes no room of its own: should all be full, the
-    # program lets the newest wait and goes on with it afterwards.
+    # short one beside them (MODEL_BESIDE above) while they leave room for it.
     entrypoint:
       - sh
       - -c

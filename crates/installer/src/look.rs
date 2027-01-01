@@ -127,7 +127,6 @@ impl Look {
 
     /// Looks at another Docker from now on, in which the Tilee is that was in this one.
     pub fn follows(&self) {
-        eprintln!("TRY {:?} follows", std::time::SystemTime::now());
         *locked(&self.logs) = None;
         self.gone.send_replace(());
         self.looks_again();
@@ -185,11 +184,7 @@ async fn goes_on(installer: Arc<Installer>) {
                 (pause, silent) = (PAUSE * 5, 0);
             }
             if let (Found::Ready(docker), Some(true)) = (&found, has_tilee) {
-                eprintln!("TRY {:?} listens, own {}", std::time::SystemTime::now(), docker.is_in_own_linux());
-                let seen = gone.clone();
-                let heard = listens(&installer, docker, gone).await;
-                eprintln!("TRY {:?} listened, state {}, gone {:?}", std::time::SystemTime::now(), heard == Heard::State, seen.has_changed());
-                match heard {
+                match listens(&installer, docker, gone).await {
                     // Three times is no accident.
                     Heard::Nothing => silent += 1,
                     Heard::Refusal => silent = 3,

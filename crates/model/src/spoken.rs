@@ -14,7 +14,7 @@ use crate::said::{Comes, Said};
 use crate::{BYTES_A_TOKEN, broke_off};
 
 /// A conversation is a short one as long as it takes no more than this part of what the model reads at once. Beside it there
-/// is room for nearly everything that an agent works with, and a model that has too little for both lets one wait.
+/// is room for nearly everything that an agent works with.
 const SHORT: u32 = 6;
 /// No event of an answer is as long.
 const EVENT_MOST: usize = 1024 * 1024;
@@ -77,10 +77,14 @@ enum Stage {
 }
 
 impl Conversation {
+    /// How many tokens it is, guessed with caution.
+    pub(crate) fn tokens(&self) -> usize {
+        (self.before.len() + self.lines.iter().map(|(_, text)| text.len()).sum::<usize>()) / BYTES_A_TOKEN
+    }
+
     /// Whether it may go beside a long answer.
     pub(crate) fn is_short(&self, needs: &Needs) -> bool {
-        let text = self.before.len() + self.lines.iter().map(|(_, text)| text.len()).sum::<usize>();
-        needs.context.is_some_and(|context| u32::try_from(text / BYTES_A_TOKEN).is_ok_and(|tokens| tokens <= context / SHORT))
+        needs.context.is_some_and(|context| u32::try_from(self.tokens()).is_ok_and(|tokens| tokens <= context / SHORT))
     }
 
     /// What the model is asked for it. Nothing while nobody knows how much that reads.

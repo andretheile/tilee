@@ -882,7 +882,7 @@ These are read only with `compose.model.yaml`:
 
 **How it is shared.** A model gives one answer after the other, or as many at once as `MODEL_AT_ONCE` says. When more is asked, this is the order:
 
-- **A short question in the plain chat does not wait for a long answer.** It is answered beside it, both a little slower for that while. Short is a conversation that takes up to a sixth of what the model reads at once: with 65536 tokens about 32,000 letters, some 15 pages.
+- **A short question in the plain chat does not wait for a long answer.** It is answered beside it, both a little slower for that while. Short is a conversation that takes up to a sixth of what the model reads at once: with 65536 tokens about 32,000 letters, some 15 pages. Where the long one leaves no room for it, it waits like the others.
 - **What a person waits for comes before what goes on by itself.** The plain chat and the assistant go before the next step of the builder or a routine. A step that has waited for two minutes goes before whatever came after it, so that a tile is done even on a busy evening.
 - **One account gets one answer of a model at a time**, and one to a short question beside it. It has at most 6 requests here at once. So whoever asks for much waits for themselves, and not everybody for them.
 
