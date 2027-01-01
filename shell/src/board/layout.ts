@@ -193,15 +193,18 @@ function numbered<T extends { phone?: number }>(layout: readonly T[], column: re
   return layout.map((entry) => ({ ...entry, phone: column.indexOf(entry) }));
 }
 
-/**
- * The entries with the one at `index` one place up (-1) or down (1) in the column on a phone, every
- * entry numbered so; null when it is at that end already. Only `phone` changes.
- */
-export function movedOnPhone<T extends { x: number; y: number; phone?: number }>(layout: readonly T[], index: number, by: -1 | 1): T[] | null {
+/** The entries with the one at `index` at place `to` of the column on a phone, every entry numbered so; null when it is there already or there is no such place. Only `phone` changes. */
+export function placedOnPhone<T extends { x: number; y: number; phone?: number }>(layout: readonly T[], index: number, to: number): T[] | null {
   const column = phoneOrder(layout);
-  const at = column.indexOf(layout[index]!);
-  const to = at + by;
-  if (at < 0 || to < 0 || to >= column.length) return null;
-  [column[at], column[to]] = [column[to]!, column[at]!];
+  const entry = layout[index];
+  if (!entry || to < 0 || to >= column.length || column[to] === entry) return null;
+  column.splice(column.indexOf(entry), 1);
+  column.splice(to, 0, entry);
   return numbered(layout, column);
+}
+
+/** The same one place up (-1) or down (1); null when it is at that end already. */
+export function movedOnPhone<T extends { x: number; y: number; phone?: number }>(layout: readonly T[], index: number, by: -1 | 1): T[] | null {
+  const entry = layout[index];
+  return entry ? placedOnPhone(layout, index, phoneOrder(layout).indexOf(entry) + by) : null;
 }

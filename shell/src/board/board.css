@@ -1211,18 +1211,53 @@ button.tile-collapse:disabled {
  * Arranging on a narrow screen (PhoneMoves.tsx): over each entry of the column, its buttons
  * in a row at its top end, 44 px each. The layer lets a swipe scroll the board.
  */
+/* Over a row of the column: it is held and dragged anywhere, by its grip at once, and has its two arrows at its end. A swipe scrolls. */
 .arrange-phone {
   position: absolute;
   inset: 0;
   z-index: 3;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-end;
   gap: 6px;
   padding: 4px;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
   border-radius: var(--board-radius);
   background: color-mix(in srgb, var(--board-accent) 4%, transparent);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 45%, transparent);
+}
+
+.cell[data-moving] > .arrange-phone {
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 2px var(--board-accent), var(--shadow-raised);
+  cursor: grabbing;
+}
+
+/* Where the title of the row begins, which stands after it. */
+.arrange-grip {
+  display: grid;
+  place-items: center;
+  width: var(--grip);
+  height: 44px;
+  margin-right: auto;
+  color: var(--board-muted);
+  touch-action: none;
+}
+
+.grid[data-arranging][data-narrow] {
+  --grip: 36px;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
+  padding-left: calc(var(--grip) + 4px);
+}
+
+/* The last row's way up stays where the others have it: who presses on does not send it back. */
+.arrange-phone-button[data-by='-1']:last-child {
+  margin-right: 50px;
 }
 
 .arrange-phone-button {

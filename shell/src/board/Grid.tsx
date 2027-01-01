@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ornament, useLook } from '../look/index.ts';
 import { t } from '../i18n/index.ts';
-import { movedOnPhone } from './layout.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { dueTokens, folderName, folderTokens, isFolder, lineTokens, phoneOrder, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';
 import { boardTitle, MenuPlace, Tile, useQuiet } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
 import { FolderCover, phoneCover } from './FolderCover.tsx';
 import { useGridPlaces, type DayInGrid } from './grid-places.ts';
-import { PhoneMoves } from './PhoneMoves.tsx';
+import { useArrangeColumn } from './PhoneMoves.tsx';
 import type { ListShown } from './said-today.ts';
 import { dayOrder } from './stack.ts';
 import { keyed, useStandingOrder } from './standing-order.ts';
@@ -55,11 +54,12 @@ const NO_TILES: ReadonlySet<string> = new Set();
 export function Grid({ entries, drawn, label, folder, arranging, removes, newOf, inColumn, list, opened, dayKeys = null, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: GridProps) {
   const { titleOf, tokens } = drawn;
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
-  // The same grid and cells in arrange mode, so that no widget frame reloads. In one column nothing is
-  // dragged on the grid: the column is ordered with buttons (PhoneMoves).
+  // The same grid and cells in arrange mode, so that no widget frame reloads. In one column an entry is a row that
+  // moves up and down (PhoneMoves.tsx).
   const arrange = useArrangeGrid({ enabled: arranging && !inColumn, removes, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
-  const { shown, gridRef } = arrange;
-  const moveOnPhone = usePhoneMoves(gridRef, entries, nameOf, onArrange);
+  const { gridRef } = arrange;
+  const rows = useArrangeColumn({ enabled: arranging && inColumn, gridRef, entries: keyed(entries), layout: entries, nameOf, onArrange });
+  const { shown } = inColumn ? rows : arrange;
   // One column has the phone's order, or today's while there is one.
   const column = dayKeys && !arranging ? dayOrder(shown, dayKeys) : phoneOrder(shown);
   // A tile collapsed to its bar: the person's choice, else while its page says it is empty; never while
@@ -109,7 +109,7 @@ export function Grid({ entries, drawn, label, folder, arranging, removes, newOf,
         {places.day && day?.part(places.day)}
         {standing.map(({ key, entry, order }) => {
           const at = inColumnAt(entry);
-          const style = { ...arrange.cellStyle(order, placed[order] ?? entry), ...inList?.get(entry)?.style, '--order': at, ...stacked?.[order] } as CSSProperties;
+          const style = { ...arrange.cellStyle(order, placed[order] ?? entry), ...inList?.get(entry)?.style, '--order': at, ...stacked?.[order], ...(inColumn ? { transform: rows.shift(order) } : null) } as CSSProperties;
           const collapsed = isCollapsed(entry);
           const isDue = !isFolder(entry) && due.has(entry.widget);
           const line = lineOf(entry);
@@ -118,7 +118,7 @@ export function Grid({ entries, drawn, label, folder, arranging, removes, newOf,
               className="cell"
               key={key}
               style={style}
-              data-moving={arrange.isMoving(order) ? '' : undefined}
+              data-moving={arrange.isMoving(order) || rows.isMoving(order) ? '' : undefined}
               data-folder={isFolder(entry) ? entry.folder : undefined}
               data-collapsed={collapsed ? '' : undefined}
               data-due={isDue ? '' : undefined}
@@ -130,7 +130,7 @@ export function Grid({ entries, drawn, label, folder, arranging, removes, newOf,
               <MenuOver shown={arranging && !inColumn && !removes} layer={arrange.layer(order, entry)}>
                 {cell(entry, line, isDue, collapsed)}
               </MenuOver>
-              {arranging && inColumn && <PhoneMoves entryKey={key} title={nameOf(entry)} folder={isFolder(entry)} first={at === 0} last={at === column.length - 1} onMove={(by) => moveOnPhone(order, key, by)} />}
+              {arranging && inColumn && rows.row(key, order, entry, isFolder(entry))}
             </div>
           );
         })}
@@ -155,25 +155,4 @@ function MenuOver({ shown, layer, children }: { shown: boolean; layer: ReactNode
       {shown && <div className="arrange-menu" ref={setPlace} />}
     </>
   );
-}
-
-/** Moves an entry of the column up or down; the focus stays with it. */
-function usePhoneMoves(gridRef: { readonly current: HTMLElement | null }, entries: readonly PinnedEntry[], nameOf: (entry: PinnedEntry) => string, onArrange: GridProps['onArrange']) {
-  const [moved, setMoved] = useState<{ key: string; by: -1 | 1 } | null>(null);
-  useEffect(() => {
-    if (!moved) return;
-    setMoved(null);
-    const controls = gridRef.current?.querySelector<HTMLElement>(`.arrange-phone[data-key="${CSS.escape(moved.key)}"]`);
-    // The same direction while there is one; at the column's end, the other.
-    const button = controls?.querySelector<HTMLElement>(`[data-by="${moved.by}"]`) ?? controls?.querySelector<HTMLElement>('[data-by]');
-    button?.focus({ preventScroll: true });
-    button?.scrollIntoView({ block: 'nearest' });
-  }, [moved, gridRef]);
-  return (index: number, key: string, by: -1 | 1) => {
-    const next = movedOnPhone(entries, index, by);
-    const entry = entries[index];
-    if (!next || !entry) return;
-    setMoved({ key, by });
-    onArrange(next, t('{title}: place {n} of {count}.', { title: nameOf(entry), n: phoneOrder(next).indexOf(next[index]!) + 1, count: next.length }));
-  };
 }
