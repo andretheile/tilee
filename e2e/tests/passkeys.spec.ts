@@ -113,7 +113,7 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
     const [credential] = await one.credentials();
     expect(credential).toMatchObject({ isResidentCredential: true, rpId: 'localhost' });
     const told = await nthMail(mail.relay, address, 2);
-    expect(told.subject).toBe('A passkey was added to your Example board');
+    expect(told.subject).toBe('A passkey was added to your Example account');
 
     await signOut(one.page);
     // Offered, with the field's autofill, where the server has passkeys on.
@@ -181,7 +181,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await signOut(two.page);
     await two.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(two.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
-    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example board');
+    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example account');
 
     // Renamed.
     await one.page.getByTestId('passkey').filter({ hasText: 'Laptop' }).getByRole('button', { name: 'Rename Laptop' }).click();

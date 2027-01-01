@@ -9,7 +9,6 @@
 
 import { askFirst, boardShownLast, modeShownLast } from './page/board-shown.ts';
 import { unsignedLanguage } from './i18n/which.ts';
-import { hasBoards } from './parts/has-boards.ts';
 
 const path = window.location.pathname;
 /** The board's own addresses. One that is missing here only loads a moment later: App.tsx decides. */
@@ -34,7 +33,7 @@ if (BOARD.test(path)) {
   // Its larger half, which the sign-in page does without: where a board showed last, one will again. So the hub is asked
   // for that board too, but not at an address that makes a wall of this browser, or no longer one (wall.ts).
   const last = boardShownLast();
-  if (last && hasBoards) void import('./page/SignedIn.tsx').catch(() => {});
+  if (last) void import('./page/SignedIn.tsx').catch(() => {});
   if (last === 'account' && !new URLSearchParams(window.location.search).has('wall')) askFirst();
 }
 if (TALK.test(path)) void import('./page/TalkApp.tsx').catch(() => {});

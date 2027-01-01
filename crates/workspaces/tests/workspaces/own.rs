@@ -169,11 +169,11 @@ async fn a_board_on_the_hub_is_given_a_workspace_while_there_is_a_place() {
     let gives = async |hub: &Hub, person: &'static str| hub.change(person, |workspaces, everyone, person| workspaces.give(everyone, person)).await.unwrap();
     // Nobody gets one where there are no boards, or where the server makes none.
     let mut hub = open("hybrid").await;
-    for set in [("BOARDS", "off"), ("WORKSPACE_MODE", "byo")] {
-        hub = hub.again_with(&[set]).await;
+    for set in [[("BOARDS", "off"), ("WORKSPACE_MODE", "hybrid")], [("BOARDS", "on"), ("WORKSPACE_MODE", "byo")]] {
+        hub = hub.again_with(&set).await;
         assert!(!gives(&hub, "hana").await, "{set:?}");
     }
-    let hub = hub.again_with(&[("MAX_WORKSPACES", "2")]).await;
+    let hub = hub.again_with(&[("WORKSPACE_MODE", "hybrid")]).await;
     assert!(!gives(&hub, "anna").await && !gives(&hub, "ben").await, "they have one");
     let mut page = hub.page("hana").await;
     assert!(gives(&hub, "hana").await);

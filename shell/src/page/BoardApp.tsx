@@ -27,10 +27,10 @@ import {
   welcome as welcomePage,
 } from '../entry/index.ts';
 import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from '../gallery/index.ts';
+import { hasBoards } from '../parts/has-boards.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
 import { BOARD_WAITING } from './waiting.ts';
 import { t } from '../i18n/index.ts';
-import { hasBoards } from '../parts/has-boards.ts';
 import { wall } from '../parts/wall.ts';
 import { auth, connection, followSession } from './session.ts';
 import { useBoardNotice } from '../parts/board-notice.ts';
@@ -41,7 +41,6 @@ import { LOGIN_ROUTE } from '../words/login-path.ts';
 import { settingsOfPath } from '../words/settings-place.ts';
 
 const signedInPart = chunk(() => import('./SignedIn.tsx'));
-const chatSettingsPart = chunk(() => import('./ChatSettings.tsx'));
 
 const INVITE_ROUTE = /^\/invite\/([A-Za-z0-9_-]{1,100})\/?$/;
 const RESET_ROUTE = /^\/reset\/([A-Za-z0-9_-]{1,100})\/?$/;
@@ -107,7 +106,7 @@ function useBoardKept(session: ReturnType<typeof auth.get>, mode: ThemeFile['mod
 function useBoardCode(session: ReturnType<typeof auth.get>): void {
   useEffect(() => {
     if (session === 'unknown') return;
-    const load = () => void (hasBoards ? signedInPart() : chatSettingsPart()).catch(() => {});
+    const load = () => void signedInPart().catch(() => {});
     if (session === 'signed-in') return load();
     const onUse = (event: Event) => {
       if (event.target instanceof Element && event.target.closest('.auth-card')) load();
@@ -187,16 +186,9 @@ export function BoardApp({ path }: { path: string }) {
   if (!board) return <NoBoardYet />;
   // Nothing of the board before it is known whether the first visit is ahead.
   if (board.mode === 'server' && !visitKnown) return <BoardStatus />;
-  if (!hasBoards) {
-    return (
-      <Part of={chatSettingsPart} waiting={(failed) => <BoardStatus>{failed ? <PartFailed /> : undefined}</BoardStatus>}>
-        {({ ChatSettings }) => <ChatSettings path={path} board={board} />}
-      </Part>
-    );
-  }
   return (
     <Part of={signedInPart} waiting={(failed) => <BoardStatus>{failed ? <PartFailed /> : undefined}</BoardStatus>}>
-      {({ SignedIn }) => <SignedIn path={path} board={board} tokens={tokens} />}
+      {({ SignedIn, ChatSettings }) => (hasBoards ? <SignedIn path={path} board={board} tokens={tokens} /> : <ChatSettings path={path} board={board} />)}
     </Part>
   );
 }

@@ -31,7 +31,16 @@ pub fn identity(id: &str, provider: &str, subject: &str) -> NewIdentity {
 impl Server {
     /// One of Anna's, whose code has the hash "code of <id>", on a server with nine places.
     pub fn invitation(id: &str, handle: Option<&str>) -> NewInvitation {
-        NewInvitation { id: id.into(), code: format!("code of {id}"), handle: handle.map(Into::into), note: None, made_by: Some("1".into()), places: Some(9), listed: false, anew: false }
+        NewInvitation {
+            id: id.into(),
+            code: format!("code of {id}"),
+            handle: handle.map(Into::into),
+            note: None,
+            made_by: Some("1".into()),
+            places: Some(9),
+            listed: false,
+            anew: false,
+        }
     }
 
     pub fn invites(&self, id: &str, handle: Option<&str>) {

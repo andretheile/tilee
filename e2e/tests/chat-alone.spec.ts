@@ -57,6 +57,14 @@ test('whoever is invited makes an account, and is in the chat', async ({ page, h
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await page.screenshot({ path: testInfo.outputPath('chat.png') });
 
+  // The settings of somebody who runs nothing: their account, and how they sign in.
+  await page.goto('/settings/account');
+  const settings = page.locator('dialog.settings-dialog');
+  await settings.getByRole('button', { name: 'Delete account' }).click();
+  await expect(settings.getByText('Your conversations')).toBeVisible();
+  await expect(settings).not.toContainText(OF_A_BOARD);
+  await fitsWidth(page);
+
   // Every address of a board leads here too.
   for (const path of ['/', '/welcome', '/folder/abc', '/gallery']) {
     await page.goto(path);

@@ -16,7 +16,7 @@ const LEFT = '{n} account is left on this server.|{n} accounts are left on this 
 const NONE = 'No account is left on this server right now.';
 const START = 'Start with your e-mail address to create your board on {app}.';
 
-test('the front page, the sign-in page and the sign-up say how many boards are left, with many, one and none, in English and in German', async ({ browser }) => {
+test('the front page, the sign-in page and the sign-up say how many accounts are left, with many, one and none, in English and in German', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MAX_ACCOUNTS: '3' } });
   const english = await newBrowserContext(browser, mail.server);
   const german = await newBrowserContext(browser, mail.server, { locale: 'de-DE' });
@@ -26,7 +26,7 @@ test('the front page, the sign-in page and the sign-up say how many boards are l
     await en.goto('/');
     await expect(en.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
     await expect(en.getByRole('link', { name: 'Create a board' })).toBeVisible();
-    await expect(en.getByTestId('accounts-left')).toHaveText('3 boards are left on this server.');
+    await expect(en.getByTestId('accounts-left')).toHaveText('3 accounts are left on this server.');
     await fitsWidth(en);
     const dePage = await german.newPage();
     await dePage.goto('/');
@@ -35,7 +35,7 @@ test('the front page, the sign-in page and the sign-up say how many boards are l
     await fitsWidth(dePage);
     await en.getByRole('link', { name: 'Create a board' }).click();
     await expect(en.getByRole('heading', { name: 'Create your board' })).toBeVisible();
-    await expect(en.locator('.auth-lead')).toHaveText(`Start with your e-mail address to create your board on Example. 3 boards are left on this server.`);
+    await expect(en.locator('.auth-lead')).toHaveText(`Start with your e-mail address to create your board on Example. 3 accounts are left on this server.`);
     await expect(en.getByLabel('Your e-mail address')).toBeVisible();
     await fitsWidth(en);
 
@@ -114,7 +114,7 @@ test('with ACCOUNTS_LEFT_SHOWN=off the pages of an open server say no number', a
   }
 });
 
-test('with 20 or more boards left the pages say no number; with 19 they do', async ({ browser }) => {
+test('with 20 or more accounts left the pages say no number; with 19 they do', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MAX_ACCOUNTS: '20' } });
   const context = await newBrowserContext(browser, mail.server);
   try {
@@ -128,7 +128,7 @@ test('with 20 or more boards left the pages say no number; with 19 they do', asy
 
     await opened(browser, mail, uniqueHandle('nineteen'));
     await page.goto('/');
-    await expect(page.getByTestId('accounts-left')).toHaveText('19 boards are left on this server.');
+    await expect(page.getByTestId('accounts-left')).toHaveText('19 accounts are left on this server.');
   } finally {
     await context.close();
     await mail.stop();

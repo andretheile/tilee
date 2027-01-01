@@ -297,7 +297,7 @@ test('a forgotten password to the end: the address, the code, a new password, si
     await expect(page.getByText(`If ${address} belongs to an account here, we've sent a code to it.`)).toBeVisible();
     await expect(page.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
     const sent = await nthMail(mail.relay, address, before + 1);
-    expect(sent.text).toContain('here is the code to set a new password for your Example board:');
+    expect(sent.text).toContain('here is the code to set a new password for your Example account:');
     await typeAndEnter(page, codeOf(sent));
     await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
     await expect(page.getByText(`for @${handle}. You'll be signed out on your other devices.`)).toBeVisible();
@@ -353,7 +353,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await expect(dialog.getByText(`We sent it to ${address}. It works for 10 minutes.`)).toBeVisible();
     await fitsWidth(page);
     const sent = await nthMail(mail.relay, address, 1);
-    expect(sent.text).toContain('here is the code to confirm this address for your Example board:');
+    expect(sent.text).toContain('here is the code to confirm this address for your Example account:');
     await expect(dialog.getByLabel('Code from the e-mail')).toBeFocused();
     await expect(dialog.getByTestId('code-mail-hint')).toHaveText('The mail can take a minute. If it is not there, look in your spam folder.');
     await typeAndEnter(page, codeOf(sent));

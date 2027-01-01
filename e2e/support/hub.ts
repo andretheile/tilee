@@ -249,7 +249,7 @@ async function spawnHub(
  * like Traefik does: 404 with a plain-text body. It can also pass one request through and lose the
  * hub's answer, as when the hub stops right after a request arrived.
  */
-interface RestartableHub extends ServerHub {
+export interface RestartableHub extends ServerHub {
   /** The hub itself, without the proxy, for the runner. */
   direct: string;
   /** The next POST /api/chat/messages reaches the hub, its answer is lost (502), and the proxy goes down. */

@@ -3,10 +3,9 @@
 
 import { openSettings, settingsFocus } from '../parts/settings-window.ts';
 import type { BoardResponse } from '../server/index.ts';
-import { SettingsFrame } from '../settings/index.ts';
 import { settingsOfPath } from '../words/settings-place.ts';
+import { Settings } from './board.tsx';
 import { WithEntry } from './entry.tsx';
-import { Settings } from './settings.tsx';
 
 /** The conversation from which this page was opened, or a new one. */
 function toChat(): void {
@@ -21,9 +20,7 @@ export function ChatSettings({ path, board }: { path: string; board: BoardRespon
   if (!settings) return null;
   return (
     <WithEntry board={board}>
-      <SettingsFrame onClose={toChat}>
-        {(frame) => <Settings frame={frame} board={board} asked={settings.at} focus={focus} onChoose={openSettings} onClose={toChat} onFirstSteps={toChat} />}
-      </SettingsFrame>
+      <Settings board={board} asked={settings.at} focus={focus} onChoose={openSettings} onClose={toChat} onFirstSteps={toChat} />
     </WithEntry>
   );
 }
