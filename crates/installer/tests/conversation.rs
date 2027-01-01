@@ -688,7 +688,7 @@ case "$*" in
   *cosign*) ;;
   *"--entrypoint tar"*" -c "*) printf 'what is in %s' "$(echo "$*" | sed 's/.*source=\([a-z-]*\).*/\1/')" ;;
   *"--entrypoint tar"*" -x "*) cat > "has/$(echo "$*" | sed 's/.*source=\([a-z-]*\).*/\1/')" ;;
-  *" watch") echo '{"type":"state","state":{"runs":"yes"}}'; while read -r again; do :; done ;;
+  *" watch") echo "{\"type\":\"state\",\"state\":{\"runs\":\"yes\",\"url\":\"$(basename "$PWD")\"}}"; while read -r again; do :; done ;;
   *" move") says question bring "board-hub:latest"; says question carry "board-ws-ann-db tilee"; [ "$answer" = y ] ;;
   *" arrive") if [ -e fails ]; then echo '{"type":"stop","text":"It does not start."}'; exit 1; fi; says question open "$(cat ports)" ;;
   *" left") rm has/tilee ;;
@@ -828,7 +828,7 @@ async fn one_in_docker_desktop_stays_there_until_somebody_moves_it() {
     assert!(page.calls("").contains("\nbring y\n") && page.calls("").contains("\ncarry y\n"), "{}", page.calls(""));
     let about = page.about().await;
     assert_eq!((&about["canLeaveDesktop"], &about["hasLeftOne"]), (&json!(false), &json!(true)));
-    page.knows(|known| known["state"]["runs"] == "yes").await;
+    page.knows(|known| known["state"]["url"] == "linux").await;
 
     assert_eq!(page.begin("left", &[]).await, 204);
     let (code, words) = page.ends().await;
