@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-      max-parallel: 6
+      max-parallel: 12
     runs-on: windows-2025
     timeout-minutes: 35
     defaults:
@@ -38,8 +38,12 @@ jobs:
           if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
           powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
           echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
+      - if: matrix.copy <= 8
+        timeout-minutes: 25
+        run: pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep 'earlier release'
       # What it sees goes to GitHub at once, as nothing of a machine that is lost can be read.
-      - env:
+      - if: matrix.copy > 8
+        env:
           TOKEN: ${{ github.token }}
           COPY: ${{ matrix.copy }}
         timeout-minutes: 25
@@ -67,11 +71,7 @@ jobs:
             $top = ''; $most = 0
             foreach ($p in Get-Process) { $now[$p.Id] = $p.CPU; $used = $p.CPU - $before[$p.Id]; if ($before.Count -and $used -gt $most) { $most = $used; $top = $p.ProcessName } }
             $count = $now.Count; $before = $now
-            $runs = ''
-            if (Test-Path "$env:LOCALAPPDATA\Tilee Server\linux\used") {
-              $ps = Start-Process wsl.exe -ArgumentList '-d Tilee -u root --exec docker ps --format {{.Names}}' -NoNewWindow -PassThru -RedirectStandardOutput ps.txt
-              if ($ps.WaitForExit(8000)) { $runs = ((Get-Content ps.txt) -replace 'board-', '') -join ',' } else { $ps.Kill(); $runs = 'WSL DOES NOT ANSWER' }
-            }
+            $runs = 'no WSL asked'
             $text = "C $c D $d mem $([int]($os.FreePhysicalMemory/1024)) virt $([int]($os.FreeVirtualMemory/1024)) vhdx $([math]::Round($disk.Length/1GB, 1)) procs $count $top $([int]$most)s $runs"
             Write-Output "LOOK $(Get-Date -Format o) $text"
             if (-not (Says "look $env:COPY" $text)) {
