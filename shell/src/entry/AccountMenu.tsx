@@ -87,6 +87,7 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
       <button
         ref={button}
         type="button"
+        data-way-out={onSettings && ''}
         className={name === null ? 'button account-more' : 'account-button'}
         aria-haspopup="menu"
         aria-expanded={open}

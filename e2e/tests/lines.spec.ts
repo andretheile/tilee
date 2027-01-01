@@ -5,7 +5,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { hexToRgb, resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint, tileMenuEntry, useLook } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -148,7 +148,6 @@ test('arranging orders the list on a desk too, and leaves the places of the othe
   const before = JSON.parse(runner.head!.files['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
   await chooseInMenu(page, 'Arrange');
   expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
-  await expect(page.locator('.arrange-bar').getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Move Things up' }).click();
   await page.getByRole('button', { name: 'Move Things up' }).click();
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
@@ -191,7 +190,7 @@ test('the look has other pairs of two colours, which show at once in the page an
   await expect(page.locator('body')).toHaveCSS('color', `rgb(${hexToRgb(mint.fg).map((part) => Math.round(part * 255)).join(', ')})`);
   await expect.poll(() => frame(page, 'things').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--board-fg').trim())).toBe(mint.fg);
   await expect(page.locator('.grid[data-list]')).toBeVisible();
-  await dialog.getByRole('radio', { name: /^Calm:/ }).click();
+  await useLook(page, /^Calm:/);
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
   await expect(page.locator('.grid[data-list]')).toHaveCount(0);
   await isSame(page, 'things');

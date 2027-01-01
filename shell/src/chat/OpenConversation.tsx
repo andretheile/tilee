@@ -6,12 +6,12 @@ import { useEffect, useRef } from 'react';
 import { useAttachments } from './attachments.ts';
 import { ConversationView, type ConversationProps } from './ConversationView.tsx';
 
-export function OpenConversation({ isLate, ...props }: Omit<ConversationProps, 'attachments'>) {
+export function OpenConversation({ lateSince, ...props }: Omit<ConversationProps, 'attachments'>) {
   const attachments = useAttachments();
   // Only the first conversation came late: the next one is there as the person goes to it.
-  const late = useRef(isLate);
+  const late = useRef(lateSince);
   useEffect(() => {
-    late.current = false;
+    late.current = null;
   }, []);
-  return <ConversationView key={props.conversation} {...props} isLate={late.current} attachments={attachments} />;
+  return <ConversationView key={props.conversation} {...props} lateSince={late.current} attachments={attachments} />;
 }

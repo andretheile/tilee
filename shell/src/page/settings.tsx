@@ -1,18 +1,22 @@
 // The settings window with what each area shows there. All of it loads later than the board (page/board.tsx): what a page
 // needs before anybody opens the settings does not belong here.
 
-import { AgentSettings, AgentsPanel } from '../agents/index.ts';
+import { AgentsPanel, InternetHint, InternetSettings, ModelSettings, ModelsHint } from '../agents/index.ts';
 import { board as ownBoard, BoardHistory, shownBoard, WallChoice } from '../board/index.ts';
-import { ArrangeMorning, ChannelsPanel, FitsPanel, PlaybooksPanel, RoutinesPanel } from '../day/index.ts';
+import { ArrangeMorning, ChannelsPanel, FitsPanel, PlaybooksPanel, RoutinesPanel, thisDevice } from '../day/index.ts';
 import {
-  AccountEntry,
   AccountsSettings,
   AddressPanel,
   AppsSettings,
+  DeleteAccount,
+  ExportHint,
+  ExportSettings,
   LanguageChoice,
+  NameSettings,
   NewAccountsSettings,
   PageAccountsPanel,
   PasskeysSettings,
+  PasswordSettings,
   ServerAiSettings,
   session,
   SignInsSettings,
@@ -21,13 +25,15 @@ import {
   useAccount,
 } from '../entry/index.ts';
 import { ProposalsSettings, ShareLook } from '../gallery/index.ts';
-import { navigate } from '../parts/hooks.ts';
+import { navigate, usePath } from '../parts/hooks.ts';
+import { t } from '../i18n/index.ts';
+import { settingsOfPath } from '../words/settings-place.ts';
 import { DrawingChoice, LookSettings } from '../look/index.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
-import { SettingsWindow, type SettingsContents, type SettingsWindowProps } from '../settings/index.ts';
-import { PageSettingsPanel, PeopleSettings } from '../sharing/index.ts';
+import { Part, SettingsWindow, type SettingsContents, type SettingsWindowProps } from '../settings/index.ts';
+import { PageSettingsPanel } from '../sharing/index.ts';
 import { boardTitle } from '../tile/index.ts';
 import { ConnectorsSettings, DatabaseSettings, KeysSettings, MailboxSettings, ProjectsSettings, SourcesSettings, WorkspaceSettings } from '../workbench/index.ts';
 import { setSleep, useWorkspace } from '../workspace/index.ts';
@@ -64,34 +70,105 @@ function History() {
   );
 }
 
+/** The person's AIs, what they run with, and where. */
+function YourAi({ leaving, onFirstSteps }: { leaving: boolean; onFirstSteps: () => void }) {
+  const { onHub, noBuilder } = session.use();
+  return (
+    <div className="settings-parts">
+      <AgentsPanel workspace={useWorkspace()} noWorkspace={onHub} onSleep={setSleep} onFirstSteps={onFirstSteps} />
+      <Part of="models" hint={<ModelsHint />}>
+        <ModelSettings noBuilder={noBuilder} />
+      </Part>
+      <Part of="internet" hint={<InternetHint noBuilder={noBuilder} />}>
+        <InternetSettings />
+      </Part>
+      <Part of="workspace">
+        <WorkspaceSettings leaving={leaving} />
+      </Part>
+    </div>
+  );
+}
+
+/** What the assistant keeps to: the rules that the person told it, and the instructions that came with their tiles. */
+function Rules() {
+  return (
+    <div className="settings-parts">
+      <Part of="fits">
+        <FitsPanel />
+      </Part>
+      <Part of="playbooks">
+        <PlaybooksPanel />
+      </Part>
+    </div>
+  );
+}
+
+function YourAccount() {
+  const me = useAccount();
+  return (
+    <div className="settings-parts">
+      <Part of="name">
+        <NameSettings />
+      </Part>
+      <Part of="language">
+        <LanguageChoice />
+      </Part>
+      <Part of="timezone">
+        <TimezonePanel />
+      </Part>
+      <Part of="download" hint={<ExportHint />}>
+        <ExportSettings />
+      </Part>
+      <Part of="sign-out">
+        <SignOutPanel />
+      </Part>
+      <Part of="delete-account">{me && <DeleteAccount me={me} />}</Part>
+    </div>
+  );
+}
+
+function SigningIn() {
+  const asked = settingsOfPath(usePath())?.at;
+  return (
+    <div className="settings-parts">
+      <Part of="address">
+        <AddressPanel adding={asked === 'address'} />
+      </Part>
+      <Part of="password">
+        <PasswordSettings deviceOf={thisDevice} />
+      </Part>
+      <Part of="passkeys">
+        <PasskeysSettings />
+      </Part>
+      <Part of="sign-ins">
+        <SignInsSettings />
+      </Part>
+    </div>
+  );
+}
+
 const CONTENTS: SettingsContents = {
   look: Look,
-  arrange: ({ onOpen }) => <ArrangeMorning onRoutines={() => onOpen('routines')} />,
   history: History,
-  agents: ({ onOpen, onFirstSteps }) => (
-    <AgentsPanel workspace={useWorkspace()} noWorkspace={session.use().onHub} onSleep={setSleep} onModels={() => onOpen('agent')} onFirstSteps={onFirstSteps} />
+  agents: ({ focus, onFirstSteps }) => <YourAi leaving={focus === 'leave-workspace'} onFirstSteps={onFirstSteps} />,
+  routines: ({ onTitle }) => (
+    <RoutinesPanel onTitle={onTitle}>
+      <Part of="arrange">
+        <ArrangeMorning />
+      </Part>
+    </RoutinesPanel>
   ),
-  agent: ({ focus }) => <AgentSettings noBuilder={session.use().noBuilder} atInternet={focus === 'internet'} />,
-  routines: RoutinesPanel,
-  fits: FitsPanel,
+  rules: Rules,
   channels: ChannelsPanel,
-  playbooks: PlaybooksPanel,
   secrets: KeysSettings,
   mailbox: MailboxSettings,
   database: DatabaseSettings,
+  page: () => <PageSettingsPanel picture={shownBoard.use()?.theme.background.kind === 'image'} />,
+  account: YourAccount,
+  'signing-in': SigningIn,
   projects: ({ focus }) => <ProjectsSettings project={focus !== null && typeof focus === 'object' ? focus.project : null} />,
   sources: SourcesSettings,
-  workspace: ({ focus }) => <WorkspaceSettings leaving={focus === 'leave-workspace'} />,
   connectors: ConnectorsSettings,
-  page: () => <PageSettingsPanel picture={shownBoard.use()?.theme.background.kind === 'image'} />,
-  people: PeopleSettings,
-  language: LanguageChoice,
-  address: AddressPanel,
-  timezone: TimezonePanel,
-  passkeys: PasskeysSettings,
-  'sign-ins': SignInsSettings,
-  account: AccountEntry,
-  'sign-out': SignOutPanel,
   apps: AppsSettings,
   'page-accounts': PageAccountsPanel,
   'server-ai': ServerAiSettings,
@@ -100,4 +177,12 @@ const CONTENTS: SettingsContents = {
   proposals: ProposalsSettings,
 };
 
-export const Settings = (props: Omit<SettingsWindowProps, 'contents'>) => <SettingsWindow {...props} contents={CONTENTS} />;
+/** What no setting was found for, for the assistant: in its input, for the person to send. */
+function askAssistant(text: string): void {
+  toChat.askAssistant(t('Where do I change this on my board: {text}', { text }));
+  navigate('/');
+}
+
+export function Settings(props: Omit<SettingsWindowProps, 'contents' | 'onAsk'>) {
+  return <SettingsWindow {...props} contents={CONTENTS} onAsk={session.use().onHub ? null : askAssistant} />;
+}

@@ -4,11 +4,8 @@
 
 /* ---------------------------------------------------------------- what an assistant knows (notes/KnowsDialog.tsx) */
 
-/* On a phone it is the sheet every dialog is. */
-@media (min-width: 721px) {
-  .knows-dialog {
-    width: min(640px, calc(100vw - 24px));
-  }
+.dialog.knows-dialog {
+  --dialog-width: 640px;
 }
 
 .knows-parts {

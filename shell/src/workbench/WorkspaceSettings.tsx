@@ -1,4 +1,4 @@
-// "Where your AI runs" in the settings: whether the person's board has no workspace, one on the server, or one on a computer
+// Settings, Your AI, "Where your AI runs": whether the person's board has no workspace, one on the server, or one on a computer
 // of their own. It lets them ask for one on the server where that offers it, or make, replace or end a token for their own
 // computer.
 //
@@ -116,9 +116,9 @@ function OnThisServer({ slots, busy, asked, onRun }: { slots: number; busy: bool
   const id = useId();
   return (
     <section className="settings-section" aria-labelledby={id}>
-      <h3 className="settings-heading" id={id}>
+      <h4 className="settings-heading" id={id}>
         {t('On this server')}
-      </h3>
+      </h4>
       {slots > 0 ? (
         <div className="secret-form">
           <button type="button" className="button button-primary" disabled={busy} onClick={onRun}>

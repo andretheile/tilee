@@ -43,7 +43,7 @@ It starts anew for each action and gets one line of JSON on stdin, `{ "action": 
 
 - It has 10 seconds, the start included. Give each call a time limit under that (`AbortSignal.timeout(4000)`), so that you say what was slow.
 - Actions of one tile run one after the other, in the order of the presses, at most 60 a minute. What cannot run now is refused, never done later.
-- Exit non-zero with a short line on stderr for a fault: `bin/board check` shows it to you ("Action “volume” failed: ..."), the page only learns that it failed. For what the user can mend, exit 0 with an answer the page understands: `{ "signIn": true }`, `{ "asleep": true }`.
+- Exit non-zero with a short line on stderr for a fault: `bin/board check` shows it to you ("Action “volume” failed: ..."), and the page gets the same line as the `message` of `action_failed`, with the values of its secrets taken out. For what the user can mend, exit 0 with an answer the page understands: `{ "signIn": true }`, `{ "asleep": true }`.
 - It has no database, no `/files`, no `bin/board data`, and nothing it writes stays. What must last, a refresh script or `board.update` stores.
 - Check every value before it goes into a call, and put it into a body or through `encodeURIComponent`, never into an address, a header or a command as it is.
 - Answer with the few fields the page shows, at most 20 to 50 entries of a list. Never print a secret or an answer of the service in an error.
@@ -77,7 +77,7 @@ board.onActions((state) => { draw(state); if (state === 'ready') look(); });
 
 `board.run(name, input)` resolves with the script's answer and rejects with an `Error` whose `code` says why. Mostly one sentence for all is enough, near the button. Worth a word of their own: `not_allowed` (say nothing: the board asks), `workspace_away` (nothing was done), `replaced` (a later question took its place: ignore it). Others are `action_failed`, `too_slow`, `busy`, `no_press`, `invalid_input`, `unknown_action`.
 
-- **An action that changes something needs a press.** Call `board.run` in the handler of a `click`, `change` or `submit`, or at most 10 seconds after one. From a timer, `onData` or the page's start it is refused with `no_press`.
+- **An action that changes something needs a press.** Call `board.run` in the handler of a `click`, `change` or `submit`, or at most 10 seconds after one. From a timer, `onData` or the page's start it is refused with `no_press`, and so it is in the first 0.6 seconds after the tile was opened.
 - Show the change at once, and take it back when the action fails. One takes half a second to a second.
 - A slider: `change`, which comes once when the finger lets go, never `input`, which comes for each step. A search field: wait 400 ms after the last key, and ask again with the newest text only.
 - Two presses that must not both count (buy, send, delete): disable the button until the answer is there, and ask first in the page. Leave out what cannot be undone unless the user asked for exactly that.

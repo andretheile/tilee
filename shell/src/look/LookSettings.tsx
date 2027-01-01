@@ -11,11 +11,12 @@ import { Segmented } from '../parts/Segmented.tsx';
 import { DEFAULT_THEME, presetOf, themeScheme, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { Adjustments } from './Adjustments.tsx';
+import { AdvancedLooks } from './AdvancedLooks.tsx';
 import { Background } from './Background.tsx';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
 import { leavesOpen, withLook, withStyle } from './theme-file.ts';
-import { useThemeOnItsWay, type HasLook } from './theme.ts';
+import { useThemeOnItsWay, wears, type HasLook } from './theme.ts';
 import { useDraftLook, type ChangeLook } from './use-draft.ts';
 
 /** `shown`: the size of the letter that stands for the choice, a step of the page's type scale. */
@@ -40,7 +41,7 @@ interface LookSettingsProps {
 }
 
 export function LookSettings({ board, boardName, shares, online, onBuilder }: LookSettingsProps) {
-  const { draft, change, remove } = useDraftLook(board);
+  const { draft, change, tryOut, remove } = useDraftLook(board);
   const looks = board.looks ?? [];
   const worn = looks.find(({ name }) => name === draft.look);
   return (
@@ -50,14 +51,16 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Choose a look')}</h3>
-        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change((now) => withStyle(now, style))} />
+        <p className="field-hint">{t('You see it on your board first, and choose there whether to keep it.')}</p>
+        {/* The one that the board has goes back to how it came. */}
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (wears(draft, { style }) ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
 
       {(looks.length > 0 || onBuilder) && (
         <OwnLooks
           looks={looks}
           theme={draft}
-          onPick={(look) => change((now) => withLook(now, look))}
+          onPick={(look) => (wears(draft, look) ? change((now) => withLook(now, look)) : tryOut(look.name))}
           onRemove={remove}
           shares={shares}
           onBuilder={onBuilder && (() => onBuilder(t('Make me a look for my board: ')))}
@@ -67,6 +70,7 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
       {leavesOpen(draft, 'background') && <Background theme={draft} scheme={themeScheme(draft, prefersDark())} onChange={(patch) => change((now) => ({ ...now, ...patch }))} />}
       <SizeAndSpacing theme={draft} change={change} />
       <Adjustments theme={draft} title={worn ? ownLookTitle(worn) : lookText(draft).name()} boardName={boardName} change={change} />
+      <AdvancedLooks theme={draft} change={change} onTryCss={(css) => tryOut({ css })} />
 
       <footer className="settings-reset">
         <button type="button" className="button" onClick={() => change(() => ({ ...DEFAULT_THEME }))}>

@@ -19,10 +19,10 @@ use tilee_kit::typed::{Body, get, post};
 use tilee_kit::{Answer, Password, Refusal, Routes, Who};
 use tilee_rules::clock::Zone;
 use tilee_rules::email::EmailAddress;
-use tilee_rules::{Language, own_words, text};
+use tilee_rules::{Language, text};
 
 use crate::codes::{Claim, Codes, Holder, Proven, Wants, no_challenge};
-use crate::entry::{Entry, FromOutside, SignedIn, WithCookies, language_of};
+use crate::entry::{Entry, FromOutside, SignedIn, WithCookies, language_of, name_in};
 use crate::identities::{Identities, Waiting};
 use crate::joining::{Joining, Problem, Unfit};
 use crate::passwords::{Chosen, Passwords};
@@ -220,7 +220,7 @@ impl SignUp {
             return Err(problem.into());
         }
         let name = name.as_str().ok_or_else(|| Refusal::invalid("invalid_name", "name is required"))?;
-        let name = own_words::account(name).map_err(|unfit| Refusal::invalid("invalid_name", unfit.to_string()))?;
+        let name = name_in(name)?;
         let password = (!has_other).then(|| Chosen::read(&password.unwrap_or_default())).transpose()?;
         let no_zone = || Refusal::invalid("invalid_timezone", "timezone must be an IANA name such as \"Europe/Berlin\"");
         let timezone = (!timezone.is_null()).then(|| timezone.as_str().and_then(Zone::named).ok_or_else(no_zone)).transpose()?;

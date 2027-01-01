@@ -121,7 +121,7 @@ test('the owner\'s own widget saves when it loads and on a timer; for an editor 
   // and the widget had not had the keyboard for two seconds. Refused, and nothing looks into the page
   // meanwhile.
   await shared.getByRole('button', { name: 'Save in three seconds' }).click();
-  await bob.page.getByRole('heading', { level: 1 }).click();
+  await bob.page.locator('.board-date').click();
   await bob.page.waitForTimeout(4000);
   expect((await stored()).data).toEqual({ when: 'click' });
   await expect(shared.locator('#soonResult')).toHaveText(new RegExp(`^${escape(REFUSED)}`));
@@ -131,7 +131,7 @@ test('the owner\'s own widget saves when it loads and on a timer; for an editor 
   await putToUse(bob.page.locator(pinned(ref)));
   await shared.getByRole('textbox', { name: 'Note' }).click();
   await bob.page.keyboard.type('milk');
-  await bob.page.getByRole('heading', { level: 1 }).click();
+  await bob.page.locator('.board-date').click();
   await expect(shared.locator('#noteResult')).toHaveText('saved');
   expect(await stored()).toMatchObject({ data: { when: 'note:milk' }, by: { id: bob.handle } });
 });

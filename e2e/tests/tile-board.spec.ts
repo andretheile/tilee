@@ -1,5 +1,6 @@
-// What a tile and its board say to each other, by the script interface every tile has (docs/widgets.md): its data and
-// who changed it, its people and their marks, questions, lines for Now, its language and its theme.
+// What a tile and its board say to each other, by the script interface every tile has (docs/publishing.md,
+// "The `board` object"): its data and who changed it, its people and their marks, questions, lines for Now, its language
+// and its theme.
 
 import { expect, test } from '@playwright/test';
 import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';

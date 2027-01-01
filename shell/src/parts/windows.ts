@@ -5,6 +5,7 @@
 // behind it, so that its close button is a way back (parts/CloseButton.tsx).
 
 import { useEffect } from 'react';
+import { useWithoutOwnCss } from './own-css.ts';
 
 const opened: HTMLDialogElement[] = [];
 const listeners = new Set<() => void>();
@@ -25,8 +26,9 @@ export function subscribeWindows(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Opens a window for as long as it is mounted, or while `open` says so. */
-export function useWindow(ref: React.RefObject<HTMLDialogElement | null>, open = true): void {
+/** Opens a window for as long as it is mounted, or while `open` says so. `isOfBoard`: it is a part of the board, which the person's own CSS may draw. */
+export function useWindow(ref: React.RefObject<HTMLDialogElement | null>, open = true, isOfBoard = false): void {
+  useWithoutOwnCss(open && !isOfBoard);
   useEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) return;

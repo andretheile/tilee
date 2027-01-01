@@ -241,7 +241,7 @@ fn showing(tile: &Tile, name: &TileName, Holds { data, updated_at }: &Holds, boa
     let around = |board: &Board<'_>| {
         let locale = if board.language == Language::De { "de-DE" } else { "en-GB" };
         let told = json!({
-            "type": "board:init", "name": name, "theme": board.theme, "look": tile.css(), "readOnly": false,
+            "type": "board:init", "name": name, "theme": board.theme, "look": tile.css(board), "readOnly": false,
             "data": data, "updatedAt": updated_at, "by": null, "byMe": false,
         });
         Around {

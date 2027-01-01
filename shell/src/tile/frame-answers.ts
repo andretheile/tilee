@@ -6,7 +6,7 @@
 // in stale.ts. What its buttons do outside of the tile is in frame-actions.ts.
 
 import { HubError, type PeopleState } from '../server/index.ts';
-import { nowLinesOf, tileLook, type ThemeTokens } from '../shared/index.ts';
+import { lookForTile, nowLinesOf } from '../shared/index.ts';
 import { sendFonts } from '../parts/fonts.ts';
 import { dataDrawn, pageCame } from './coming.ts';
 import type { DataSource, PeopleChange } from './data-source.ts';
@@ -169,13 +169,11 @@ function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started
 /** A page shows nothing until it hears from the board. Where its data takes longer than this, it is told how it looks and shows itself without. */
 const LATE_MS = 1000;
 
-const look = (tokens: ThemeTokens) => ({ theme: tokens, look: tileLook(tokens) });
-
 /** What is new for a frame that started, since the page was last drawn. */
 function tellNew(frame: Window, before: FrameNow, { tokens, asks, openNote, does }: FrameNow): void {
   const post = (message: ShellToWidgetMessage) => frame.postMessage(message, '*');
   if (tokens !== before.tokens) {
-    post({ type: 'board:theme', ...look(tokens) });
+    post({ type: 'board:theme', ...lookForTile(tokens) });
     if (tokens.style !== before.tokens.style) sendFonts(tokens.style, post);
   }
   // Its open questions, only when what this frame is told of them changed.
@@ -236,7 +234,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
     const start = async () => {
       if (asked) return;
       asked = true;
-      const late = window.setTimeout(() => post({ type: 'board:theme', ...look(now.tokens) }), LATE_MS);
+      const late = window.setTimeout(() => post({ type: 'board:theme', ...lookForTile(now.tokens) }), LATE_MS);
       const [entry, known] = await Promise.all([source.ensureData(dataKey), terms.knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : null]);
       window.clearTimeout(late);
       people.give(known);
@@ -244,7 +242,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
       post({
         type: 'board:init',
         name,
-        ...look(tokens),
+        ...lookForTile(tokens),
         readOnly: terms.readOnly,
         ...stateOf(entry, who()),
         ...(known ? { people: known } : {}),
@@ -255,6 +253,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
         ...(does && does.starts.length > 0 ? { starts: does.starts } : {}),
       });
       started = true;
+      actions.begins();
       tellNote(openNote, element()?.contentWindow);
       sendFonts(tokens.style, post);
     };

@@ -87,6 +87,8 @@ describe('the search of the ideas by their words on the page', () => {
     expect(ideasFor('people', [idea], '')).toEqual([]);
     expect(ideasFor('ideas', [idea], 'running')).toEqual([idea]);
     expect(ideasFor('all', [idea], 'cooking')).toEqual([]);
+    // One that stands in the gallery as a tile already is no idea any more.
+    expect(ideasFor('all', [idea, { ...idea, id: 'made' }], '', new Set(['made']))).toEqual([idea]);
   });
 });
 

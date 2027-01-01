@@ -91,7 +91,7 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   // Its pages, the newest first, each with what it is; older notes and what cannot be shown apart.
   const noted = dialog.getByTestId('knows-noted');
   await expect(noted.locator('.knows-list').first().locator('.knows-entry-title')).toHaveText(['Left knee', 'The long run', 'Physio practice', 'Half marathon in April']);
-  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('TopicDec 18');
+  await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('TopicDec 18, 2026');
   await expect(noted.getByTestId('knows-older').locator('.knows-entry-title')).toHaveText(['Training']);
   await expect(noted.getByTestId('knows-left')).toContainText('plan.pdf');
   await expect(noted.getByTestId('knows-left')).toContainText('It is no text file.');
@@ -105,8 +105,8 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   const facts = dialog.getByTestId('knows-fact');
   await expect(facts).toHaveCount(2);
   await expect(facts.nth(0)).toContainText('Hurts from about 8 km on.');
-  await expect(facts.nth(0)).toContainText('You said so, Dec 18');
-  await expect(facts.nth(1)).toContainText('From your calendar, Dec 12');
+  await expect(facts.nth(0)).toContainText('You said so, Dec 18, 2026');
+  await expect(facts.nth(1)).toContainText('From your calendar, Dec 12, 2026');
   await expect(facts.nth(1)).toContainText('Somebody else wrote this');
   await expect(dialog.locator('.knows-from')).toContainText('The long run');
   await shot(page, 'knows-page-1440-light');

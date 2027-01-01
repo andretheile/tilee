@@ -69,11 +69,11 @@ hear<News>('talk', (news) => {
     change(news.talk, (all) => ({ ...all, writes: null, failed: new HubError(message, code, status) }));
   }
   else {
-    const { at, text, state } = news.writes;
-    const before = now.writes?.text ?? '';
+    const { at, text, ...writes } = news.writes;
+    const soFar = now.writes?.text ?? '';
     // A piece went past this page.
-    if (at > before.length) return void load(news.talk);
-    change(news.talk, (all) => ({ ...all, failed: null, writes: { state, text: before.slice(0, at) + text } }));
+    if (at > soFar.length) return void load(news.talk);
+    change(news.talk, (all) => ({ ...all, failed: null, writes: { ...writes, text: soFar.slice(0, at) + text } }));
   }
 });
 

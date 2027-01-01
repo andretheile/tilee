@@ -1,4 +1,4 @@
-// Settings, "Language": a choice with each language named in its own language. It changes the page at once.
+// Settings, Your account, "Language": a choice with each language named in its own language. It changes the page at once.
 
 import { useId, useState } from 'react';
 import { LANGUAGE_NAMES, t, useLanguage, type Language } from '../../i18n/index.ts';
@@ -8,15 +8,14 @@ import { useSurroundings } from '../surroundings.ts';
 
 const LANGUAGES: readonly Language[] = ['en', 'de'];
 
-/** The settings' Language, named and explained by the window: saved to the account in server mode, kept in the browser in local mode. */
+/** Named by what it stands in: saved to the account in server mode, kept in the browser in local mode. */
 export function LanguageChoice() {
   const { accounts } = useSurroundings();
   const current = useLanguage();
   const name = useId();
   const [failed, setFailed] = useState(false);
   return (
-    <div className="settings-body">
-    <section className="settings-section" data-testid="language-choice">
+    <div className="settings-section" data-testid="language-choice">
       <div className="segmented" role="radiogroup" aria-label={t('Language')}>
         {LANGUAGES.map((language) => (
           <label key={language} lang={language} onPointerEnter={() => prepare(language)}>
@@ -41,7 +40,6 @@ export function LanguageChoice() {
         </p>
       )}
       <LanguageTrouble />
-    </section>
     </div>
   );
 }

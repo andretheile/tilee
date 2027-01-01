@@ -2,6 +2,7 @@
 // every opened tile: a reload or a link shows the same, and Back (a phone's back gesture) closes it.
 
 import { goBack, navigate, pushedEntry, replaceSearch, searchWith, useSearch } from '../parts/hooks.ts';
+import { samePlace } from '../parts/kept-place.ts';
 
 const PART = 'try';
 /** The marker of the history entry that opening a tile pushed. */
@@ -16,7 +17,7 @@ export const useTrying = (id: string): boolean => triedIn(useSearch()) === id;
 export const useTried = (): string | null => triedIn(useSearch());
 
 export function openTry(id: string): void {
-  navigate(`${window.location.pathname}${searchWith(PART, id)}`, { state: { [TRY_ENTRY]: true }, scroll: false });
+  navigate(`${window.location.pathname}${searchWith(PART, id)}`, { state: { ...samePlace(), [TRY_ENTRY]: true }, scroll: false });
 }
 
 /** Closes it: back over the entry its opening pushed, else (a link opened it) in place. Does nothing where none is open any more. */

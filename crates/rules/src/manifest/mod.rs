@@ -32,7 +32,7 @@ use crate::secrets::SecretName;
 use crate::text::{code_points, first_units, is_control_or_bidi, trim, units};
 use crate::{Language, json, projects, say};
 
-pub use actions::{Acting, Action, Actions, Agreed, NOT_AGREED};
+pub use actions::{Acting, Action, Actions, Agreed, Failed as ActionFailed, Failure as ActionFailure};
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
 pub use run::{LongScript, Refreshing, Script, secrets, uses_database};

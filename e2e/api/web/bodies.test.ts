@@ -33,7 +33,7 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PATCH /api/rules/id`],
   [16 * KB, 'payload_too_large', `
     POST /api/session /api/invites/code/accept /api/password-resets/code /api/me/workspace/token /api/codes /api/codes/current/verify /api/signup
-    POST /api/password-reset /api/me/address /api/me/address/verify /api/signin/oidc/provider /api/me/identities/provider /api/me/confirm/provider
+    POST /api/password-reset /api/me/password /api/me/address /api/me/address/verify /api/signin/oidc/provider /api/me/identities/provider /api/me/confirm/provider
     POST /api/widgets/todo/history/restore /api/history/restore /api/workspace/projects/todo/settings/proposals /api/queries/todo/open
     POST /api/shared/bob/todo/queries/open /api/pages/bob/queries/todo/open /api/public/token/queries/open /api/notes/list /api/notes/page
     POST /api/notes/unshow /api/notes/tile /api/widgets/todo/jobs/import/start /api/jobs/requests/id/start /api/workspace/jobs/requests

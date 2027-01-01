@@ -10,20 +10,26 @@ use std::process::{Command, Stdio};
 use super::home_rules::{HOME_RANGES, HomeRules, HomeUser, Range};
 use super::say;
 use super::services::{ACTIONS, FENCED, MAIL, PROJECTS};
-use crate::agents::CLIS;
+use crate::agents::{CLIS, OPENCODE};
 use crate::ids::Account;
 use crate::refusal::{About as _, Refusal, Result};
 
 const NFT: &str = "/usr/sbin/nft";
 /// A project's port at the runner's proxy is this and its number, and that of an action's user is the other and its
 /// number. They lie below the range that the kernel gives out for connections that go away from here.
-const PROXY: u16 = 4600;
-const PROXY_FOR_ACTIONS: u16 = 4610;
+pub const PROXY_FOR_PROJECTS: u16 = 4600;
+pub const PROXY_FOR_ACTIONS: u16 = 4610;
 /// What is no public address, which the runner checks as well before it hands one to the mail helper.
 const CLOSED_V4: &str = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, \
      192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4";
 const CLOSED_V6: &str = "::/128, ::1/128, ::ffff:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/23, 2001:db8::/32, 2002::/16, fc00::/7, fe80::/10, \
      fec0::/10, ff00::/8";
+/// Where a cloud answers its own servers, with their keys among other things. Most of it is link-local; the others are
+/// Azure's and Alibaba's, then Amazon's, Google's and Scaleway's.
+const CLOUD_V4: &str = "169.254.0.0/16, 168.63.129.16, 100.100.100.200";
+const CLOUD_V6: &str = "fe80::/10, fd00:ec2::/32, fd20:ce::/64, fd00:42::42";
+/// What providers and private networks between computers (Tailscale) use. The hub may be there.
+const SHARED_V4: &str = "100.64.0.0/10";
 
 struct Table {
     name: &'static str,
@@ -54,7 +60,7 @@ pub fn for_a_workspace() -> Result<()> {
         rules.push(format!("tcp sport {} ct direction reply meta skuid != {runner} counter drop", one_of(&ports)));
         vec![(OUT, rules)]
     };
-    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: to_the_proxy(uids(&PROJECTS)?, PROXY) })?;
+    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: to_the_proxy(uids(&PROJECTS)?, PROXY_FOR_PROJECTS) })?;
     set(Table { name: "board-actions", keeps: "the users of actions to the proxy", chains: to_the_proxy(uids(&ACTIONS)?, PROXY_FOR_ACTIONS) })?;
 
     // The runner looks the name of a mail server up and hands the helper the address that it checked.
@@ -65,7 +71,31 @@ pub fn for_a_workspace() -> Result<()> {
         format!("meta skuid {mail} counter reject"),
     ];
     set(Table { name: "board-imap", keeps: "the mail helper to port 993 of public addresses", chains: vec![(OUT, rules)] })?;
-    set(Table { name: "board-commands", keeps: "the projects' command users, intake and browser from the network", chains: vec![(OUT, nothing(uids(&FENCED)?))] })
+    set(Table { name: "board-commands", keeps: "the projects' command users, intake and browser from the network", chains: vec![(OUT, nothing(uids(&FENCED)?))] })?;
+    // OpenCode asks the hub itself for the server's own AI.
+    let with_the_hub = [runner, Account::of(OPENCODE.user)?.uid];
+    set(internal(&with_the_hub, &name_servers()))
+}
+
+/// Nobody reaches the services that a cloud has for its servers, whatever the computer's own firewall lets through.
+/// A name server may be one of them: then it answers for names alone.
+///
+/// Root is left out, which no process is after the start: Docker asks the computer's name servers from in here, as root.
+fn internal(with_the_hub: &[u32], name_servers: &[IpAddr]) -> Table {
+    let mut rules = to_name_servers("!= 0", name_servers);
+    rules.push(format!("meta skuid != 0 ip daddr {{ {CLOUD_V4} }} counter reject"));
+    rules.push(format!("meta skuid != 0 ip6 daddr {{ {CLOUD_V6} }} counter reject"));
+    rules.push(format!("meta skuid != {} ip daddr {SHARED_V4} counter reject", one_of(&[&[0], with_the_hub].concat())));
+    Table { name: "board-internal", keeps: "everybody from the computer's internal services", chains: vec![(OUT, rules)] }
+}
+
+/// The rules by which a user (as the filter names one) may look names up at these.
+fn to_name_servers(user: &str, servers: &[IpAddr]) -> Vec<String> {
+    let of = |family: &str, is_v6: bool| {
+        let servers: Vec<_> = servers.iter().filter(|server| server.is_ipv6() == is_v6).collect();
+        (!servers.is_empty()).then(|| format!("meta skuid {user} {family} daddr {} meta l4proto {{ tcp, udp }} th dport 53 accept", one_of(&servers)))
+    };
+    [of("ip", false), of("ip6", true)].into_iter().flatten().collect()
 }
 
 /// A socket of a CLI's user answers that user alone, such as the server that some CLIs run for themselves.
@@ -107,11 +137,8 @@ fn home(rules: &HomeRules, homes: &[u32], work: u32, name_servers: &[IpAddr]) ->
         }
     }
     lines.push(format!("meta skuid {} counter reject", one_of(homes)));
+    lines.extend(to_name_servers(&work.to_string(), name_servers));
     for (family, is_v6) in families {
-        let servers: Vec<_> = name_servers.iter().filter(|server| server.is_ipv6() == is_v6).collect();
-        if !servers.is_empty() {
-            lines.push(format!("meta skuid {work} {family} daddr {} meta l4proto {{ tcp, udp }} th dport 53 accept", one_of(&servers)));
-        }
         let ranges: Vec<_> = HOME_RANGES.iter().filter(|range| range.is_v6() == is_v6).collect();
         lines.push(format!("meta skuid {work} {family} daddr {} counter reject", one_of(&ranges)));
     }
@@ -204,6 +231,21 @@ mod tests {
                 "meta skuid 1006 ip daddr { 127.0.0.11 } meta l4proto { tcp, udp } th dport 53 accept",
                 "meta skuid 1006 ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } counter reject",
                 "meta skuid 1006 ip6 daddr { fc00::/7, fe80::/10 } counter reject",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_clouds_own_services_answer_nobody_but_for_names() {
+        let servers = ["169.254.169.254".parse().unwrap(), "fd00:ec2::253".parse().unwrap()];
+        assert_eq!(
+            internal(&[1001, 1012], &servers).chains[0].1,
+            [
+                "meta skuid != 0 ip daddr { 169.254.169.254 } meta l4proto { tcp, udp } th dport 53 accept",
+                "meta skuid != 0 ip6 daddr { fd00:ec2::253 } meta l4proto { tcp, udp } th dport 53 accept",
+                "meta skuid != 0 ip daddr { 169.254.0.0/16, 168.63.129.16, 100.100.100.200 } counter reject",
+                "meta skuid != 0 ip6 daddr { fe80::/10, fd00:ec2::/32, fd20:ce::/64, fd00:42::42 } counter reject",
+                "meta skuid != { 0, 1001, 1012 } ip daddr 100.64.0.0/10 counter reject",
             ]
         );
     }

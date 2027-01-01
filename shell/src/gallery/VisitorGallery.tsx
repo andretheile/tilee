@@ -10,6 +10,7 @@ import { BoardMark } from '../parts/icons.tsx';
 import { LoadingCards } from '../parts/Skeleton.tsx';
 import { keepChosenTile, noBoardLeft } from '../entry/index.ts';
 import { linkTo, navigate } from '../parts/hooks.ts';
+import { useKeptPlace } from '../parts/kept-place.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { useAnswer } from '../parts/use-answer.ts';
@@ -38,6 +39,7 @@ function VisitorGallery({ options, tokens }: { options: SigninOptions; tokens: T
   const lang = useLanguage();
   const app = options.appName;
   const title = t('Gallery');
+  useKeptPlace();
   useEffect(() => {
     document.title = [title, app].join(' · ');
   }, [title, app]);
@@ -125,7 +127,7 @@ function VisitorBar({ app, full }: { app: string; full: boolean }) {
 export function VisitorCard({ entry, cards, full }: { entry: VisitorEntry; cards: CardsHere; full: boolean }) {
   const titleId = useId();
   // A new account starts with a board on the hub: open registration never makes a workspace by itself.
-  const shown = { ...cards, entry, example: { value: entry.example }, needsWorkspace: needsWorkspace(entry, true), onHub: true };
+  const shown = { ...cards, entry, example: { value: entry.example, wide: entry.wide }, needsWorkspace: needsWorkspace(entry, true), onHub: true };
   const signUp = (primary: boolean) =>
     full ? (
       <p className="field-hint">{noBoardLeft()}</p>

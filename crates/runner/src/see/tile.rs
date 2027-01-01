@@ -30,6 +30,8 @@ pub struct Tile {
     tokens: Tokens,
     /// The same as the tile is told them: `light` and `dark`.
     sides: Value,
+    /// CSS of the person's own for their tiles.
+    own_css: String,
 }
 
 /// The board on which the tile is, as whoever looks at it has it.
@@ -110,7 +112,7 @@ impl Tile {
         let place = board.tiles().find(|tile| *tile.name == **name).map(|tile| Size { w: tile.place.w, h: tile.place.h });
         let tokens = theme.tokens();
         let sides = serde_json::to_value(&tokens).unwrap_or_default();
-        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, tokens, sides })
+        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, own_css: theme.css_for_own_tiles().to_owned(), tokens, sides })
     }
 
     /// Its person's own first, which is light where it follows the device. Then it is dark, and then it is in the other
@@ -143,14 +145,19 @@ impl Tile {
         self.sides["light"][name].as_str().unwrap_or_default()
     }
 
-    pub fn css(&self) -> String {
-        self.tokens.tile_css()
+    /// On one of its boards, with what the person wrote for their own tiles.
+    pub fn css(&self, board: &Board<'_>) -> String {
+        self.with_own(self.tokens.tile_css_in(board.theme["mode"] == "dark"))
+    }
+
+    fn with_own(&self, css: String) -> String {
+        if self.own_css.is_empty() { css } else { css + "\n" + &self.own_css }
     }
 
     /// The document of its frame and the headers that go with it, as the hub makes them. `pictures`: where each that was
     /// given to the tile is found.
     pub fn document(&self, language: Language, pictures: &BTreeMap<String, String>) -> (Vec<(String, String)>, String) {
-        let look = self.css();
+        let look = self.with_own(self.tokens.tile_css());
         let tile = tilee_document::Tile { name: &self.name, page: &self.page, language: Some(language), theme: &self.tokens, look: &look, pictures, lacks_scripts: false };
         let headers = DOCUMENTS.headers().iter().map(|(name, value)| ((*name).to_owned(), value.clone()));
         let document = DOCUMENTS.answer("", None, &tile, |_| false).document;
@@ -172,7 +179,7 @@ impl Tile {
         let mut theme = board.theme.clone();
         theme["surface"] = theme["bg"].clone();
         theme["gap"] = 0.into();
-        json!({ "type": "board:theme", "theme": theme, "look": self.css() })
+        json!({ "type": "board:theme", "theme": theme, "look": self.css(board) })
     }
 }
 

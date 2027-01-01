@@ -71,7 +71,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
 
   // One new version on top, the widget back at version 1, and nothing else changed: the board's
   // title is version 3's, and the echo widget keeps its change.
-  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
+  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(dialog.locator('.commit')).toHaveCount(4);
   await expect(dialog.getByText(/^Restored the version from/)).toBeVisible();
   expect(runner.received.filter((t) => t.type === 'restore')).toEqual([{ id: expect.any(String), type: 'restore', sha: first.sha, widget: 'version' }]);

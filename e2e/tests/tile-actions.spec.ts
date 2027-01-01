@@ -108,6 +108,8 @@ test('opened: the volume goes once, when the finger lets go; one that fails is t
   await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
   const volume = opened.getByRole('slider', { name: 'Volume' });
   await expect(volume).toHaveValue('30');
+  // Nobody is quicker, and the press that opened it is none in it.
+  await page.waitForTimeout(700);
   const box = (await volume.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
   await page.mouse.down();

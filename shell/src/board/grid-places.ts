@@ -1,20 +1,15 @@
 // Where everything on the grid shows: Today, where a look has it in the grid, the entries around it, and what stays free. A
 // board that is a list has its entries in a column of lines and one of open tiles.
 
-import { useCallback, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { besideDay, openPlaces, wholeRows, type Rect } from './layout.ts';
+import { useCallback, useState, type CSSProperties } from 'react';
+import { openPlaces, wholeRows, type Rect } from './layout.ts';
 import { openRows } from './list.ts';
+import { useWide } from '../parts/beside-chat.ts';
 import { entryKey, GRID_COLUMNS, GRID_GAP, GRID_ROW_HEIGHT, type PinnedEntry } from '../shared/index.ts';
-import { dayPlaces, stackedPlaces, type GridLength } from './stack.ts';
+import { besideDay, dayPlaces, stackedPlaces, type GridLength } from './stack.ts';
 
-/** From this width on, a look's day is as wide as its `dayColumns`, and a list has its open tiles beside it; below, the day is as wide as the grid and the open tiles stand before the lines. */
-const DAY_BESIDE = '(min-width: 1000px)';
-
-function subscribeBeside(onChange: () => void): () => void {
-  const media = window.matchMedia(DAY_BESIDE);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
+/** From this width of the page on, a look's day is as wide as its `dayColumns`, and a list has its open tiles beside it; below, the day is as wide as the grid and the open tiles stand before the lines. */
+export const DAY_BESIDE = 1000;
 
 /** The fewest rows the day has as a tile, also with nothing to say. */
 const DAY_ROWS_LEAST = 2;
@@ -86,7 +81,7 @@ export interface GridPlaces {
 }
 
 export function useGridPlaces({ entries, narrow, column, dayColumns, dayKeys, open, mosaic, arranging, isCollapsed }: Options): GridPlaces {
-  const beside = useSyncExternalStore(subscribeBeside, () => window.matchMedia(DAY_BESIDE).matches);
+  const beside = useWide(DAY_BESIDE);
   const [dayRows, setDayRows] = useState(DAY_ROWS_LEAST);
   const onRows = useCallback((rows: number) => setDayRows(Math.max(DAY_ROWS_LEAST, rows)), []);
 
@@ -102,12 +97,11 @@ export function useGridPlaces({ entries, narrow, column, dayColumns, dayKeys, op
   const anew = dayKeys !== null && !arranging && !narrow;
   const besides = anew ? dayPlaces(entries, dayKeys, isCollapsed, rect) : rect ? besideDay(entries, rect) : entries;
   // While a tile is collapsed, every entry's top on the wide grid is where the entries above it end
-  // (stackedPlaces), in the grid's measures: a bar is followed one gap below by what stood under it; in
-  // today's order no free row is kept, as nobody left one. Only the cells' styles change, so no frame
-  // reloads. On a phone the column closes up by itself.
+  // (stackedPlaces), in the grid's measures: a bar is followed one gap below by what stood under it.
+  // Only the cells' styles change, so no frame reloads. On a phone the column closes up by itself.
   const tops =
     !narrow && besides.some(isCollapsed)
-      ? stackedPlaces<Rect & Partial<PinnedEntry>>(rect ? [rect, ...besides] : besides, (entry) => entry !== rect && isCollapsed(entry as PinnedEntry), anew ? 'closed' : 'kept').slice(rect ? 1 : 0)
+      ? stackedPlaces<Rect & Partial<PinnedEntry>>(rect ? [rect, ...besides] : besides, (entry) => entry !== rect && isCollapsed(entry as PinnedEntry)).slice(rect ? 1 : 0)
       : null;
   // A wall (looks.ts, `mosaic`) has no half rows: there a collapsed tile takes a whole one.
   const placed = mosaic && tops ? besides.map((entry, order) => ({ ...entry, y: wholeRows(tops[order]!), h: isCollapsed(entry) ? 1 : entry.h })) : besides;

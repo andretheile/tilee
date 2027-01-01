@@ -4,7 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint, useLook } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -115,9 +115,10 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   const { accent } = resolveTheme({ ...themeBase('leaf'), accent: '#2b59c3' }, false);
   await expect.poll(second).toBe(accent);
   await expect.poll(inTile).toBe(accent);
-  await dialog.getByRole('radio', { name: /^Calm:/ }).click();
+  await useLook(page, /^Calm:/);
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
-  await expect(dialog.getByRole('radio', { name: "The look's own accent" })).toBeChecked();
+  await openSetting(page, 'Look');
+  await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: "The look's own accent" })).toBeChecked();
   await expect(page.locator('.day-leaf')).toHaveCount(0);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });

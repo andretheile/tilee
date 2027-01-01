@@ -17,7 +17,7 @@ export { RoutineCards } from './RoutineProposal.tsx';
 export { RoutinesPanel } from './RoutinesPanel.tsx';
 export { routines } from './routines.ts';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
-export { forgetThisDevice } from './this-device.ts';
+export { forgetThisDevice, thisDevice } from './this-device.ts';
 export { TodayPart, type TodayPlace } from './Today.tsx';
 export { Today, useLinesAway } from './today.ts';
 export { repairRule } from './repair-rule.ts';

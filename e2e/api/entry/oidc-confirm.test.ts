@@ -18,6 +18,7 @@ const PLACES = {
   workspace: '/settings/workspace',
   connectors: '/settings/connectors',
   address: '/settings/e-mail-address',
+  password: '/settings/password',
   passkeys: '/settings/passkeys',
   'sign-ins': '/settings/sign-ins',
   'page-accounts': '/settings/page-accounts',

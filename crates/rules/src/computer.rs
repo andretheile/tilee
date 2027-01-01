@@ -123,15 +123,22 @@ pub enum Does {
     Starting {
         model: ServedName,
     },
-    /// It answers. `context` is how many tokens a conversation and its next answer have together.
+    /// It answers. `context` is how many tokens a conversation and its next answer have together. `beside` is how many short
+    /// questions it answers at the same time as a long one: none in what an older program says.
     Serving {
         model: ServedName,
         context: u32,
+        #[serde(default, skip_serializing_if = "is_none")]
+        beside: u8,
     },
     Failing {
         model: ServedName,
         why: Trouble,
     },
+}
+
+fn is_none(beside: &u8) -> bool {
+    *beside == 0
 }
 
 /// A computer says what it does, and asks what it is to do.
@@ -208,7 +215,8 @@ mod tests {
         let model = ServedName::try_from("qwen3.5-9b").unwrap();
         let does = [
             (Does::Fetching { model: model.clone(), percent: 43 }, json!({ "is": "fetching", "model": "qwen3.5-9b", "percent": 43 })),
-            (Does::Serving { model: model.clone(), context: 65_536 }, json!({ "is": "serving", "model": "qwen3.5-9b", "context": 65_536 })),
+            (Does::Serving { model: model.clone(), context: 65_536, beside: 0 }, json!({ "is": "serving", "model": "qwen3.5-9b", "context": 65_536 })),
+            (Does::Serving { model: model.clone(), context: 65_536, beside: 1 }, json!({ "is": "serving", "model": "qwen3.5-9b", "context": 65_536, "beside": 1 })),
             (Does::Failing { model, why: Trouble::Disk }, json!({ "is": "failing", "model": "qwen3.5-9b", "why": "disk" })),
         ];
         for (does, written) in does {

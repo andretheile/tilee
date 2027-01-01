@@ -220,7 +220,7 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(read('.github/workflows/installer.yml')).toContain('out/Tilee-Server-Windows.exe');
     const command = /^const COMMAND = '(.+)';$/m.exec(page)?.[1];
     expect(read('docker/README.md')).toContain(`\n${command}\n`);
-    expect(read('crates/installer/src/setup.rs')).toContain(`"${command?.split(' ').at(-1)}:latest"`);
+    expect(read('crates/installer/src/official.rs')).toContain(`"${command?.split(' ').at(-1)}:latest"`);
   });
 
   it('of the agents\' programs only OpenCode is in a published image, with its licence', () => {

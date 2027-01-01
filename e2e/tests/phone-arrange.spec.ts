@@ -1,7 +1,7 @@
 // Arranging on a phone held upright (390 pixels wide, a touch screen): Arrange is in the account menu
-// and a tile's menu; each entry of the column moves up and down with buttons. A tile goes off the board
-// in its own menu, and "Taken off the board" under + puts it back at the end of the column. The order is the phone's own,
-// kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
+// and a tile's menu; each entry of the column is dragged to its place, or moves up and down with its
+// arrows. A tile goes off the board in its own menu, and "Taken off the board" under + puts it back at
+// the end of the column. The order is the phone's own, kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
 // as they were. A folder's tiles have a column of their own. Nothing scrolls sideways, in German too.
 // While arranging every entry is its bar (its title and the buttons, nothing peeks out between them), so
 // fourteen entries fit on about two screens; no frame loads again, and after Done every tile is as it was.
@@ -64,11 +64,10 @@ test('on a phone: Arrange moves tiles up and down in the column; one taken off i
   await page.keyboard.press('Escape');
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
-  expect(await readHint(bar, 'Arranging the board')).toContain('The arrows move a tile up or down.');
+  expect(await readHint(bar, 'Arranging the board')).toContain('Hold a tile and drag it, or move it up and down with its arrows.');
   // No day's order stood: nothing about it.
   await expect(bar).not.toContainText('today’s order');
-  // Nothing of the wide grid: no gaps to close, no layer to drag, no corner to resize.
-  await expect(bar.getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
+  // Nothing of the wide grid: no layer to drag, no corner to resize.
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
   // And only the order: nothing goes off the board here.
   await expect(page.locator('.arrange-remove, .arrange-tray')).toHaveCount(0);
@@ -208,7 +207,7 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await page.goto('/');
   await chooseInMenu(page, 'Anordnen');
   const bar = page.getByRole('region', { name: 'Board anordnen' });
-  expect(await readHint(bar, 'Board anordnen', G)).toContain('Die Pfeile schieben eine Kachel nach oben oder unten.');
+  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
   await button(page, 'Echo nach unten schieben').click();
@@ -307,4 +306,123 @@ test('on a phone: while arranging every entry is its bar with only its title, th
   await expect.poll(async () => Math.abs((await height('alpha')) - before[0]!)).toBeLessThanOrEqual(1);
   await expect.poll(async () => Math.abs((await height('delta')) - before[3]!)).toBeLessThanOrEqual(1);
   expect(await kept()).not.toContain(false);
+});
+
+/** A finger on the page, as the browser hears it. */
+async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  return {
+    down: (x: number, y: number) => send('touchStart', { x, y }),
+    move: async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      for (let i = 1; i <= 8; i++) {
+        await send('touchMove', { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 });
+        await page.waitForTimeout(16);
+      }
+    },
+    up: () => send('touchEnd'),
+  };
+}
+
+/** Waits until the page no longer glides on from a swipe: a finger that comes down meanwhile stops it, and drags nothing. */
+const stands = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let y = window.scrollY;
+        let since = performance.now();
+        const look = (now: number) => {
+          if (window.scrollY !== y) [y, since] = [window.scrollY, now];
+          if (now - since > 150) done();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+
+const row = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
+const middleOf = async (page: Page, name: string) => {
+  const { x, y, height } = (await row(page, name).boundingBox())!;
+  return { x: x + 110, y: y + height / 2 };
+};
+
+test('on a phone: a row that is held, or taken by its grip, is dragged to its place; a swipe scrolls, and Escape puts it back', async ({ world }) => {
+  const user = await world.user('phdrag', { viewport: PHONE, touch: true, files: longFiles });
+  await user.runner.connect();
+  const { page, runner } = user;
+  await page.goto('/');
+  await chooseInMenu(page, 'Arrange');
+  const before = await column(page);
+  expect(before.slice(0, 5)).toEqual(['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+  const touch = await finger(page);
+
+  // Held a moment, then dragged under Delta: while it is held the others stand as they will.
+  const bravo = await middleOf(page, 'Bravo');
+  const delta = await middleOf(page, 'Delta');
+  await touch.down(bravo.x, bravo.y);
+  await page.waitForTimeout(450);
+  await touch.move(bravo, { x: bravo.x, y: delta.y + 6 });
+  await expect.poll(() => column(page)).toEqual(['alpha', 'charlie', 'delta', 'bravo', ...before.slice(4)]);
+  expect(pinnedOf(runner).some((entry) => entry.phone !== undefined)).toBe(false);
+  await touch.up();
+  await expect(page.getByRole('region', { name: 'Arranging the board' }).locator('p[aria-live]')).toHaveText('Bravo: place 4 of 13.');
+  await expect.poll(() => pinnedOf(runner).find((entry) => entry.widget === 'bravo')?.phone).toBe(3);
+
+  // By its grip at once, and Undo takes it back as one step.
+  const grip = (await row(page, 'Echo').locator('.arrange-grip').boundingBox())!;
+  const at = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+  const alpha = await middleOf(page, 'Alpha');
+  await touch.down(at.x, at.y);
+  await touch.move(at, { x: at.x, y: alpha.y - 6 });
+  await touch.up();
+  await expect.poll(async () => (await column(page)).slice(0, 2)).toEqual(['echo', 'alpha']);
+  await button(page, 'Undo').tap();
+  await expect.poll(async () => (await column(page)).slice(0, 5)).toEqual(['alpha', 'charlie', 'delta', 'bravo', 'echo']);
+
+  // A swipe over the rows scrolls the page and moves none.
+  const order = await column(page);
+  const from = await middleOf(page, 'Golf');
+  await touch.down(from.x, from.y);
+  await touch.move(from, { x: from.x, y: from.y - 160 });
+  await touch.up();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
+  await stands(page);
+  expect(await column(page)).toEqual(order);
+
+  // Escape ends the drag and not the arranging.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const held = await middleOf(page, 'Charlie');
+  await touch.down(held.x, held.y);
+  await page.waitForTimeout(450);
+  await touch.move(held, { x: held.x, y: held.y + 150 });
+  await expect.poll(() => column(page)).not.toEqual(order);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => column(page)).toEqual(order);
+  await touch.up();
+  await expect(button(page, 'Done')).toBeVisible();
+  expect(await column(page)).toEqual(order);
+});
+
+test('on a phone: pressing on at one place moves the same tile on, to the end and no further', async ({ world }) => {
+  const user = await world.user('phpress', { viewport: PHONE, touch: true, files: longFiles });
+  await user.runner.connect();
+  const { page } = user;
+  await page.goto('/');
+  await chooseInMenu(page, 'Arrange');
+  const press = async (name: string, times: number) => {
+    const { x, y, width, height } = (await button(page, name).boundingBox())!;
+    for (let i = 0; i < times; i++) {
+      await page.touchscreen.tap(x + width / 2, y + height / 2);
+      await page.waitForTimeout(120);
+    }
+    return y;
+  };
+  // The page goes along with the tile: its arrow is still where the finger is.
+  const y = await press('Move Echo down', 3);
+  expect((await column(page)).indexOf('echo')).toBe(7);
+  expect(Math.abs((await button(page, 'Move Echo down').boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+  // At the top the page cannot go along; the presses still mean the same tile, and one too many means none.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await press('Move Charlie up', 4);
+  expect((await column(page)).slice(0, 4)).toEqual(['charlie', 'alpha', 'bravo', 'delta']);
 });

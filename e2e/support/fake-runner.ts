@@ -190,6 +190,8 @@ export interface Trigger {
   mode?: 'assistant' | 'builder';
   origin?: 'chat' | 'routine';
   runToken?: string;
+  /** `agent-run` with the server's AI: the model that it asks at the hub, with the key of the run. */
+  servedModel?: { name: string; key: string };
   routine?: { id: string; title: string; quiet: boolean };
   /** `agent-run`: the files the message carried, to fetch and confirm. */
   attachments?: { id: string; name: string; size: number; type: string }[];

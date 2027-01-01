@@ -68,6 +68,12 @@
   flex-wrap: wrap;
 }
 
+.own-look-note {
+  padding: 5px 9px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
 .own-looks .link-button {
   min-height: 28px;
   padding: 0 9px;
@@ -126,6 +132,11 @@
   box-shadow: var(--board-glow);
 }
 
+/* A bar with the tile's title only where the look fills one. */
+.style-title {
+  display: none;
+}
+
 .style-figure {
   font-size: 19px;
   font-weight: var(--fw-strong);
@@ -165,6 +176,49 @@
   height: 9px;
   border-radius: 5px;
   background: var(--board-accent);
+}
+
+/* The parts of a look made of values (looks/parts.css), smaller. What the board around it wears is not this look's. */
+.style-sample {
+  --look-tile-border: initial;
+  --look-tile-edge: initial;
+  --look-tile-drawn: initial;
+  --look-tile-corner: initial;
+  --look-main-drawn: initial;
+  --look-main-corners: initial;
+  --look-main-fill: initial;
+  --look-title-fill: initial;
+}
+
+.style-sample[data-parts~='page'] {
+  background: var(--look-page-fill);
+}
+
+.style-sample[data-parts~='page'] .style-day {
+  justify-self: start;
+  padding: 1px 5px;
+  background: var(--board-surface);
+}
+
+.style-sample[data-parts~='tile'] .style-tile {
+  border-width: var(--look-tile-border, 1px);
+  padding: calc(6px + var(--look-tile-edge, 0px));
+  border-radius: calc(var(--look-tile-corner, var(--board-radius)) / 2.5);
+  box-shadow: var(--look-tile-drawn, var(--board-shadow));
+}
+
+.style-sample[data-parts~='title'] .style-title {
+  display: block;
+  height: 9px;
+  margin: -6px -6px 0;
+  background: var(--look-title-fill, none);
+}
+
+.style-sample[data-parts~='main'] .style-chip {
+  height: 11px;
+  border-radius: var(--look-main-corners, 5px);
+  background: var(--look-main-fill, var(--board-accent));
+  box-shadow: var(--look-main-drawn, none);
 }
 
 .style-cards-small .style-sample {
@@ -406,5 +460,72 @@
   .own-looks .link-button {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- advanced looks */
+
+/* The colours of one way to draw a part (AdvancedLooks.tsx), beside each other under the ways. */
+.look-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.look-colour,
+.look-strength {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: var(--fs-m);
+}
+
+.look-colour {
+  cursor: pointer;
+}
+
+.look-colour input {
+  width: 44px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-m);
+  background: var(--board-surface);
+  cursor: inherit;
+}
+
+.look-strength {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.input.look-css-text {
+  height: auto;
+  min-height: 110px;
+  padding-block: 8px;
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.look-css-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .look-colour,
+  .look-strength,
+  .look-strength input {
+    min-height: 44px;
+  }
+
+  .look-colour input {
+    width: 56px;
+    height: 44px;
   }
 }

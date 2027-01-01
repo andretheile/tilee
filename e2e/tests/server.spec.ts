@@ -109,7 +109,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await expect(oldest.getByText('Restoring…')).toBeVisible();
 
   // The runner restored: a new commit on top, history kept, the board back at version 1.
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(panel.locator('[data-current] .commit-meta')).toContainText('you');
   await expect(panel.locator('.commit')).toHaveCount(4);
   await expect(panel.getByText(/^Restored the version from/)).toBeVisible();
@@ -352,14 +352,14 @@ test('views open while the event stream was down show what changed meanwhile onc
 
   await page.goto('/');
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-  await openSetting(page, 'Page settings');
-  const show = page.getByRole('dialog', { name: 'Page settings' }).getByRole('switch', { name: 'Show my page' });
+  await openSetting(page, 'Your page');
+  const show = page.getByRole('dialog', { name: 'Your page' }).getByRole('switch', { name: 'Show my page' });
   await expect(show).not.toBeChecked();
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await openSetting(other, 'Look');
-  await openSetting(other, 'Models and internet');
+  await openSetting(other, 'Internet');
   const assistant = other.locator('dialog.settings-dialog').getByTestId('internet-settings').getByRole('radiogroup', { name: 'Internet for Assistant' });
   await expect(assistant.getByRole('radio', { name: 'Search', exact: true })).toBeChecked();
 

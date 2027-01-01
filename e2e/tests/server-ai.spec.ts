@@ -175,7 +175,6 @@ test('the settings show it beside the AIs that a person connects, without what b
   await agents.getByTestId('agents-details').locator('summary').click();
   await expect(agents.locator('[data-checks-agent="claude"]').getByTestId('separation')).toBeVisible();
   await expect(agents.locator('[data-checks-agent="server"]').getByTestId('separation')).toHaveCount(0);
-  await agents.getByRole('button', { name: 'Model and thinking level' }).click();
   await expect(page.getByTestId('server-model')).toHaveText(`Server AI has one model for you, ${TITLE}.`);
   await page.getByRole('combobox', { name: 'For', exact: true }).selectOption('claude');
   await expect(page.getByRole('list', { name: 'Models of Claude' })).toBeVisible();
@@ -266,7 +265,7 @@ test('an administrator connects a computer at home that has the AI, and sees how
         await expect(row).toContainText('It is switched off, asleep or not connected.');
 
         await row.getByRole('button', { name: 'Disconnect' }).click();
-        await row.getByRole('alertdialog', { name: 'Disconnect' }).getByRole('button', { name: 'Disconnect' }).click();
+        await row.getByRole('group', { name: 'Disconnect' }).getByRole('button', { name: 'Disconnect' }).click();
         await expect(row).toHaveCount(0);
         await expect(page.getByText('This server has no AI of its own yet.')).toBeVisible();
         expect((await home.line()).status).toBe(401);
@@ -343,14 +342,14 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await runner.connect();
         await runner.reportAgents({ server: SERVER_AI });
         await member.goto('/');
-        await openSetting(member, 'Models and internet', { exact: true });
+        await openSetting(member, 'Models', { exact: true });
         const builder = member.getByRole('combobox', { name: 'Model for Builder' });
         await expect(builder.locator('option')).toHaveText([`default: ${TITLE}`, `${TITLE}: Set up with this server`, 'Family AI: By Acme, through OpenRouter']);
         await builder.selectOption('large-5');
         await expect(member.locator('[data-kind="builder"]')).toContainText('Saved.');
 
         await row.getByRole('button', { name: 'Remove this model' }).click();
-        await row.getByRole('alertdialog').getByRole('button', { name: 'Remove this model' }).click();
+        await row.getByRole('group', { name: 'Remove this model' }).getByRole('button', { name: 'Remove this model' }).click();
         await expect(row).toHaveCount(0);
         await expect(builder.locator('option:checked')).toHaveText('A model that is no longer there');
       },

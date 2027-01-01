@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from '../shared/index.ts';
 import { SignInDialog, useSignIn } from '../agents/index.ts';
 import { boardTitle, FileReadingWindow, shownTitle } from '../tile/index.ts';
-import { BoardBackdrop, LookInUse, TryingLook } from '../look/index.ts';
+import { BoardBackdrop, LookInUse, OwnCss, TryingLook } from '../look/index.ts';
 import { firstVisit, welcome, WelcomePage } from '../entry/index.ts';
 import { GALLERY_ROUTE } from '../gallery/index.ts';
 import { useAgentsLoaded } from './agents.ts';
@@ -82,6 +82,8 @@ export function SignedIn({ path, board, tokens }: Props) {
             <WithGallery board={board} tokens={tokens}>
               {backdrop}
               {!wall && <TryingLook board={board} />}
+              {/* On the board itself: what others gave, and what is given to them, is on pages of its own. */}
+              {!sharingPage && <OwnCss css={(board.theme.css ?? board.theme.wears?.css)?.page} />}
               <LookInUse value={lookOf(board.theme)}>
                 <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} />
               </LookInUse>

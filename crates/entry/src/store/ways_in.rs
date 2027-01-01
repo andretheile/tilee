@@ -72,6 +72,23 @@ pub(crate) fn set_password(everyone: &Everyone<'_>, person: &str, password: &str
     })
 }
 
+/// Gives a person another password, who showed in this session that they are the person. This one goes on under the secret
+/// with the hash `renewed`, as somebody else may have its cookie too. It ends their other sessions, the
+/// notifications on every device but `device`, and every link for a new password. The other ways in stay, which they see
+/// beside their password and can remove there: whoever fears for the account sets one with a code, which ends them all.
+/// False for an account that is no person's.
+pub(crate) fn change_password(everyone: &Everyone<'_>, person: &str, password: &str, session: &str, renewed: &str, device: Option<&str>) -> Result<bool> {
+    everyone.change(|| {
+        if find_person(everyone, person)?.is_none() {
+            return Ok(false);
+        }
+        everyone.db().execute("DELETE FROM password_resets WHERE user_id = ?", [person])?;
+        everyone.db().execute("UPDATE users SET password = ? WHERE id = ?", [password, person])?;
+        everyone.end_other_sessions(person, session, renewed, device)?;
+        Ok(true)
+    })
+}
+
 /// Gives a person a new password and ends every other way into the account, so that whoever knew the old one, or
 /// got in with it, is out. A way in that is new to the hub is to end here too.
 fn replace_password(everyone: &Everyone<'_>, person: &str, password: &str) -> Result<PasswordSet> {

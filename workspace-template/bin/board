@@ -1544,7 +1544,7 @@ function validateTheme(problems) {
   oneOf('chat', ['bar', 'float']);
   oneOf('pattern', ['arches', 'leaves', 'diamonds', 'checks', 'none']);
   oneOf('palette', THEME_PALETTES);
-  oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded']);
+  oneOf('font', ['atelier', 'system', 'serif', 'mono', 'rounded', 'plain']);
   oneOf('fontSize', ['small', 'medium', 'large', 'xlarge']);
   oneOf('density', ['comfortable', 'compact']);
   if (t.accent !== undefined && !(typeof t.accent === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(t.accent))) {
@@ -1564,7 +1564,7 @@ function validateTheme(problems) {
   }
 }
 
-const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'look', 'fontSize', 'density', 'background', 'tileOpacity'];
+const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'parts', 'css', 'look', 'fontSize', 'density', 'background', 'tileOpacity'];
 const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
 const THEME_VARIANTS = {
   day: ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon'],
@@ -2008,7 +2008,7 @@ async function notSeen(widgets) {
 // ---------------------------------------------------------------- look
 
 const LOOKS_MAX = 12;
-const LOOK_MAX_BYTES = 4096;
+const LOOK_MAX_BYTES = 40 * 1024;
 
 /**
  * `look <name>`: what the hub makes of looks/<name>.json. Only the hub judges a look, so that what is
@@ -2041,7 +2041,7 @@ async function look(name, extra) {
   if (!moved.length) console.log('Every colour shows as it is written.');
   else {
     console.log('These colours show in another shade, so that every text has 7:1 on the page and on the tiles:');
-    for (const { field, from, to } of moved) console.log(`  ${pad(field, 12)} ${from} shows as ${to}`);
+    for (const { field, from, to } of moved) console.log(`  ${pad(field, 24)} ${from} shows as ${to}`);
   }
   return 0;
 }
@@ -2940,7 +2940,7 @@ async function ruleCommand(args) {
   }
   if (sub === 'add') return ruleAdd(rest);
   if (['remove', 'delete', 'enable', 'disable', 'watch'].includes(sub)) {
-    throw new CliError(`Only the user ${sub === 'watch' ? 'says yes to a rule, on its card in the chat' : 'switches or deletes a rule'} (Settings, What must fit). To change one, propose it anew: bin/board rule add - --replaces <id>.`);
+    throw new CliError(`Only the user ${sub === 'watch' ? 'says yes to a rule, on its card in the chat' : 'switches or deletes a rule'} (Settings, Rules and instructions). To change one, propose it anew: bin/board rule add - --replaces <id>.`);
   }
   throw usageError(`Unknown rule command "${sub}".`);
 }

@@ -193,12 +193,12 @@
   background: none;
 }
 
-:root[data-style='day'] .today-open .today-line:not(.today-note) {
+:root[data-style='day'] .today-open .today-tile {
   padding-top: 9px;
   border-top: 1px solid color-mix(in srgb, var(--board-fg) 22%, transparent);
 }
 
-:root[data-style='day'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+:root[data-style='day'] .today-open .today-tile:has(.today-line-open:hover) {
   border-top-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
 }
 
@@ -311,7 +311,7 @@
     margin-bottom: 14px;
   }
 
-  :root[data-style='day'] .today-open .today-line:not(.today-note) {
+  :root[data-style='day'] .today-open .today-tile {
     padding: 9px 0 10px;
   }
 

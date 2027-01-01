@@ -48,6 +48,18 @@
     var(--plain);
 }
 
+/* Beside the chat the board is narrower (board/board.css), and the wall goes on from its left edge in columns as narrow. */
+@media (min-width: 1160px) {
+  :root[data-style='glaze']:has(.board-page[data-chat-open]) body {
+    --wall-left: max(0px, calc((100vw - 1680px) / 2));
+    --wall-column: calc((min(100vw, 1680px) - max(0px, 448px - var(--wall-left)) + var(--grid-gap)) / 12);
+    background:
+      linear-gradient(90deg, var(--grout) var(--grid-gap), transparent 0) calc(var(--wall-left) - var(--grid-gap)) 0 / var(--wall-column) 100%,
+      linear-gradient(var(--grout) var(--grid-gap), transparent 0) 0 var(--bar-height) / 100% calc(var(--row) + var(--grid-gap)),
+      var(--plain);
+  }
+}
+
 :root[data-style='glaze'] .board-page {
   --pad: 0px;
   padding-bottom: 0;
@@ -299,7 +311,6 @@
 
   :root[data-style='glaze'] .page[data-chat-open] .board-bar {
     grid-template-columns: minmax(0, 1fr) auto;
-    padding-right: max(0px, calc(444px - max(0px, (100vw - 1680px) / 2)));
   }
 
   :root[data-style='glaze'] .page[data-chat-open] .board-bar > :is(.topbar-heading, .topbar-actions) {
@@ -308,6 +319,12 @@
 
   :root[data-style='glaze'] .page[data-chat-open] .board-bar > .ornament {
     display: none;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1159px) {
+  :root[data-style='glaze'] .page[data-chat-open] .board-bar {
+    padding-right: 444px;
   }
 }
 
@@ -404,11 +421,11 @@
   background: none;
 }
 
-:root[data-style='glaze'] .today-open .today-line:not(.today-note) {
+:root[data-style='glaze'] .today-open .today-tile {
   border-top: var(--grid-gap) solid var(--day-line);
 }
 
-:root[data-style='glaze'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+:root[data-style='glaze'] .today-open .today-tile:has(.today-line-open:hover) {
   border-top-color: var(--day-second);
 }
 

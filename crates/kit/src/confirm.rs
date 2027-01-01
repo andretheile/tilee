@@ -70,6 +70,7 @@ pub enum Place {
     Workspace,
     Connectors,
     Address,
+    Password,
     Passkeys,
     SignIns,
     PageAccounts,

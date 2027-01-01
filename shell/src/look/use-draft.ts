@@ -6,7 +6,8 @@ import { revealNextLook } from '../parts/hooks.ts';
 import type { OwnLook } from '../server/index.ts';
 import { DEFAULT_THEME, type ThemeFile } from '../shared/index.ts';
 import { tidyTheme, withoutLook } from './theme-file.ts';
-import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, type HasLook } from './theme.ts';
+import { closeSettings } from '../parts/settings-window.ts';
+import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, type FromSettings, type HasLook } from './theme.ts';
 
 /** The look is sent this long after the last change. */
 const SEND_AFTER_MS = 600;
@@ -42,6 +43,15 @@ export function useDraftLook(board: HasLook) {
     timer.current = window.setTimeout(() => void save(theme), SEND_AFTER_MS);
   };
 
+  /** Shows a look on the board itself, out of the settings. It is kept there, or the way back leads here again. */
+  const tryOut = (look: FromSettings) => {
+    // A change that still waits goes first: the look comes over it.
+    if (dirty.current) void save(latest.current);
+    revealNextLook();
+    tryLook(look, 'settings');
+    closeSettings();
+  };
+
   /** Removes a look of the person's own. The hub takes it off a board that wears it, so nothing is sent for that here. */
   const remove = async ({ name }: OwnLook) => {
     // A change that still waits goes first: it may name this look.
@@ -62,5 +72,5 @@ export function useDraftLook(board: HasLook) {
     [],
   );
 
-  return { draft, change, remove };
+  return { draft, change, tryOut, remove };
 }

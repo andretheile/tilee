@@ -12,6 +12,8 @@ use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use serde::Serialize;
+use tilee_setup::of_windows;
 use tokio::process::Command;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,6 +38,16 @@ pub struct Docker {
     program: PathBuf,
     /// Linux: this session is not in the group "docker" yet, though its person is.
     through_group: bool,
+}
+
+/// How Docker Desktop starts, as its settings say.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Starts {
+    /// As soon as somebody signs in to this computer.
+    pub by_itself: bool,
+    /// With its own window in front.
+    pub with_window: bool,
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -76,6 +88,11 @@ impl Computer {
         }
     }
 
+    /// Whether this computer can be the AI of its server.
+    pub fn brings_ai(&self) -> bool {
+        self.ai().is_some() || self.named_ai.is_some()
+    }
+
     /// Where Docker's program is on this system, wherever it came from. The search path of a program that was opened
     /// with a click has none of these on a Mac.
     fn places(&self) -> Vec<PathBuf> {
@@ -91,7 +108,9 @@ impl Computer {
             System::Linux => vec!["/usr/bin/docker".into(), "/usr/local/bin/docker".into(), "/snap/bin/docker".into()],
         };
         let name = if self.system == System::Windows { "docker.exe" } else { "docker" };
-        places.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|folder| folder.join(name)));
+        // An entry may be empty, which would be the folder that somebody opened this program in.
+        let folders = std::env::var_os("PATH").unwrap_or_default();
+        places.extend(std::env::split_paths(&folders).filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)));
         places
     }
 
@@ -124,16 +143,6 @@ impl Computer {
         Found::Stopped(docker)
     }
 
-    /// Whether a Tilee is set up on this computer; nothing when Docker, which has it, cannot be asked now. And whether
-    /// Docker has to be installed first.
-    pub async fn looks(&self) -> (Option<bool>, bool) {
-        match self.docker().await {
-            Found::Ready(docker) => (docker.has_tilee().await, false),
-            Found::Nothing => (Some(false), true),
-            Found::NotAllowed(_) | Found::Stopped(_) => (None, false),
-        }
-    }
-
     /// Where Docker Desktop keeps what is set in it. An older one has it elsewhere, which is not looked for.
     fn settings_of_docker(&self) -> Option<PathBuf> {
         let folder = match self.system {
@@ -151,25 +160,62 @@ impl Computer {
         if self.system == System::Windows {
             let greeted = ["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/v", "OOBEComplete", "/t", "REG_DWORD", "/d", "1", "/f"];
             // Without it there is a window more, and nothing else is different.
-            let _ = said(command("reg.exe").args(greeted)).await;
+            let _ = said(command(of_windows("reg.exe")).args(greeted)).await;
         }
         let Some(file) = self.settings_of_docker() else { return Ok(()) };
-        let mut settings = match tokio::fs::read(&file).await {
-            Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,
-            Err(_) => serde_json::Map::new(),
-        };
-        for (name, value) in QUIET {
-            settings.entry(name).or_insert(value.into());
-        }
-        tokio::fs::create_dir_all(file.parent().context("a folder")?).await?;
-        Ok(tokio::fs::write(&file, serde_json::to_vec_pretty(&settings)?).await?)
+        changes(&file, |settings| {
+            for (name, value) in QUIET {
+                settings.entry(name).or_insert(value.into());
+            }
+        })
+        .await
     }
 
-    /// Whether Docker starts when somebody signs in to this computer, as far as that is known.
-    pub async fn docker_starts(&self) -> bool {
-        let Some(file) = self.settings_of_docker() else { return true };
-        let settings = tokio::fs::read(&file).await.ok().and_then(|there| serde_json::from_slice::<serde_json::Value>(&there).ok());
-        settings.is_some_and(|settings| settings["AutoStart"] == true)
+    /// The same for a Docker Desktop that was there before, when somebody wants it: it starts with the computer from now on,
+    /// without its window. It reads that when it starts the next time, and until then nothing in it stops. Windows has a
+    /// switch of its own for what starts with it. Docker hears of that one while it runs, and then writes all its settings
+    /// anew, as it knows them: so they are looked at again until they stay.
+    pub async fn keeps_docker_in_background(&self) -> Result<()> {
+        let file = self.settings_of_docker().context("Docker Desktop's settings")?;
+        if self.system == System::Windows {
+            if said(command(of_windows("reg.exe")).args(["query", ENTRIES, "/v", ENTRY])).await.is_err() {
+                said(command(of_windows("reg.exe")).args(["add", ENTRIES, "/v", ENTRY, "/t", "REG_SZ", "/f", "/d"]).arg(self.desktop())).await?;
+            }
+            said(command(of_windows("reg.exe")).args(["add", SWITCHES, "/v", ENTRY, "/t", "REG_BINARY", "/f", "/d", "000000000000000000000000"])).await?;
+        }
+        for _ in 0..6 {
+            changes(&file, |settings| {
+                for name in ["AutoStart", "OpenUIOnStartupDisabled"] {
+                    settings.insert(name.to_owned(), true.into());
+                }
+            })
+            .await?;
+            if self.system != System::Windows {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            if self.desktop_starts().await == Some(Starts { by_itself: true, with_window: false }) {
+                return Ok(());
+            }
+        }
+        bail!("Docker Desktop has set its settings back: {}", file.display())
+    }
+
+    /// How Docker Desktop starts; none where that is not known, as with another Docker than Docker's.
+    pub async fn desktop_starts(&self) -> Option<Starts> {
+        let settings = tokio::fs::read(self.settings_of_docker()?).await.ok()?;
+        let settings: serde_json::Value = serde_json::from_slice(&settings).ok()?;
+        let mut by_itself = settings["AutoStart"] == true;
+        if by_itself && self.system == System::Windows {
+            let switch = said(command(of_windows("reg.exe")).args(["query", SWITCHES, "/v", ENTRY])).await;
+            by_itself = !switch.is_ok_and(|switch| is_off(&switch));
+        }
+        Some(Starts { by_itself, with_window: settings["OpenUIOnStartupDisabled"] != true })
+    }
+
+    /// Whether Docker starts by itself, as far as that is known, with what `desktop_starts` says.
+    pub fn docker_starts(&self, desktop: Option<Starts>) -> bool {
+        self.system == System::Linux || desktop.is_some_and(|starts| starts.by_itself)
     }
 
     /// Where a program that runs says how to get to its page; for this person alone.
@@ -235,7 +281,7 @@ impl Computer {
                 tokio::fs::write(&script, INSTALL_ON_WINDOWS).await?;
                 let log = folder.join("install.log");
                 let line = as_administrator(&script, &[&file.to_string_lossy(), &person, &log.to_string_lossy()]);
-                let ended = output(command("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
+                let ended = output(command(of_windows("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
                 match ended.status.code() {
                     Some(0) => Ok(Installed::Yes),
                     Some(RESTART) => Ok(Installed::AfterRestart),
@@ -263,8 +309,8 @@ impl Computer {
     pub async fn restart(&self) -> Result<()> {
         let this = std::env::current_exe()?;
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce";
-        said(command("reg.exe").args(["add", key, "/v", "TileeServer", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\"", this.display()))).await?;
-        said(command("shutdown.exe").args(["/r", "/t", "5"])).await.map(drop)
+        said(command(of_windows("reg.exe")).args(["add", key, "/v", "TileeServer", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\"", this.display()))).await?;
+        said(command(of_windows("shutdown.exe")).args(["/r", "/t", "5"])).await.map(drop)
     }
 
     async fn person(&self) -> Result<String> {
@@ -318,17 +364,18 @@ impl Docker {
         found.ok().map(|found| !found.trim().is_empty())
     }
 
+    /// What Docker calls this image, which another one of the same name has not; none when it is not here.
+    pub async fn id_of(&self, image: &str) -> Option<String> {
+        said(&mut self.command(&["image", "inspect", "--format", "{{.Id}}", image])).await.ok()
+    }
     pub async fn has_image(&self, image: &str) -> bool {
-        said(&mut self.command(&["image", "inspect", "--format", "{{.Id}}", image])).await.is_ok()
+        self.id_of(image).await.is_some()
     }
 
-    pub async fn fetch(&self, image: &str) -> Result<()> {
-        said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
-    }
-
-    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more.
+    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more, and
+    /// a slow Mac needed fifteen for that.
     pub async fn forgets(&self, images: &[&str]) -> Result<()> {
-        let until = tokio::time::Instant::now() + Duration::from_secs(30);
+        let until = tokio::time::Instant::now() + Duration::from_secs(120);
         for image in images {
             while self.has_image(image).await {
                 let deleted = said(&mut self.command(&["image", "rm", image])).await;
@@ -373,13 +420,24 @@ pub fn open(system: System, address: &str) -> Result<()> {
     let mut command = match system {
         System::Mac => command("/usr/bin/open"),
         System::Windows => {
-            let mut command = command("rundll32.exe");
+            let mut command = command(of_windows("rundll32.exe"));
             command.arg("url.dll,FileProtocolHandler");
             command
         }
         System::Linux => command("xdg-open"),
     };
     command.arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the browser")?;
+    Ok(())
+}
+
+/// Shows a folder in the system's own window for files.
+pub fn open_folder(system: System, folder: &Path) -> Result<()> {
+    let mut command = command(match system {
+        System::Mac => "/usr/bin/open".into(),
+        System::Windows => of_windows("explorer.exe"),
+        System::Linux => "xdg-open".into(),
+    });
+    command.arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the folder")?;
     Ok(())
 }
 
@@ -409,7 +467,7 @@ pub(crate) async fn said(command: &mut Command) -> Result<String> {
 
 /// Runs curl, which every one of the three systems has, into `file`.
 pub fn fetching(address: &str, file: &Path) -> Command {
-    let mut command = command("curl");
+    let mut command = if cfg!(windows) { command(of_windows("curl.exe")) } else { command("curl") };
     command.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--retry", "3", "--output"]).arg(file).arg(address);
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
     command
@@ -419,6 +477,23 @@ pub fn last_lines(said: &[u8]) -> String {
     let said = String::from_utf8_lossy(said);
     let lines: Vec<&str> = said.lines().map(str::trim_end).filter(|line| !line.is_empty()).collect();
     lines[lines.len().saturating_sub(12)..].join("\n")
+}
+
+/// Changes what Docker Desktop keeps of its settings, and leaves the rest of them.
+async fn changes(file: &Path, change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<()> {
+    let mut settings = match tokio::fs::read(file).await {
+        Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,
+        Err(_) => serde_json::Map::new(),
+    };
+    change(&mut settings);
+    tokio::fs::create_dir_all(file.parent().context("a folder")?).await?;
+    Ok(tokio::fs::write(file, serde_json::to_vec_pretty(&settings)?).await?)
+}
+
+/// Whether an entry is switched off, from what `reg query` says of its switch: the first byte is odd then.
+fn is_off(switch: &str) -> bool {
+    let value = switch.split_whitespace().last().and_then(|value| value.get(..2));
+    value.and_then(|first| u8::from_str_radix(first, 16).ok()).is_some_and(|first| first % 2 == 1)
 }
 
 /// For the Bourne shell.
@@ -448,7 +523,8 @@ fn as_administrator(script: &Path, args: &[&str]) -> String {
         quoted(&script.to_string_lossy()),
     ];
     words.extend(args.iter().map(|arg| quoted(arg)));
-    format!("$p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList {}; exit $p.ExitCode", words.join(","))
+    let powershell = of_windows("powershell.exe").to_string_lossy().replace('\'', "''");
+    format!("$p = Start-Process -FilePath '{powershell}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList {}; exit $p.ExitCode", words.join(","))
 }
 
 /// $1 Docker.dmg, $2 who uses Docker.
@@ -470,6 +546,11 @@ if command -v systemctl >/dev/null; then systemctl enable --now docker; fi
 /// What Docker Desktop is told in place of its first questions ("Hide onboarding survey" and the like in its settings).
 const QUIET: [(&str, bool); 4] = [("AutoStart", true), ("DisplayedOnboarding", true), ("OpenUIOnStartupDisabled", true), ("ShowInstallScreen", false)];
 
+/// What starts with Windows for this person, the switch of each, which the Task Manager shows, and what Docker calls its own.
+const ENTRIES: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const SWITCHES: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const ENTRY: &str = "Docker Desktop";
+
 /// Windows' own number for "restart to finish".
 const RESTART: i32 = 3010;
 /// The installer, who uses Docker, and where to write what happened. Docker's small machine needs a part of Windows
@@ -484,9 +565,10 @@ try {
     exit 1
   }
   $restart = $false
-  & wsl.exe --status | Out-Null
+  $wsl = Join-Path ([Environment]::SystemDirectory) 'wsl.exe'
+  & $wsl --status | Out-Null
   if ($LASTEXITCODE -ne 0) {
-    & wsl.exe --install --no-distribution
+    & $wsl --install --no-distribution
     $restart = $true
   }
   $ended = Start-Process -FilePath $Installer -ArgumentList 'install', '--quiet', '--accept-license', '--backend=wsl-2' -Wait -PassThru
@@ -519,16 +601,45 @@ mod tests {
     async fn docker_keeps_its_window_to_itself() {
         let home = tempfile::tempdir().unwrap();
         let mac = Computer { home: home.path().to_owned(), ..computer(System::Mac) };
-        assert!(!mac.docker_starts().await);
+        assert!(!mac.docker_starts(mac.desktop_starts().await));
         mac.quiets_docker().await.unwrap();
-        assert!(mac.docker_starts().await);
+        assert!(mac.docker_starts(mac.desktop_starts().await));
         let file = home.path().join("Library/Group Containers/group.com.docker/settings-store.json");
         std::fs::write(&file, r#"{ "AutoStart": false, "MemoryMiB": 4096 }"#).unwrap();
         mac.quiets_docker().await.unwrap();
         let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!((&settings["AutoStart"], &settings["MemoryMiB"], &settings["OpenUIOnStartupDisabled"]), (&false.into(), &4096.into(), &true.into()));
-        assert!(!mac.docker_starts().await);
+        assert!(!mac.docker_starts(mac.desktop_starts().await));
         computer(System::Linux).quiets_docker().await.unwrap();
+    }
+
+    /// One that was there before changes only when somebody wants that, and keeps everything else.
+    #[tokio::test]
+    async fn a_docker_from_before_goes_to_the_background() {
+        let home = tempfile::tempdir().unwrap();
+        let mac = Computer { home: home.path().to_owned(), ..computer(System::Mac) };
+        assert_eq!(mac.desktop_starts().await, None);
+        let file = home.path().join("Library/Group Containers/group.com.docker/settings-store.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{ "AutoStart": false, "MemoryMiB": 4096 }"#).unwrap();
+        assert_eq!(mac.desktop_starts().await, Some(Starts { by_itself: false, with_window: true }));
+        mac.keeps_docker_in_background().await.unwrap();
+        assert_eq!(mac.desktop_starts().await, Some(Starts { by_itself: true, with_window: false }));
+        let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(settings["MemoryMiB"], 4096);
+        // What cannot be read is not replaced.
+        std::fs::write(&file, "no settings").unwrap();
+        assert!(mac.keeps_docker_in_background().await.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "no settings");
+    }
+
+    #[test]
+    fn windows_has_a_switch_for_each_entry() {
+        let says = |value: &str| format!("\r\n{SWITCHES}\r\n    Docker Desktop    REG_BINARY    {value}\r\n\r\n");
+        for (value, off) in [("030000000000000000000000", true), ("0100000000000000", true), ("020000000000000000000000", false), ("000000000000000000000000", false)] {
+            assert_eq!(is_off(&says(value)), off, "{value}");
+        }
+        assert!(!is_off(""));
     }
 
     #[test]

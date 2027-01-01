@@ -266,7 +266,8 @@ async fn enter(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> R
         gate.kit.happened("request.limited", [("account", caller.as_deref().into())]);
     }
     let headers = response.headers_mut();
-    if let Some(cookie) = renewed {
+    // The route may have begun another session, or ended this one.
+    if let Some(cookie) = renewed.filter(|cookie| !sets(headers, name_of(cookie))) {
         headers.append(header::SET_COOKIE, cookie);
     }
     if is_api {
@@ -276,6 +277,15 @@ async fn enter(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> R
         headers.entry(ROBOTS).or_insert(HeaderValue::from_static("noindex, nofollow"));
     }
     response
+}
+
+fn name_of(cookie: &HeaderValue) -> &[u8] {
+    cookie.as_bytes().split(|byte| *byte == b'=').next().unwrap_or_default()
+}
+
+/// Whether an answer has the browser keep or forget the cookie of this name.
+fn sets(headers: &HeaderMap, name: &[u8]) -> bool {
+    headers.get_all(header::SET_COOKIE).iter().any(|cookie| name_of(cookie) == name)
 }
 
 struct Admitted {

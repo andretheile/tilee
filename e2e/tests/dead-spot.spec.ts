@@ -163,7 +163,7 @@ test('two ticks in a shared list, minutes before the network is back, both arriv
   await counter.getByRole('button', { name: 'Add one' }).click();
   await expect(counterTile.getByTestId('tile-changes-wait')).toHaveText(WAITING);
   // The person's last press is on the page, not in a tile (what a test runs in a page counts as a press).
-  await page.locator('.board-title').click();
+  await page.locator('.board-date').click();
   await page.clock.fastForward(180_000);
   // The tile writes by itself, on top of what waits: refused at once, and what waits is not touched.
   const src = await page.locator(`${pinned(`@${alice.handle}/counter`)} iframe`).getAttribute('src');

@@ -360,7 +360,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   // The settings take the levels from the workspace: at 1, `off` is one Antigravity cannot give.
   await openSetting(page, 'Look');
   const settings = page.locator('dialog.settings-dialog');
-  await openSetting(settings.page(), 'Models and internet');
+  await openSetting(settings.page(), 'Models');
   const off = settings.locator('[data-kind="assistant"] [data-level="off"]');
   await expect(off).toHaveAttribute('data-cannot', '');
   await expect(off.locator('.internet-level-cannot')).toContainText('Google AI cannot switch its web search off');

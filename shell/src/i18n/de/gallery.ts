@@ -8,6 +8,12 @@ export const gallery = {
   '{n} tile found|{n} tiles found': '{n} Kachel gefunden|{n} Kacheln gefunden',
   'Tiles that fit': 'Passende Kacheln',
   'No tile here fits “{q}”.': 'Keine Kachel hier passt zu „{q}“.',
+  'Ask the builder for it': 'Den Builder darum bitten',
+  'Make me a tile for this: {q}': 'Bau mir eine Kachel dafür: {q}',
+  'Add another': 'Noch eine hinzufügen',
+  'Show it': 'Zeigen',
+  'Show it: {title}': 'Zeigen: {title}',
+  'This is example data. Nothing you change here is kept.': 'Das sind Beispieldaten. Was du hier änderst, bleibt nicht.',
   'From people here': 'Von Leuten hier',
   'Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.':
     'Hier hat noch niemand eine Kachel angeboten. Du kannst eine deiner Kacheln in ihrem Teilen-Dialog anbieten.',
@@ -30,7 +36,7 @@ export const gallery = {
   'Colours, corners and a font for your whole board. Trying one changes nothing: your board has its own look again once you go back.':
     'Farben, Ecken und eine Schrift für dein ganzes Board. Ausprobieren ändert nichts: Wenn du zurückgehst, sieht dein Board aus wie vorher.',
   'No look fits “{q}”.': 'Kein Look passt zu „{q}“.',
-  'Nobody has shared a look yet. You can share one of yours in the settings, under Look.': 'Noch hat niemand einen Look geteilt. Du kannst einen von deinen teilen, in den Einstellungen unter Aussehen.',
+  'Nobody has shared a look yet. You can share one of yours in the settings, under Look.': 'Noch hat niemand einen Look geteilt. Du kannst einen von deinen teilen, in den Einstellungen unter Look.',
   'Made from “{title}” by {name}': 'Gemacht aus „{title}“ von {name}',
   'Made from “{title}”': 'Gemacht aus „{title}“',
   'Your look “{title}” is version {version} of it.': 'Dein Look „{title}“ ist Version {version} davon.',
@@ -65,7 +71,7 @@ export const gallery = {
   'The look could not be put on your board. Try again.': 'Der Look konnte nicht auf dein Board gelegt werden. Versuch es noch einmal.',
   'There is a newer version of this look now. Look at it again.': 'Von diesem Look gibt es jetzt eine neuere Version. Sieh ihn dir noch einmal an.',
   'Your board has too many looks of this name. Remove one in the settings, under Look, then try again.':
-    'Dein Board hat zu viele Looks mit diesem Namen. Entferne einen in den Einstellungen unter Aussehen und versuch es dann noch einmal.',
+    'Dein Board hat zu viele Looks mit diesem Namen. Entferne einen in den Einstellungen unter Look und versuch es dann noch einmal.',
   'You share as many looks here as an account may. Withdraw one first.': 'Du teilst hier so viele Looks, wie ein Konto teilen kann. Zieh zuerst einen zurück.',
   'A look by {handle}, {when}': 'Ein Look von {handle}, {when}',
   'A look by a deleted account, {when}': 'Ein Look von einem gelöschten Konto, {when}',

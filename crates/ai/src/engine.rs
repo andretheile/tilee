@@ -13,6 +13,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use tilee_net::{Answer, Ask, Failure, Net, StatusCode, Url, header};
+use tilee_setup::of_windows;
 use tokio::fs;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
@@ -61,6 +62,10 @@ const LOADS: Duration = Duration::from_secs(10 * 60);
 /// No answer takes longer, as no run of an agent does.
 const ANSWERS: Duration = Duration::from_secs(20 * 60);
 
+/// How many short questions it answers at the same time as a long one. They share the room that one conversation has, so this
+/// takes hardly more of the card's memory; what does not fit beside the long one waits until it is done.
+pub const BESIDE: u8 = 1;
+
 /// Where a model can be: a graphics card, or the part of a Mac's memory that its own may use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -94,17 +99,17 @@ pub struct Start<'a> {
 pub async fn ends_left_over(log: &Path) -> Result<()> {
     let of = log.with_extension("pid");
     let Some(pid) = fs::read_to_string(&of).await.ok().and_then(|text| text.trim().parse::<u32>().ok()).map(|pid| pid.to_string()) else { return Ok(()) };
-    let says = |program: &str, arguments: &[&str]| Command::new(program).args(arguments).stdin(Stdio::null()).output();
+    let says = |program: PathBuf, arguments: &[&str]| Command::new(program).args(arguments).stdin(Stdio::null()).output();
     // The number may be another program's by now.
     let is_its_own = if cfg!(windows) {
         let filter = format!("PID eq {pid}");
-        let there = says("tasklist.exe", &["/FI", &filter, "/FO", "CSV", "/NH"]).await?.stdout;
+        let there = says(of_windows("tasklist.exe"), &["/FI", &filter, "/FO", "CSV", "/NH"]).await?.stdout;
         String::from_utf8_lossy(&there).contains("\"llama-server.exe\"")
     } else {
-        String::from_utf8_lossy(&says("ps", &["-o", "comm=", "-p", &pid]).await?.stdout).trim().ends_with("llama-server")
+        String::from_utf8_lossy(&says("ps".into(), &["-o", "comm=", "-p", &pid]).await?.stdout).trim().ends_with("llama-server")
     };
     if is_its_own {
-        if cfg!(windows) { says("taskkill.exe", &["/F", "/PID", &pid]) } else { says("kill", &["-9", &pid]) }.await?;
+        if cfg!(windows) { says(of_windows("taskkill.exe"), &["/F", "/PID", &pid]) } else { says("kill".into(), &["-9", &pid]) }.await?;
         // The system takes a moment to give the card's memory back.
         sleep(Duration::from_secs(1)).await;
     }
@@ -191,7 +196,10 @@ impl Engine {
         let key = URL_SAFE_NO_PAD.encode(bytes);
         let log = std::fs::File::create(start.log)?;
         let mut command = self.command();
-        command.arg("--model").arg(start.file).args(["--host", "127.0.0.1", "--parallel", "1", "--no-webui", "--no-slots"]);
+        command.arg("--model").arg(start.file).args(["--host", "127.0.0.1", "--no-webui", "--no-slots"]);
+        // While it reads a question, an answer beside it stands still for as long as one piece of that takes: seconds with the
+        // 2048 tokens that it takes by itself.
+        command.args(["--parallel", &(1 + BESIDE).to_string(), "--kv-unified", "--batch-size", "512"]);
         command.args(["--port", &port.to_string(), "--ctx-size", &start.context.to_string(), "--sleep-idle-seconds", &IDLE.as_secs().to_string()]);
         match start.card {
             Some(card) => {
@@ -298,7 +306,7 @@ impl NotFetched {
 
 /// Every system that this is built for has a `tar`, and that of Windows and macOS reads a zip too.
 async fn unpack(archive: &Path, to: &Path) -> Result<()> {
-    let tar = if cfg!(windows) { Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\tar.exe") } else { "tar".into() };
+    let tar = if cfg!(windows) { of_windows("tar.exe") } else { "tar".into() };
     let said = Command::new(tar).arg("-xf").arg(archive).arg("-C").arg(to).stdin(Stdio::null()).output().await.context("tar, which unpacks llama.cpp, does not start")?;
     if !said.status.success() {
         bail!("llama.cpp could not be unpacked: {}", String::from_utf8_lossy(&said.stderr).trim());

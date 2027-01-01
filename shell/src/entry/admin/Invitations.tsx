@@ -1,7 +1,8 @@
 // The rows of the invitations: the link just made, the waiting ones, the used ones, and the ones that ended.
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { AskFirst } from '../../parts/AskFirst.tsx';
+import { CheckIcon, CopyIcon, LinkIcon } from '../../parts/icons.tsx';
 import { initials } from '../../parts/people.ts';
 import { fullTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
@@ -51,52 +52,35 @@ export function NewLink({ made }: { made: NewInvitation }) {
 
 export function WaitingRow({ invitation, busy, onWithdraw }: { invitation: Invitation; busy: boolean; onWithdraw: () => void }) {
   const [asking, setAsking] = useState(false);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (asking) confirmRef.current?.focus();
-  }, [asking]);
   const name = invitation.note ?? t('No note');
   return (
     <li className="inv" data-state="open" data-id={invitation.id}>
       <span className="inv-mark" aria-hidden="true">
         <LinkIcon size={14} />
       </span>
-      <span className="inv-text">
+      <div className="inv-text">
         <span className="inv-name">{name}</span>
         <span className="inv-sub">
           <span title={t('Made {when}', { when: fullTime(invitation.createdAt) })}>{t('Works until {date}', { date: dayText(invitation.expiresAt) })}</span>
         </span>
         {asking && (
-          <span className="inv-confirm" role="alertdialog" aria-label={t('Withdraw the invitation')}>
-            <span className="inv-confirm-text">
-              {invitation.note ? t('Withdraw the invitation for {note}?', { note: invitation.note }) : t('Withdraw this invitation?')} {t('The link stops working at once.')}
-            </span>
-            <span className="inv-confirm-actions">
-              <button type="button" className="button button-small" onClick={() => setAsking(false)}>
-                {t('Keep it')}
-              </button>
-              <button
-                ref={confirmRef}
-                type="button"
-                className="button button-small button-danger"
-                disabled={busy}
-                onClick={() => {
-                  onWithdraw();
-                  setAsking(false);
-                }}
-              >
-                {busy && <SpinnerIcon size={11} />}
-                {t('Withdraw')}
-              </button>
-            </span>
-          </span>
+          <AskFirst
+            about={t('Withdraw the invitation')}
+            yes={t('Withdraw')}
+            busy={busy}
+            onYes={() => {
+              onWithdraw();
+              setAsking(false);
+            }}
+            onNo={() => setAsking(false)}
+          >
+            {invitation.note ? t('Withdraw the invitation for {note}?', { note: invitation.note }) : t('Withdraw this invitation?')} {t('The link stops working at once.')}
+          </AskFirst>
         )}
-      </span>
-      {!asking && (
-        <button type="button" className="button button-small" disabled={busy} aria-label={t('Withdraw the invitation for {name}', { name })} onClick={() => setAsking(true)}>
-          {t('Withdraw')}
-        </button>
-      )}
+      </div>
+      <button type="button" className="button button-small" disabled={busy} aria-label={t('Withdraw the invitation for {name}', { name })} aria-expanded={asking} onClick={() => setAsking(true)}>
+        {t('Withdraw')}
+      </button>
     </li>
   );
 }

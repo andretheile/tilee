@@ -20,7 +20,7 @@ use tilee_rules::text::first_units;
 use tilee_storage::{Kind, LOCAL, Named, WorkspaceMode};
 
 use crate::deletion::{self, Asker, IsDeleted, Sure};
-use crate::entry::{Entry, Person, WithCookies, language_of, no_language, not_signed_in};
+use crate::entry::{Entry, Person, WithCookies, language_of, name_in, no_language, not_signed_in};
 use crate::first_visit::{self, Stage};
 use crate::store::Refusal as Refused;
 use crate::store::deleting::With;
@@ -94,11 +94,12 @@ struct Acting {
     actor: Named,
 }
 
-/// What somebody chooses: their time zone, their language or both.
+/// What somebody chooses: what they are called, their time zone and their language, or one of them.
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "MyChoice")]
 struct Choice {
+    name: Option<String>,
     timezone: Option<String>,
     #[serde(default, deserialize_with = "given")]
     #[schemars(with = "Option<Language>")]
@@ -161,12 +162,13 @@ impl Entry {
         me.await.map(Json)
     }
 
-    /// The time zone is the account's, and the language the person's, also while they act for a page account.
+    /// The time zone is the account's, and the name and the language the person's, also while they act for a page account.
     async fn choose(State((this, day)): State<(Arc<Self>, Day)>, person: Person, sent: Body<Choice>) -> Answer<Json<Me>> {
-        let Choice { timezone, language, if_none } = sent.json(BODY).await?;
+        let Choice { name, timezone, language, if_none } = sent.json(BODY).await?;
         let language = language.map(|typed| language_of(&typed)?.ok_or_else(no_language)).transpose()?;
-        if timezone.is_none() && language.is_none() {
-            let message = "give \"timezone\" (an IANA name such as \"Europe/Berlin\"), \"language\" (\"en\" or \"de\"), or both";
+        let name = name.map(|typed| name_in(&typed)).transpose()?;
+        if name.is_none() && timezone.is_none() && language.is_none() {
+            let message = "give \"name\", \"timezone\" (an IANA name such as \"Europe/Berlin\"), \"language\" (\"en\" or \"de\"), or more of them";
             return Err(Refusal::invalid("invalid_body", message));
         }
         if if_none.is_some() && language.is_none() {
@@ -186,6 +188,11 @@ impl Entry {
             };
             if let Some(language) = language {
                 everyone.set_language(&person.id, language.as_str(), if_none == Some(true))?;
+            }
+            if let Some(name) = name {
+                everyone.rename(&person.id, &name)?;
+                let (live, page) = (this.kit.live.clone(), Topic::Page(Arc::clone(&person.id)));
+                everyone.after(move || live.tell(&page, &Event::changed("page")));
             }
             Ok((moves, this.me(everyone, &person.account, &person.id)?))
         });

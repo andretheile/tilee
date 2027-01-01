@@ -1,34 +1,45 @@
-// In the settings: every answer the person gave a tile that knows its people, with their own marks there, and from whom they
-// want no more questions; each to change at any time.
+// "Your name in tiles", on the page of the person's lists: every answer they gave a tile that knows its people, with their own
+// marks there, and from whom they want no more questions; each to change at any time.
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../parts/action.ts';
 import { WithHint } from '../parts/Hint.tsx';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
-import { fullTime } from '../parts/hooks.ts';
+import { fullTime, useReveal } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, useKept, type AskStop, type MyAnswer } from '../server/index.ts';
 import { widgetRef } from '../shared/index.ts';
 import { answerPeople } from '../tile/index.ts';
 import { askStops, unstopAsks } from './asks.ts';
 import { answers, clearOwnMarks } from './shares.ts';
+import { entryName, peopleLead, settingsPath } from '../words/settings-place.ts';
 import { useSurroundings } from './surroundings.ts';
 
-/** Every answer the person gave, and their own marks there, in the settings, each to change at any time. */
-export function PeopleSettings() {
-  const stopsId = useId();
+/** Nothing where no tile asked yet and nobody was told not to ask again, unless the page's address asks for it. */
+export function NameInTiles() {
+  const [id, stopsId] = [useId(), useId()];
+  const ref = useRef<HTMLElement>(null);
+  const asked = window.location.hash === `#${settingsPath('people').split('#')[1]}`;
+  useReveal(ref, asked);
   useEffect(() => {
     void answers.load();
     void askStops.load();
   }, []);
   const given = useKept(answers).value?.answers;
   const stops = useKept(askStops).value?.stops ?? [];
-  if (!given) return <LoadingRows />;
+  if (!asked && !given?.length && stops.length === 0) return null;
+  const title = entryName('people');
   return (
-    <div className="settings-body people-settings">
-      {given.length === 0 && <p className="field-hint">{t('No tile has asked you yet.')}</p>}
-      {given.length > 0 && (
+    <section ref={ref} className="sub-section people-settings" aria-labelledby={id}>
+      <WithHint about={title} hint={peopleLead()}>
+        <h2 id={id} className="sub-heading">
+          {title}
+        </h2>
+      </WithHint>
+      {!given && <LoadingRows n={2} />}
+      {given?.length === 0 && stops.length === 0 && <p className="field-hint">{t('No tile has asked you yet.')}</p>}
+      {given && given.length > 0 && (
         <ul className="secret-rows people-rows" aria-label={t('Your answers')}>
           {given.map((row) => (
             <AnswerRow key={`${row.owner.handle}/${row.widget}`} row={row} />
@@ -49,7 +60,7 @@ export function PeopleSettings() {
           </ul>
         </section>
       )}
-    </div>
+    </section>
   );
 }
 

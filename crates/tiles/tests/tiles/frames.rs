@@ -136,6 +136,25 @@ async fn a_tile_on_another_server_is_shown_as_the_page_that_came_from_there() {
 }
 
 #[tokio::test]
+async fn a_persons_own_css_is_in_their_own_tiles_and_in_nobody_elses() {
+    let hub = hub().await;
+    let css = ".t-button { rotate: 2deg }";
+    let theme = json!({ "style": "day", "css": { "page": ".board-bar { rotate: 3deg }", "tiles": css } }).to_string();
+    for view in [View::Draft, View::Published] {
+        hub.has("anna", view, &theme, &[("todo", "<p>todo</p>"), ("plan", "<p>plan</p>")]);
+    }
+    hub.has("ben", View::Draft, &theme, &[]);
+    let shows = async |address: Address| hub.gets(&hub.frame(address), &[]).await.text();
+    let anna = shows(own("anna", "todo", View::Draft)).await;
+    assert!(anna.contains(css) && !anna.contains("rotate: 3deg"), "{anna}");
+    let to_ben = Address::Shared { tile: tile("anna", "plan"), viewer: "ben".into() };
+    for address in [to_ben, on_page("todo"), Address::Linked { link: LINK.into() }] {
+        let shown = shows(address).await;
+        assert!(shown.contains("<p>") && !shown.contains("rotate: 2deg") && !shown.contains("rotate: 3deg"), "{shown}");
+    }
+}
+
+#[tokio::test]
 async fn a_visitor_sees_what_a_page_shows_as_long_as_it_is_on() {
     let hub = hub().await;
     let theme = |got: crate::hub::Got| got.settings()["theme"].clone();

@@ -45,6 +45,8 @@ export const agents = {
   '{where}, switched off now': '{where}, gerade ausgeschaltet',
   '{where}, not ready yet': '{where}, noch nicht bereit',
   'Used up until {date}': 'Aufgebraucht bis {date}',
+  'One moment, {n} person is before you.|One moment, {n} people are before you.': 'Einen Moment, {n} Person ist vor dir dran.|Einen Moment, {n} Personen sind vor dir dran.',
+  'One moment, something else of yours comes first.': 'Einen Moment, etwas anderes von dir ist zuerst dran.',
   'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
     'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
   'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':
@@ -57,7 +59,6 @@ export const agents = {
   'Prefer a terminal? On your computer, in the AI\'s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI\'s user> --workdir /home/<the AI\'s user> workspace <its command>.':
     'Lieber ein Terminal? Auf deinem Computer, im eigenen Ordner der KI und nie in /workspace: docker compose -f compose.workspace.yaml exec --user <Benutzer der KI> --workdir /home/<Benutzer der KI> workspace <ihr Befehl>.',
   'Prefer a terminal? Your administrator can open one for you.': 'Lieber ein Terminal? Dein Admin kann eins für dich öffnen.',
-  'Model and thinking level': 'Modell und Denkstufe',
   'Connect this AI first.': 'Verbinde diese KI zuerst.',
   // --- Agents: a program that the person has put here (Program.tsx) --------------------------------
   '{agent} works through {program}, a program from {vendor} that is not here yet. Installing gets it straight from {vendor}, unchanged and for you alone.':
@@ -92,6 +93,9 @@ export const agents = {
     'Pausiert bis {until}. Chat und Routinen warten, Aktualisierungsskripte laufen weiter.',
   '{agent} is signed out as soon as possible. Nothing that needs {agent} runs until you sign in again.':
     '{agent} wird so bald wie möglich abgemeldet. Nichts, was {agent} braucht, läuft, bis du dich neu anmeldest.',
+  'Sign {agent} out?': '{agent} abmelden?',
+  'Sign {agent} out here? Nothing that needs {agent} runs until you sign in again.':
+    '{agent} hier abmelden? Nichts, was {agent} braucht, läuft, bis du dich neu anmeldest.',
   'Connect to use it again.': 'Verbinde ihn, um ihn wieder zu nutzen.',
   'Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.':
     'Die Abmeldung entfernt die Anmeldung von {agent} hier. Deine Sitzung bei {vendor} endet dadurch nicht: Melde dich dort auch ab, wenn du das willst.',

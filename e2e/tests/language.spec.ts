@@ -102,17 +102,17 @@ test('the choice in the settings changes the page at once, is saved to the accou
 
   await account.click();
   await openSetting(page, 'Language');
-  const dialog = page.getByRole('dialog', { name: 'Language' });
+  const dialog = page.getByRole('dialog', { name: 'Your account' });
   const choice = dialog.getByRole('radiogroup', { name: 'Language' });
   await expect(choice.getByRole('radio', { name: 'English' })).toBeChecked();
   await markPage(page);
   await choice.getByText('Deutsch').click();
 
   // At once, in the open dialog and behind it, without loading the page again.
-  const german = page.getByRole('dialog', { name: G('Language') });
+  const german = page.getByRole('dialog', { name: G('Your account') });
   await expect(german).toBeVisible();
   await expect(german.getByRole('radiogroup', { name: G('Language') }).getByRole('radio', { name: 'Deutsch' })).toBeChecked();
-  await expect(german.locator('nav.settings-nav').getByRole('link', { name: G('Models and internet') })).toBeVisible();
+  await expect(german.locator('nav.settings-nav').getByRole('link', { name: `${G('Language')} ${G('Your account')}` })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   expect(await isSamePage(page), 'the page was not loaded again').toBe(true);
   await expect.poll(async () => (await me(page)).language).toBe('de');
@@ -134,7 +134,7 @@ test('the choice in the settings changes the page at once, is saved to the accou
     // Switched back there, it is English for the account, also in the first browser after a reload.
     await openSetting(second.page, G('Language'));
     await second.page.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
-    await expect(second.page.getByRole('dialog', { name: 'Language' })).toBeVisible();
+    await expect(second.page.getByRole('dialog', { name: 'Your account' })).toBeVisible();
     await expect.poll(async () => (await me(second.page)).language).toBe('en');
   } finally {
     await second.context.close();
@@ -205,8 +205,8 @@ test("a tile is in the page's language: its strings, its board.lang and board.lo
   await markPage(tab);
   await tab.getByRole('button', { name: 'Account: Kim Kachel' }).click();
   await openSetting(tab, 'Language');
-  await tab.getByRole('dialog', { name: 'Language' }).getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
-  await tab.getByRole('dialog', { name: G('Language') }).getByRole('button', { name: G('Close') }).click();
+  await tab.getByRole('dialog', { name: 'Your account' }).getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
+  await tab.getByRole('dialog', { name: G('Your account') }).getByRole('button', { name: G('Close') }).click();
   // The frame loaded again, in German; the page did not. An English browser has no German locale: the language alone.
   await expect(frame.locator('#hi')).toHaveText('Hallo');
   await expect(frame.locator('#said')).toHaveText('de de de Hallo');
@@ -442,7 +442,7 @@ for (const width of WIDTHS) {
       const settings = page.locator('dialog.settings-dialog');
       await expect(settings.getByRole('radiogroup', { name: G('Drawing') })).toBeVisible();
       await done('settings-look');
-      for (const tab of ['Language', 'Sign out', 'Models and internet', 'Keys and passwords', 'Database', 'Page settings'] as const) {
+      for (const tab of ['Your account', 'Signing in', 'Your AI', 'Rules and instructions', 'Keys and passwords', 'Database', 'Your page'] as const) {
         await openSetting(settings.page(), G(tab));
         await expect(settings).toHaveAccessibleName(G(tab));
         await done(`settings-${tab.toLowerCase().replace(/ /g, '-')}`);
@@ -471,11 +471,7 @@ for (const width of WIDTHS) {
       if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
       await expect(page.locator('dialog[open]')).toHaveCount(0);
 
-      // The time zone and the page accounts.
-      await openSetting(page, G('Time zone'));
-      await expect(page.getByRole('dialog', { name: G('Time zone') })).toBeVisible();
-      await done('time-zone');
-      await page.keyboard.press('Escape');
+      // The page accounts.
       await openSetting(page, G('Page accounts'));
       await expect(page.getByRole('dialog', { name: G('Page accounts') })).toBeVisible();
       await done('page-accounts');

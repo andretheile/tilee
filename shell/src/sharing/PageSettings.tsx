@@ -49,12 +49,6 @@ export function PageSettingsPanel({ picture }: { picture: boolean }) {
   return (
     <div className="settings-body page-settings">
       <Shown settings={settings} row={row('enabled')} />
-      <AboutLine about={settings.about} busy={busy} onSave={(about) => save('about', { about })} />
-      <section className="settings-section page-options">
-        <SwitchRow label={t('Search engines may index it')} {...row('indexing')} />
-        {picture && <SwitchRow label={t('Show my background picture')} {...row('background')} />}
-        {settings.explore && <SwitchRow label={t('List it on Explore')} hint={t('Explore lists the pages of this server whose owners chose so.')} {...row('listed')} />}
-      </section>
       {settings.enabled && (
         <div className="page-actions">
           <button type="button" className="button" onClick={() => loadPage(settings.url)}>
@@ -65,6 +59,12 @@ export function PageSettingsPanel({ picture }: { picture: boolean }) {
           </button>
         </div>
       )}
+      <AboutLine about={settings.about} busy={busy} onSave={(about) => save('about', { about })} />
+      <section className="settings-section page-options">
+        <SwitchRow label={t('Search engines may index it')} {...row('indexing')} />
+        {picture && <SwitchRow label={t('Show my background picture')} {...row('background')} />}
+        {settings.explore && <SwitchRow label={t('List it on Explore')} hint={t('Explore lists the pages of this server whose owners chose so.')} {...row('listed')} />}
+      </section>
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -4,10 +4,10 @@
 // (shell/src/board/list.ts).
 
 import { describe, expect, it } from 'vitest';
-import { besideDay, openPlaces, wholeRows, type Rect } from '../src/board/layout.ts';
+import { openPlaces, wholeRows, type Rect } from '../src/board/layout.ts';
 import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/look/pattern.ts';
 import { tilesDueToday } from '../src/board/list.ts';
-import { stackedPlaces } from '../src/board/stack.ts';
+import { besideDay, stackedPlaces } from '../src/board/stack.ts';
 import type { NowLine } from '../src/server/index.ts';
 import { THEME_PATTERNS, dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase, type PinnedEntry } from '../src/shared/index.ts';
 
@@ -49,15 +49,15 @@ const spot = ({ x, y, w, h }: Rect) => [x, y, w, h];
 describe('the day at the top left of the grid', () => {
   const day = { x: 0, y: 0, w: 6, h: 3 };
   it('moves down what it covers, leaves the rest where it is, and changes nothing that is stored', () => {
-    const layout = [tile('left', 0, 0, 6, 3), tile('right', 6, 0, 3, 3), tile('under', 0, 3, 3, 3), tile('far', 9, 4, 3, 2)];
+    const layout = [tile('left', 0, 0, 6, 3), tile('right', 6, 0, 3, 3), tile('under', 0, 3, 3, 3), tile('far', 9, 0, 3, 2)];
     const stored = structuredClone(layout);
     const shown = besideDay(layout, day);
-    expect(shown.map((entry) => spot(entry))).toEqual([[0, 3, 6, 3], [6, 0, 3, 3], [0, 6, 3, 3], [9, 4, 3, 2]]);
+    expect(shown.map((entry) => spot(entry))).toEqual([[0, 3, 6, 3], [6, 0, 3, 3], [0, 6, 3, 3], [9, 0, 3, 2]]);
     expect(layout).toEqual(stored);
   });
 
   it('leaves a board alone that has nothing there', () => {
-    const layout = [tile('right', 6, 0, 6, 4), tile('under', 0, 3, 6, 2)];
+    const layout = [tile('right', 6, 0, 6, 4), tile('under', 6, 4, 6, 2)];
     expect(besideDay(layout, day).map((entry) => spot(entry))).toEqual(layout.map((entry) => spot(entry)));
   });
 });

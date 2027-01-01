@@ -9,13 +9,11 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_net::{Ask, Net, StatusCode, Url};
-use tilee_rules::agents::ServedName;
+use tilee_rules::agents::{CONTEXT_LEAST, ServedName};
 use tokio::time::sleep;
 
 use crate::engine::Asker;
 
-/// An agent is told some 15,000 tokens before anything is asked of it.
-const CONTEXT_LEAST: u64 = 32_768;
 /// The program is on this computer, and says at once what it has.
 const WITHIN: Duration = Duration::from_secs(5);
 const SAID: usize = 4 * 1024 * 1024;
@@ -75,6 +73,12 @@ impl Program {
             Self::Vllm => "Start vLLM with a larger --max-model-len",
             Self::LlamaCpp => "Start llama.cpp with --ctx-size 65536 --parallel 1",
         }
+    }
+
+    /// How many short questions it answers at the same time as a long one, without being told to. Ollama and llama.cpp answer one
+    /// after the other then, and LM Studio says nothing of it.
+    pub fn beside(self) -> u8 {
+        u8::from(self == Self::Vllm)
     }
 
     /// Where it says which models it has.
@@ -153,7 +157,7 @@ impl Programs {
         }
         let has = self.says(*program, program.lists_loaded()).await?.into_iter().find(|has| has.model == *model);
         let context = has.and_then(|has| has.context).with_context(|| format!("{program} does not say how long a conversation with {name} may be; a newer version may"))?;
-        if context < CONTEXT_LEAST {
+        if context < CONTEXT_LEAST.into() {
             bail!("a conversation with {name} may have {context} tokens in {program}, and an agent needs {CONTEXT_LEAST} or more. {}", program.enlarges());
         }
         Ok((asker, u32::try_from(context).unwrap_or(u32::MAX)))

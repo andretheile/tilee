@@ -1,7 +1,8 @@
-// Settings, "Passkeys": add one with the password, name it, remove it after asking.
+// Settings, Signing in, "Passkeys": add one with the password, name it, remove it after asking.
 
 import { useState } from 'react';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { Field } from '../../parts/Hint.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
 import { useUnsaved } from '../../parts/settings-foot.tsx';
@@ -29,7 +30,6 @@ function suggestedName(): string {
   return system || browser || t('My passkey');
 }
 
-/** Settings, "Passkeys". */
 export function PasskeysSettings() {
   const { value: list, error } = useLoaded(passkeys);
   if (!list) return error ? <p className="share-hint settings-body">{passkeyErrorText(error)}</p> : <LoadingRows />;
@@ -109,7 +109,7 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
             <button type="button" className="icon-button" aria-label={t('Rename {name}', { name: passkey.name })} onClick={() => setRenaming(true)}>
               <PencilIcon size={14} />
             </button>
-            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: passkey.name })} onClick={() => setConfirming(true)}>
+            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: passkey.name })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
               <TrashIcon size={14} />
             </button>
           </span>
@@ -128,18 +128,9 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
         </p>
       )}
       {confirming && (
-        <div className="passkey-confirm" role="group" aria-label={t('Remove {name}', { name: passkey.name })}>
-          <p>{tx('Remove the passkey {name}? It no longer signs you in. Your password stays.', { name: <strong>{passkey.name}</strong> })}</p>
-          <div className="passkey-confirm-buttons">
-            <button type="button" className="button" onClick={() => setConfirming(false)} disabled={busy}>
-              {t('Keep it')}
-            </button>
-            <button type="button" className="button button-danger" onClick={() => void act(() => remove(passkey.id))} disabled={busy} aria-busy={busy}>
-              {busy && <SpinnerIcon size={14} />}
-              {t('Remove')}
-            </button>
-          </div>
-        </div>
+        <AskFirst about={t('Remove {name}', { name: passkey.name })} yes={t('Remove')} busy={busy} onYes={() => void act(() => remove(passkey.id))} onNo={() => setConfirming(false)}>
+          {tx('Remove the passkey {name}? It no longer signs you in. Your password stays.', { name: <strong>{passkey.name}</strong> })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -213,7 +204,7 @@ function AddPasskey() {
         })();
       }}
     >
-      <h3 className="settings-heading">{t('Add a passkey')}</h3>
+      <h4 className="settings-heading">{t('Add a passkey')}</h4>
       <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
         {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>

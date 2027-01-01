@@ -14,8 +14,8 @@ import type { BrowserContext, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { accountMenu, readHint } from '../support/menu.ts';
-import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
+import { accountMenu, openSetting, readHint } from '../support/menu.ts';
+import { apiCall, createAccount, expect, PASSWORD, signIn, test, uniqueHandle } from '../support/server.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -143,6 +143,32 @@ test('signing out on a device takes it off the account and ends its subscription
   const other = await world.page(handle);
   const channels = (await (await other.request.get(`${server.url}/api/channels`)).json()) as { device: { devices: unknown[] } };
   expect(channels.device.devices).toEqual([]);
+});
+
+test('a changed password ends the notifications on every other device, and the one it was changed on keeps them', async ({ world }) => {
+  const { page, runner, handle } = await world.user('kept', { name: 'Ada Example' });
+  await runner.connect();
+  const other = await world.page(handle);
+  for (const each of [page, other]) {
+    await standInPush(each.context());
+    await each.goto('/settings/messages');
+    await block(each).getByRole('button', { name: 'Turn on' }).click();
+    await expect(block(each)).toHaveAttribute('data-state', 'here');
+  }
+  await page.reload();
+  await expect(block(page).getByTestId('device')).toHaveCount(2);
+
+  const part = (await openSetting(page, 'Password')).getByRole('region', { name: 'Password', exact: true });
+  await part.getByRole('button', { name: 'Change password' }).click();
+  await part.getByLabel('Current password').fill(PASSWORD);
+  await part.getByLabel('New password').fill('another horse battery staple');
+  await part.getByRole('button', { name: 'Change password' }).click();
+  await expect(part.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+
+  await page.goto('/settings/messages');
+  await expect(block(page)).toHaveAttribute('data-state', 'here');
+  await expect(block(page).getByTestId('device')).toHaveCount(1);
+  await expect(block(page).getByTestId('device')).toHaveAttribute('data-here', 'true');
 });
 
 test('the bell shows the number of what waits, and the page sets it on the icon', async ({ world }) => {

@@ -38,14 +38,14 @@ export const said = {
     'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
   "The server's own AI broke off in the middle of its answer. Send your message again.":
     'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
-  'This model of the server is not there for you any longer. Choose another in Settings, Models and internet, or another AI in Settings, Your AI.':
-    'Dieses Modell des Servers ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder eine andere KI unter Einstellungen, Deine KI.',
-  'What you can spend on this model this month is used up. Choose another in Settings, Models and internet, or wait until next month.':
-    'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
-  'Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.':
-    'Nicht gestartet: Das KI-Modell, das du gewählt hast, ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet.',
-  'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.':
-    'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
+  'This model of the server is not there for you any longer. Choose another model or another AI in Settings, Your AI.':
+    'Dieses Modell des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, ein anderes Modell oder eine andere KI.',
+  'What you can spend on this model this month is used up. Choose another in Settings, Your AI, or wait until next month.':
+    'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Deine KI, oder warte bis zum nächsten Monat.',
+  'Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Your AI.':
+    'Nicht gestartet: Das KI-Modell, das du gewählt hast, ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Deine KI.',
+  'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Your AI, or wait until next month.':
+    'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Deine KI, oder warte bis zum nächsten Monat.',
   'Choices: {choices}.': 'Zur Wahl: {choices}.',
   'The assistant now uses “{model}”.': 'Der Assistent nutzt jetzt „{model}“.',
   'The builder now uses “{model}”.': 'Der Builder nutzt jetzt „{model}“.',
@@ -66,20 +66,20 @@ export const said = {
     'Dieser Lauf hat eine Routine vorgeschlagen oder eine Änderung an einer. Sie läuft erst, wenn du sie erlaubst.',
   'This run proposed a change of a routine. The routine goes on as it is until you say yes.':
     'Dieser Lauf hat eine Änderung an einer Routine vorgeschlagen. Die Routine läuft weiter wie bisher, bis du Ja sagst.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Builder: Ändere sie unter Einstellungen, Modelle und Internet, oder mit /effort.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Assistenten: Ändere sie unter Einstellungen, Modelle und Internet, oder mit /effort.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für Routinen: Ändere sie unter Einstellungen, Modelle und Internet.',
+  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Your AI, or with /effort.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Builder: Ändere sie unter Einstellungen, Deine KI, oder mit /effort.',
+  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Your AI, or with /effort.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Assistenten: Ändere sie unter Einstellungen, Deine KI, oder mit /effort.',
+  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Your AI.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für Routinen: Ändere sie unter Einstellungen, Deine KI.',
   '{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.':
     '{agent} nimmt die Denkstufe „{effort}“ nicht mit dem Modell „{model}“, dessen Name auf eine andere Stufe endet, deshalb hat dieser Lauf „{short}“ mit „{effort}“ genutzt.',
-  '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Builder. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder mit /model.',
-  '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Assistenten. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder mit /model.',
-  '{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Models and internet.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für Routinen. Wähle ein anderes unter Einstellungen, Modelle und Internet.',
+  '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Your AI, or with /model.':
+    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Builder. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
+  '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Your AI, or with /model.':
+    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Assistenten. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
+  '{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Your AI.':
+    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für Routinen. Wähle ein anderes unter Einstellungen, Deine KI.',
   'The assistant changed files it may not change, so they were put back: {files}.':
     'Der Assistent hat Dateien geändert, die er nicht ändern darf, deshalb wurden sie zurückgesetzt: {files}.',
   'The assistant changed files it may not change, so they were put back: {files}. The new ones among them were moved to {folder}/, where nothing is deleted; the builder can look at them there.':
@@ -161,15 +161,15 @@ export const said = {
     'Der Assistent denkt jetzt auf Stufe „{effort}“. Eine höhere Stufe verbraucht mehr von deinem Kontingent.',
   'The builder now thinks at “{effort}”. A higher level uses more of your allowance.':
     'Der Builder denkt jetzt auf Stufe „{effort}“. Eine höhere Stufe verbraucht mehr von deinem Kontingent.',
-  "The builder always has the internet: its commands and its web tools. `/web` in the assistant's conversation sets how much the assistant has; routines have theirs in Settings, Models and internet.":
-    'Der Builder hat immer Internet: seine Befehle und seine Web-Werkzeuge. `/web` in der Unterhaltung des Assistenten legt fest, wie viel der Assistent hat; Routinen haben ihre Stufe unter Einstellungen, Modelle und Internet.',
+  "The builder always has the internet: its commands and its web tools. `/web` in the assistant's conversation sets how much the assistant has; routines have theirs in Settings, Your AI.":
+    'Der Builder hat immer Internet: seine Befehle und seine Web-Werkzeuge. `/web` in der Unterhaltung des Assistenten legt fest, wie viel der Assistent hat; Routinen haben ihre Stufe unter Einstellungen, Deine KI.',
   'Levels: off, search, sites, open.': 'Stufen: off, search, sites, open.',
   'The assistant has “{level}”.': 'Der Assistent hat „{level}“.',
   'The assistant has “{level}” (the default).': 'Der Assistent hat „{level}“ (der Standard).',
   'The assistant now has “{level}”.': 'Der Assistent hat jetzt „{level}“.',
   '“{name}” is not a level.': '„{name}“ ist keine Stufe.',
-  'Your list of sites is empty: add sites in Settings, Models and internet.':
-    'Deine Liste der Websites ist leer: Füge unter Einstellungen, Modelle und Internet, Websites hinzu.',
+  'Your list of sites is empty: add sites in Settings, Your AI.':
+    'Deine Liste der Websites ist leer: Füge unter Einstellungen, Deine KI, Websites hinzu.',
   // --- What the hub says: the levels of internet (i18n/said.ts) -----------------------------------
   '{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI.':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI.',
@@ -329,14 +329,14 @@ export const said = {
     'Der Lauf hat nicht begonnen: Die Einstellungen von {agent} ließen sich nicht setzen ({error}).',
   'The run did not start: the folder of the assistant\'s notes (memory/) belongs to another user, and that could not be put right ({error}). Nothing was written into it.':
     'Der Lauf hat nicht begonnen: Der Ordner mit den Notizen des Assistenten (memory/) gehört einem anderen Benutzer, und das ließ sich nicht richtigstellen ({error}). Es wurde nichts hineingeschrieben.',
-  '{agent} cannot switch its web tools off here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.':
-    '{agent} kann die Web-Werkzeuge hier nicht abschalten, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
-  '{agent} cannot search without also opening pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.':
-    '{agent} kann hier nicht suchen, ohne auch Webseiten zu öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
-  '{agent} cannot limit pages to your sites here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.':
-    '{agent} kann Webseiten hier nicht auf deine Websites beschränken, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
-  '{agent} cannot open pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.':
-    '{agent} kann hier keine Webseiten öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Modelle und Internet auf „{lowest}“ oder mehr.',
+  '{agent} cannot switch its web tools off here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
+    '{agent} kann die Web-Werkzeuge hier nicht abschalten, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
+  '{agent} cannot search without also opening pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
+    '{agent} kann hier nicht suchen, ohne auch Webseiten zu öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
+  '{agent} cannot limit pages to your sites here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
+    '{agent} kann Webseiten hier nicht auf deine Websites beschränken, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
+  '{agent} cannot open pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
+    '{agent} kann hier keine Webseiten öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
   '{agent} cannot search without also opening pages; this run has no web access.':
     '{agent} kann nicht suchen, ohne auch Webseiten zu öffnen; dieser Lauf hat keinen Webzugang.',
   '{agent} cannot limit pages to your sites; this run has no web access.':
@@ -597,10 +597,10 @@ export const said = {
   // --- What the hub says: problems of the board (i18n/said.ts) ------------------------------------
   'file not found': 'Datei nicht gefunden',
   'is not a file': 'ist keine Datei',
-  'file not found; using the default theme': 'Datei nicht gefunden; das Standard-Aussehen gilt',
+  'file not found; using the default theme': 'Datei nicht gefunden; der Standard-Look gilt',
   'is not valid JSON: {error}': 'ist kein gültiges JSON: {error}',
   'must be a JSON object': 'muss ein JSON-Objekt sein',
-  'must be a JSON object; using the default theme': 'muss ein JSON-Objekt sein; das Standard-Aussehen gilt',
+  'must be a JSON object; using the default theme': 'muss ein JSON-Objekt sein; der Standard-Look gilt',
   'version must be 1, found {found}': 'version muss 1 sein, gefunden: {found}',
   'title is missing; showing "{title}"': 'title fehlt; angezeigt wird „{title}“',
   'title must be a non-empty string': 'title muss ein nicht leerer Text sein',
@@ -910,12 +910,12 @@ export const said = {
   // A workspace of one's own.
   'Your connector "{name}" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.':
     'Dein Connector „{name}“ wurde zum ersten Mal mit seinem Schlüssel verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.',
-  'A computer of your own was connected to your board with a new key. Whoever runs it sees your chats with your AI, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.':
-    'Mit deinem Board wurde mit einem neuen Schlüssel ein eigener Computer verbunden. Wer ihn betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, ändere dein Passwort: Das beendet die Verbindung.',
-  'Your AI’s place on this server couldn\'t be set up, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Where your AI runs.':
-    'Der Ort für deine KI auf diesem Server konnte nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Wo deine KI läuft, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
-  'Your AI’s place on this server couldn\'t be set up within a day, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Where your AI runs.':
-    'Der Ort für deine KI auf diesem Server konnte innerhalb eines Tages nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Wo deine KI läuft, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
+  'A computer of your own was connected to your board with a new key. Whoever runs it sees your chats with your AI, the files you attach and the codes of your AI sign-ins. If this was not you, choose “Forgot your password?” on the sign-in page: a new password ends it.':
+    'Mit deinem Board wurde mit einem neuen Schlüssel ein eigener Computer verbunden. Wer ihn betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, nimm „Passwort vergessen?“ auf der Anmeldeseite: Ein neues Passwort beendet die Verbindung.',
+  'Your AI’s place on this server couldn\'t be set up, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI.':
+    'Der Ort für deine KI auf diesem Server konnte nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Deine KI, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
+  'Your AI’s place on this server couldn\'t be set up within a day, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI.':
+    'Der Ort für deine KI auf diesem Server konnte innerhalb eines Tages nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Deine KI, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
   'The last change to your board was not taken: with its sites, its history and its files and pictures it would take {holds} on the server, and at most {limit} may be kept. Your board here stays as it was until it fits: make a site or the board smaller, remove a site, or delete a file (Settings, Database).':
     'Die letzte Änderung an deinem Board wurde nicht angenommen: Mit seinen Websites, seinem Verlauf und seinen Dateien und Bildern würde es {holds} auf dem Server belegen, und höchstens {limit} dürfen es sein. Dein Board hier bleibt, wie es war, bis es passt: Mach eine Website oder das Board kleiner, entferne eine Website oder lösche eine Datei (Einstellungen, Datenbank).',
   'board.json cannot be read ({error}), so the change was not saved. Go back to an earlier state of the board in History, or connect an AI, whose builder can repair the file.':

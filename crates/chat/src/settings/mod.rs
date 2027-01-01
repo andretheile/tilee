@@ -235,6 +235,12 @@ impl Listed {
         Ok(listed)
     }
 
+    /// The one that such a run of the agent, whose models these are, has where nothing was chosen: of the server's the first. `None`
+    /// where the agent decides.
+    pub fn without_choice(&self, agent: Agent, kind: Kind) -> Option<String> {
+        if agent == Agent::Server { self.names.first().cloned() } else { kind.default_of(agent).model }
+    }
+
     /// What a model is called to its person.
     pub fn called<'a>(&'a self, name: &'a str) -> &'a str {
         self.titles.get(name).map_or(name, String::as_str)

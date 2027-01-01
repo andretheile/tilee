@@ -6,11 +6,13 @@
 /* ---------------------------------------------------------------- a page, its head and what it says on top */
 
 .page {
+  /* More than the left side's while the chat stands beside the page (board.css). */
+  --pad-right: var(--pad);
   max-width: 1680px;
   margin: 0 auto;
   padding: 0 var(--pad) calc(var(--pad) + 24px);
   /* A phone on its side: nothing under the notch or the rounded corners (viewport-fit=cover). */
-  padding-right: max(var(--pad), env(safe-area-inset-right));
+  padding-right: max(var(--pad-right), env(safe-area-inset-right));
   padding-left: max(var(--pad), env(safe-area-inset-left));
 }
 
@@ -693,6 +695,26 @@
   height: 34px;
 }
 
+/* A search over what is on the page already (SearchField.tsx). */
+.search-field {
+  position: relative;
+  display: block;
+}
+
+.search-field svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--board-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search-field .input {
+  width: 100%;
+  padding-left: 35px;
+}
+
 /* "Stay signed in": asked before the sign-in starts. */
 .signin-stay fieldset {
   margin: 0;
@@ -1048,8 +1070,10 @@ a.menu-item {
 
 /* ---------------------------------------------------------------- dialogs, and parts of them that fold */
 
+/* A dialog of another width says it in `--dialog-width`, so that on a phone it is the sheet as wide as the screen all the same (small-screens.css). */
 .dialog {
-  width: min(520px, calc(100vw - 24px));
+  --dialog-width: 520px;
+  width: min(var(--dialog-width), calc(100vw - 24px));
   max-width: none;
   max-height: min(86vh, 760px);
   max-height: min(86dvh, 760px);
@@ -1245,17 +1269,15 @@ a.menu-item {
 
 /* "Put into folder…", a folder's new name, and the question before it is dissolved. */
 .dialog.folder-dialog {
-  width: min(440px, calc(100vw - 24px));
+  --dialog-width: 440px;
 }
 
 .dialog.folder-dialog .dialog-lead {
   color: var(--board-fg);
 }
 
-@media (min-width: 721px) {
-  .dialog.script-dialog {
-    width: min(680px, calc(100vw - 24px));
-  }
+.dialog.script-dialog {
+  --dialog-width: 680px;
 }
 
 /* ---------------------------------------------------------------- the "?" beside a title (Hint.tsx) */

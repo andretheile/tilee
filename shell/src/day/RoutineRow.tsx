@@ -1,6 +1,7 @@
 // One routine in the settings' list: when it runs, how its last run went, what it asks, and what can be done with it.
 
 import { useState } from 'react';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { Hint, littleLeft } from '../parts/Hint.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, PencilIcon, PlayIcon, RefreshIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from '../parts/icons.tsx';
 import { waitingWord } from '../parts/Waking.tsx';
@@ -254,6 +255,7 @@ function TilesWritten({ routine, titleOf, act }: { routine: Routine; titleOf: (t
 function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routine; online: boolean; limited: boolean; onEdit: () => void } & Doing) {
   const [confirming, setConfirming] = useState(false);
   const waiting = !routine.approved;
+  const { title } = routine;
   return (
     <div className="routine-foot">
       {!waiting && (
@@ -273,18 +275,17 @@ function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routin
         <PencilIcon size={12} />
         {t('Edit')}
       </button>
-      {!waiting &&
-        (confirming ? (
-          <button type="button" className="button button-small button-danger" onBlur={() => setConfirming(false)} onClick={() => act('delete', () => deleteRoutine(routine.id))}>
-            <TrashIcon size={12} />
-            {t('Delete')}
-          </button>
-        ) : (
-          <button type="button" className="button button-small" aria-label={t('Delete {title}', { title: routine.title })} onClick={() => setConfirming(true)}>
-            <TrashIcon size={12} />
-            {t('Delete')}
-          </button>
-        ))}
+      {!waiting && (
+        <button type="button" className="button button-small" aria-label={t('Delete {title}', { title })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
+          <TrashIcon size={12} />
+          {t('Delete')}
+        </button>
+      )}
+      {confirming && (
+        <AskFirst about={t('Delete {title}?', { title })} yes={t('Delete')} busy={busy === `${routine.id}:delete`} waits={busy !== null} onYes={() => act('delete', () => deleteRoutine(routine.id))} onNo={() => setConfirming(false)}>
+          {t('Delete “{title}”? This cannot be undone. To stop it for a while, switch it off.', { title })}
+        </AskFirst>
+      )}
     </div>
   );
 }

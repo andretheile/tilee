@@ -3,11 +3,11 @@
 
 import { shownBoard } from '../board/index.ts';
 import * as chat from '../chat/index.ts';
-import { offeredEntries, useHereWith } from '../settings/index.ts';
+import { isOffered, useHereWith } from '../settings/index.ts';
 import { goToFirstSteps } from '../entry/index.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { entryName, settingsOfPath } from '../words/settings-place.ts';
+import { entryName, entryOf, settingsOfPath } from '../words/settings-place.ts';
 
 // --- what the chat has of the areas beside it ---
 
@@ -19,8 +19,10 @@ chat.page.fill({
   useSettingsPage: () => {
     const here = useHereWith(shownBoard.use());
     return (name) => {
-      const entry = settingsOfPath(`/settings/${name}`)?.entry;
-      return entry && offeredEntries(here, entry).includes(entry) ? { entry, title: entryName(entry, here), open: () => openSettings(entry) } : null;
+      const spot = settingsOfPath(`/settings/${name}`)?.at;
+      // An agent knows the models and the internet as one page: its button names the entry that both are in.
+      const title = spot && entryName(spot === 'models' ? entryOf(spot) : spot, here);
+      return title && isOffered(spot, here) ? { spot, title, open: () => openSettings(spot) } : null;
     };
   },
 });
@@ -33,7 +35,7 @@ toChat.fill({
     chat.useChatDock({
       ...options,
       onAgents: () => openSettings('agents'),
-      onInternet: () => openSettings('agent'),
+      onInternet: () => openSettings('internet'),
       onFirstSteps: () => goToFirstSteps('ai'),
     }),
   waits: () => chat.putInto.get() !== null,

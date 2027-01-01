@@ -3,9 +3,11 @@
 // anything, since on an old tablet those looks alone keep the processor busy. Whatever a person does
 // ends the rest at once; there is none while the pointer is elsewhere than in the frame that has the
 // keyboard; and a press in another frame after a rest is still seen as one in it, so that its mark is
-// taken. The browser is played by a few stand-ins for what the module reads of it.
+// taken. And what a frame may on a touch screen, where a finger in it leaves nothing to see: it is stopped
+// only when it takes the keyboard from somebody who writes. The browser is played by a few stand-ins for
+// what the module reads of it.
 
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 class FakeElement {
   readonly isConnected = true;
@@ -25,6 +27,9 @@ class FakeElement {
   focus(): void {}
 }
 class FakeFrame extends FakeElement {}
+class FakeField extends FakeElement {
+  readonly type = 'text';
+}
 
 const body = new FakeElement();
 const page = {
@@ -35,12 +40,17 @@ const page = {
 };
 const listeners = new Map<string, (event: object) => void>();
 const activation = { isActive: false };
+/** A phone, and the height an on-screen keyboard leaves of its page. */
+let touch = false;
+const view = { width: 390, height: 844, scale: 1, addEventListener: () => {} };
 let clock = 0;
 /** The page's one interval: how often it looks, and the look. */
 let interval: { ms: number; look: () => void } | null = null;
 
+type Decide = (evidence: string) => 'allow' | 'stop';
 type Guard = {
-  guardFrame: (frame: FakeFrame, options: { decide: () => (evidence: string) => 'allow' | 'stop'; onStopped: () => void }) => () => void;
+  guardFrame: (frame: FakeFrame, options: { decide: Decide; onStopped: () => void }) => () => void;
+  ownWidgetVerdict: () => Decide;
   lookLessAtRest: (options: { wall: boolean }) => void;
   cameInByItself: (frame: FakeFrame) => boolean;
 };
@@ -78,9 +88,11 @@ beforeEach(async () => {
   clock = 100_000;
   page.activeElement = body;
   activation.isActive = false;
+  touch = false;
+  view.height = 844;
   vi.stubGlobal('HTMLElement', FakeElement);
   vi.stubGlobal('HTMLIFrameElement', FakeFrame);
-  vi.stubGlobal('HTMLInputElement', class {});
+  vi.stubGlobal('HTMLInputElement', FakeField);
   vi.stubGlobal('HTMLTextAreaElement', class {});
   vi.stubGlobal('Node', FakeElement);
   vi.stubGlobal('document', page);
@@ -93,6 +105,8 @@ beforeEach(async () => {
     clearInterval: () => void (interval = null),
     setTimeout: () => 0,
     focus: () => {},
+    matchMedia: () => ({ matches: touch }),
+    visualViewport: view,
   });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('navigator', { userActivation: activation });
@@ -108,7 +122,7 @@ afterEach(() => {
 
 const watch = () => {
   const stopped: FakeFrame[] = [];
-  for (const frame of [one, two]) guard.guardFrame(frame, { decide: (() => (evidence: string) => (evidence === 'person' ? 'allow' : 'stop'))(), onStopped: () => stopped.push(frame) } as never);
+  for (const frame of [one, two]) guard.guardFrame(frame, { decide: guard.ownWidgetVerdict(), onStopped: () => stopped.push(frame) });
   return stopped;
 };
 
@@ -180,4 +194,57 @@ it('takes a press in another frame after a rest for one in it, before its next l
   page.activeElement = one;
   pass(500);
   expect(stopped).toEqual([one]);
+});
+
+describe('on a touch screen, a frame that has the keyboard and no tap in it was seen', () => {
+  let stopped: FakeFrame[];
+  beforeEach(() => {
+    touch = true;
+    stopped = watch();
+  });
+
+  it('stays and keeps it while nobody writes: after a press on the page, and long after another tile was used', () => {
+    listeners.get('pointerdown')!({ target: body });
+    pass(300);
+    page.activeElement = one;
+    pass(5000);
+    pressIn(two, [one]);
+    pass(5000);
+    page.activeElement = one;
+    pass(5000);
+    expect(stopped).toEqual([]);
+    expect(page.activeElement).toBe(one);
+  });
+
+  it('is stopped when it takes it from a field of the page, however long the person has been in that', () => {
+    page.activeElement = new FakeField();
+    pass(20_000);
+    page.activeElement = one;
+    pass(25);
+    expect(stopped).toEqual([one]);
+  });
+
+  it('is stopped when it takes it from another tile the person has just gone into, or writes in with the on-screen keyboard', () => {
+    pressIn(two, [one]);
+    pass(100);
+    page.activeElement = one;
+    pass(25);
+    expect(stopped).toEqual([one]);
+
+    pressIn(two, [one]);
+    view.height = 500;
+    pass(20_000);
+    page.activeElement = one;
+    pass(25);
+    expect(stopped).toEqual([one, one]);
+  });
+
+  it('loses it again without being stopped, when it may not have it', () => {
+    const preview = new FakeFrame();
+    guard.guardFrame(preview, { decide: () => 'stop', onStopped: () => stopped.push(preview) });
+    page.activeElement = preview;
+    pass(25);
+    expect(page.activeElement).toBe(body);
+    expect(stopped).toEqual([]);
+  });
 });

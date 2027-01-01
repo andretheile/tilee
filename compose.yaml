@@ -89,11 +89,12 @@ services:
       DEVICE_NOTIFICATIONS: ${DEVICE_NOTIFICATIONS:-}
       # An open model for the AI in the workspaces: where the program is that has it (compose.model.yaml
       # sets it to the one beside the hub), what the model is called, how many tokens it reads at once,
-      # and how many answers it gives at once.
+      # how many answers it gives at once, and how many short ones beside them.
       MODEL_URL: ${MODEL_URL:-}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_CONTEXT: ${MODEL_CONTEXT:-}
       MODEL_AT_ONCE: ${MODEL_AT_ONCE:-}
+      MODEL_BESIDE: ${MODEL_BESIDE:-}
       # The galleries of shared tile ideas the hub follows, and the product's own gallery's address:
       # unset, the product's own from the build; none, no gallery at all.
       GALLERIES: ${GALLERIES:-}

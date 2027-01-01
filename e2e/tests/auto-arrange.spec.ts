@@ -119,9 +119,10 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
 
   await openSetting(page, 'Arrange each morning');
   const window = settingsWindow(page);
-  await expect(window.getByRole('heading', { level: 2, name: 'Arrange each morning' })).toBeVisible();
+  await expect(window).toHaveAccessibleName('Routines');
+  await expect(window.getByRole('heading', { level: 3, name: 'Arrange each morning' })).toBeVisible();
   await expect(switchOf(page)).not.toBeChecked();
-  // The title's "?" says what it does; the switch says its state.
+  // Its "?" says what it does; the switch says its state.
   await expect(await openHint(window, 'Arrange each morning')).toHaveText('A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.');
   await page.keyboard.press('Escape');
   await expect(entryOf(page)).not.toContainText('each morning');
@@ -160,8 +161,7 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   expect(made).toMatchObject({ title: 'Morning', prompt: PROMPT, schedule: { kind: 'daily', times: ['06:30'] }, quiet: false, arranges: true, tell: [], enabled: true });
   await shot(page, 'entry-on');
 
-  // It leads to the routine, whose card carries the mark.
-  await entryOf(page).getByRole('button', { name: 'Show it in Routines' }).click();
+  // The routine is right below, and its card carries the mark.
   const row = window.locator(`.routine-row[data-routine="${made!.id}"]`);
   await expect(row.getByTestId('routine-arranges')).toHaveText('Arranges your board');
   await shot(page, 'routine-card');
@@ -295,7 +295,7 @@ test('with routines already there it marks one of them instead; the panel moves 
   await switchOf(page).click({ force: true });
   await expect(switchOf(page)).not.toBeChecked();
   await expect(entryOf(page).getByTestId('arrange-morning-left')).toContainText(
-    'Evening no longer arranges your board. It stays and still sends its message; to remove it, delete it in Settings, Routines.',
+    'Evening no longer arranges your board. It stays and still sends its message; to remove it, delete it below.',
   );
   routines = await routinesOf(page, origin);
   expect(routines.map((r) => [r.title, r.arranges, r.enabled])).toEqual([
@@ -321,7 +321,7 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   expect((await api(page, origin, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
   await page.goto('/');
   await openSetting(page, G('Arrange each morning'));
-  await expect(settingsWindow(page).getByRole('heading', { level: 2, name: 'Jeden Morgen anordnen' })).toBeVisible();
+  await expect(settingsWindow(page).getByRole('heading', { level: 3, name: 'Jeden Morgen anordnen' })).toBeVisible();
   await expect(await openHint(settingsWindow(page), 'Jeden Morgen anordnen', G)).toHaveText('Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.');
   await expect(switchOf(page, 'Jeden Morgen anordnen')).toHaveAccessibleDescription('Aus');
   await shot(page, 'entry-off-de');
@@ -334,7 +334,7 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await shot(page, 'entry-on-de');
   const [made] = await routinesOf(page, origin);
   expect(made).toMatchObject({ title: 'Morgenroutine', prompt: G(PROMPT), arranges: true });
-  await entryOf(page).getByRole('button', { name: G('Show it in Routines') }).click();
+  // The routine is right below, marked.
   await expect(settingsWindow(page).getByTestId('routine-arranges')).toHaveText('Ordnet dein Board an');
   await runAndArrange(page, origin, arranger, made!.id, ['weather']);
   await settingsWindow(page).getByRole('button', { name: 'Schließen', exact: true }).click();
@@ -529,12 +529,12 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   // With a change: the day's order ends, and the grid is the person's own, changed.
   await chooseInMenu(page, 'Arrange');
   await page.locator('.arrange-layer[data-widget="quote"]').focus();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
   await expect(line).toHaveCount(0);
-  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
-  await expect.poll(() => pinnedNow().find((e) => e.widget === 'quote')).toEqual({ widget: 'quote', x: 8, y: 6, w: 4, h: 1 });
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 2, 4, 1], news: [8, 3, 4, 3] });
+  await expect.poll(() => pinnedNow().find((e) => e.widget === 'quote')).toEqual({ widget: 'quote', x: 8, y: 2, w: 4, h: 1 });
   expect(await framesKept(page)).not.toContain(false);
 
   // The way back: another day's order, then Use my own order; the grid is the person's own again.
@@ -543,7 +543,7 @@ test('on a wide screen: the grid is laid out anew in the day’s order, each ent
   await expect(line).toBeVisible();
   await own.click();
   await expect(line).toHaveCount(0);
-  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 6, 4, 1] });
+  await expect.poll(() => places(page)).toEqual({ ...ownPlaces, quote: [8, 2, 4, 1], news: [8, 3, 4, 3] });
   await expect.poll(() => arrangedOf(page, origin)).toBeUndefined();
   expect(await framesKept(page)).not.toContain(false);
 });

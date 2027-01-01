@@ -23,7 +23,7 @@ interface TilesProps {
 }
 
 export function Tiles({ here, day, drawn, newOf, firstSteps }: TilesProps) {
-  const { own, online, listed, inColumn, sheet, folder, name, placing, arrangement } = here;
+  const { board, own, online, listed, inColumn, sheet, folder, name, placing, arrangement } = here;
   const { layout, on: arranging, ofPage, change } = arrangement;
   const grid = {
     drawn,
@@ -35,7 +35,7 @@ export function Tiles({ here, day, drawn, newOf, firstSteps }: TilesProps) {
     placesOf: placing.ofTile,
     // Collapsing a tile to its bar, on the board and in a folder: the person's choice, kept with the board where its
     // arrangement can be saved. Null takes the choice away: the tile follows its page again.
-    collapse: own && !ofPage && !listed ? { online, onChange: (tile: string, collapsed: boolean | null) => void saveLayout(withCollapsed(layout, tile, collapsed)) } : null,
+    collapse: own && !ofPage && !listed ? { online, onChange: (tile: string, collapsed: boolean | null) => void saveLayout(withCollapsed(board.board.pinned, tile, collapsed)) } : null,
   };
   if (folder) {
     const { folder: key, subTiles } = folder;

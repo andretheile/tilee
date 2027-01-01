@@ -34,14 +34,17 @@ export { WelcomePage } from './first-visit/Welcome.tsx';
 export { useWorkspaceBeingMade } from './first-visit/workspace-step.ts';
 
 // The settings' entries.
-export { AccountEntry } from './settings/Account.tsx';
 export { AccountsSettings } from './admin/Accounts.tsx';
 export { retryWorkspace } from './admin/retry-workspace.ts';
 export { AddressPanel } from './settings/Address.tsx';
 export { AppsSettings } from './apps/Apps.tsx';
+export { DeleteAccount } from './settings/DeleteAccount.tsx';
+export { ExportHint, ExportSettings } from './settings/Export.tsx';
 export { LanguageChoice } from './settings/Language.tsx';
+export { NameSettings } from './settings/Name.tsx';
 export { NewAccountsSettings } from './admin/NewAccounts.tsx';
 export { PageAccountsPanel } from './settings/PageAccounts.tsx';
+export { PasswordSettings } from './settings/Password.tsx';
 export { PasskeysSettings } from './settings/Passkeys.tsx';
 export { ServerAiSettings } from './admin/ServerAi.tsx';
 export { SignInsSettings } from './settings/SignIns.tsx';

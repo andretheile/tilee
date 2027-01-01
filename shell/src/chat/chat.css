@@ -549,13 +549,6 @@
   font-weight: var(--fw-regular);
 }
 
-.agents-foot-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 /* ---------------------------------------------------------------- agents: the sign-in dialog */
 
 .signin-link {
@@ -2009,7 +2002,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* Two sentences: its two buttons stand together under them. */
-.chat-tile-confirm p {
+.chat-scope-choice .secret-confirm p {
   flex-basis: 100%;
 }
 

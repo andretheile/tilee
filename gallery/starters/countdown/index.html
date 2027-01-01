@@ -34,6 +34,12 @@
   li.next .text { font-weight: 600; }
   .date { flex: none; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; }
   li.late .date { color: var(--board-danger); font-weight: 600; }
+  /* In a narrow tile since when it is overdue stands under the milestone, which would have no room beside it. */
+  @media (max-width: 280px) {
+    li.late { flex-wrap: wrap; row-gap: 0; }
+    li.late .text { flex-basis: calc(100% - 60px); }
+    li.late .date { flex: 1 1 100%; min-width: 0; padding-left: 28px; white-space: normal; }
+  }
 
   /* The cover: the next milestones still open, as many as fit, each ticked off with a press; opened, all of them,
      each text a button to change it, and the buttons to set the date and add a milestone. */

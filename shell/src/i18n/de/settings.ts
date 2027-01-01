@@ -12,7 +12,6 @@ export const settings = {
   'Files and database: {used} of {limit}': 'Dateien und Datenbank: {used} von {limit}',
   // The settings' headings, and the names of their entries.
   Data: 'Daten',
-  'The time zone your routines run in': 'Die Zeitzone, in der deine Routinen laufen',
   // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
   'Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.':
     'Füg eine hinzu, um dich mit ihr anzumelden und selbst ein neues Passwort festzulegen, falls du deins mal vergisst. Andere bei {app} sehen sie nie.',
@@ -32,9 +31,12 @@ export const settings = {
   'Back to the settings': 'Zurück zu den Einstellungen',
   'Leaves the settings': 'Verlässt die Einstellungen',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme design style appearance dark light mode night colour color background wallpaper picture photo image font text letters bigger size corners spacing slow animations#search': 'Thema Design Stil Darstellung dunkel hell Modus Dunkelmodus Nacht Farbe Hintergrund Hintergrundbild Bild Foto Schrift Schriftgröße Buchstaben Textgröße größer Ecken Abstand langsam Animationen',
+  'theme design style appearance dark light mode night colour color background wallpaper picture photo image font text letters bigger size corners spacing slow animations wall mode tablet kiosk screen#search':
+    'Aussehen Thema Design Stil Darstellung dunkel hell Modus Dunkelmodus Nacht Farbe Hintergrund Hintergrundbild Bild Foto Schrift Schriftgröße Buchstaben Textgröße größer Ecken Abstand langsam Animationen Wandmodus Wand Tablet Kiosk Bildschirm',
   'AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search': 'KI Agent Login anmelden Anmeldung verbinden trennen Konto Abo Tarif Nutzung Limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode Pause schlafen Arbeitsbereich',
-  'AI model thinking level effort speed faster smarter cost price usage tokens web sites online#search': 'KI Modell Denken Denkstufe Geschwindigkeit schneller klüger Kosten Preis Verbrauch Tokens Web Websites online',
+  'AI model thinking level effort speed faster smarter cost price usage tokens#search':
+    'KI Modell Denken Denkstufe Geschwindigkeit schneller klüger Kosten Preis Verbrauch Tokens',
+  'web sites online search the web#search': 'Web Websites online suchen',
   'schedule daily every day repeat automatic prompt reminder remind alarm#search': 'Zeitplan täglich jeden Tag regelmäßig wiederholen automatisch Auftrag Erinnerung erinnern Wecker',
   'rule rules check watch warn conflict missing clash plan plans#search': 'Regel Regeln prüfen aufpassen warnen Konflikt fehlt Überschneidung Plan Pläne',
   'Telegram mail email messages push alerts reminder remind phone device#search': 'Telegram E-Mail Nachrichten Mitteilungen Benachrichtigungen Meldung Push Hinweis Alarm Erinnerung erinnern Handy Gerät',
@@ -44,7 +46,6 @@ export const settings = {
   'repository packages PyPI Python settings Einstellungen#search': 'Repository Pakete PyPI Python settings Einstellungen',
   'repository sites push deploy#search': 'Repository Sites veröffentlichen',
   'container computer server cloud hosted pairing#search': 'Container Computer Server Cloud gehostet koppeln',
-  'profile public website open#search': 'Profil öffentlich Website öffnen',
   'profile public website address link share search engines Explore#search': 'Profil öffentlich Website Adresse Link teilen Suchmaschinen Entdecken',
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
@@ -59,7 +60,17 @@ export const settings = {
   'clock time summer time place region#search': 'Uhr Uhrzeit Sommerzeit Ort Region',
   'password sign in login device fingerprint face security#search': 'Passwort Kennwort anmelden Login Gerät Fingerabdruck Gesicht Sicherheit',
   'password sign in service account login security#search': 'Passwort Kennwort anmelden Dienst Konto Login Sicherheit',
-  'export zip backup data copy leave delete close account privacy#search': 'Export ZIP Backup Sicherung Daten Kopie verlassen löschen Konto schließen kündigen Datenschutz',
+  'export zip backup data copy#search':
+    'Export ZIP Backup Sicherung Daten Kopie herunterladen',
+  'leave delete close account privacy#search': 'verlassen löschen Konto schließen kündigen Datenschutz',
+  'rename called display name#search': 'umbenennen heißen Anzeigename Name ändern',
+  'login log in security#search': 'Login einloggen Anmeldung Sicherheit',
+  'change new password security#search': 'ändern neues Passwort Kennwort Sicherheit',
+  'What other people see with what you share. Your handle stays as it is.': 'Was andere bei dem sehen, was du teilst. Dein Benutzername bleibt, wie er ist.',
+  'Your board has no password so far. With one you can sign in without the other service too. Your passkeys and sign-ins stay.':
+    'Dein Board hat bisher kein Passwort. Mit einem kannst du dich auch ohne den anderen Dienst anmelden. Deine Passkeys und Anmeldungen bleiben.',
+  'A new password signs you out everywhere but here. Your passkeys and your sign-ins with other services stay. They go only when you set a new password after “Forgot your password?” on the sign-in page.':
+    'Ein neues Passwort meldet dich überall außer hier ab. Deine Passkeys und deine Anmeldungen über andere Dienste bleiben. Sie gehen nur, wenn du auf der Anmeldeseite nach „Passwort vergessen?“ ein neues festlegst.',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
   'undo restore back version backup older earlier recover deleted removed tile changes#search':
     'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Kachel Änderungen',
@@ -90,16 +101,14 @@ export const settings = {
   'A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can do that and nothing else: it reads nothing, and it replaces only what it published itself.':
     'Ein eigenes Projekt, etwa eine Website mit eigenem Build, kann Kacheln und Websites in dieses Konto veröffentlichen. Jede Quelle bekommt einen Schlüssel, der genau das kann und sonst nichts: Er liest nichts, und er ersetzt nur, was die Quelle selbst veröffentlicht hat.',
   // --- Passkeys: signing in, Settings, the notice (Passkeys.tsx) ---------------
-  'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey and every sign-in with another service.':
-    'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher; ein neues Passwort entfernt alle Passkeys und alle Anmeldungen über andere Dienste.',
+  'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before. A password set after “Forgot your password?” removes every passkey and every sign-in with another service.':
+    'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Passkeys und alle Anmeldungen über andere Dienste.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
   'You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.':
     'Du meldest dich bei deinem Board mit einem Konto an, das du bei einem anderen Dienst hast. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt.',
-  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.':
-    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher; ein neues Passwort entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
+  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.':
+    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
-  'Your account on this server: taking your tiles along, and deleting it.': 'Dein Konto auf diesem Server: deine Kacheln mitnehmen und das Konto löschen.',
-  'The code of this account’s tiles, to take along.': 'Der Code der Kacheln dieses Kontos, zum Mitnehmen.',
   // --- Settings: Database --------------------------------------------------------------------------
   'The number of rows is the database’s own estimate.': 'Die Zeilenzahl schätzt die Datenbank selbst.',
   'Files: {used} of {limit} (no database yet)': 'Dateien: {used} von {limit} (noch keine Datenbank)',

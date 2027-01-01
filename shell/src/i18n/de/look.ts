@@ -2,11 +2,12 @@
 
 export const look = {
   'Share…': 'Teilen …',
+  'Has CSS, so it is only for you': 'Hat CSS, ist also nur für dich',
   'Share the look “{title}”…': 'Den Look „{title}“ teilen …',
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
   'Your AI is offline, so the look cannot be changed now. Try again once it is back.':
-    'Deine KI ist offline, deshalb lässt sich das Aussehen gerade nicht ändern. Versuch es nochmal, sobald sie wieder da ist.',
+    'Deine KI ist offline, deshalb lässt sich der Look gerade nicht ändern. Versuch es nochmal, sobald sie wieder da ist.',
   'Light or dark': 'Hell oder dunkel',
   Automatic: 'Automatisch',
   Light: 'Hell',
@@ -34,6 +35,7 @@ export const look = {
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
   'Your looks': 'Deine Looks',
+  'You see it on your board first, and choose there whether to keep it.': 'Du siehst ihn zuerst auf deinem Board und entscheidest dort, ob du ihn behältst.',
   'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
   'Make a look with the builder': 'Look vom Builder machen lassen',
   'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
@@ -42,7 +44,7 @@ export const look = {
   'Use this look#own': 'Diesen Look nehmen',
   'Remove “{title}”? History can bring it back.': '„{title}“ entfernen? Der Verlauf kann den Look zurückholen.',
   'Remove “{title}”? Your board then has the look {look}. History can bring yours back.':
-    '„{title}“ entfernen? Dein Board hat dann das Aussehen {look}. Der Verlauf kann deinen Look zurückholen.',
+    '„{title}“ entfernen? Dein Board hat dann den Look {look}. Der Verlauf kann deinen zurückholen.',
   'As a headline': 'Als Überschrift',
   'On a card': 'Auf einer Karte',
   'Chat button': 'Chat-Knopf',
@@ -80,13 +82,13 @@ export const look = {
   Clay: 'Ton',
   Accent: 'Akzent',
   'Accent colour': 'Akzentfarbe',
-  'The look\'s own: {color}': 'Vom Aussehen: {color}',
-  'The look\'s own accent': 'Akzent des Aussehens',
+  'The look\'s own: {color}': 'Vom Look: {color}',
+  'The look\'s own accent': 'Akzent des Looks',
   'Accent {color}': 'Akzent {color}',
   'Any colour': 'Beliebige Farbe',
   'Custom accent colour': 'Eigene Akzentfarbe',
   Font: 'Schrift',
-  'From the look': 'Vom Aussehen',
+  'From the look': 'Vom Look',
   System: 'System',
   Serif: 'Serif',
   Mono: 'Mono',
@@ -122,8 +124,56 @@ export const look = {
   'Remove picture': 'Bild entfernen',
   'PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.':
     'PNG, JPEG oder WebP, bis 5 MB. Nur du siehst es; es erreicht nie eine Kachel oder eine geteilte Seite.',
+  // --- Advanced looks (AdvancedLooks.tsx, part-choices.ts) ------------------------------------------
+  'Advanced looks': 'Looks für Fortgeschrittene',
+  'This look draws its edges, titles and buttons in its own way. In “Calm” and its versions you can change them.':
+    'Dieser Look zeichnet Kanten, Titel und Knöpfe auf seine eigene Art. In „Ruhig“ und seinen Versionen kannst du sie ändern.',
+  'Undo what you set here': 'Zurücknehmen, was du hier eingestellt hast',
+  'Edge of a tile': 'Kante einer Kachel',
+  'None#edge': 'Keine',
+  'A line': 'Eine Linie',
+  Strong: 'Kräftig',
+  Double: 'Doppelt',
+  Raised: 'Erhaben',
+  'Shadow of a tile': 'Schatten einer Kachel',
+  'None#shadow': 'Keiner',
+  'Soft#shadow': 'Weich',
+  Hard: 'Hart',
+  Glow: 'Leuchten',
+  Strength: 'Stärke',
+  'Title of a tile': 'Titel einer Kachel',
+  Quiet: 'Ruhig',
+  'One colour': 'Eine Farbe',
+  'A gradient': 'Ein Verlauf',
+  'Where the title stands': 'Wo der Titel steht',
+  Left: 'Links',
+  'In the middle': 'In der Mitte',
+  Buttons: 'Knöpfe',
+  Round: 'Rund',
+  Square: 'Eckig',
+  Dots: 'Punkte',
+  Checks: 'Karos',
+  Stripes: 'Streifen',
+  Squares: 'Kästchen',
+  'A tile in full screen': 'Eine Kachel im Vollbild',
+  'To the edge': 'Bis zum Rand',
+  'With edge and corners': 'Mit Kante und Ecken',
+  Colour: 'Farbe',
+  'Colour {number}': 'Farbe {number}',
+  'Plain#font': 'Schlicht',
+  'Your own CSS': 'Eigenes CSS',
+  'With CSS you can draw your board in any way. It can also hide what you need, and an update of Tilee may break it. Only you see it, and a look with CSS cannot be shared.':
+    'Mit CSS kannst du dein Board zeichnen, wie du willst. Es kann auch verstecken, was du brauchst, und ein Update von Tilee kann es kaputt machen. Nur du siehst es, und ein Look mit CSS lässt sich nicht teilen.',
+  'Your board shows without it while something asks for your permission, and while the settings are open. So {address} always gets you back here.':
+    'Solange etwas deine Erlaubnis braucht oder die Einstellungen offen sind, zeigt sich dein Board ohne dein CSS. Über {address} kommst du also immer hierher zurück.',
+  'For the board': 'Für das Board',
+  'Inside your own tiles': 'In deinen eigenen Kacheln',
+  'Try it on the board': 'Auf dem Board ausprobieren',
+  'Take it off': 'Entfernen',
+  'You are trying your own CSS.': 'Du probierst dein eigenes CSS aus.',
+  'Your own CSS hides the way to the settings, so your board shows without it.': 'Dein eigenes CSS verdeckt den Weg zu den Einstellungen, deshalb zeigt sich dein Board ohne es.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
-  'Use this look': 'Dieses Aussehen nehmen',
+  'Use this look': 'Diesen Look nehmen',
   // --- Drawing (Look) ------------------------------------------------------------------------------
   Drawing: 'Darstellung',
   Full: 'Voll',
@@ -131,5 +181,5 @@ export const look = {
   'Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.':
     '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg und lädt eine Kachel erst, wenn sie ins Bild kommt, für langsame Geräte. Gilt in diesem Browser.',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The new look was not saved. {reason}': 'Das neue Aussehen wurde nicht gespeichert. {reason}',
+  'The new look was not saved. {reason}': 'Der neue Look wurde nicht gespeichert. {reason}',
 } as const satisfies Record<string, string>;

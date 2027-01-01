@@ -26,11 +26,23 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   const cards = dialog.getByRole('list', { name: 'Your looks' }).getByRole('radio');
   const names = dialog.getByRole('list', { name: 'Your looks' }).locator('.style-name');
   await expect(names).toHaveText(['Old cookbook', 'Kiosk']);
+  // At once, on the board and in a tile, to look at; Tilee's gradient makes room for the look's own page.
+  const before = await variable(page, '--board-bg');
   await cards.filter({ hasText: 'Old cookbook' }).click();
-  // At once, on the board and in a tile; Tilee's gradient makes room for the look's own page.
+  await expect(dialog).toHaveCount(0);
   await expect.poll(() => variable(page, '--board-bg')).toBe(COOKBOOK.light);
   await expect.poll(() => inTile(page, '--board-surface')).toBe(COOKBOOK.tile);
   await expect(page.locator('.board-backdrop')).toHaveCount(0);
+  // "Back" gives the old look back and leads to the looks again; nothing was saved.
+  const strip = page.locator('.trying-look');
+  await strip.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(cards.filter({ hasText: 'Old cookbook' })).not.toBeChecked();
+  await expect.poll(() => variable(page, '--board-bg')).toBe(before);
+  expect(JSON.parse(runner.draft['theme.json'] ?? '{}')).not.toHaveProperty('look');
+  // Kept, it is the board's.
+  await cards.filter({ hasText: 'Old cookbook' }).click();
+  await strip.getByRole('button', { name: 'Use this look' }).click();
+  await openSetting(page, 'Look');
   await expect(cards.filter({ hasText: 'Old cookbook' })).toBeChecked();
   await expect(dialog.getByRole('radiogroup', { name: 'Choose a look' }).getByRole('radio', { checked: true })).toHaveCount(0);
   // The file names the look and what it is laid over, and nothing of its colours.
@@ -61,7 +73,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   const question = again.getByRole('group', { name: 'Remove Old cookbook' });
   await expect(question).toContainText('Your board then has the look Calm. History can bring yours back.');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');
@@ -99,7 +111,7 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
   const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
   expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
   await remove.tap();
-  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann das Aussehen Ruhig.');
+  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann den Look Ruhig.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

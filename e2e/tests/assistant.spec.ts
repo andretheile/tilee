@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
-import { openHint, openSetting, settingsEntry } from '../support/menu.ts';
+import { openHint, openSetting } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
@@ -394,15 +394,15 @@ test('a quiet routine that answers NOTHING leaves no message', async ({ world })
 test('the time zone comes from the browser on first sign-in, and the account menu changes it', async ({ world }) => {
   const { page } = await ready(world, 'tz', async () => {}, { timezoneId: 'Asia/Tokyo' });
   await expect.poll(async () => (await (await page.request.get('/api/me')).json()).timezone).toBe('Asia/Tokyo');
-  const item = await settingsEntry(page, /Time zone/);
-  await expect(item.locator('.settings-entry-value')).toHaveText('Tokyo');
-  await item.click();
-  const dialog = page.getByRole('dialog', { name: 'Time zone' });
-  await dialog.getByLabel('Time zone').selectOption('Europe/Berlin');
+  await openSetting(page, 'Time zone');
+  const dialog = page.getByRole('dialog', { name: 'Your account' });
+  const zone = dialog.getByRole('combobox', { name: 'Time zone' });
+  await expect(zone).toHaveValue('Asia/Tokyo');
+  await zone.selectOption('Europe/Berlin');
   // Chosen is saved, as everywhere in the settings: no button to press after it.
-  await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0);
-  await expect(dialog.getByText('Saved.', { exact: true })).toBeVisible();
-  await expect(item.locator('.settings-entry-value')).toHaveText('Berlin');
+  const part = dialog.getByRole('region', { name: 'Time zone' });
+  await expect(part.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(part.getByText('Saved.', { exact: true })).toBeVisible();
   expect((await (await page.request.get('/api/me')).json()).timezone).toBe('Europe/Berlin');
   const routines = await openRoutines(page);
   await expect(await openHint(routines, 'Routines')).toContainText('Times are in Europe/Berlin.');
@@ -441,6 +441,20 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   await expect(foot).toHaveText(['Run now', 'Edit', 'Delete']);
   for (const button of await foot.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+
+  // Delete asks in words first, and a second press on the same spot deletes nothing.
+  const row = dialog.locator('.routine-row');
+  const question = row.getByRole('group', { name: 'Delete Today?' });
+  await row.getByRole('button', { name: 'Delete Today' }).dblclick();
+  await expect(question).toContainText('Delete “Today”? This cannot be undone. To stop it for a while, switch it off.');
+  for (const button of await question.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  await question.getByRole('button', { name: 'Keep it' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Delete Today' })).toBeFocused();
+  await row.getByRole('button', { name: 'Delete Today' }).click();
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.getByText('No routines yet')).toBeVisible();
 });
 
 // --- new things come into view, and a routine's report leaves a mark --------------------------------

@@ -2,7 +2,7 @@
 // (src/day).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { linesOf } from '../src/day/today-lines.ts';
+import { byTile, linesOf } from '../src/day/today-lines.ts';
 import { Today } from '../src/day/today.ts';
 import { sendsBy, signedOut, type BoardResponse, type NowLine, type NowOnBoard } from '../src/server/index.ts';
 
@@ -62,6 +62,18 @@ describe('Today', () => {
     ]);
     expect(says()).toEqual(['one', 'two']);
     expect(says('first')).toEqual(['one']);
+  });
+
+  it('puts the lines of one tile together at the place of its first, and leaves an entry that was placed by itself', () => {
+    board = boardOf(
+      [line('a', 'due', { due: TODAY }), line('a', 'later'), line('b', 'overdue', { due: '2026-05-02' }), line('c', 'soon', { until: '2026-05-04T10:00:00Z' })],
+      [{ widget: 'a', reason: 'placed', until: '2026-05-04T20:00:00Z', by: 'user' }],
+    );
+    const { every, first } = linesOf(board, [], null, NOW, TODAY);
+    const together = byTile(every).map(({ lines }) => lines.map(({ text }) => text));
+    expect(together).toEqual([['overdue'], ['due', 'later'], ['placed'], ['soon']]);
+    // The places are those at rest: only more stands at them.
+    expect(together.map(([text]) => text)).toEqual(first.map(({ text }) => text));
   });
 
   it('hides a line at once, and the hub learns of it only when it can no longer be brought back', async () => {

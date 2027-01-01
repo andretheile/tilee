@@ -5,12 +5,13 @@
 // starter shows the widget itself, live, fed with its example (preview.ts answers it and nothing else does). The search
 // field asks the hub for tiles; looks and ideas are filtered by their words here.
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { chosenTile, forgetChosenTile, goToFirstSteps, session } from '../entry/index.ts';
 import { PlugIcon } from '../parts/icons.tsx';
 import { LoadingCards } from '../parts/Skeleton.tsx';
 import { navigate } from '../parts/hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { useKeptPlace } from '../parts/kept-place.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { errorSentence, HubError, type GalleryIdea, type LibraryEntry } from '../server/index.ts';
@@ -30,11 +31,13 @@ import { useSurroundings } from './surroundings.ts';
 const SEARCH_DELAY_MS = 350;
 /** The filter's kinds, in their order. */
 const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'looks', 'ideas'];
+const NO_ENTRIES: readonly LibraryEntry[] = [];
 
 export function GalleryPage() {
   const { board, tokens } = useSurroundings();
   const { acting, noBuilder } = session.use();
   const title = t('Gallery');
+  useKeptPlace();
   useEffect(() => {
     document.title = [title, board.appName].join(' · ');
   }, [title, board.appName]);
@@ -79,7 +82,7 @@ export function GalleryPage() {
       )}
       {!listed && !error && !NO_TILES.has(filter) && <LoadingCards n={8} headed />}
       {listed && q && !NO_TILES.has(filter) && (
-        <FoundShelf q={q} count={entries.length + own.length}>
+        <FoundShelf q={q} count={entries.length + own.length} ask={!noBuilder && <AskBuilder q={q} />}>
           {own}
           {cardsOf(entries)}
         </FoundShelf>
@@ -108,7 +111,7 @@ export function GalleryPage() {
         </>
       )}
       <LooksShelf filter={filter} q={q} />
-      {!noBuilder && <Ideas filter={filter} q={q} />}
+      {!noBuilder && (all || error) && <Ideas filter={filter} q={q} entries={all ?? NO_ENTRIES} />}
     </>
   );
 }
@@ -180,17 +183,50 @@ function useChosen(all: readonly LibraryEntry[] | null): string | null {
   return chosen;
 }
 
-function Ideas({ filter, q }: { filter: GalleryFilter; q: string }) {
+/** `entries`: every tile of the gallery. An idea that became one of them is not shown beside it. */
+function Ideas({ filter, q, entries }: { filter: GalleryFilter; q: string; entries: readonly LibraryEntry[] }) {
   const lang = useLanguage();
+  const made = useMemo(() => new Set(entries.map((entry) => entry.widget)), [entries]);
   const { value, error } = useAnswer(galleryIdeas, [lang]);
   if ((!value && !error) || (filter !== 'all' && filter !== 'ideas')) return null;
-  const ideas = ideasFor(filter, error ? [] : value!, q);
+  const ideas = ideasFor(filter, error ? [] : value!, q, made);
   return (
-    <Shelf heading={t('Ideas')} alone={filter === 'ideas'} empty={q ? t('No idea fits “{q}”.', { q }) : t('No ideas here yet.')} count={ideas.length} id="gallery-ideas" hideEmpty={filter === 'all' && Boolean(q)}>
+    <Shelf
+      heading={t('Ideas')}
+      alone={filter === 'ideas'}
+      empty={
+        q ? (
+          <>
+            <p>{t('No idea fits “{q}”.', { q })}</p>
+            <AskBuilder q={q} />
+          </>
+        ) : (
+          t('No ideas here yet.')
+        )
+      }
+      count={ideas.length}
+      id="gallery-ideas"
+      hideEmpty={filter === 'all' && Boolean(q)}
+    >
       {ideas.map((idea) => (
         <IdeaCard key={idea.id} idea={idea} />
       ))}
     </Shelf>
+  );
+}
+
+/** Puts a request into the builder's input on the board; nothing is sent by itself. */
+function askBuilder(request: string): void {
+  toChat.askBuilder(request);
+  navigate('/');
+}
+
+/** Where the gallery has nothing for a search: the builder makes it, from the words that were searched for. */
+function AskBuilder({ q }: { q: string }) {
+  return (
+    <button type="button" className="button" onClick={() => askBuilder(t('Make me a tile for this: {q}', { q }))}>
+      {t('Ask the builder for it')}
+    </button>
   );
 }
 
@@ -208,16 +244,7 @@ function IdeaCard({ idea }: { idea: GalleryIdea }) {
         </p>
       )}
       <div className="gallery-actions">
-        <button
-          type="button"
-          className="button"
-          aria-describedby={titleId}
-          onClick={() => {
-            // Into the builder's input, as it is; nothing is sent by itself.
-            toChat.askBuilder(idea.ask);
-            navigate('/');
-          }}
-        >
+        <button type="button" className="button" aria-describedby={titleId} onClick={() => askBuilder(idea.ask)}>
           {t('Ask for this')}
         </button>
       </div>

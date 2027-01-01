@@ -1,16 +1,17 @@
 # 6. Runtime view
 
-Nine scenes that show how the parts work together.
+Ten scenes that show how the parts work together.
 
 1. [Somebody changes a tile](#1-somebody-changes-a-tile)
 2. [A message to the builder, and to the assistant](#2-a-message-to-the-builder-and-to-the-assistant)
 3. [A script fetches what a tile shows](#3-a-script-fetches-what-a-tile-shows)
 4. [A tile reads a file](#4-a-tile-reads-a-file)
-5. [A rule of what must fit](#5-a-rule-of-what-must-fit)
-6. [What the assistant noted](#6-what-the-assistant-noted)
-7. [A workspace falls asleep and wakes](#7-a-workspace-falls-asleep-and-wakes)
-8. [A tile goes to somebody on another server](#8-a-tile-goes-to-somebody-on-another-server)
-9. [The hub starts again](#9-the-hub-starts-again)
+5. [A button of a tile does something](#5-a-button-of-a-tile-does-something)
+6. [A rule of what must fit](#6-a-rule-of-what-must-fit)
+7. [What the assistant noted](#7-what-the-assistant-noted)
+8. [A workspace falls asleep and wakes](#8-a-workspace-falls-asleep-and-wakes)
+9. [A tile goes to somebody on another server](#9-a-tile-goes-to-somebody-on-another-server)
+10. [The hub starts again](#10-the-hub-starts-again)
 
 ## 1. Somebody changes a tile
 

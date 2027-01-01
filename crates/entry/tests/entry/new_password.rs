@@ -1,4 +1,5 @@
-//! A new password for somebody who forgot theirs, with a code by mail or with a link from the administrator.
+//! A new password: for somebody who forgot theirs, with a code by mail or with a link from the administrator, and for
+//! somebody who is signed in, with the one they have.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,6 +21,15 @@ impl Browser {
 
     async fn chooses_with_link(&self, password: &str) -> Answered {
         self.asks("POST", &format!("/api/password-resets/{LINK}"), json!({ "password": password })).await
+    }
+
+    /// What its session's cookie holds.
+    fn secret(&self) -> String {
+        self.cookies.lock().unwrap()["__Host-board_session"].clone()
+    }
+
+    async fn changes(&self, password: &str, new: &str) -> Answered {
+        self.asks("POST", "/api/me/password", json!({ "password": password, "new": new, "device": "here" })).await
     }
 }
 
@@ -174,4 +184,47 @@ async fn a_link_does_not_get_into_a_suspended_account() {
     // It is still good once the account is served again.
     world.does("UPDATE users SET suspended_at = NULL WHERE id = '1'");
     assert_eq!(world.browser().chooses_with_link(NEW).await.status, 200);
+}
+
+#[tokio::test]
+async fn somebody_changes_their_password_and_is_signed_out_everywhere_else() {
+    let world = World::new().await;
+    for (id, person) in [("here", "1"), ("elsewhere", "1"), ("bertas", "2")] {
+        world.does(&format!("INSERT INTO devices (id, user_id, endpoint, p256dh, auth, label, created_at) VALUES ('{id}', '{person}', '{id}', '', '', '', '')"));
+    }
+    world.has_passkey("1");
+    world.links("1", "2030-01-01T00:00:00.000Z");
+    let (anna, elsewhere, berta) = (world.browser_of("anna"), world.browser(), world.browser_of("berta"));
+    assert_eq!(elsewhere.signs_in_as("anna", PASSWORD).await.status, 200);
+    for (password, new, status, code) in [
+        ("", NEW, 400, "password_required"),
+        ("not hers at all", NEW, 401, "bad_credentials"),
+        (PASSWORD, "short", 400, "invalid_password"),
+        (PASSWORD, "", 400, "invalid_password"),
+    ] {
+        let refused = anna.changes(password, new).await;
+        assert_eq!((refused.status, refused.code()), (status, code), "{password:?} {new:?}");
+    }
+    assert_eq!(world.browser().changes(PASSWORD, NEW).await.code(), "not_signed_in");
+    assert!(elsewhere.who().await.is_some() && signs_in(&world, PASSWORD).await);
+
+    // Somebody has a copy of her cookie. Hers would also be kept as long again with this answer, as it was not used for hours.
+    let copied = world.browser();
+    *copied.cookies.lock().unwrap() = anna.cookies.lock().unwrap().clone();
+    assert_eq!(copied.who().await.as_deref(), Some("anna"));
+    world.does(&format!("UPDATE sessions SET last_used_at = '2026-12-24T04:00:00.000Z', acting_as = NULL WHERE hash = '{}'", hash(&anna.secret())));
+    assert_eq!(anna.changes(PASSWORD, NEW).await.status, 200);
+    assert_eq!(copied.who().await, None, "only her own browser has the new one");
+    assert_eq!((anna.who().await.as_deref(), elsewhere.who().await, berta.who().await.as_deref()), (Some("anna"), None, Some("berta")));
+    assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
+    assert_eq!(anna.chooses_with_link("another new password").await.code(), "invalid_reset");
+    // The other ways in are theirs to remove, and another device is told nothing before its person is signed in there again.
+    let devices = || world.finds::<String>("SELECT group_concat(id) FROM (SELECT id FROM devices ORDER BY id)");
+    assert_eq!((world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), devices()), (1, "bertas,here".to_owned()));
+    let letters = world.letters().await;
+    assert_eq!((&*letters[0].to, &*letters[0].subject, letters.len()), ("Anna@example.org", "Your Tilee password was changed", 1));
+    assert!(letters[0].text.contains("in its settings") && letters[0].text.contains("Forgot your password?"));
+    // Somebody else's device is none that stays.
+    let other = json!({ "password": NEW, "new": PASSWORD, "device": "bertas" });
+    assert_eq!((anna.asks("POST", "/api/me/password", other).await.status, devices()), (200, "bertas".to_owned()));
 }

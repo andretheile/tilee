@@ -1,4 +1,4 @@
-// What every tile gets from its board to be drawn with (docs/widgets.md): the base and its parts, the look, the view it
+// What every tile gets from its board to be drawn with (docs/publishing.md, "A widget"): the base and its parts, the look, the view it
 // is shown in, and what it tells the board of what it draws.
 
 import fs from 'node:fs';

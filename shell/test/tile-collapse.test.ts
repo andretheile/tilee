@@ -64,9 +64,9 @@ describe('the wide grid while tiles are collapsed (stackedPlaces)', () => {
 
   it('a tile under one collapsed and one open tile stays below the open one, and comes up below a shorter one', () => {
     const layout = [tile('a', 0, 0, 4, 3), tile('b', 4, 0, 4, 2), tile('wide', 0, 3, 8, 2)];
-    // b is open and ends at row 2: wide asks for one row and a gap more below it than below a's bar.
-    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, BAR], b: [0, rows(2)], wide: [rows(2) + GAP + row(1), rows(2)] });
-    expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, BAR], b: [0, BAR], wide: [BAR + GAP + row(1), rows(2)] });
+    // b is open and ends at row 2, lower than a's bar.
+    expect(drawnAt(layout, ['a'])).toEqual({ a: [0, BAR], b: [0, rows(2)], wide: [rows(2) + GAP, rows(2)] });
+    expect(drawnAt(layout, ['a', 'b'])).toEqual({ a: [0, BAR], b: [0, BAR], wide: [BAR + GAP, rows(2)] });
   });
 
   it('a chain of collapsed tiles: each bar one gap below the one above it, and what follows one gap below the last', () => {
@@ -75,21 +75,15 @@ describe('the wide grid while tiles are collapsed (stackedPlaces)', () => {
     expect(drawnAt(layout, ['top', 'mid', 'low'])).toEqual({ top: [0, BAR], mid: [BAR + GAP, BAR], low: [2 * (BAR + GAP), BAR], side: [0, rows(6)] });
   });
 
-  it('a gap a person left stays: above the first tile, and a full row for each row between a tile and the one below it', () => {
-    const layout = [tile('a', 0, 2, 4, 3), tile('below', 0, 7, 4, 2), tile('side', 4, 0, 4, 2)];
-    expect(drawnAt(layout, ['a'])).toEqual({ a: [row(2), BAR], below: [row(2) + BAR + GAP + row(2), rows(2)], side: [0, rows(2)] });
-    expect(drawnAt(layout, ['side'])).toEqual({ a: [row(2), rows(3)], below: [row(7), rows(2)], side: [0, BAR] });
-  });
-
   it('which of the columns asks the lowest depends on the measures: both stay, and the page draws the larger', () => {
-    // Three bars of one row in the first column; a bar of two rows and the row the person left under it in the other.
-    const layout = [tile('a', 0, 0, 2, 1), tile('b', 0, 1, 2, 1), tile('c', 0, 2, 2, 1), tile('d', 2, 0, 2, 2), tile('below', 0, 3, 4, 1)];
+    // Three bars of one row in the first column; a bar of two rows and an open tile of one row under it in the other.
+    const layout = [tile('a', 0, 0, 2, 1), tile('b', 0, 1, 2, 1), tile('c', 0, 2, 2, 1), tile('d', 2, 0, 2, 2), tile('open', 2, 2, 2, 1), tile('below', 0, 3, 4, 1)];
     const bars = ['a', 'b', 'c', 'd'];
-    expect(stackedPlaces(layout, (e) => bars.includes(e.widget))[4]!.top).toEqual([
+    expect(stackedPlaces(layout, (e) => bars.includes(e.widget))[5]!.top).toEqual([
       { rows: 0, gaps: 3, bars: 3 },
       { rows: 1, gaps: 2, bars: 1 },
     ]);
-    // Bars of 38 pixels: the three bars end lower; bars of 32 (compact): the bar and the row left under it.
+    // Bars of 38 pixels: the three bars end lower; bars of 32 (compact): the bar and the open tile under it.
     expect(drawnAt(layout, bars)['below']).toEqual([3 * BAR + 3 * GAP, ROW]);
     expect(drawnAt(layout, bars, 32)['below']).toEqual([ROW + 32 + 2 * GAP, ROW]);
   });
@@ -117,8 +111,7 @@ describe('the wide grid while tiles are collapsed (stackedPlaces)', () => {
   it("a folder's page: its tiles follow the same rule", () => {
     const folder = { folder: 'home', x: 0, y: 0, w: 6, h: 3, subTiles: [tile('lights', 0, 0, 3, 2), tile('clock', 3, 0, 3, 3), tile('plan', 0, 3, 6, 2)] };
     expect(drawnAt(folder.subTiles, ['lights'])).toEqual({ lights: [0, BAR], clock: [0, rows(3)], plan: [rows(3) + GAP, rows(2)] });
-    // The row the person left under lights stays.
-    expect(drawnAt(folder.subTiles, ['lights', 'clock'])).toEqual({ lights: [0, BAR], clock: [0, BAR], plan: [BAR + GAP + row(1), rows(2)] });
+    expect(drawnAt(folder.subTiles, ['lights', 'clock'])).toEqual({ lights: [0, BAR], clock: [0, BAR], plan: [BAR + GAP, rows(2)] });
   });
 });
 

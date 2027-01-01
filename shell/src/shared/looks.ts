@@ -13,6 +13,7 @@ import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
 import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
+import { tilePartsCss } from './parts.ts';
 import type { ThemeTokens } from './theme.ts';
 import type { ThemeFile, ThemePattern, ThemeStyle } from './theme-file.ts';
 
@@ -61,7 +62,7 @@ export interface StyleLook {
   today?: 'headline' | 'titled';
   /**
    * The day is the grid's first tile, at the top left and this many columns wide (all of them below
-   * 1000 pixels); what it covers moves down (shell/src/board/layout.ts, besideDay). Only for showing: the
+   * 1000 pixels); what it covers moves down (shell/src/board/stack.ts, besideDay). Only for showing: the
    * places in board.json stay, and arranging shows them without it.
    */
   dayColumns?: number;
@@ -172,11 +173,20 @@ export function lookOf(theme: Pick<ThemeFile, 'style' | 'today' | 'chat' | 'patt
   return out;
 }
 
-/** The CSS a tile gets for the board's style; empty for a style that has none. */
-export function tileLook({ style, accent, fg }: Pick<ThemeTokens, 'style' | 'accent' | 'fg'>): string {
-  const css = STYLE_LOOKS[style].tile ?? '';
+/** The CSS a tile gets for the board's look: its style's, that of its parts, and the person's own last, in no layer. Empty for a look that has none. */
+export function tileLook(tokens: ThemeTokens): string {
+  const { style, accent, fg, tileCss } = tokens;
   // The colour a look prints today in (`--t-second`): its own, until the person chose an accent.
-  return STYLE_LOOKS[style].print && accent !== fg ? `${css}\n@layer board { :root { --t-second: var(--board-accent); } }` : css;
+  const second = STYLE_LOOKS[style].print && accent !== fg ? '\n@layer board { :root { --t-second: var(--board-accent); } }' : '';
+  return `${STYLE_LOOKS[style].tile ?? ''}${second}${tilePartsCss(tokens)}${tileCss ? `\n${tileCss}` : ''}`;
+}
+
+/** What a tile is told of the look: the tokens that it may read, and the CSS that it is drawn with. */
+export function lookForTile(tokens: ThemeTokens): { theme: ThemeTokens; look: string } {
+  const theme = { ...tokens };
+  delete theme.parts;
+  delete theme.tileCss;
+  return { theme, look: tileLook(tokens) };
 }
 
 /** `theme` as its style shows it: without what the look brings itself. The same object where it brings nothing. */

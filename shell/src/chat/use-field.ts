@@ -23,14 +23,14 @@ export interface Field {
 /**
  * The cursor goes into the field at once, or, the first time, when the field takes text once the chat has loaded. Then only
  * on a desk (a phone's keyboard would come up over what the person reads), and only while they have not gone elsewhere: no
- * press outside the chat, no Tab, the focus where it was. `isLate`: the chat was open before the field was there, so the
- * person may be elsewhere already.
+ * press outside the chat, no Tab, the focus where it was. `lateSince`: the chat was open before the field was there, so the
+ * person may be elsewhere already than where the focus was then (a tile's "…", whose menu opened the chat).
  */
-function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, blocked }: Standing, isLate: boolean): void {
+function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, blocked }: Standing, lateSince: Element | null): void {
   const awaits = useRef<Element | null | undefined>(undefined);
   useEffect(() => {
-    if (isLate && document.activeElement !== document.body) return;
-    if (!blocked && !isLate) {
+    if (lateSince && document.activeElement !== document.body && document.activeElement !== lateSince) return;
+    if (!blocked && !lateSince) {
       field.current?.focus();
       return;
     }
@@ -57,10 +57,10 @@ function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, b
   }, [field, status, blocked]);
 }
 
-export function useField(conversation: Conversation, standing: Standing, isLate: boolean): Field {
+export function useField(conversation: Conversation, standing: Standing, lateSince: Element | null): Field {
   const { blocked } = standing;
   const ref = useRef<HTMLTextAreaElement>(null);
-  useFirstFocus(ref, standing, isLate);
+  useFirstFocus(ref, standing, lateSince);
   // Text put in from elsewhere: the cursor at its end, and the field as tall as it needs, once the field takes the focus
   // (it waits while the chat is loading).
   const put = useHeld(putInto);
