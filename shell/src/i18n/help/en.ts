@@ -82,6 +82,8 @@ export const helpEn: HelpWriter = (f) => {
           h('set-up', 'Fresh data and set-up'),
           'Some tiles fetch fresh data by themselves, with a small program of their own, and say when they were last updated.',
           `A tile that needs something from you first, such as a sign-in to a service or a first import, shows its ${b(t('Set-up'))} in its place: its steps in order, what is done, and a button for the next one. Nothing starts until you press it. When every step is done, the tile shows itself; ${b(t('Show the tile'))} shows it earlier, and ${b(t('Set-up'))} in its ${b(t('More'))} menu brings the steps back.`,
+          h('services', 'Buttons that do something elsewhere'),
+          `Some tiles have buttons that do something outside of ${theApp}, such as turning down the music in the kitchen. They do nothing until you allow it, once for each tile: ${b(t('Look and allow'))} under the tile’s title shows what its buttons may do, which addresses they reach and which of your keys go along, and ${b(t('Allow'))} is your yes. You are asked again when an action, an address or a key is added. Only you can press them: whoever you share the tile with sees neither the buttons nor what they answer. ${b(t('What its buttons may do…'))} in its ${b(t('More'))} menu shows all of it again, and ${b(t('Switch the buttons off'))} there stops them.`,
           h('shared', 'Tiles that others share with you'),
           `A tile that someone else shares with you shows their name in its title bar. Press it once before you use it (${b(t('Press to use'))}).`,
         ),

@@ -1,8 +1,8 @@
 // Arrange mode: the owner moves and resizes the tiles of the pinned grid by hand, with the pointer or the keyboard. Taking
 // a tile off the board is in the tile's own menu, and adding one under the bar's "+" (AddMenu.tsx); only the page's own
 // arrangement, whose tiles have neither, is filled and emptied here. Moves and sizes snap to the grid, and the others make
-// room and close up again (settle, layout.ts); tiles are at least 2 by 1. In one column, as on a narrow screen, nothing is
-// dragged: there buttons move the tiles up and down (PhoneMoves.tsx).
+// room and close up again (settle, layout.ts); tiles are at least 2 by 1. In one column, as on a narrow screen, each tile is
+// a row that is dragged to its place or moved by its arrows (PhoneMoves.tsx).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { t } from '../i18n/index.ts';

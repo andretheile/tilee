@@ -124,7 +124,7 @@
   opacity: 0.92;
 }
 
-/* No room below the column to drop a tile into: nothing is dragged there. */
+/* No room below the column to drop a tile into: what is dragged there stays among the others. */
 .grid[data-arranging][data-narrow] {
   padding-bottom: 0;
 }

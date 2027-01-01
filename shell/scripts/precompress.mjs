@@ -1,8 +1,7 @@
 // Build-time pre-compression for static shell assets.
 // Emits `.br`, `.gz` and `.zst` siblings beside compressible files in
-// `shell/dist/` so the hub (crates/web/src/files.rs) sends compressed assets with zero runtime CPU cost.
-// `index.html` is intentionally excluded because crates/web/src/build.rs mutates it per request with
-// visitor-scoped CSP frame hosts and serves it with Cache-Control: no-store.
+// `shell/dist/` so the hub (crates/web/src/build.rs) sends compressed assets with zero runtime CPU cost.
+// `index.html` is left out: the hub fills it anew for whoever asks for it.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
