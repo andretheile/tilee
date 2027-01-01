@@ -271,7 +271,7 @@ To the chat it is an agent of its own, `server`, beside the ones that people sig
 
 The conversations are the person's who signed in, also while they act for a page account. They are in the account's own database, and nothing of what is said is in the log.
 
-With `BOARDS=off` a server is this chat and nothing else ([decision 28](09-decisions.md#28-a-server-can-be-just-the-chat)). It is one setting that a few places ask. The hub sends every address of a board to `/chat`, and its document says `<meta name="boards">`, by which the page knows which words, settings and ways to leave out. New accounts get no workspace, and their first visit is put off (`later` in `onboarding`). Once there are boards, both begin when the person opens their own.
+With `BOARDS=off` a server is this chat and nothing else ([decision 29](09-decisions.md#29-a-server-can-be-just-the-chat)). It is one setting that a few places ask. The hub sends every address of a board to `/chat`, and its document says `<meta name="boards">`, by which the page knows which words, settings and ways to leave out. New accounts get no workspace, and their first visit is put off (`later` in `onboarding`). Once there are boards, both begin when the person opens their own.
 
 ### Workspaces
 
