@@ -14,11 +14,14 @@ mod commands;
 mod computers;
 mod offer;
 mod paid;
+mod queue;
 mod said;
 mod spoken;
 mod store;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::pin::pin;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::{fs, thread};
 
@@ -29,11 +32,12 @@ use axum::routing::post;
 use serde_json::Value;
 use tilee_kit::limits::{Open, Opened};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
+use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Run, RunKind, Sent, Turns, Who, bearer};
 use tilee_net::{Ask, Net, StatusCode, Url};
 use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
-use tokio::sync::Semaphore;
+use tokio::select;
+use tokio::sync::watch;
 
 pub use administration::{NewPaid, Shown, ShownAll, ShownOn};
 use asked::Asked;
@@ -43,6 +47,7 @@ pub use computers::Expected;
 pub use offer::{Offer, OfferChanged, Offers, On, Stands};
 pub use paid::Priced;
 use paid::Provider;
+use queue::{Asks, Before, Places, Queue};
 use said::{Said, Told};
 pub use spoken::{Conversation, Piece, Speaker, Spoken};
 
@@ -73,7 +78,9 @@ struct Inner {
     computers: Computers,
     provider: Provider,
     here: Opened<Arc<str>>,
-    /// One account has one answer of a model at a time, so that nobody who asks for much keeps the others waiting.
+    /// Who waits for a model that is the server's own, by the model.
+    queues: Mutex<HashMap<store::Id, Arc<Queue>>>,
+    /// One account has one answer of a paid model at a time, so that what it spends is known before the next.
     turns: Turns,
 }
 
@@ -85,12 +92,45 @@ struct Program {
     at: Url,
     /// The header by which it knows the hub, where it asks for one.
     key: Option<HeaderValue>,
-    places: Arc<Semaphore>,
+    places: Places,
+}
+
+/// News: an agent of this account waits for its turn at a model in this run, and so many other people come before it, or none
+/// where something else of its account does. `before` is none once its turn came.
+#[derive(Clone, Debug)]
+pub struct RunWaits {
+    pub account: Arc<str>,
+    pub run: Arc<str>,
+    pub before: Option<usize>,
 }
 
 /// News: something about the models is not as it was. The administrators' pages show it.
 #[derive(Clone, Debug)]
 pub struct ModelsChanged;
+
+/// Tells that a run waits, until it does no longer.
+struct Waiting<'a> {
+    kit: &'a Kit,
+    account: Arc<str>,
+    run: Arc<str>,
+    is_told: bool,
+}
+
+impl Waiting<'_> {
+    fn tells(&mut self, before: Before) {
+        // One whose turn comes at once never waited.
+        if before.is_some() || self.is_told {
+            self.is_told = before.is_some();
+            self.kit.tell(&RunWaits { account: Arc::clone(&self.account), run: Arc::clone(&self.run), before });
+        }
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.tells(None);
+    }
+}
 
 impl Models {
     /// The model that the operator set up, if they did, and those that administrators added.
@@ -107,7 +147,7 @@ impl Models {
         let (known, is_any) = kept.map_err(|error| Wrong(format!("what is kept of the server's models cannot be read: {error}")))?;
         kit.offers_if("serverAi", is_any);
         let computers = Computers::open(kit, known);
-        Ok(Self(Arc::new(Inner { kit: Arc::clone(kit), program, computers, provider, here: Opened::default(), turns: Turns::default() })))
+        Ok(Self(Arc::new(Inner { kit: Arc::clone(kit), program, computers, provider, here: Opened::default(), queues: Mutex::default(), turns: Turns::default() })))
     }
 
     /// Where agents ask, and a computer comes to be one of the server's. `whose` says for whom a run acts by the key that it
@@ -137,7 +177,22 @@ impl Models {
         let offer = look.await?;
         let body = asked.of(&offer.needs.asks, offer.needs.answer())?;
         let beat = self.0.kit.tuning.wait("model", said::BEAT);
-        let comes = async move { self.answers(&caller.account, &offer, here, body).await };
+        let run = if let By::Run(run) = caller.by { Some(run) } else { None };
+        // Its person waits for what the assistant says, and not for each step of a tile that is built.
+        let is_read = matches!(run, Some(Run { kind: RunKind::Assistant, .. }));
+        let asks = Asks { account: Arc::clone(&caller.account), is_read, is_short: false };
+        let comes = async move {
+            let tells = watch::Sender::default();
+            let (mut before, mut waiting) = (tells.subscribe(), run.map(|Run { id, .. }| Waiting { kit: &self.0.kit, account: caller.account, run: id, is_told: false }));
+            let mut answer = pin!(self.answers(asks, &offer, here, body, tells));
+            loop {
+                select! {
+                    biased;
+                    Ok(()) = before.changed() => waiting.iter_mut().for_each(|waiting| waiting.tells(*before.borrow_and_update())),
+                    said = &mut answer => return said,
+                }
+            }
+        };
         said::told(Box::pin(comes), beat).await
     }
 
@@ -149,7 +204,10 @@ impl Models {
         let (this, asks, model) = (self.clone(), Arc::clone(account), model.map(str::to_owned));
         let offer = self.0.kit.look_at_all(move |everyone| this.offered(everyone, &asks, model.as_deref())).await?;
         let body = conversation.asked(&offer.needs).ok_or_else(away)?;
-        Ok(Spoken::new(self.answers(account, &offer, here, body).await?))
+        let asks = Asks { account: Arc::clone(account), is_read: true, is_short: conversation.is_short(&offer.needs) };
+        let (this, tells) = (self.clone(), watch::Sender::default());
+        let before = tells.subscribe();
+        Ok(Spoken::new(Box::pin(async move { this.answers(asks, &offer, here, body, tells).await }), before))
     }
 
     /// One more of the account is here, until what this gives is dropped.
@@ -158,32 +216,39 @@ impl Models {
         self.0.here.open(Arc::clone(account), AT_ONCE).ok_or_else(refused)
     }
 
-    /// Its answer, once it is the account's turn and there is a place. Both are free again with the answer.
-    async fn answers(&self, account: &Arc<str>, offer: &Offer, here: Open<Arc<str>>, body: Value) -> Answer<Said> {
+    /// Its answer, once it is its turn. The place is free again with the answer. `before` is told how many others come first.
+    async fn answers(&self, asks: Asks, offer: &Offer, here: Open<Arc<str>>, body: Value, before: watch::Sender<Before>) -> Answer<Said> {
         if offer.needs.context.is_none() {
             return Err(away());
         }
-        let turn = self.0.turns.at(&format!("{} {account}", offer.id).into()).await;
         let written = |body: &Value| Ok::<_, Refusal>(serde_json::to_vec(body)?);
         let (answer, held): (Told, Box<dyn std::any::Any + Send>) = match (&offer.on, &offer.needs.paid, &self.0.program) {
             (_, Some(paid), _) => {
-                let (ask, bill) = self.0.provider.question(offer, paid, account, body, turn).await?;
+                let turn = self.0.turns.at(&format!("{} {}", offer.id, asks.account).into()).await;
+                let (ask, bill) = self.0.provider.question(offer, paid, &asks.account, body, turn).await?;
                 (Told::Service(self.asks(&self.0.provider.net, ask).await?, Some(Box::new(bill))), Box::new(here))
             }
             (On::Computer { .. }, ..) => {
-                let (answer, place) = self.0.computers.asks(offer.id, written(&body)?).await?;
-                (Told::Computer(answer), Box::new((here, turn, place)))
+                let mut ticket = self.queue(offer.id).joins(self.0.computers.places(offer.id), asks, before);
+                ticket.comes().await;
+                (Told::Computer(self.0.computers.asks(offer.id, written(&body)?).await?), Box::new((here, ticket)))
             }
             (_, _, Some(program)) => {
-                // Nobody closes it.
-                let place = Arc::clone(&program.places).acquire_owned().await.ok();
+                let mut ticket = self.queue(offer.id).joins(program.places, asks, before);
+                ticket.comes().await;
                 let mut ask = Ask::post(program.at.clone(), "application/json", written(&body)?);
                 ask.headers.extend(program.key.clone().map(|key| (header::AUTHORIZATION, key)));
-                (Told::Service(self.asks(&program.net, ask).await?, None), Box::new((here, turn, place)))
+                (Told::Service(self.asks(&program.net, ask).await?, None), Box::new((here, ticket)))
             }
             _ => return Err(away()),
         };
         Ok(Said { answer: self.begins(answer).await?, held })
+    }
+
+    /// Who waits for this model.
+    fn queue(&self, id: store::Id) -> Arc<Queue> {
+        let mut queues = self.0.queues.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(queues.entry(id).or_default())
     }
 
     async fn asks(&self, net: &Net, ask: Ask) -> Answer<tilee_net::Answer> {
@@ -229,10 +294,10 @@ impl Program {
             Wrong(format!("MODEL_NAME must be a name of letters, digits and . _ : - with at most two \"/\" in it, as the program at MODEL_URL knows the model; got \"{name}\""))
         })?;
         let context = env.count("MODEL_CONTEXT", CONTEXT_LEAST, 4_000_000, CONTEXT)?;
-        let places = env.count("MODEL_AT_ONCE", 1, 1000, 1)?;
-        let (Ok(context), Ok(places)) = (context.try_into(), places.try_into()) else { unreachable!("they are not that large") };
+        let (all, beside) = (env.count("MODEL_AT_ONCE", 1, 1000, 1)?, env.count("MODEL_BESIDE", 0, 1000, 0)?);
+        let (Ok(context), Ok(all), Ok(beside)) = (context.try_into(), all.try_into(), beside.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
-        Ok(Some(Self { serves: (name, context), net: net.clone(), at, key, places: Arc::new(Semaphore::new(places)) }))
+        Ok(Some(Self { serves: (name, context), net: net.clone(), at, key, places: Places { all, beside } }))
     }
 }
 

@@ -71,3 +71,8 @@ export function whereNow(ai: ServerAi): string {
       return t('Used up until {date}', { date: formatDate(nextMonth(new Date()), { day: 'numeric', month: 'long' }) });
   }
 }
+
+/** What a question waits for that has no answer yet: so many other people come before, or with 0 something else of one's own. */
+export function whoIsBefore(before: number): string {
+  return before === 0 ? t('One moment, something else of yours comes first.') : t('One moment, {n} person is before you.|One moment, {n} people are before you.', { n: before });
+}

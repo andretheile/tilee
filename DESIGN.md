@@ -20,7 +20,7 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 - **Reach.** At least 44 by 44 pixels to touch on a phone; `⌘K` opens the chat on Apple systems, and `Ctrl+K` stays the browser's.
 
 ## What a page shows
-These hold for every page around the tiles, in every style. Whoever adds to a page or changes one follows them, on the pages beside it too. `hub/test/page-style.test.ts` checks what a test can see of them.
+These hold for every page around the tiles, in every style. Whoever adds to a page or changes one follows them, on the pages beside it too. `shell/test/page-style.test.ts` checks what a test can see of them.
 
 **Text**
 - Leave out every text a person can act without. What helps now and then goes behind a small "?" (`shell/src/parts/Hint.tsx`) or into the help, not under a title or a field. An input has its label, and a line under it only for an error.

@@ -5,6 +5,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tilee_chat::{ErrorKind, SignedIn, Status};
+use tilee_model::RunWaits;
 use tilee_rules::agents::Agent;
 use tilee_stand_ins::{Reply, Web};
 
@@ -54,6 +55,24 @@ async fn asks_model(hub: &Hub, key: &str) -> (StatusCode, String) {
     let body = json!({ "model": "server", "messages": [{ "role": "user", "content": "Hello" }], "stream": true });
     let answer = hub.answer(request.body(body.to_string().into()).unwrap()).await;
     (answer.status(), String::from_utf8(answer.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn a_page_sees_who_comes_before_a_run() {
+    let (hub, _model) = with_model().await;
+    reports(&hub, &[("server", true)]).await;
+    let _runner = hub.runner().await;
+    let run = hub.run("assistant", "Hello").await;
+    let mut page = hub.page_of("chat");
+    for before in [Some(2), None] {
+        hub.kit.tell(&RunWaits { account: "anna".into(), run: run.as_str().into(), before });
+        let waits = json!({ "conversation": "assistant", "run": run, "event": { "type": "waits", "before": before } });
+        assert!(page.heard().await.contains(&waits));
+        let (_, chat) = hub.asks("GET", "/api/chat?conversation=assistant", Value::Null).await;
+        assert_eq!(chat["run"].get("before").cloned(), before.map(Value::from));
+    }
+    // One that it does not know changes nothing.
+    hub.kit.tell(&RunWaits { account: "anna".into(), run: "other".into(), before: Some(1) });
 }
 
 #[tokio::test]

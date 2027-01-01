@@ -1164,11 +1164,12 @@ export type ComputerDoes =
   is: 'starting';
   model: ServedName;
 }
-/** It answers. `context` is how many tokens a conversation and its next answer have together. */
+/** It answers. `context` is how many tokens a conversation and its next answer have together. `beside` is how many short questions it answers at the same time as a long one: none in what an older program says. */
 | {
   is: 'serving';
   model: ServedName;
   context: number;
+  beside?: number;
 }
 | {
   is: 'failing';
@@ -1430,6 +1431,8 @@ export type CurrentRun = {
   activity: Array<string>;
   /** Their codes, null where a line has none. */
   activitySaid: Array<Said | null>;
+  /** While it waits for the server's AI: how many other people come before, or none where something else of its account does. */
+  before?: number;
 };
 
 export type DataChanges = {
@@ -6117,6 +6120,8 @@ export type Talk = {
 export type TalkAnswer = {
   state: TalkState;
   text: string;
+  /** While it waits for its turn: how many other people come before, or none where something else of its person does. */
+  before?: number;
 };
 
 export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
