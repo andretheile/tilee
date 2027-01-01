@@ -3584,6 +3584,7 @@ dependencies = [
  "muda",
  "serde",
  "serde_json",
+ "sha2",
  "tao",
  "tempfile",
  "tilee-setup",
@@ -3768,6 +3769,20 @@ dependencies = [
  "tilee-disk",
  "tilee-log",
  "tilee-rules",
+ "tokio",
+]
+
+[[package]]
+name = "tilee-ready"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rustix",
+ "semver",
+ "serde_json",
+ "tempfile",
+ "tilee-clock",
+ "tilee-setup",
  "tokio",
 ]
 

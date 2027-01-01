@@ -1,5 +1,5 @@
-// The machine that the ready server's tests give scripts/server: one stand-in for each program it calls
-// (docker, ip, ss, getent, curl, qrencode, sleep) and for each of the release's scripts it starts (up,
+// The machine that the ready server's tests give its program: one stand-in for each other program it calls
+// (docker, ip, ss, getent, curl, qrencode) and for each of the release's scripts it starts (up,
 // backup, …), which have tests of their own. machine.ts makes a small file for each, which calls this one
 // with its name. What the machine is like stands in state.json, and every call is a line of calls.jsonl.
 // A call it does not know fails loudly (exit 64), so that a new one shows up.
@@ -25,11 +25,6 @@ module.exports = (name, dir) => {
     process.stderr.write(`${text}\n`);
     process.exit(code);
   };
-  // What a test would not want to read: the waiting, and questions that change nothing.
-  if (name === 'sleep') {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-    process.exit(0);
-  }
   fs.appendFileSync(path.join(dir, 'calls.jsonl'), `${JSON.stringify({ name, args, env: { ...process.env } })}\n`);
 
   if (name === 'ip') {
@@ -86,6 +81,7 @@ module.exports = (name, dir) => {
     if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
     answer('done');
   }
+  if (name === 'add-workspace') answer('', s.faults.includes('add-workspace') ? 1 : 0);
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
     if (args.includes('keep-key')) s.typed = fs.readFileSync(0, 'utf8');
@@ -103,29 +99,31 @@ module.exports = (name, dir) => {
       if (line.includes('MemoryLimit')) answer(String(s.memoryLimit));
       if (line.includes('OperatingSystem')) answer(s.desktop ? 'Docker Desktop' : 'Debian GNU/Linux 13 (trixie)');
     }
-    // Deleting it all: what is there, by labels and names as Docker finds them, and what of it goes.
+    // What is there, and what of it goes. Its own containers are there as long as it is, named or not.
     const kept = s.objects[a];
-    if (kept && b === 'ls' && (args.includes('--filter') || args.includes('--all') || a === 'image')) {
-      const wanted = args.flatMap((arg, at) => (args[at - 1] === '--filter' ? [arg] : []));
-      const fits = ([name, labels]) => a === 'image' ? name.split(/[:@]/)[0] === args.at(-1) : wanted.every((filter) => {
-        const [, kind, label, value] = /^(label|name)=([^=]+)(?:=(.*))?$/.exec(filter);
-        return kind === 'name' ? new RegExp(label).test(`/${name}`) : label in labels && (value === undefined || labels[label] === value);
-      });
-      const found = Object.entries(kept).filter(fits);
-      if (a === 'image') answer(found.map(([name]) => (name.includes('@') ? `${name.replace('@', '|<none>|')}` : `${name.replace(':', '|')}|<none>`)).join('\n'));
+    const own = a !== 'container' ? {} : {
+      ...(s.hub === null ? {} : { 'board-hub': { 'com.docker.compose.project.working_dir': s.hub }, 'board-provisioner': { 'board.role': 'provisioner' } }),
+      ...(s.caddy ? { 'board-caddy': { 'com.docker.compose.project.working_dir': s.hub } } : {}),
+      ...(s.tunnel.running ? { 'board-tailscale': { 'com.docker.compose.project.working_dir': s.hub } } : {}),
+    };
+    const there = { ...own, ...kept };
+    if (kept && b === 'ls' && args.includes('--format')) {
       const shown = args[args.indexOf('--format') + 1];
-      answer(found.map(([name, labels]) => shown.replace(/\{\{\.(Names?|ID)\}\}/, name).replace('{{.State}} {{.Status}}', s.stopped ? 'exited Exited (0) 2 minutes ago' : 'running Up 2 minutes (healthy)').replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
+      if (a === 'image') answer(Object.keys(there).map((name) => (name.includes('@') ? name.replace('@', '|<none>|') : `${name.replace(':', '|')}|<none>`)).join('\n'));
+      const is = (name) => (s.asleep.includes(name) || s.stopped ? ['exited', 'Exited (0) 2 minutes ago'] : ['running', `Up 2 minutes (${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'})`]);
+      answer(Object.entries(there).map(([name, labels]) => shown.replace(/\{\{\.(Names?|ID)\}\}/g, name).replace('{{.State}}', is(name)[0]).replace('{{.Status}}', is(name)[1]).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
     }
     if (kept && b === 'rm') {
       const names = args.slice(2).filter((arg) => arg !== '--force');
       for (const name of names) {
-        if (s.faults.includes(`stays ${name}`) || !(name in kept)) refuse(`Error: ${name} is in use or not there`);
+        if (s.faults.includes(`stays ${name}`) || !(name in there)) refuse(`Error: ${name} is in use or not there`);
         delete kept[name];
+        if (name === 'board-hub') s.hub = null;
+        if (name === 'board-tailscale') s.tunnel.running = false;
       }
       save();
       answer(names.join('\n'));
     }
-    if (kept && b === 'inspect' && args.length === 3 && Object.keys(kept).length > 0) args[2] in kept ? answer('[]') : refuse(`no such ${a}`);
     if (a === 'container' && b === 'stop') answer(args.at(-1));
     if (a === 'volume' && b === 'inspect') {
       if (s.volume === null) refuse('no such volume');
@@ -142,21 +140,11 @@ module.exports = (name, dir) => {
     if (a === 'pull') answer(s.faults.includes('pull') ? '' : 'pulled', s.faults.includes('pull') ? 1 : 0);
     if (a === 'image' && b === 'inspect') answer(line.includes('image.version') ? s.newest : '[]');
     if (a === 'container' && b === 'inspect') {
-      const which = args.at(-1);
+      // What the workspaces were made with, which each have a name after their person here.
+      if (format.includes('.HostConfig.NanoCpus')) answer(args.slice(4).map((one) => `${one.slice('board-ws-'.length)}|2147483648|1500000000|1024|${one.endsWith('ben') ? '' : '4g'}|main`).join('\n'));
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
-      // Several at once, which is how the workspaces are looked at.
-      if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
-      if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));
-      if (!there) refuse(`Error: No such container: ${which}`);
-      if (format.startsWith('{{.State.Status}}')) answer(s.stopped ? 'exited unhealthy' : `running ${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'}`);
-      if (format.includes('working_dir')) answer(s.hub);
-      if (format.includes('Health')) answer(s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy');
-      if (format.includes('State.Running')) answer('true');
-      if (format.includes('State.Restarting')) answer('false');
-      answer('');
     }
     if (a === 'compose') {
       if (args.includes('--images')) answer('board-hub:latest\ncaddy:2.11-alpine');
@@ -167,7 +155,7 @@ module.exports = (name, dir) => {
       answer('');
     }
     if (a === 'logs') answer(s.log);
-    if (a === 'restart') answer(args[1]);
+    if (a === 'restart' || a === 'pause' || a === 'unpause') answer(args[1]);
     if (a === 'stop' || a === 'start') {
       const names = args.slice(1);
       s.asleep = a === 'stop' ? [...s.asleep, ...names] : s.asleep.filter((one) => !names.includes(one));

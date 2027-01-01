@@ -18,6 +18,9 @@ const app = {
   dockerStarts: true,
   /** How Docker Desktop starts, where that is known. */
   desktop: null,
+  /** On a Windows: the Tilee that is in Docker Desktop, or a new one, can do without that; and one that moved left all of it there. */
+  canLeaveDesktop: false,
+  hasLeftOne: false,
   backups: null,
   /** Somebody is changing the settings, and nothing may be drawn over that. */
   isTyping: false,
@@ -116,9 +119,11 @@ const TITLES = {
   backup: () => t('Back up', 'Sichern'),
   copies: () => t('Copies elsewhere', 'Kopien an einem anderen Ort'),
   remove: () => t('Remove Tilee', 'Tilee entfernen'),
+  move: () => t('Out of Docker Desktop', 'Aus Docker Desktop umziehen'),
+  left: () => t('Delete it in Docker Desktop', 'In Docker Desktop löschen'),
   docker: ([how]) => (how ? t('Docker in the background', 'Docker im Hintergrund') : t('Start Docker', 'Docker starten')),
 };
-const TAB_OF = { setup: 'setup', own: 'setup', invite: 'people', password: 'people', suspend: 'people', unsuspend: 'people', ai: 'people', computer: 'ai', set: 'settings', remove: 'settings', backup: 'backups', copies: 'backups' };
+const TAB_OF = { setup: 'setup', own: 'setup', invite: 'people', password: 'people', suspend: 'people', unsuspend: 'people', ai: 'people', computer: 'ai', set: 'settings', remove: 'settings', move: 'settings', backup: 'backups', copies: 'backups' };
 /** These have nothing to read at their end that a line does not say. */
 const BRIEF = new Set(['backup', 'docker', 'restart', 'set', 'start', 'stop', 'suspend', 'unsuspend']);
 
@@ -250,8 +255,8 @@ function puts(element, facts = null) {
 }
 
 function panelOf(tab) {
-  if (tab === 'setup') return { of: () => [app.known, app.bringsAi], draw: () => (app.known.state?.runs ? chosen(app) : front(app, Boolean(app.known.state))) };
-  if (tab === 'docker') return { of: () => [app.known.docker, app.desktop], draw: withoutDocker };
+  if (tab === 'setup') return { of: () => [app.known, app.bringsAi, app.canLeaveDesktop], draw: () => (app.known.state?.runs ? chosen(app) : front(app, Boolean(app.known.state))) };
+  if (tab === 'docker') return { of: () => [app.known.docker, app.desktop, app.canLeaveDesktop], draw: withoutDocker };
   if (tab === 'looking' || !PANELS[tab]) return { of: () => [app.known.docker], draw: () => [make('p', { class: 'hint looking', role: 'status' }, t('Looking at your Tilee …', 'Sehe nach deinem Tilee …'))] };
   return PANELS[tab];
 }
@@ -270,6 +275,12 @@ function withoutDocker() {
       canStay && app.button(t('Start it, and always in the background', 'Starten, und künftig immer im Hintergrund'), 'docker', ['background']),
     ),
     canStay && make('p', { class: 'hint' }, t('In the background, Docker starts by itself when you sign in to this computer, and its window stays closed.', 'Im Hintergrund startet Docker von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.')),
+    ...(app.canLeaveDesktop
+      ? [
+          make('p', { class: 'hint' }, t('If there was no Tilee on this computer before, it needs no Docker Desktop.', 'Gab es auf diesem Rechner noch kein Tilee, dann braucht es kein Docker Desktop.')),
+          make('div', { class: 'row' }, app.button(t('Set up a new Tilee without it', 'Neues Tilee ohne Docker Desktop einrichten'), '', ['linux'])),
+        ]
+      : []),
   ];
 }
 
