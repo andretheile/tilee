@@ -350,22 +350,29 @@ async function docker(page: Page, question = 'How do people get to your Tilee?',
 
 /**
  * As on a computer whose Docker was there before Tilee Server: it opens its window each time and waits for somebody to start
- * it. One click changes both, and it reads that when it starts the next time.
+ * it. One click changes both, and it keeps to that when it starts the next time.
  */
 async function dockerGoesToTheBackground(page: Page, file: string): Promise<void> {
   const entry = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run', '/v', 'Docker Desktop'];
   const settings = () => JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  const startsAnew = () => inDocker('desktop', 'restart', '--timeout', '300');
+  if (IN_WINDOW) {
+    execFileSync('reg.exe', ['add', ...entry, '/t', 'REG_BINARY', '/d', '030000000000000000000000', '/f']);
+    // Docker hears of that, and writes its settings anew.
+    await expect.poll(() => settings().AutoStart, minutes(1)).toBe(false);
+  }
   fs.writeFileSync(file, JSON.stringify({ ...settings(), AutoStart: false, OpenUIOnStartupDisabled: false }));
-  if (IN_WINDOW) execFileSync('reg.exe', ['add', ...entry, '/t', 'REG_BINARY', '/d', '030000000000000000000000', '/f']);
-  await expect(page.getByText(/^Docker does not start with this computer, and opens its window each time\./)).toBeVisible(minutes(2));
+  startsAnew();
+  await expect.poll(() => windows('Docker in front'), { ...minutes(2), intervals: [10_000] }).toMatch(/Docker Desktop/);
+
+  await expect(page.getByText(/^Docker does not start with this computer, and opens its window each time\./)).toBeVisible(minutes(5));
   await press(page, 'Keep it in the background');
   await expect(page.getByRole('status')).toHaveText(/^Docker starts by itself from now on/, minutes(1));
   await expect(page.getByText(/^Docker does not start with this computer/)).toBeHidden(minutes(1));
+  startsAnew();
+  await noOtherWindow();
   expect(settings()).toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
   if (IN_WINDOW) expect(execFileSync('reg.exe', ['query', ...entry], { encoding: 'utf8' })).toMatch(/REG_BINARY\s+0[0246]/);
-  inDocker('desktop', 'restart', '--timeout', '300');
-  await noOtherWindow();
-  expect(settings(), 'Docker keeps to it').toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
   await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
 }
 

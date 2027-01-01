@@ -173,22 +173,32 @@ impl Computer {
 
     /// The same for a Docker Desktop that was there before, when somebody wants it: it starts with the computer from now on,
     /// without its window. It reads that when it starts the next time, and until then nothing in it stops. Windows has a
-    /// switch of its own for what starts with it, which Docker would set right only then.
+    /// switch of its own for what starts with it. Docker hears of that one while it runs, and then writes all its settings
+    /// anew, as it knows them: so they are looked at again until they stay.
     pub async fn keeps_docker_in_background(&self) -> Result<()> {
         let file = self.settings_of_docker().context("Docker Desktop's settings")?;
-        changes(&file, |settings| {
-            for name in ["AutoStart", "OpenUIOnStartupDisabled"] {
-                settings.insert(name.to_owned(), true.into());
-            }
-        })
-        .await?;
         if self.system == System::Windows {
             if said(command(of_windows("reg.exe")).args(["query", ENTRIES, "/v", ENTRY])).await.is_err() {
                 said(command(of_windows("reg.exe")).args(["add", ENTRIES, "/v", ENTRY, "/t", "REG_SZ", "/f", "/d"]).arg(self.desktop())).await?;
             }
             said(command(of_windows("reg.exe")).args(["add", SWITCHES, "/v", ENTRY, "/t", "REG_BINARY", "/f", "/d", "000000000000000000000000"])).await?;
         }
-        Ok(())
+        for _ in 0..6 {
+            changes(&file, |settings| {
+                for name in ["AutoStart", "OpenUIOnStartupDisabled"] {
+                    settings.insert(name.to_owned(), true.into());
+                }
+            })
+            .await?;
+            if self.system != System::Windows {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            if self.desktop_starts().await == Some(Starts { by_itself: true, with_window: false }) {
+                return Ok(());
+            }
+        }
+        bail!("Docker Desktop has set its settings back: {}", file.display())
     }
 
     /// How Docker Desktop starts; none where that is not known, as with another Docker than Docker's.
