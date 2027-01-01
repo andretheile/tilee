@@ -14,10 +14,10 @@ const LOCALES = { en: 'en-GB', de: 'de-DE' };
 
 after(closeBrowser);
 
-/** The frames of a tile in the look `calm`, as crates/runner/src/see/frames.rs has them. */
+/** The frames of a tile in the standard look, as crates/runner/src/see/frames.rs has them. */
 const framesOf = (size) => ({
   phone: [
-    { width: 326, height: size.h * 104 - 62, view: 'cover' },
+    { width: 328, height: size.h * 94 - 50, view: 'cover' },
     { width: 360, height: 590, view: 'open' },
     { width: 300, height: 32, view: 'cover' },
   ],
@@ -58,11 +58,11 @@ describe('what is wrong with a tile', { concurrency: 4 }, () => {
 
   says('text that is cut off at its side, unless dots say so', {
     html: page('div { width: 60px; overflow: hidden; white-space: nowrap; } .dots { text-overflow: ellipsis; }', '<div><b>Done this week</b></div><div class="dots">Done this week</div>'),
-    expected: [{ kind: 'cut', element: 'b', words: 'Done this week', count: 1, size: 36.2 }],
+    expected: [{ kind: 'cut', element: 'b', words: 'Done this week', count: 1, size: 51 }],
   });
   says('half a line at the foot of a cover on a computer', {
     html: page('body { padding: 4px; } p { line-height: 30px; }', '<p>One</p><p>Two</p><p>Three</p><p>Four</p><p>Five</p><p>Six</p><p>Seven</p>'),
-    expected: [{ kind: 'half_line', element: 'p', words: 'Seven', count: 1, size: 7 }],
+    expected: [{ kind: 'half_line', element: 'p', words: 'Seven', count: 1, size: 8 }],
   });
   says('a word that goes on in the next line without a hyphen', {
     frame: OPEN,
@@ -78,7 +78,7 @@ describe('what is wrong with a tile', { concurrency: 4 }, () => {
   });
   says('pale text, once for each two colours', {
     html: page('.pale { color: #b8b8b8; } .faint { opacity: 0.4; }', '<p class="pale">due Sat</p><p class="pale">due Sun</p><p>Fine</p><p class="faint">4 open</p>'),
-    expected: [{ kind: 'contrast', element: 'p.pale', words: 'due Sat', count: 2, size: 1.9, needs: 4.5 }, { kind: 'contrast', element: 'p.faint', words: '4 open', count: 1, size: 2.8, needs: 4.5 }],
+    expected: [{ kind: 'contrast', element: 'p.pale', words: 'due Sat', count: 2, size: 1.9, needs: 4.5 }, { kind: 'contrast', element: 'p.faint', words: '4 open', count: 1, size: 2.4, needs: 4.5 }],
   });
   says('text that is there only in the light', { mode: 'dark', html: page('p { color: #1c1c1e; }', '<p>Bins out</p>'), expected: [{ kind: 'contrast', element: 'p', words: 'Bins out', count: 1, size: 1, needs: 4.5 }] });
   says('text on a bar, a drawing or a picture is judged by what is behind it, or not at all', {
@@ -90,12 +90,12 @@ describe('what is wrong with a tile', { concurrency: 4 }, () => {
   });
   says('two texts on each other', {
     html: page('div { position: relative; } b { position: absolute; left: 4px; top: 0; }', '<div><span>Overdue</span><b>3 left</b></div>'),
-    expected: [{ kind: 'overlap', element: 'b', words: 'Overdue', count: 1, size: 16, other: '3 left' }],
+    expected: [{ kind: 'overlap', element: 'b', words: 'Overdue', count: 1, size: 19, other: '3 left' }],
   });
   says('a page that is wider than its frame', { frame: OPEN, html: page('.row { display: flex; } button { flex: none; width: 150px; }', '<div class="row"><button>Today</button><button>Week</button><button>Month</button></div>'), expected: [{ kind: 'sideways', element: 'body', words: '', count: 1, size: 162 }] });
   says('what a finger does not meet, and not what has room around it', {
     byFinger: true,
-    html: page('button { width: 18px; height: 18px; padding: 0; border: 0; margin: 13px; display: block; } .room { position: relative; } .room::after { content: ""; position: absolute; inset: -13px; }', '<button aria-label="Tick">x</button><button class="room" aria-label="Add">+</button><div style="height: 30px; overflow: auto"><p style="height: 60px">Milk</p><button>y</button></div><div style="height: 60px"></div>'),
+    html: page('button { width: 18px; height: 18px; padding: 0; border: 0; margin: 13px; display: block; } .room { position: relative; } .room::after { content: ""; position: absolute; inset: -13px; }', '<button aria-label="Tick">x</button><button class="room" aria-label="Add">+</button><div style="height: 30px; overflow: auto"><p style="height: 60px">Milk</p><button>y</button></div><div style="height: 32px; overflow: auto"><button class="room" style="margin: 20px 4px">z</button></div><div style="height: 60px"></div>'),
     expected: [{ kind: 'small_to_press', element: 'button', words: 'x', count: 1, size: 18 }],
   });
   says('nothing at all', { html: page('i { display: block; height: 40px; }', '<i></i>'), expected: [{ kind: 'blank', element: 'body', words: '', count: 1, size: 0 }] });

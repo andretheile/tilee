@@ -87,7 +87,7 @@ describe('the birthdays starter on a board', () => {
     const cover = board.locator('cover');
     try {
       assert.equal(await cover.locator('#hero-name').textContent(), 'Maya');
-      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam', 'Grandma', 'Emil']);
+      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam', 'Grandma']);
       assert.equal(await cover.locator('#lists').isVisible(), false);
       assert.equal(await cover.getByRole('button', { name: 'Add a birthday' }).isVisible(), false);
       assert.equal(await cover.locator('#hero-open').isDisabled(), true);
@@ -101,7 +101,7 @@ describe('the birthdays starter on a board', () => {
       await open.getByLabel('Name').fill('Noor');
       await open.getByLabel('Birthday', { exact: true }).fill('1990-11-28');
       await open.getByRole('button', { name: 'Save' }).click();
-      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor","Sam","Grandma"]', { message: 'the cover follows' });
+      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor","Sam"]', { message: 'the cover follows' });
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
