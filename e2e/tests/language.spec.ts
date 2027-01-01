@@ -63,7 +63,7 @@ test('the link at the foot of a page without a session changes the page at once,
   await page.locator('input[name="handle"]').fill('nobody');
   await page.locator('input[name="password"]').fill('not the password');
   await page.getByRole('button', { name: G('Sign in') }).click();
-  await expect(page.getByRole('alert')).toHaveText(G("That handle and password don't match."));
+  await expect(page.getByRole('alert')).toHaveText(G('That handle and password don’t match.'));
 
   // The browser keeps it: after a reload, and on its invitation and new-password pages.
   await page.reload();

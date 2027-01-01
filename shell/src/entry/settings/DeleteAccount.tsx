@@ -61,28 +61,28 @@ function WhatGoes({ mode }: { mode: Me['workspaceMode'] }) {
               <li>{t('Your board, its tiles and their data')}</li>
               <li>{t('Your chats and routines')}</li>
               <li>{t('What you share, and your lists')}</li>
-              <li>{t('Your page and your sites')}</li>
+              <li>{t('Your page and sites')}</li>
             </>
           ) : (
             <li>{t('Your conversations')}</li>
           )}
-          <li>{t('Your e-mail address and your passkeys')}</li>
-          {mode === 'provisioned' && <li>{t('What your AI made and kept on this server: its files and its sign-ins')}</li>}
-          {mode === 'byo' && <li>{t('The connection to your own computer. The files there stay until you delete them.')}</li>}
+          <li>{t('Your e-mail address and passkeys')}</li>
+          {mode === 'provisioned' && <li>{t('Your AI’s files and sign-ins on this server')}</li>}
+          {mode === 'byo' && <li>{t('The connection to your computer. The files there stay.')}</li>}
         </ul>
         {hasBoards && <DownloadFirst />}
       </div>
       <div>
-        <p className="delete-what-title">{t('What doesn’t go')}</p>
+        <p className="delete-what-title">{t('What stays')}</p>
         <ul className="delete-list">
           {hasBoards && (
             <>
-              <li>{t('Copies other people took of what you offered in the gallery or shared as an idea: they are theirs.')}</li>
-              <li>{t('A tile idea you proposed to a public gallery outside this server: it stays there.')}</li>
+              <li>{t('Copies that others took from the gallery.')}</li>
+              <li>{t('Tile ideas in a public gallery outside this server.')}</li>
             </>
           )}
-          <li>{t('Mails that were sent: they stay sent.')}</li>
-          <li>{t("The server's backups and its log keep what they hold until they are replaced, as the server's privacy notice says.")}</li>
+          <li>{t('E-mails that were sent.')}</li>
+          <li>{t('The server’s backups and logs, until they are replaced. The privacy notice says more.')}</li>
         </ul>
       </div>
     </div>
@@ -99,7 +99,7 @@ function PageAccountsToo({ accounts, going }: { accounts: readonly PageAccount[]
     <>
       {going.length > 0 && (
         <div className="dialog-notice delete-pages" role="note" data-testid="delete-page-accounts">
-          <p>{t('You are the only manager of these page accounts. They are deleted with your account:')}</p>
+          <p>{t('Only you manage these page accounts. They will be deleted too:')}</p>
           <ul className="delete-list">
             {going.map((id) => (
               <li key={id}>{shown(id)}</li>
@@ -107,7 +107,7 @@ function PageAccountsToo({ accounts, going }: { accounts: readonly PageAccount[]
           </ul>
         </div>
       )}
-      {accounts.some((account) => !going.includes(account.handle)) && <p className="field-hint">{t('The page accounts you manage with others stay, without you.')}</p>}
+      {accounts.some((account) => !going.includes(account.handle)) && <p className="field-hint">{t('Page accounts that you manage with others stay.')}</p>}
     </>
   );
 }
@@ -126,7 +126,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       {me.admin ? (
         <WithHint about={t('Delete your account')} hint={administratorText()}>
           <p className="field-hint" role="note" data-testid="delete-account-admin">
-            {t('You are an administrator of this server, so your account isn’t deleted from here.')}
+            {t('You’re an administrator of this server. You can’t delete your account here.')}
           </p>
         </WithHint>
       ) : !asking ? (
@@ -138,7 +138,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       ) : (
         <>
           <p className="field-hint">
-            {t('Deleting your account can’t be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.', { handle: `@${handle}` })}
+            {t('This can’t be undone. Nobody can use the handle {handle} for 12 months, not even you.', { handle: `@${handle}` })}
           </p>
           <WhatGoes mode={me.workspaceMode} />
           <PageAccountsToo accounts={accounts} going={going} />

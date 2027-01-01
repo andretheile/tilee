@@ -319,7 +319,7 @@ test("the assistant's note stands first in Today, across the row, with nothing t
     expect(noteBox!.width).toBeGreaterThan(2 * entryBox!.width);
     await shown.hover();
     await expect(shown.getByRole('button')).toHaveCount(1);
-    await shown.getByRole('button', { name: "Hide the assistant's note" }).click();
+    await shown.getByRole('button', { name: 'Hide the assistant’s note' }).click();
     await expect(shown).toHaveCount(0);
     // Told to the hub once "Undo" is over.
     await expect.poll(() => removed, { timeout: 12_000 }).toBe(1);
@@ -355,8 +355,8 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
   await expect(bell).toHaveAccessibleName('Notifications: a problem');
   const panel = await openNotices(page);
   // A tile that cannot be shown, in a person's words: no file, no parser's words.
-  const problem = noticeOf(panel, 'problem').filter({ hasText: 'The tile “broken” can’t be shown' });
-  await expect(problem.locator('.notice-title')).toHaveText('The tile “broken” can’t be shown');
+  const problem = noticeOf(panel, 'problem').filter({ hasText: '“broken” can’t be shown' });
+  await expect(problem.locator('.notice-title')).toHaveText('“broken” can’t be shown');
   await expect(problem.locator('.notice-sentence')).toHaveText('One of its files is broken.');
   await expect(panel).not.toContainText('widget.json');
   // Without accounts the hub keeps nothing put away: the problem goes when the file is right.

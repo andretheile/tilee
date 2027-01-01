@@ -61,9 +61,9 @@ export function PageSettingsPanel({ picture }: { picture: boolean }) {
       )}
       <AboutLine about={settings.about} busy={busy} onSave={(about) => save('about', { about })} />
       <section className="settings-section page-options">
-        <SwitchRow label={t('Search engines may index it')} {...row('indexing')} />
+        <SwitchRow label={t('Search engines can find it')} {...row('indexing')} />
         {picture && <SwitchRow label={t('Show my background picture')} {...row('background')} />}
-        {settings.explore && <SwitchRow label={t('List it on Explore')} hint={t('Explore lists the pages of this server whose owners chose so.')} {...row('listed')} />}
+        {settings.explore && <SwitchRow label={t('List it on Explore')} hint={t('Explore shows pages of people on this server.')} {...row('listed')} />}
       </section>
       {error && (
         <p className="form-error" role="alert">
@@ -80,7 +80,7 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
   if (settings.unavailable) {
     return (
       <p className="dialog-notice" role="status">
-        {tx('Your handle, {address}, is a path of this board, so your account can’t have a page there. Everything else works as before.', { address: <code>{address}</code> })}
+        {tx('Your account can’t have a page with this handle. {address} already belongs to the board.', { address: <code>{address}</code> })}
       </p>
     );
   }
@@ -88,8 +88,8 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
     <section className="settings-section">
       <SwitchRow
         label={t('Show my page')}
-        hint={t('You decide who sees what in each tile’s share dialog. Tiles “On my page” are for everyone. People on your lists who are signed in see more.')}
-        note={settings.enabled ? undefined : t('Your handle and your name become public.')}
+        hint={t('You choose what appears here under “Share” in each tile.')}
+        note={settings.enabled ? undefined : t('Your name and handle become public.')}
         {...row}
       />
       {settings.enabled && (

@@ -58,7 +58,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
       {noWorkspace && (
         <div className="dialog-notice dialog-notice-action" role="status" data-testid="agents-no-workspace">
           <p>
-            <PlugIcon size={13} /> {t("You haven't connected an AI yet.")}
+            <PlugIcon size={13} /> {t('You haven’t connected an AI yet.')}
           </p>
           <button type="button" className="button button-small button-primary" onClick={onFirstSteps}>
             {t('Connect your AI')}
@@ -70,7 +70,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
           {waking ? (
             // It was asleep, and wakes now; what is started here waits for it.
             <>
-              <SpinnerIcon size={13} /> {t('Your AI is waking up. What you start now happens in a moment.')}
+              <SpinnerIcon size={13} /> {t('Your AI is waking up. It won’t be long.')}
             </>
           ) : (
             <>
@@ -83,7 +83,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
       {!all ? (
         <LoadingRows />
       ) : noWorkspace ? null : installed.length + missing.length === 0 ? (
-        <p className="agents-empty">{t('The AIs you can connect appear here in a moment.')}</p>
+        <p className="agents-empty">{t('You’ll see here in a moment which AIs you can connect.')}</p>
       ) : (
         <ul className="agent-list" aria-label={t('Your AIs')}>
           {installed.map((name) => (

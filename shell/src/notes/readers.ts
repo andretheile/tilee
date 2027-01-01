@@ -25,7 +25,7 @@ export function namesOf(people: readonly AccountUser[], among: readonly AccountU
 
 /** "Nora sees 2 of 4 notes on this page." */
 export function readersText({ page, readers = [] }: ShownPage): string {
-  if (readers.length === 0) return t('Only you see this page.');
+  if (readers.length === 0) return t('Only you can see this page.');
   if (readers.length > 1) return t('{names} see notes on this page.', { names: namesOf(readers) });
   const facts = factsOf(page);
   return t('{name} sees {n} of {all} notes on this page.', { name: readers[0]!.name, n: facts.filter((fact) => seesFact(readers[0]!, fact)).length, all: facts.length });
@@ -36,10 +36,10 @@ export function savedText({ readers = [] }: ShownPage, fact: NoteFactShown | nul
   const seen = fact ? readers.filter((reader) => seesFact(reader, fact)) : readers;
   if (seen.length === 0) return null;
   const [one, names] = [seen.length === 1, { names: namesOf(seen) }];
-  if (fact) return one ? t('{names} sees this note, and gets your new words as soon as you save.', names) : t('{names} see this note, and get your new words as soon as you save.', names);
+  if (fact) return one ? t('{names} sees this note, including your change.', names) : t('{names} see this note, including your change.', names);
   return one
-    ? t('{names} sees notes on this page, and gets what you change in them as soon as you save. What you add stays yours.', names)
-    : t('{names} see notes on this page, and get what you change in them as soon as you save. What you add stays yours.', names);
+    ? t('{names} sees changes to shared notes at once. Only you see new notes.', names)
+    : t('{names} see changes to shared notes at once. Only you see new notes.', names);
 }
 
 /** The page with a lasting id for itself and for every note: only what has one can be shown. No word of it changes by that. */

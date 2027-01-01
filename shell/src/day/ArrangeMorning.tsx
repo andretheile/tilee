@@ -96,7 +96,7 @@ function Arranging({ data, channels }: { data: Routines; channels: readonly Chan
         <Switch input={switchRef} marked={marked} busy={busy} onPress={press} />
         {!marked && left && (
           <p className="arrange-morning-state" role="status" data-testid="arrange-morning-left">
-            {t('{routine} no longer arranges your board, but it still sends its message. To remove it, delete it below.', { routine: left })}
+            {t('{routine} no longer arranges your board. You can delete it below.', { routine: left })}
           </p>
         )}
         {error && (
@@ -143,7 +143,7 @@ function Switch({ input, marked, busy, onPress }: { input: Ref<HTMLInputElement>
             ? t('Off')
             : marked.enabled
               ? t('{routine} arranges your board, {schedule}.', { routine: marked.title, schedule: scheduleText(marked.schedule, true) })
-              : t('{routine} arranges your board, but it is switched off and doesn’t run.', { routine: marked.title })}
+              : t('{routine} arranges your board, but it’s switched off.', { routine: marked.title })}
         </span>
       </span>
     </label>
@@ -274,7 +274,7 @@ function MorningMessage({ channels, told, onChange }: { channels: readonly Chann
       <legend className="field-label">{t('The morning message')}</legend>
       {channels.length > 0 ? (
         <>
-          <span className="field-hint">{t('It comes in the assistant’s conversation, and also:')}</span>
+          <span className="field-hint">{t('In the chat with the assistant, and also:')}</span>
           {channels.map((name) => (
             <label key={name} className="arrange-morning-choice">
               <input type="checkbox" checked={told.includes(name)} onChange={(event) => onChange(event.target.checked ? [...told, name] : told.filter((each) => each !== name))} />
@@ -284,7 +284,7 @@ function MorningMessage({ channels, told, onChange }: { channels: readonly Chann
         </>
       ) : (
         <span className="field-hint" data-testid="arrange-morning-no-channel">
-          {t('It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.', { place: settingsPlace('channels') })}
+          {t('In the chat with the assistant. You can set up Telegram and mail in {place}.', { place: settingsPlace('channels') })}
         </span>
       )}
     </fieldset>

@@ -7,10 +7,8 @@ import { WithHint } from '../../parts/Hint.tsx';
 import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { errorSentence, useKept, type FirstVisit } from '../../server/index.ts';
-import { calledHere } from '../../words/model-names.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName, type SignInAgent } from '../../shared/index.ts';
-import { useSurroundings } from '../surroundings.ts';
 import { AgentChoices, choicesOf, ONBOARDING_AGENTS } from './AgentChoices.tsx';
 import { chooseAi, skipWelcome } from './visit.ts';
 import { WorkspaceStrip } from './WorkspaceStrip.tsx';
@@ -43,7 +41,6 @@ interface Props {
 }
 
 export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone: () => void; onServer: () => void }) {
-  const { appName } = useSurroundings();
   const [serverAi] = visit.serverAi;
   const offered = choicesOf(serverAi, useKept(agents).value);
   const chosen = visit.agent;
@@ -84,11 +81,6 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
           {t('Which AI do you use?')}
         </h1>
       </WithHint>
-      <p className="auth-lead">
-        {serverAi === undefined
-          ? t('{app} works with an AI subscription you already have, or with a key from a provider.', { app: appName })
-          : t('{app} works with an AI of its own, or with one that you already have.', { app: appName })}
-      </p>
       <AgentChoices agents={offered} serverAi={serverAi} picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
       {error && (
         <p className="form-error" role="alert">
@@ -97,7 +89,7 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
       )}
       <div className="onb-foot">
         <button type="button" className="link-button" onClick={onNone}>
-          {t("I don't have any of these")}
+          {t('I don’t have any of these')}
         </button>
         <button type="submit" className="button button-primary" disabled={!picked || busy}>
           {busy && <SpinnerIcon size={13} />}
@@ -153,7 +145,6 @@ function OnwardOrBack({ onBack }: { onBack?: () => void }) {
  */
 export function WaitForServerAi({ visit, headingRef, onBack }: Props & { onBack?: () => void }) {
   const [serverAi] = visit.serverAi;
-  const model = serverAi ? calledHere(serverAi) : '';
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
@@ -161,13 +152,12 @@ export function WaitForServerAi({ visit, headingRef, onBack }: Props & { onBack?
       </h1>
       <p className="auth-lead">
         {serverAi?.stands === 'comes'
-          ? t('You don’t need a subscription or a sign-in. Its model, {model}, is still downloading, which can take an hour. You can use your board before that.', { model })
-          : t('It is {model}, and you don’t need a subscription or a sign-in. Wait here a moment, or go to your board now. It answers there as soon as it is ready.', { model })}
+          ? t('Its model is still downloading. That can take an hour. You can already use your board.')
+          : t('You can already use your board. Answers come as soon as it is ready.')}
       </p>
       <p className="auth-lead" data-testid="server-ai-reads">
         {serverAi && whoReads(serverAi)}
       </p>
-      <p className="auth-lead">{t('You can connect another AI at any time, in {place}.', { place: settingsPlace('agents') })}</p>
       <OnwardOrBack onBack={onBack} />
       <WorkspaceStrip workspace={visit.workspace} />
     </div>
@@ -175,20 +165,19 @@ export function WaitForServerAi({ visit, headingRef, onBack }: Props & { onBack?
 }
 
 export function NoSubscription({ visit, headingRef, onBack }: Props & { onBack: () => void }) {
-  const { appName } = useSurroundings();
-  const [serverAi] = visit.serverAi;
+    const [serverAi] = visit.serverAi;
   const offered = choicesOf(serverAi, useKept(agents).value);
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
-        {t("You'll need one of these to chat")}
+        {t('You’ll need one of these to chat')}
       </h1>
       <p className="auth-lead">
         {serverAi === undefined
-          ? t("{app} doesn't come with an AI of its own. It works with one of these: {plans}.", { app: appName, plans: planNames(offered) })
-          : t('{agent} needs no subscription: go back to choose it. {app} also works with one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames(offered) })}
+          ? t('It works with one of these: {plans}.', { plans: planNames(offered) })
+          : t('{agent} needs no subscription: go back to choose it. Or use one of these: {plans}.', { agent: AGENT_SERVICES.server, plans: planNames(offered) })}
       </p>
-      <p className="auth-lead">{t('Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.', { place: settingsPlace('agents') })}</p>
+      <p className="auth-lead">{t('Your board works without one. You can connect an AI later in {place}.', { place: settingsPlace('agents') })}</p>
       <OnwardOrBack onBack={onBack} />
       <WorkspaceStrip workspace={visit.workspace} quiet />
     </div>

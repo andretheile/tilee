@@ -80,7 +80,7 @@ test('removing a manager ends the sources that manager made for the page account
   await openSetting(alice.page, 'Page accounts');
   const card = alice.page.getByRole('dialog', { name: 'Page accounts' }).locator(`.page-account[data-account="${handle}"]`);
   await card.getByRole('button', { name: 'Remove Bob Example from managing Field Notes' }).click();
-  await expect(card.getByTestId('manager-removed')).toHaveText('The sources Bob Example made for this account were ended too: bobs-pipeline.');
+  await expect(card.getByTestId('manager-removed')).toHaveText('Bob Example had created sources for this account. They were ended: bobs-pipeline.');
   await expect(card.locator('.chip')).toHaveCount(1);
 
   // Bob's token works no more; Alice's source is still there.

@@ -17,7 +17,7 @@ const INTERNET_KIND_NAMES: Record<InternetKind, () => string> = { assistant: () 
 
 /** What the levels mean for one agent in particular, when the agent answering the chat is it. */
 const INTERNET_AGENT_NOTES: Partial<Record<AgentName, () => string>> = {
-  copilot: () => t('GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
+  copilot: () => t('GitHub Copilot searches through GitHub. It has to be signed in with a GitHub account for that.'),
 };
 
 /** What stays true at every level, behind the "?" of the internet. */
@@ -25,8 +25,8 @@ export function InternetHint({ noBuilder }: { noBuilder: boolean }) {
   const active = useKept(agents).value?.active;
   return (
     <>
-      <p>{t('Strangers write the text on the web, and it can mislead a run that reads it. This level decides what such a run could send out. It can’t prevent it from being misled.')}</p>
-      <p>{noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
+      <p>{t('Text on the internet can mislead your AI. This level limits what it could then send out.')}</p>
+      <p>{noBuilder ? t('Commands have no network at any level.') : t('The builder always has internet. Commands from the assistant and routines never have network.')}</p>
       {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
     </>
   );

@@ -37,7 +37,6 @@ export const board = {
   'Tiles you took off the board. Everything in them is still there.': 'Kacheln, die du vom Board genommen hast. Ihr Inhalt ist noch da.',
   'All your tiles are on the board.': 'Alle Kacheln sind auf dem Board.',
   'Put into this folder': 'In diesen Ordner legen',
-  'Find tiles that others share with you under {shared}.': 'Was andere mit dir teilen, findest du unter {shared}.',
   'Take off the board': 'Vom Board nehmen',
   'Colour…': 'Farbe …',
   'Nothing gets deleted. You can bring it back with +.': 'Gelöscht wird nichts. Über + holst du sie zurück.',
@@ -123,7 +122,6 @@ export const board = {
   'Suggest tiles': 'Kacheln vorschlagen',
   'or pick one from {gallery}.': 'oder nimm eine aus {gallery}.',
   'Pick one from {gallery}.': 'Nimm eine aus {gallery}.',
-  'Or tell the builder what you’d like to see.': 'Oder sag dem Builder, was du sehen möchtest.',
   // A board on the hub, without a workspace, while the First steps card is hidden.
   'For tiles made just for you, {connect}.': 'Für Kacheln, die nur für dich gemacht sind, {connect}.',
   'connect your AI': 'verbinde deine KI',

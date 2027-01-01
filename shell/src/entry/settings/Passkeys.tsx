@@ -37,7 +37,7 @@ export function PasskeysSettings() {
   const full = list.passkeys.length >= list.max;
   return (
     <div className="settings-body passkeys-settings" data-testid="passkeys-settings">
-      {!supported && <p className="field-hint">{t("This browser can't make passkeys. You can still remove the ones you have.")}</p>}
+      {!supported && <p className="field-hint">{t('This browser can’t create passkeys. You can still remove yours.')}</p>}
       {list.passkeys.length > 0 && (
         <ul className="passkey-list" aria-label={t('Your passkeys')}>
           {list.passkeys.map((passkey) => (
@@ -78,7 +78,7 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
           onSubmit={(event) => {
             event.preventDefault();
             const checked = checkPasskeyName(name);
-            if (!checked.ok) return setError(t('A name has 1 to {max} characters, and no invisible ones.', { max: PASSKEY_NAME_MAX }));
+            if (!checked.ok) return setError(t('A name has 1 to {max} characters and no invisible ones.', { max: PASSKEY_NAME_MAX }));
             void act(async () => {
               await ask('PATCH /api/passkeys/{id}', { id: passkey.id, body: { name: checked.name } });
               void passkeys.load();
@@ -129,7 +129,7 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
       )}
       {confirming && (
         <AskFirst about={t('Remove {name}', { name: passkey.name })} yes={t('Remove')} busy={busy} onYes={() => void act(() => remove(passkey.id))} onNo={() => setConfirming(false)}>
-          {tx('Remove the passkey {name}? It no longer signs you in. Your password stays.', { name: <strong>{passkey.name}</strong> })}
+          {tx('Remove the passkey {name}? Your password stays.', { name: <strong>{passkey.name}</strong> })}
         </AskFirst>
       )}
       {error && (
@@ -158,7 +158,7 @@ function AddPasskey() {
       <div className="passkey-add">
         {added && (
           <p className="field-hint" role="status">
-            {t('Added: {name}. It signs you in here from now on.', { name: added })}
+            {t('Passkey added: {name}', { name: added })}
           </p>
         )}
         <button type="button" className="button" onClick={() => setOpen(true)}>
@@ -175,8 +175,8 @@ function AddPasskey() {
         event.preventDefault();
         if (busy) return;
         const checked = checkPasskeyName(name);
-        if (!checked.ok) return setError(t('A name has 1 to {max} characters, and no invisible ones.', { max: PASSKEY_NAME_MAX }));
-        if (!asked.ready(password)) return setError(asked.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password: adding a passkey asks for it every time.'));
+        if (!checked.ok) return setError(t('A name has 1 to {max} characters and no invisible ones.', { max: PASSKEY_NAME_MAX }));
+        if (!asked.ready(password)) return setError(asked.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password first.'));
         setBusy(true);
         setError(null);
         void (async () => {

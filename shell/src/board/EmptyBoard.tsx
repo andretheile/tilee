@@ -44,9 +44,7 @@ export function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onConnect
           ),
         })}
       </p>
-    ) : (
-      <p className="empty-text">{t('Or tell the builder what you’d like to see.')}</p>
-    );
+    ) : null;
     return (
       <div className="empty">
         <p className="empty-title">{t('Nothing here yet.')}</p>

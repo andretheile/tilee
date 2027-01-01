@@ -140,7 +140,7 @@ test('a page is shown note by note: the window says what goes along, the other i
   const { page } = jonas;
   await openMemory(page);
   await goTo(page, 'Christmas in Lindau');
-  await expect(readers(page)).toContainText('Only you see this page.');
+  await expect(readers(page)).toContainText('Only you can see this page.');
   await expect(page.getByTestId('note-reader')).toHaveCount(0);
 
   await readers(page).getByRole('button', { name: 'Show this page…' }).click();
@@ -153,7 +153,7 @@ test('a page is shown note by note: the window says what goes along, the other i
   // What somebody else wrote and what is about health is not ticked, and says why.
   await expect(ticks).toHaveCount(4);
   expect(await ticks.evaluateAll((all: HTMLInputElement[]) => all.map((one) => one.checked))).toEqual([true, true, false, false]);
-  await expect(windowOf(page).locator('.show-ticks li').nth(2)).toContainText('From a mail. Somebody else wrote this.');
+  await expect(windowOf(page).locator('.show-ticks li').nth(2)).toContainText('From a mail. Someone else wrote this.');
   await expect(windowOf(page).locator('.show-ticks li').nth(3)).toContainText('This seems to be about health.');
   await ticks.nth(1).uncheck();
   await expect(windowOf(page).getByTestId('show-preview')).toContainText('Three days by the lake.');
@@ -161,7 +161,7 @@ test('a page is shown note by note: the window says what goes along, the other i
   // The words of its link are read before the press, with when she gets them.
   await expect(windowOf(page).locator('.show-ticks li').first()).toContainText('With a link to “The way there”: how we get there.');
   await expect(windowOf(page).getByTestId('looked-at').locator('.knows-link')).toHaveText(['The way therehow we get there']);
-  await expect(windowOf(page)).toContainText('A link and its words are there for Ann Example as soon as they see the page it leads to as well.');
+  await expect(windowOf(page)).toContainText('Ann Example only sees the link once you show the linked page too.');
   await shot(page, 'share-window-light');
   await windowOf(page).getByRole('button', { name: 'Show Ann Example' }).click();
   await expect(windowOf(page)).toHaveCount(0);
@@ -179,7 +179,7 @@ test('a page is shown note by note: the window says what goes along, the other i
   await shot(ann.page, 'share-bell-light');
   await asked.getByRole('button', { name: 'Look' }).click();
   const shown = ann.page.getByTestId('notes-of');
-  await expect(shown).toHaveAccessibleName('Notes of Jonas Example');
+  await expect(shown).toHaveAccessibleName('Notes from Jonas Example');
   await expect(looked(ann.page)).toHaveCount(1);
   await expect(looked(ann.page)).toContainText('The train leaves at nine on the 24th.');
   // The link leads to a page she does not see: nothing is there, and nothing says that something is missing.
@@ -214,7 +214,7 @@ test('one press shows a note more, or stops it; a correction reaches the other a
   await expect(looked(ann.page)).toHaveCount(2);
 
   await note(page, 'The train leaves').getByRole('button', { name: /^Change/ }).click();
-  await expect(note(page, '').locator('.knows-edit').first()).toContainText('Ann Example sees this note, and gets your new words as soon as you save.');
+  await expect(note(page, '').locator('.knows-edit').first()).toContainText('Ann Example sees this note, including your change.');
   await page.getByRole('textbox', { name: 'Change this note' }).fill('The train leaves at ten on the 24th.');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(looked(ann.page).filter({ hasText: 'The train leaves at ten on the 24th.' })).toHaveCount(1);
@@ -225,8 +225,8 @@ test('one press shows a note more, or stops it; a correction reaches the other a
   await expect(looked(ann.page)).toHaveCount(1);
   // Deleted, the last one takes the page along: it is gone from her window as she looks at it.
   await note(page, 'The train leaves').getByRole('button', { name: /^Delete/ }).click();
-  await expect(readers(page)).toContainText('Only you see this page.');
-  await expect(ann.page.getByTestId('notes-of')).toContainText('Nothing is shown to you here now.');
+  await expect(readers(page)).toContainText('Only you can see this page.');
+  await expect(ann.page.getByTestId('notes-of')).toContainText('There’s nothing to see here right now.');
   await expect(ann.page.getByTestId('notes-shown-me')).toHaveCount(0);
 });
 
@@ -242,7 +242,7 @@ test('what an assistant changes waits: the other sees the older words until the 
   // It is among what there is to check, and leads to the page.
   await opened(page).getByTestId('memory-check').click();
   const row = page.getByTestId('to-check').locator('[data-why="older"]');
-  await expect(row).toContainText('“The surprise” is another one now, and somebody you show it to still sees the older words.');
+  await expect(row).toContainText('“The surprise” has changed. Someone still sees the old version.');
   await row.getByRole('button', { name: 'Look at it' }).click();
   await expect(centre(page)).toHaveAccessibleName('The surprise, Plan');
   const older = page.getByTestId('older-words');
@@ -256,12 +256,12 @@ test('what an assistant changes waits: the other sees the older words until the 
   await hers.getByRole('button', { name: /Christmas in Lindau/ }).click();
   await expect(looked(ann.page)).toHaveText([/room on the ground floor/, /leaves at nine/]);
 
-  await note(page, 'leaves at seven').getByRole('button', { name: 'Show Ann Example the new words' }).click();
+  await note(page, 'leaves at seven').getByRole('button', { name: 'Show Ann Example the new text' }).click();
   await expect(older).toHaveCount(1);
   await expect(looked(ann.page)).toHaveText([/room on the ground floor/, /leaves at seven/]);
   // The one yes was to that note: the title waits for its own.
   await expect(hers).toContainText('Christmas in Lindau');
-  await readers(page).getByRole('button', { name: 'Show Ann Example the new words' }).click();
+  await readers(page).getByRole('button', { name: 'Show Ann Example the new text' }).click();
   await expect(older).toHaveCount(0);
   await expect(hers).toContainText('The surprise');
   // What is left there is the question about the mail.
@@ -284,12 +284,12 @@ test('in the picture somebody else’s pages stand in a field of their own, link
   await expect(opened(page)).not.toContainText('secret');
   await looks(server, ann, jonas.handle);
   await expect(theirs(page)).toHaveCount(4);
-  await expect(picture(page).locator('.memory-theirs')).toHaveText(['Notes of Jonas Example']);
+  await expect(picture(page).locator('.memory-theirs')).toHaveText(['Notes from Jonas Example']);
   await expect(centre(page)).toHaveAccessibleName('Lindau, Place');
   // Two lines are hers, each to the page that has the note, and one says what depends on what.
   const lists = opened(page).locator('.memory-links');
   await expect(lists).toHaveCount(2);
-  await expect(lists.nth(1)).toContainText('Linked with notes of Jonas Example');
+  await expect(lists.nth(1)).toContainText('Linked to notes from Jonas Example');
   await expect(lists.nth(1).locator('.knows-entry')).toHaveText([/Christmas in Lindau, Plan\s*his plan\s*“Lindau” depends on this/, /Guest house, Place\s*where we sleep/]);
   await expect(picture(page).locator('.memory-far:not(.memory-side)')).toHaveCount(2);
   await expect(opened(page)).not.toContainText('secret');
@@ -309,13 +309,13 @@ test('in the picture somebody else’s pages stand in a field of their own, link
   const side = page.getByTestId('their-page');
   await expect(side).toContainText('Likes to be called before noon.');
   await expect(side.getByRole('button', { name: /^(Change|Delete)/ })).toHaveCount(0);
-  await expect(side).toContainText('Only to look. Jonas Example decides what stands here.');
+  await expect(side).toContainText('Jonas Example decides what you see here.');
   await shot(page, 'share-theirs-light');
-  await side.getByRole('button', { name: 'The same as a page of mine…' }).click();
+  await side.getByRole('button', { name: 'The same as one of my pages…' }).click();
   await side.getByRole('combobox').selectOption({ label: 'Grandma Ruth' });
   await side.getByRole('button', { name: 'Link them' }).click();
-  await expect(side.locator('.memory-links').nth(1)).toHaveText(/Linked with your notes\s*GGrandma Ruth, Person\s*the same/);
-  expect(ann.runner.notes.files.get('memory/board/ruth.md')).toContain(`This is the same as a page that @${jonas.handle} shows me. [[@${jonas.handle}/p-ruth77|the same]]`);
+  await expect(side.locator('.memory-links').nth(1)).toHaveText(/Linked to your notes\s*GGrandma Ruth, Person\s*the same/);
+  expect(ann.runner.notes.files.get('memory/board/ruth.md')).toContain(`This is the same as a page from @${jonas.handle}. [[@${jonas.handle}/p-ruth77|the same]]`);
   // Only she sees that line: nothing of it reaches Jonas.
   expect(JSON.stringify((await api(jonas.page, server.url, 'GET', '/api/shown-notes')).body)).toBe('{"offers":[],"from":[],"never":[]}');
   await side.getByRole('button', { name: /Grandma Ruth/ }).click();
@@ -354,8 +354,8 @@ test('without a workspace: the question, the pages and the way to want none are 
   await mine.getByRole('button', { name: 'Stop showing Ben Example: Guest house' }).click();
   await expect(shown.getByRole('button', { name: /Guest house/ })).toHaveCount(0);
 
-  await shown.getByRole('button', { name: 'No longer show me notes of Jonas Example' }).click();
-  await page.getByTestId('no-notes').getByRole('button', { name: 'None from Jonas Example, also later' }).click();
+  await shown.getByRole('button', { name: 'Stop showing me notes from Jonas Example' }).click();
+  await page.getByTestId('no-notes').getByRole('button', { name: 'None from Jonas Example, not even later' }).click();
   await expect(shown.locator('[data-never]')).toContainText('Jonas Example');
   await expect(mine).toHaveCount(0);
   await openMemoryAgain(jonas.page);
@@ -364,7 +364,7 @@ test('without a workspace: the question, the pages and the way to want none are 
   await windowOf(jonas.page).getByRole('textbox', { name: 'Name or handle' }).fill(`@${handle}`);
   await windowOf(jonas.page).getByRole('button', { name: 'Next' }).click();
   await windowOf(jonas.page).getByRole('button', { name: `Show @${handle}` }).click();
-  await expect(windowOf(jonas.page).getByRole('alert')).toHaveText('This person doesn’t want to be shown notes by you.');
+  await expect(windowOf(jonas.page).getByRole('alert')).toHaveText('This person doesn’t want notes from you.');
   await shown.getByRole('button', { name: 'Allow Jonas Example again' }).click();
   await expect(shown).toHaveCount(0);
   await windowOf(jonas.page).getByRole('button', { name: `Show @${handle}` }).click();

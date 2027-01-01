@@ -201,7 +201,7 @@ export const page = {
   // Wishes for a change of a tile, in the bell.
   'Give the others the new version of {tile}?': 'Den anderen die neue Version von {tile} geben?',
   'Only you have it so far.': 'Bisher hast nur du sie.',
-  '{tile} now has what you wished for: {text}': 'Dein Wunsch ist jetzt in {tile}: {text}',
+  'Your request is now in {tile}: {text}': 'Dein Wunsch ist jetzt in {tile}: {text}',
   // --- Der einfache Chat (/chat): die Anmeldung ---
   'to your chat': 'bei deinem Chat',
 } as const satisfies Record<string, string>;

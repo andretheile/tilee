@@ -43,7 +43,7 @@ test('a tile is shared with somebody by their full address, and they see it; an 
   const field = dialog.getByRole('textbox', { name: 'Name or handle' });
   await field.fill(`${theo.handle}@elsewhere.example`);
   await field.press('Enter');
-  await expect(dialog.getByRole('alert')).toHaveText('That address is on another server. Here you can only name people who have an account on this one.');
+  await expect(dialog.getByRole('alert')).toHaveText('This address belongs to another server. Only people from this one work here.');
   await expect(dialog.locator('.share-person-row')).toHaveCount(0);
 
   await field.fill(`${theo.handle}@${nameOf(server.url)}`);

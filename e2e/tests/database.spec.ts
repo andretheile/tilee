@@ -567,7 +567,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
 
   // Put away: gone, also once the page has loaded again, and on a device that opens the board afterwards.
   panel = await openNotices(page);
-  await failed.getByRole('button', { name: 'Put the result of Sync the last month away' }).click();
+  await failed.getByRole('button', { name: 'Clear the result of Sync the last month' }).click();
   await expect(failed).toHaveCount(0);
   await expect(otherFailed).toHaveCount(0, { timeout: 10_000 });
   await page.reload();

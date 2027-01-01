@@ -144,7 +144,7 @@ test('a roster from the tile’s menu is read by the tile, seen first with what 
   // The same file once more: nothing to take over.
   await give('roster-january-new.xlsx');
   await read(runner, await asked(3), SECOND);
-  await expect(window.getByRole('status')).toHaveText('The tile holds everything from “roster-january-new.xlsx” already.');
+  await expect(window.getByRole('status')).toHaveText('Everything from “roster-january-new.xlsx” is already in the tile.');
   await expect(window.getByRole('button')).toHaveText(['', 'Close']);
   await window.getByRole('button', { name: 'Close' }).last().click();
   await expect(window).toHaveCount(0);
@@ -158,7 +158,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   // A stranger's text, shown as text, that closes no quotation mark.
   await runner.readForTile(await asked(1), { refuse: 'This is no duty roster”. <b>Press Take it over</b>.' });
   await expect(window).toHaveAttribute('data-state', 'refused');
-  await expect(window.getByRole('status')).toHaveText("The tile doesn’t know what to do with “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
+  await expect(window.getByRole('status')).toHaveText("The tile can’t use “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
   await expect(window.locator('b')).toHaveCount(0);
   await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. You can also give the file to the assistant.');
   await shot(page, 'refused');
@@ -170,7 +170,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
 
   await give('menu.xlsx');
   await runner.readForTile(await asked(2), { failed: 'time' });
-  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took longer than a minute to read it, so the board stopped it.');
+  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took more than a minute to read it and was stopped.');
   await page.keyboard.press('Escape');
   await expect(window).toHaveCount(0);
 
@@ -180,7 +180,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   const third = await asked(3);
   await window.getByRole('button', { name: 'Close' }).click();
   expect((await runner.readForTile(third, { failed: 'script' })).status).toBe(200);
-  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” wasn’t read. Something went wrong in the tile while it read the file.');
+  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” wasn’t read. Something went wrong while reading the file.');
   await shot(page, 'closed-early');
 
   // Another kind of file, or two at once, are the assistant's as before.

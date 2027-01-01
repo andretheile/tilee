@@ -796,7 +796,7 @@ test('another account\'s widget shows nothing over it, says "Press to use" under
   const { alice, bob, tile } = await shared(world, NOTE);
   const page = bob.page;
   const inside = tile.frameLocator('iframe');
-  const cover = tile.getByRole('button', { name: /^Press to use: / });
+  const cover = tile.getByRole('button', { name: /^Press to use / });
   // Only looked at: nothing shows over it, and it is out of the pointer's and Tab's way.
   await page.mouse.move(5, 5);
   await expect(inside.locator('#v')).toHaveText('none');
@@ -837,8 +837,8 @@ test('another account\'s widget that takes the keyboard by itself is stopped; wi
 
   const { bob, tile } = await shared(world, NOTE, { touch: true, viewport: { width: 390, height: 844 } });
   const inside = tile.frameLocator('iframe');
-  await tile.getByRole('button', { name: /^Press to use: / }).tap();
-  await expect(tile.getByRole('button', { name: /^Press to use: / })).toHaveAttribute('aria-pressed', 'true');
+  await tile.getByRole('button', { name: /^Press to use / }).tap();
+  await expect(tile.getByRole('button', { name: /^Press to use / })).toHaveAttribute('aria-pressed', 'true');
   await inside.locator('#f').tap();
   await bob.page.keyboard.type('milk');
   await expect(inside.locator('#v')).toHaveText('typed:milk');
@@ -848,7 +848,7 @@ test('another account\'s widget that takes the keyboard by itself is stopped; wi
 test('on a phone: another account\'s widget that puts the focus into its field after the person left it loses the keyboard again and stays', async ({ world }) => {
   const { bob, alice, tile } = await shared(world, LATE_FOCUS, { touch: true, viewport: { width: 390, height: 844 } });
   const inside = tile.frameLocator('iframe');
-  await tile.getByRole('button', { name: /^Press to use: / }).tap();
+  await tile.getByRole('button', { name: /^Press to use / }).tap();
   await inside.locator('#b').tap();
   await bob.page.locator('section').filter({ hasText: `@${alice.handle}` }).getByRole('heading', { name: 'Alice' }).tap();
   await expect(tile.locator('iframe')).toHaveAttribute('inert', '');
@@ -902,7 +902,7 @@ test('on a page and a public link: a visitor not signed in uses another account\
     await expect(inside.locator('#v'), where).toHaveText('none');
     await expect(tile.locator('iframe'), where).toHaveAttribute('inert', '');
     await tile.hover();
-    const cover = tile.getByRole('button', { name: /^Press to use: / });
+    const cover = tile.getByRole('button', { name: /^Press to use / });
     await expect(cover.locator('span'), where).toHaveText('Press to use');
     await cover.click();
     await inside.locator('#f').click();

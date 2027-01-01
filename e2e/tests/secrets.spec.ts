@@ -51,7 +51,7 @@ test.describe('secrets', () => {
     const traffic = await recordTraffic(page);
     await page.goto('/');
     const dialog = await openSecrets(page);
-    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/This is encrypted on this page\. The server can’t read it/);
+    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/This is encrypted in your browser\. Even the server can’t read it/);
     const wanted = dialog.locator('[data-state="wanted"][data-name="WEATHER_API_KEY"]');
     await expect(wanted).toContainText('Needed by Weather');
     await expect(dialog.locator('[data-state="wanted"][data-name="STRAVA_CLIENT_ID"]')).toContainText('Needed by Strava');

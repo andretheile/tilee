@@ -106,7 +106,7 @@ export function NotePage({ set, path, beside, onOpen, onDone, onChat, onAsked, o
       )}
       {orphan !== null && (
         <div className="dialog-notice" role="note">
-          <p>{t('This is what you wrote:')}</p>
+          <p>{t('You wrote:')}</p>
           <p className="knows-text">{orphan}</p>
         </div>
       )}
@@ -125,7 +125,6 @@ export function NotePage({ set, path, beside, onOpen, onDone, onChat, onAsked, o
       ) : (
         <>
           <NotesOnPage it={it} parts={page.parts} path={path} readers={readers} others={others} beside={beside !== undefined} onOpen={onOpen} onChat={onChat} onTile={onTile} />
-          {(own?.readers?.length ?? 0) > 0 && <p className="field-hint">{t('Whatever your assistant adds here stays yours until you show it.')}</p>}
           {beside?.links}
           {!beside && page.from.length > 0 && <LeadsHere from={page.from} onOpen={onOpen} />}
           <div className="knows-page-foot">
@@ -239,7 +238,7 @@ function NotesOnPage({ it, parts, path, readers, others, beside, onOpen, onChat,
             </li>
           ),
         )}
-        {parts.length === 0 && <li className="field-hint">{t('Nothing stands here yet.')}</li>}
+        {parts.length === 0 && <li className="field-hint">{t('Nothing here yet.')}</li>}
       </ul>
       {looking && <NotesOfDialog owner={looking.owner} page={looking.page} onClose={() => setLooking(null)} />}
     </>

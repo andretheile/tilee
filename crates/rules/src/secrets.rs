@@ -29,7 +29,7 @@ checked_text! {
 /// Why a name is no secret's, in the hub's words; the runner has its own for its readers.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NoSecretName {
-    #[error("The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.")]
+    #[error("2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.")]
     Form,
     #[error("The name of a key may not start with {0}: such a name could change how the server's tools run.")]
     Prefix(&'static str),

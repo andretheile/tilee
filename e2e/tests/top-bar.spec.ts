@@ -388,7 +388,7 @@ test('"Shared with me" is in the menu of the +; a tile shared newly is New in No
   const panel = await openNotices(page);
   const share = noticeOf(panel, 'share');
   await expect(share).toHaveAttribute('data-unread', '', { timeout: 10_000 });
-  await expect(share.locator('.notice-title')).toHaveText(/^Unread: Theo Example shares “.+” with you$/);
+  await expect(share.locator('.notice-title')).toHaveText(/^Unread: Theo Example is sharing “.+” with you$/);
   await expect(share.locator('xpath=ancestor::section')).toHaveAttribute('data-group', 'new');
   // A moment in view, then "Show": the entry is read, and Shared with me shows the tile.
   await page.waitForTimeout(1500);
@@ -639,7 +639,7 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. Look in the notifications.' })).toBeVisible();
+  await expect(tile.getByRole('img', { name: 'Something’s wrong with Weather. Check your notifications.' })).toBeVisible();
   await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather couldn’t refresh', { timeout: 10_000 });
 });
 

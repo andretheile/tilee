@@ -134,8 +134,8 @@ function TermsMissing({ terms }: { terms: NonNullable<AdminAccounts['terms']> })
       <h3 className="settings-heading">{t('Terms of use')}</h3>
       <p className="field-hint" data-testid="terms-missing-text">
         {terms.count === 0
-          ? t('Everyone has accepted the current terms of use.')
-          : t('{n} person hasn’t accepted the current terms of use.|{n} people haven’t accepted the current terms of use.', { n: terms.count })}
+          ? t('Everyone has accepted the terms of use.')
+          : t('{n} person hasn’t accepted the terms of use yet.|{n} people haven’t accepted the terms of use yet.', { n: terms.count })}
       </p>
       {terms.people.length > 0 && (
         <ul className="terms-missing-list">

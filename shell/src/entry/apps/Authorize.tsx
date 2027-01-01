@@ -32,7 +32,7 @@ function problemText(view: Extract<AuthorizationView, { ok: false }>): string {
     case 'too_many':
       return errorText('too_many_apps', '') ?? view.message;
     case 'request':
-      return t('This server can’t answer the app’s request. Go back to the app and start again there.');
+      return t('This server can’t answer the request. Start again in the app.');
     default:
       return errorText(view.problem, '') ?? view.message;
   }
@@ -66,7 +66,7 @@ export function AuthorizePage() {
 
   if (shown.kind === 'none') {
     return (
-      <AuthLayout title={t('Apps with access')} lead={t('No app is asking for access to your board right now. Start again in the app.')}>
+      <AuthLayout title={t('Apps with access')} lead={t('No app is asking for access right now. Start again in the app.')}>
         <BoardButton onClick={notNow} />
       </AuthLayout>
     );

@@ -60,7 +60,7 @@ export const sharingNotices: WordsOf<Kind> = {
     action: { label: t('Look at it'), run: () => showTile(board, tile.widget) },
   }),
   'wish-in': ({ wish, tile }, { board }) => ({
-    title: t('{tile} now has what you wished for: {text}', { tile: tileTitle(board, tile), text: wish.text }),
+    title: t('Your request is now in {tile}: {text}', { tile: tileTitle(board, tile), text: wish.text }),
     sentence: null,
     action: {
       label: t('Show'),

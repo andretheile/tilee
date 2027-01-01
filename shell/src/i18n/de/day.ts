@@ -16,17 +16,17 @@ export const day = {
   'Done: {text}': 'Erledigt: {text}',
   Tomorrow: 'Morgen',
   'Tomorrow: {text}': 'Morgen: {text}',
-  'Hides this line until tomorrow. The tile stays as it is.': 'Blendet diese Zeile bis morgen aus. In der Kachel ändert sich nichts.',
-  'Back tomorrow. The tile stays as it is.': 'Morgen wieder da. In der Kachel ändert sich nichts.',
+  'Hide until tomorrow. The tile doesn’t change.': 'Bis morgen ausblenden. Die Kachel ändert sich nicht.',
+  'Back tomorrow.': 'Morgen wieder da.',
   'More for this line of {title}': 'Mehr zu dieser Zeile von {title}',
   'From the assistant': 'Vom Assistenten',
-  "Hide the assistant's note": 'Notiz des Assistenten ausblenden',
+  'Hide the assistant’s note': 'Notiz des Assistenten ausblenden',
   'Open {title}: {reason}': '{title} öffnen: {reason}',
   // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
   '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
-  '{routine} arranges your board, but it is switched off and doesn’t run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
-  '{routine} no longer arranges your board, but it still sends its message. To remove it, delete it below.':
-    '{routine} ordnet dein Board nicht mehr an. Die Routine bleibt und schickt weiter ihre Nachricht; entfernen kannst du sie hier darunter.',
+  '{routine} arranges your board, but it’s switched off.': '{routine} ordnet dein Board an, ist aber ausgeschaltet.',
+  '{routine} no longer arranges your board. You can delete it below.':
+    '{routine} ordnet dein Board nicht mehr an. Löschen kannst du sie hier darunter.',
   'Which routine': 'Welche Routine',
   'A new routine “{title}”': 'Eine neue Routine „{title}“',
   'Let {title} arrange too': '{title} auch anordnen lassen',
@@ -34,82 +34,84 @@ export const day = {
   'Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.':
     'Schreib mir eine kurze Nachricht zum heutigen Tag: was in meinem Kalender steht, was in Heute steht und was fällig ist. Fass dich kurz.',
   'The morning message': 'Die Nachricht am Morgen',
-  'It comes in the assistant’s conversation, and also:': 'Sie kommt in die Unterhaltung des Assistenten und außerdem:',
-  'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.':
-    'Sie kommt in die Unterhaltung des Assistenten. Um sie auch über Telegram oder per Mail zu bekommen, verbinde eins unter {place}.',
+  'In the chat with the assistant, and also:': 'Im Chat mit dem Assistenten und außerdem:',
+  'In the chat with the assistant. You can set up Telegram and mail in {place}.':
+    'Im Chat mit dem Assistenten. Telegram und Mail richtest du unter {place} ein.',
   'Switch on': 'Einschalten',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   Followed: 'Befolgt',
   Off: 'Aus',
   'Switching on…': 'Wird eingeschaltet …',
-  'They are being switched on.': 'Sie werden eingeschaltet.',
-  'Your assistant follows these instructions when it works with this tile.': 'Dein Assistent befolgt diese Anweisungen, wenn er mit dieser Kachel arbeitet.',
-  'Off. They are being removed from your assistant, which starts after that.':
-    'Aus. Sie werden deinem Assistenten gerade weggenommen, erst danach fängt er an.',
-  'Off. They are removed from your assistant as soon as your AI is back. It starts after that.':
-    'Aus. Sie werden deinem Assistenten weggenommen, sobald deine KI zurück ist. Erst danach fängt er an.',
-  'Off since {time}. Your assistant doesn’t read them. The text stays here, so you can switch them on again.':
-    'Aus seit {time}. Dein Assistent liest sie nicht; der Text bleibt hier, damit du sie wieder einschalten kannst.',
-  'Your AI is offline. You can switch them on again once it is back.':
-    'Deine KI ist offline. Du kannst sie wieder einschalten, sobald sie wieder da ist.',
+  'Switching on.': 'Wird eingeschaltet.',
+  'Your assistant follows this when it works with this tile.': 'Dein Assistent befolgt das, wenn er mit dieser Kachel arbeitet.',
+  'Off. Your assistant is forgetting them and continues after that.': 'Aus. Dein Assistent vergisst sie gerade und macht dann weiter.',
+  'Off. Your assistant forgets them once your AI is back.': 'Aus. Dein Assistent vergisst sie, sobald deine KI wieder da ist.',
+  'Off since {time}. Your assistant doesn’t read them.': 'Aus seit {time}. Dein Assistent liest sie nicht.',
   'The assistant follows the instructions for “{title}”': 'Der Assistent befolgt die Anweisungen für „{title}“',
-  'Your builder rewrote these instructions while they were off. They stay off. This is the new text.':
-    'Dein Builder hat diese Anweisungen neu geschrieben, während sie aus waren. Sie bleiben aus; das ist der neue Text.',
+  'Your builder rewrote these instructions. They stay off.': 'Dein Builder hat diese Anweisungen neu geschrieben. Sie bleiben aus.',
   'The instructions for “{title}”': 'Die Anweisungen für „{title}“',
-  'What your assistant follows when it works with “{title}”. Your builder writes them with the tile.': 'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Dein Builder schreibt sie mit der Kachel.',
-  'None of your tiles has instructions for the assistant yet. Your builder writes them when a tile needs them.':
-    'Noch keine deiner Kacheln hat Anweisungen für den Assistenten. Dein Builder schreibt sie, wenn eine Kachel welche braucht.',
+  'What your assistant follows for “{title}”. Your builder wrote it.':
+    'Was dein Assistent bei „{title}“ befolgt. Geschrieben hat es dein Builder.',
+  'None of your tiles has instructions. Your builder writes them when needed.':
+    'Keine deiner Kacheln hat Anweisungen. Dein Builder schreibt sie bei Bedarf.',
   'written again': 'neu geschrieben',
   'Read the instructions for “{title}”': 'Die Anweisungen für „{title}“ lesen',
   'Changed the assistant’s instructions for “{title}”.': 'Die Anweisungen des Assistenten für „{title}“ geändert.',
   'Read them': 'Lesen',
   // --- Settings: Notifications (Channels) --------------------------
-  'This server can’t reach you outside the board yet. Its administrator can set up a Telegram bot or mail.': 'Dieser Server kann dich außerhalb des Boards noch nicht erreichen: seine Administration kann einen Telegram-Bot oder Mail einrichten.',
+  'This server can’t reach you outside the board yet. Your administrator can set up Telegram or mail.':
+    'Dieser Server kann dich außerhalb des Boards noch nicht erreichen. Dein Admin kann Telegram oder Mail einrichten.',
   'Questions from people I share tiles with': 'Fragen von Leuten, mit denen ich Kacheln teile',
-  'With a button for each answer. The person who asks sees what you press.': 'Mit einem Knopf für jede Antwort. Wer fragt, sieht, was du drückst.',
-  'Press it to open the tile, where you can answer.': 'Ein Druck darauf öffnet die Kachel, dort antwortest du.',
-  'Also when the assistant wants to tell me something': 'Auch wenn der Assistent mir etwas mitteilen will',
-  'Such as a cancelled train or a reminder you asked for. It is on the board too.': 'Etwa ein ausgefallener Zug oder eine Erinnerung, um die du gebeten hast. Es steht auch auf dem Board.',
-  'the bot of this server': 'den Bot dieses Servers',
+  'With a button for each answer. The person who asks sees your answer.':
+    'Mit einem Knopf für jede Antwort. Wer fragt, sieht deine Antwort.',
+  'Press it to open the tile. You can answer there.': 'Ein Druck öffnet die Kachel. Dort antwortest du.',
+  'Also when the assistant wants to tell me something': 'Auch wenn der Assistent mir etwas sagen will',
+  'Such as a cancelled train or a reminder. It’s on the board too.':
+    'Etwa ein ausgefallener Zug oder eine Erinnerung. Es steht auch auf dem Board.',
+  'this server’s bot': 'den Bot dieses Servers',
   'Telegram': 'Telegram',
-  'What you and your assistant write there passes through Telegram’s servers. The board only sends the answers to what you write there, the results of routines you choose, questions from people you share tiles with, and what the assistant tells you if you allow it. It sends at most {max} messages a day. Unpair here to switch it off.': 'Was du und dein Assistent dort schreibt, läuft über die Server von Telegram. Das Board schickt dorthin nur die Antworten auf das, was du dort schreibst, die Ergebnisse der Routinen, die du auswählst, Fragen von Leuten, mit denen du Kacheln teilst, und was der Assistent dir mitteilt, wenn du es erlaubst; höchstens {max} Nachrichten am Tag. Ausschalten kannst du es hier mit „Verbindung trennen“.',
+  'Messages pass through Telegram’s servers, at most {max} a day. They contain answers, routines you choose, questions about shared tiles and hints you allow.':
+    'Die Nachrichten laufen über die Server von Telegram, höchstens {max} am Tag. Geschickt werden Antworten, gewählte Routinen, Fragen zu geteilten Kacheln und erlaubte Hinweise.',
   'Unpair Telegram?': 'Telegram trennen?',
   'Paired with {bot}': 'Verbunden mit {bot}',
-  'What you write to {bot} there goes to your assistant.': 'Was du dort {bot} schreibst, geht an deinen Assistenten.',
+  'Your assistant gets what you write to {bot}.': 'Was du {bot} schreibst, bekommt dein Assistent.',
   '{n} of {max} messages today': '{n} von {max} Nachrichten heute',
-  'Unpair? The board forgets the chat and sends nothing there any more. Messages already in Telegram stay there.': 'Trennen? Das Board vergisst den Chat und schickt nichts mehr dorthin. Was geschrieben wurde, bleibt in Telegram.',
+  'Unpair? The board stops sending messages there. Earlier ones stay in Telegram.':
+    'Trennen? Das Board schickt dann nichts mehr dorthin. Bisherige Nachrichten bleiben in Telegram.',
   'Unpair': 'Verbindung trennen',
-  'Send this code to {bot} in Telegram within 10 minutes:': 'Schick diesen Code innerhalb von 10 Minuten in Telegram an {bot}:',
-  'Open the chat in Telegram': 'Den Chat in Telegram öffnen',
+  'Send this code to {bot} in Telegram within 10 minutes:': 'Schick {bot} innerhalb von 10 Minuten diesen Code in Telegram:',
+  'Open chat in Telegram': 'Chat in Telegram öffnen',
   'New code': 'Neuer Code',
   'Pair with Telegram': 'Mit Telegram verbinden',
   'Mail': 'Mail',
-  'What the board sends you by mail passes through your mail provider. It sends only the results of routines you choose and what the assistant tells you if you allow it; nothing you write by mail reaches the board. Switch it off here.': 'Was das Board dir per Mail schickt, läuft über deinen Mail-Anbieter. Es schickt nur die Ergebnisse der Routinen, die du auswählst, und was der Assistent dir mitteilt, wenn du es erlaubst; nichts, was du per Mail schreibst, erreicht das Board. Ausschalten kannst du es hier.',
+  'Mail passes through your mail provider. It contains routines you choose and hints you allow. Replies don’t arrive.':
+    'Die Mails laufen über deinen Mail-Anbieter. Geschickt werden gewählte Routinen und erlaubte Hinweise. Antworten kommen nicht an.',
   'Mail to {address}': 'Mail an {address}',
-  'Confirm an e-mail address first, in {place}; then mail can be switched on here.': 'Bestätige zuerst eine E-Mail-Adresse, unter {place}; dann kannst du Mail hier einschalten.',
+  'Confirm your e-mail address in {place} first.': 'Bestätige zuerst deine E-Mail-Adresse unter {place}.',
   'My devices': 'Meine Geräte',
   'Notifications on this device': 'Mitteilungen auf diesem Gerät',
-  'A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The server sends there only the results of routines you choose, the lines of tiles you send to your phone, what waits for you and questions from people you share tiles with, unless you switch that off, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.':
-    'Eine Mitteilung zeigt den Namen der Kachel und die erste Zeile dessen, was gesagt wird, und läuft verschlüsselt über den Push-Dienst des Herstellers deines Telefons oder Browsers. Der Server schickt dorthin nur die Ergebnisse der Routinen, die du wählst, die Zeilen von Kacheln, die du an dein Telefon schickst, was auf dich wartet und Fragen von Leuten, mit denen du Kacheln teilst, solange du das nicht ausschaltest, und was der Assistent dir sagt, wenn du es erlaubst; höchstens {max} am Tag. Entferne hier ein Gerät, um es auszuschalten.',
+  'A notification shows the tile and its first line. It passes encrypted through the maker of your device or browser, at most {max} a day.':
+    'Eine Mitteilung zeigt die Kachel und ihre erste Zeile. Sie läuft verschlüsselt über den Hersteller deines Geräts oder Browsers, höchstens {max} am Tag.',
   'A browser': 'Ein Browser',
   'This device': 'Dieses Gerät',
   'Remove {device}': '{device} entfernen',
   'Turn on': 'Einschalten',
   'When I need to answer something': 'Wenn ich etwas beantworten muss',
-  'When something in the bell is still unanswered after two minutes, such as a routine to allow or a sign-in that ends soon.':
-    'Wenn etwas in der Glocke nach zwei Minuten noch offen ist, etwa eine Routine zum Erlauben oder eine Anmeldung, die bald endet.',
-  'You have notifications on {max} devices, which is the most. Remove one to add this one.':
-    'Schon {max} Geräte bekommen Mitteilungen, so viele wie möglich. Entferne eines, um dieses hinzuzufügen.',
-  'On an iPhone or iPad, add this page to your home screen first (Share, Add to Home Screen) and open it from there; then you can turn notifications on.':
-    'Auf einem iPhone oder iPad füge diese Seite zuerst zum Home-Bildschirm hinzu (Teilen, Zum Home-Bildschirm) und öffne sie von dort; dann kannst du Mitteilungen einschalten.',
+  'Sent when something in the bell is open for two minutes, such as a routine to allow.':
+    'Kommt, wenn etwas in der Glocke zwei Minuten offen ist, etwa eine Routine zum Erlauben.',
+  'You can’t add more than {max} devices. Remove one first.': 'Mehr als {max} Geräte gehen nicht. Entferne zuerst eines.',
+  'On iPhone and iPad, add this page to your home screen from the Share menu and open it from there.':
+    'Auf iPhone und iPad: Füge diese Seite über „Teilen“ zum Home-Bildschirm hinzu und öffne sie von dort.',
   'This browser can’t show notifications.': 'Dieser Browser kann keine Mitteilungen zeigen.',
-  'Notifications are blocked for this page in the browser’s settings. Allow them there, then try again.': 'Mitteilungen sind für diese Seite in den Einstellungen des Browsers gesperrt. Erlaube sie dort und versuch es dann noch einmal.',
-  'This browser couldn’t set up notifications. Try again later.': 'Dieser Browser konnte die Mitteilungen nicht einrichten. Versuch es später noch einmal.',
-  'Tells its result besides the board:': 'Teilt ihr Ergebnis außer auf dem Board mit:',
-  '{routine} asks to tell you its result outside the board': '{routine} möchte dir ihr Ergebnis außerhalb des Boards mitteilen',
-  '{routine} asks to send its result to you by {channels} too. What it writes then passes through that service.': '{routine} möchte dir ihr Ergebnis auch per {channels} schicken. Was sie schreibt, läuft dann über diesen Dienst.',
+  'Your browser blocks notifications for this page. Allow them in its settings, then try again.':
+    'Dein Browser blockiert Mitteilungen für diese Seite. Erlaube sie in seinen Einstellungen und versuch es noch einmal.',
+  'Setting it up didn’t work. Try again later.': 'Das Einrichten hat nicht geklappt. Versuch es später noch einmal.',
+  'Also sends its result to:': 'Schickt ihr Ergebnis auch an:',
+  '{routine} wants to send you its result outside the board too': '{routine} möchte dir ihr Ergebnis auch außerhalb des Boards schicken',
+  '{routine} wants to send you its result by {channels} too. The text then passes through that service.':
+    '{routine} möchte dir ihr Ergebnis auch per {channels} schicken. Der Text läuft dann über diesen Dienst.',
   // --- Routines: errors ----------------------------------------------------------------------------
-  'Today’s routine runs are used up. Routines wait for tomorrow.': 'Die Routine-Läufe für heute sind aufgebraucht. Routinen warten bis morgen.',
+  'All runs for today are used up. Routines continue tomorrow.': 'Für heute sind alle Läufe aufgebraucht. Morgen geht es weiter.',
   'Allow this routine first.': 'Erlaube diese Routine zuerst.',
   // --- Routines: schedules -------------------------------------------------------------------------
   'Every day at {time}': 'Jeden Tag um {time}',
@@ -120,8 +122,8 @@ export const day = {
   // --- Routines: a routine's last run --------------------------------------------------------------
   'Internet: {level}': 'Internet: {level}',
   'Internet: {given}, less than “{asked}”': 'Internet: {given}, weniger als „{asked}“',
-  'Given more internet than you chose: {given}, not “{asked}”. It was stopped at once.':
-    'Mehr Internet bekommen als gewählt: {given} statt „{asked}“. Der Lauf wurde sofort gestoppt.',
+  'This run had more internet than allowed: {given} instead of “{asked}”. It was stopped at once.':
+    'Der Lauf hatte mehr Internet als erlaubt: {given} statt „{asked}“. Er wurde sofort gestoppt.',
   '{reason} ({when})': '{reason} ({when})',
   Skipped: 'Übersprungen',
   'Running now': 'Läuft gerade',
@@ -129,7 +131,7 @@ export const day = {
   'Failed {when}: {message}': 'Fehlgeschlagen {when}: {message}',
   'Failed {when}': 'Fehlgeschlagen {when}',
   // --- Routines: a proposal and what changed -------------------------------------------------------
-  'only when there is something to say': 'nur, wenn es etwas zu sagen gibt',
+  'only when there’s something to say': 'nur, wenn es etwas zu sagen gibt',
   'every time': 'jedes Mal',
   'no tile': 'keine Kachel',
   'your level for routines': 'deine Stufe für Routinen',
@@ -138,8 +140,8 @@ export const day = {
   unknown: 'unbekannt',
   Answers: 'Antworten',
   'Keeps current': 'Hält aktuell',
-  'Change its internet with Edit.': 'Ändere sein Internet mit „Bearbeiten“.',
-  'It follows your level for routines, in {place}.': 'Sie folgt deiner Stufe für Routinen, unter {place}.',
+  'You can change its internet under “Edit”.': 'Das Internet änderst du unter „Bearbeiten“.',
+  'It uses your level for routines in {place}.': 'Es gilt deine Stufe für Routinen unter {place}.',
   '{schedule}, quiet': '{schedule}, still',
   '{schedule}, answers every time': '{schedule}, antwortet jedes Mal',
   '{schedule} (switched off), quiet': '{schedule} (ausgeschaltet), still',
@@ -147,47 +149,46 @@ export const day = {
   'You allowed the routine {title}: {schedule}.': 'Du hast die Routine {title} erlaubt: {schedule}.',
   'You allowed the routine {title}: {schedule}, switched off for now.': 'Du hast die Routine {title} erlaubt: {schedule}, vorerst ausgeschaltet.',
   'Routine “{title}”: needs your answer': 'Routine „{title}“: braucht deine Antwort',
-  'This run changed the routine {title} after you allowed it.': 'Dieser Lauf hat die Routine {title} geändert, nachdem du sie erlaubt hattest.',
-  'Your AI changed this routine after you allowed it.': 'Deine KI hat diese Routine geändert, nachdem du sie erlaubt hattest.',
-  'This run proposed the routine {title}, or changed it.': 'Dieser Lauf hat die Routine {title} vorgeschlagen oder geändert.',
-  'Your AI proposed this routine, or changed it.': 'Deine KI hat diese Routine vorgeschlagen oder geändert.',
-  'Your AI may have made this routine, or it was made before routines needed your consent.':
-    'Vielleicht hat deine KI diese Routine angelegt, oder sie stammt aus der Zeit, bevor Routinen deine Zustimmung brauchten.',
+  'This run changed the routine {title} after you had allowed it.': 'Dieser Lauf hat die Routine {title} nach deiner Erlaubnis geändert.',
+  'Your AI changed this routine after you had allowed it.': 'Deine KI hat diese Routine nach deiner Erlaubnis geändert.',
+  'This run suggested or changed the routine {title}.': 'Dieser Lauf hat die Routine {title} vorgeschlagen oder geändert.',
+  'Your AI suggested or changed this routine.': 'Deine KI hat diese Routine vorgeschlagen oder geändert.',
+  'You’ve never allowed this routine. Your AI may have created it.':
+    'Diese Routine hast du noch nie erlaubt. Vielleicht hat deine KI sie angelegt.',
   'It won’t run until you allow it. It can read what your assistant reads, such as mail and web pages.':
-    'Sie läuft erst, wenn du sie erlaubst. Ihre Läufe können lesen, was dein Assistent liest, etwa Mails und Webseiten.',
-  'It won’t start the way it is now.': 'So, wie sie jetzt ist, startet sie nicht.',
+    'Sie läuft erst, wenn du sie erlaubst. Sie kann lesen, was dein Assistent liest, etwa Mails und Webseiten.',
+  'It can’t start like this.': 'So kann sie nicht starten.',
   'What changed': 'Was sich geändert hat',
   '{label}, before': '{label}, vorher',
   '{label}, now': '{label}, jetzt',
   'Asks to write': 'Möchte schreiben in',
-  '{widgets} (you answer that separately)': '{widgets} (das beantwortest du extra)',
+  '{widgets} (asked separately)': '{widgets} (fragt extra)',
   'What the assistant does now': 'Was der Assistent jetzt tut',
   // --- Routines: the panel -------------------------------------------------------------------------
-  '{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.':
-    '{agent} ist pausiert, bis du weitermachst: Fällige Routinen werden übersprungen. Weiter geht es unter {place}.',
-  '{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.':
-    '{agent} ist bis {until} pausiert: Fällige Routinen werden übersprungen. Weiter geht es unter {place}.',
+  '{agent} is paused, so routines are skipped. Resume it in {place}.':
+    '{agent} ist pausiert, Routinen fallen aus. Weiter geht es unter {place}.',
+  '{agent} is paused until {until}, so routines are skipped. Resume it in {place}.':
+    '{agent} ist bis {until} pausiert, Routinen fallen aus. Weiter geht es unter {place}.',
   'Arranges your board': 'Ordnet dein Board an',
-  'Its runs put your tiles in the order of what matters today': 'Ihre Läufe ordnen deine Kacheln danach, was heute zählt',
-  'It also puts your tiles in the order of what matters today. Only one routine can arrange your board, so this switches it off in the other one.':
-    'Sie ordnet auch deine Kacheln nach dem, was heute wichtig ist. Nur eine Routine kann dein Board ordnen, deshalb schaltest du es damit in der anderen aus.',
+  'Orders your tiles by what matters today': 'Ordnet deine Kacheln danach, was heute wichtig ist',
+  'Orders your tiles by what matters today. Only one routine can do this, so the other one stops.':
+    'Ordnet deine Kacheln danach, was heute wichtig ist. Das kann nur eine Routine, die andere hört damit auf.',
   'Goes through the notes': 'Sieht die Notizen durch',
-  'Its runs look through what your assistant noted, and change none of it': 'Ihre Läufe sehen durch, was dein Assistent sich notiert hat, und ändern nichts daran',
-  'It looks through your assistant’s notes for things that disagree, are over or appear twice. It changes nothing. You find the results under “To check”. Only one routine can do this, so this switches it off in the other one.':
-    'Sie sucht in den Notizen deines Assistenten nach Widersprüchen, Erledigtem und Doppeltem. Ändern tut sie nichts, du findest alles unter „Zu prüfen“. Nur eine Routine kann das, deshalb schaltest du es damit in der anderen aus.',
-  'The time you chose for {agent} is up: routines that come due are skipped until you sign in again.':
-    'Die Zeit, die du für {agent} gewählt hast, ist um: Fällige Routinen werden übersprungen, bis du dich wieder anmeldest.',
+  'Reads your assistant’s notes and changes nothing': 'Liest die Notizen deines Assistenten und ändert nichts',
+  'Looks for notes that disagree, are out of date or appear twice. You’ll find the results under “To check”. Only one routine can do this, so the other one stops.':
+    'Sucht in den Notizen nach Widersprüchen, Erledigtem und Doppeltem. Das Ergebnis steht unter „Zu prüfen“. Das kann nur eine Routine, die andere hört damit auf.',
+  'The time for {agent} is up. Routines are skipped until you sign in again.':
+    'Die Zeit für {agent} ist um. Routinen fallen aus, bis du dich wieder anmeldest.',
   'New routine': 'Neue Routine',
   'Edit “{title}”': '„{title}“ bearbeiten',
-  'The daily limit is reached: routines wait for tomorrow.': 'Das Tageslimit ist erreicht: Routinen warten bis morgen.',
-  'Your AI is offline: routines that come due now are skipped.':
-    'Deine KI ist offline: Routinen, die jetzt fällig werden, werden übersprungen.',
-  'Routines run with your own AI, which you don\'t have here yet.': 'Routinen laufen mit deiner eigenen KI, die du hier noch nicht hast.',
-  'The AI you chose was signed out, so {agent} took over the chat. Routines are skipped until you choose an AI for them.':
-    '{agent} hat den Chat von selbst übernommen, als die KI, die du gewählt hattest, abgemeldet war. Fällige Routinen werden übersprungen, bis du die KI für sie wählst.',
+  'The daily limit is reached. Routines continue tomorrow.': 'Das Tageslimit ist erreicht. Morgen geht es weiter.',
+  'Your AI is offline. Routines are skipped until it’s back.': 'Deine KI ist offline. Routinen fallen so lange aus.',
+  'Routines need an AI of your own. You don’t have one yet.': 'Routinen brauchen eine eigene KI. Du hast noch keine.',
+  'Your chat AI was signed out, so {agent} took over. Routines are skipped until you choose an AI for them.':
+    'Deine KI für den Chat war abgemeldet, {agent} hat übernommen. Routinen fallen aus, bis du für sie eine KI wählst.',
   'No routines yet': 'Noch keine Routinen',
-  'For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.':
-    'Zum Beispiel: Jeden Werktag um 07:00 in meinen Kalender und aufs Wetter schauen und das Wichtige unter „Heute“ stellen.',
+  'For example: check my calendar and the weather every weekday at 07:00.':
+    'Zum Beispiel: Schau jeden Werktag um 07:00 in meinen Kalender und aufs Wetter.',
   'Your routines': 'Deine Routinen',
   'Its own level of internet: {text}': 'Eigene Internet-Stufe: {text}',
   'No internet': 'Kein Internet',
@@ -195,55 +196,50 @@ export const day = {
   'next {when}': 'nächster Lauf {when}',
   'off#routine': 'aus',
   'Won’t start.': 'Startet nicht.',
-  'Keeps {widget} current': 'Hält {widget} aktuell',
-  'Its tile {widget} is gone, so it is off. Delete it, or switch it on again if the tile comes back.':
-    'Ihre Kachel {widget} ist weg, deshalb ist sie aus. Lösch sie, oder schalte sie wieder ein, wenn die Kachel zurückkommt.',
+  'Keeps {widget} up to date': 'Hält {widget} aktuell',
+  'Its tile {widget} is gone, so it’s off.': 'Ihre Kachel {widget} ist weg, deshalb ist sie aus.',
   'Delete it': 'Löschen',
-  'Delete “{title}”? This can’t be undone. To stop it for a while, switch it off.':
-    '„{title}“ löschen? Das lässt sich nicht rückgängig machen. Soll es nur ruhen, schalte es aus.',
-  'May write {widget} while it is shared.': 'Darf in {widget} schreiben, solange es geteilt ist.',
+  'Delete “{title}”? This can’t be undone.': '„{title}“ löschen? Das lässt sich nicht rückgängig machen.',
+  'May write to {widget}.': 'Darf in {widget} schreiben.',
   'Stop that': 'Nicht mehr erlauben',
-  '{routine} asks to write {widget}': '{routine} möchte in {widget} schreiben',
-  '{routine} asks to write into {widget}.': '{routine} möchte in {widget} schreiben.',
-  'It reads things like mail and web pages. Agree only if what it writes may be seen there.':
-    'Ihre Läufe lesen Dinge wie Mails und Webseiten: Stimm nur zu, wenn das, was sie schreibt, dort zu sehen sein darf.',
+  '{routine} wants to write to {widget}': '{routine} möchte in {widget} schreiben',
+  '{routine} wants to write to {widget}.': '{routine} möchte in {widget} schreiben.',
+  'It also reads mail and web pages. Everyone with this tile sees what it writes.':
+    'Sie liest auch Mails und Webseiten. Was sie schreibt, sehen alle mit dieser Kachel.',
   'On: runs on its schedule': 'An: läuft nach Zeitplan',
-  'Off: runs only when you run it now': 'Aus: läuft nur, wenn du sie jetzt startest',
+  'Off: only runs when you start it': 'Aus: läuft nur, wenn du sie startest',
   'Off until you allow it': 'Aus, bis du sie erlaubst',
   '{title} runs on its schedule': '{title} läuft nach Zeitplan',
   'Run {title} now': '{title} jetzt ausführen',
-  'Today’s runs are used up': 'Die Läufe für heute sind aufgebraucht',
+  'All runs for today are used up': 'Für heute sind alle Läufe aufgebraucht',
   'Run now': 'Jetzt ausführen',
   'Edit {title}': '{title} bearbeiten',
   Edit: 'Bearbeiten',
   // --- Routines: started by their widget -------------------------------------
-  'Choose the tile it keeps current first: only that tile can ask for it.': 'Wähle zuerst die Kachel, die sie aktuell hält: Nur diese Kachel kann sie anstoßen.',
+  'First choose the tile it keeps up to date.': 'Wähle zuerst die Kachel, die sie aktuell hält.',
   'On its schedule': 'Nach Zeitplan',
   'Run by you': 'Von dir gestartet',
-  'Asked for by its tile’s refresh script': 'Vom Aktualisierungsskript ihrer Kachel angestoßen',
-  'Asked for by a job of its tile': 'Von einem Job ihrer Kachel angestoßen',
+  'Started by its tile’s script': 'Vom Skript ihrer Kachel angestoßen',
+  'Started by a job of its tile': 'Von einem Job ihrer Kachel angestoßen',
   'Recent runs of {title}': 'Letzte Läufe von {title}',
-  'When its tile asks': 'Wenn ihre Kachel sie anstößt',
-  'Runs then too': 'Läuft dann auch',
-  'Asks to run then too (you answer that separately)': 'Möchte dann auch laufen (das beantwortest du extra)',
-  'Also runs when its tile asks': 'Läuft auch, wenn ihre Kachel sie anstößt',
-  '{widget} asks to start {routine}': '{widget} möchte {routine} starten',
-  'The refresh script or a job of {widget} asks to start {routine} when it notices something, such as a new entry.':
-    'Das Aktualisierungsskript oder ein Job von {widget} möchte {routine} starten, wenn es etwas bemerkt, etwa einen neuen Eintrag.',
-  'Each such run uses your AI like any routine run: at most {max} a day, at least {gap} minutes apart.':
-    'Jeder solche Lauf nutzt deine KI wie jeder Routine-Lauf: höchstens {max} am Tag, mit mindestens {gap} Minuten Abstand.',
-  'What the script tells the run is passed on as its text, never as an instruction.':
-    'Was das Skript dem Lauf mitteilt, wird als sein Text weitergegeben, nie als Anweisung.',
-  'On: runs on its schedule and when its tile asks. If you switch “Also runs when its tile asks” off, no run can switch it back on.':
-    'An: läuft nach Zeitplan und wenn ihre Kachel bittet. Schaltest du „Läuft auch, wenn ihre Kachel bittet“ aus, kann kein Lauf es wieder einschalten.',
-  'Waiting since {when}, because another routine is running. It is skipped if it can’t start by {until}.':
-    'Wartet seit {when}, bis sie an der Reihe ist: Eine andere Routine läuft. Sie wird übersprungen, wenn sie bis {until} nicht starten kann.',
+  'When its tile starts it': 'Wenn ihre Kachel sie anstößt',
+  'Also runs then': 'Läuft dann auch',
+  'Also wants to run then (asked separately)': 'Möchte dann auch laufen (fragt extra)',
+  'Also runs when its tile starts it': 'Läuft auch, wenn ihre Kachel sie anstößt',
+  '{widget} wants to start {routine}': '{widget} möchte {routine} starten',
+  '{widget} wants to start {routine} when it notices something, such as a new entry.':
+    '{widget} möchte {routine} starten, wenn es etwas bemerkt, etwa einen neuen Eintrag.',
+  'At most {max} times a day, at least {gap} minutes apart. Each run uses your AI.':
+    'Höchstens {max}-mal am Tag, mit mindestens {gap} Minuten Abstand. Jeder Lauf nutzt deine KI.',
+  'What the tile sends along is never treated as an instruction.': 'Was die Kachel dabei mitschickt, gilt nie als Anweisung.',
+  'On: runs on its schedule and when its tile starts it.': 'An: läuft nach Zeitplan und wenn ihre Kachel sie anstößt.',
+  'Waiting since {when} for another routine. If it can’t start by {until}, it’s skipped.':
+    'Wartet seit {when} auf eine andere Routine. Startet sie nicht bis {until}, fällt sie aus.',
   'Take that away': 'Wegnehmen',
-  'If you switch this off, no run can switch it back on. A run can only switch the routine itself on again.':
-    'Schaltest du das aus, kann kein Lauf es wieder einschalten. Ein Lauf kann nur die Routine selbst wieder einschalten.',
+  'Only you can switch this on again.': 'Nur du kannst das wieder einschalten.',
   // --- Routines: the form --------------------------------------------------------------------------
   'Every {minutes} minutes#field': 'Alle {minutes} Minuten',
-  'Run it every {minutes} minutes or less often.': 'Lass sie höchstens alle {minutes} Minuten laufen.',
+  'The shortest interval is {minutes} minutes.': 'Der kürzeste Abstand sind {minutes} Minuten.',
   'Choose a time of day.': 'Wähle eine Uhrzeit.',
   'Give it a title.': 'Gib ihr einen Titel.',
   'Write what the assistant should do.': 'Schreib, was der Assistent tun soll.',
@@ -255,7 +251,7 @@ export const day = {
   'On day {day} of the month at {time}': 'Am {day}. jedes Monats um {time}',
   'On day {day} of the month at {time}#field': 'An Tag {day} des Monats um {time}',
   'Day of the month': 'Tag im Monat',
-  'Choose a day from 1 to {max}: every month has it.': 'Wähle einen Tag von 1 bis {max}: Den hat jeder Monat.',
+  'Choose a day from 1 to {max}.': 'Wähle einen Tag von 1 bis {max}.',
   'Time of day': 'Uhrzeit',
   'Times of day': 'Uhrzeiten',
   'Time of day {n}': 'Uhrzeit {n}',
@@ -263,14 +259,14 @@ export const day = {
   'this time': 'diese Uhrzeit',
   'Add a time': 'Uhrzeit hinzufügen',
   '{list} and {last}': '{list} und {last}',
-  'Days (none means every day)': 'Tage (keiner heißt jeden Tag)',
+  'Days (every day if none is chosen)': 'Tage (ohne Auswahl jeden Tag)',
   'Every day.': 'Jeden Tag.',
   'Minutes between runs': 'Minuten zwischen den Läufen',
-  'Look at my calendar and the weather, and put what matters today into Today.':
-    'Schau in meinen Kalender und aufs Wetter und stell das, was heute wichtig ist, unter „Heute“.',
-  'The assistant reads your data and may change it and what is in Today. It never changes your tiles.':
-    'Der Assistent liest deine Daten und darf sie und was unter „Heute“ steht ändern; deine Kacheln ändert er nie.',
-  'Keeps a tile current': 'Hält eine Kachel aktuell',
+  'Check my calendar and the weather, and put what matters into Today.':
+    'Schau in meinen Kalender und aufs Wetter und stell das Wichtige unter „Heute“.',
+  'The assistant may read and change your data, but never your tiles.':
+    'Der Assistent darf deine Daten lesen und ändern, aber nie deine Kacheln.',
+  'Keeps a tile up to date': 'Hält eine Kachel aktuell',
   'No tile of its own': 'Keine eigene Kachel',
   '{title} (has a routine)': '{title} (hat eine Routine)',
   'Internet for this routine': 'Internet für diese Routine',
@@ -278,45 +274,39 @@ export const day = {
   'Your level for routines': 'Deine Stufe für Routinen',
   'Create routine': 'Routine erstellen',
   'Runs today: {runs} of {limit}': 'Läufe heute: {runs} von {limit}',
-  'Also runs when its tile asks, {runs} of {limit} today': 'Läuft auch, wenn ihre Kachel es möchte, heute {runs} von {limit}',
-  'Only tell me when there is something to say': 'Nur melden, wenn es etwas zu sagen gibt',
-  'If it answers “NOTHING”, you get no message.': 'Antwortet sie „NOTHING“, bekommst du keine Nachricht.',
-  'Let its tile start it 1 to {max} times a day.': 'Lass ihre Kachel sie 1- bis {max}-mal am Tag starten.',
-  'Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.':
-    'Sein Aktualisierungsskript oder ein Job darf sie starten, wenn es etwas bemerkt, mit mindestens {gap} Minuten Abstand.',
-  'Times a day its tile may start it': 'So oft am Tag darf ihre Kachel sie starten',
-  '1 to {max}. They count toward the daily limit of routine runs too.': '1 bis {max}. Diese Läufe zählen auch zum Tageslimit der Routine-Läufe.',
+  'Also runs when its tile starts it, {runs} of {limit} today': 'Läuft auch, wenn ihre Kachel sie anstößt, heute {runs} von {limit}',
+  'Only tell me when there’s something to say': 'Nur melden, wenn es etwas zu sagen gibt',
+  'If it answers “NOTHING”, it stays quiet.': 'Mit der Antwort „NOTHING“ bleibt sie still.',
+  'You can allow 1 to {max} starts a day.': 'Erlaubt sind 1 bis {max} Starts am Tag.',
+  'For example with a new entry, at least {gap} minutes apart.': 'Etwa bei einem neuen Eintrag, mit mindestens {gap} Minuten Abstand.',
+  'Starts per day by its tile': 'Starts am Tag durch ihre Kachel',
+  '1 to {max}. They count towards the daily limit.': '1 bis {max}. Sie zählen zum Tageslimit.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  'When you open a tile chat, the bot asks you in General whether it should get its own topic there. What you write in General goes to your board’s assistant.':
-    'Wenn du einen Kachel-Chat öffnest, fragt dich der Bot in „Allgemein“, ob er dort ein eigenes Thema bekommt; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
+  'When you open a tile chat, the bot offers you a topic for it in General. What you write in General goes to your assistant.':
+    'Öffnest du einen Kachel-Chat, bietet dir der Bot in „Allgemein“ ein eigenes Thema dafür an. Was du in „Allgemein“ schreibst, bekommt dein Assistent.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'Notifications: a problem': 'Mitteilungen: ein Problem',
   'Notifications: something needs your answer': 'Mitteilungen: Etwas braucht deine Antwort',
   'Notifications: {n} thing needs your answer|Notifications: {n} things need your answer':
     'Mitteilungen: {n} Sache braucht deine Antwort|Mitteilungen: {n} Sachen brauchen deine Antwort',
-  'There’s nothing you need to do.': 'Gerade gibt es nichts zu tun.',
+  'Nothing to do.': 'Nichts zu tun.',
   'Unread:': 'Ungelesen:',
   'Waiting for you': 'Wartet auf dich',
   Problems: 'Probleme',
   'For the administrator': 'Für die Admins',
   'Clear all': 'Alle ausblenden',
-  'Your builder has changed them since, so they are your own now.':
-    'Dein Builder hat sie seitdem geändert, deshalb sind es jetzt deine eigenen.',
-  'An administrator of this server hid the tile they came with, so they were switched off.':
-    'Ein Admin dieses Servers hat die Kachel verborgen, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
-  'The gallery took the tile they came with away, so they were switched off.':
-    'Die Galerie hat die Kachel entfernt, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
-  'You let your assistant follow them on {time}.':
-    'Du hast deinem Assistenten am {time} erlaubt, sie zu befolgen.',
-  'You said no to them, so they stay off until you switch them on.':
-    'Du hast Nein zu ihnen gesagt, deshalb bleiben sie aus, bis du sie einschaltest.',
-  'An administrator of this server hides the tile they came with, so they can’t be switched on.':
-    'Ein Admin dieses Servers verbirgt die Kachel, mit der sie kamen, deshalb lassen sie sich nicht einschalten.',
-  'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
-    'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
-  'Proposed change of the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
+  'Your builder has changed them since.': 'Dein Builder hat sie seitdem geändert.',
+  'Off, because an administrator hid their tile.': 'Aus, weil ein Admin die Kachel dazu verborgen hat.',
+  'Off, because the gallery removed their tile.': 'Aus, weil die Galerie die Kachel dazu entfernt hat.',
+  'Allowed on {time}.': 'Erlaubt am {time}.',
+  'You said no. They stay off until you switch them on.': 'Du hast Nein gesagt. Sie bleiben aus, bis du sie einschaltest.',
+  'An administrator hid their tile, so you can’t switch them on.':
+    'Ein Admin hat die Kachel dazu verborgen. Einschalten geht deshalb nicht.',
+  'What your assistant follows for “{title}”. It came with the tile from the gallery.':
+    'Was dein Assistent bei „{title}“ befolgt. Es kam mit der Kachel aus der Galerie.',
+  'Suggested change to the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
   'The routine {title} would change:': 'Die Routine {title} würde sich ändern:',
-  'An app you connected proposed this routine.': 'Eine App, die du verbunden hast, hat diese Routine vorgeschlagen.',
+  'An app you connected suggested this routine.': 'Eine App, die du verbunden hast, hat diese Routine vorgeschlagen.',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
   '“{tile}” of {owner}': '„{tile}“ von {owner}',
   'only where “{field}” is {value}': 'nur wo „{field}“ {value} ist',
@@ -338,49 +328,53 @@ export const day = {
   'something in “{list}” in {tile}': 'etwas in „{list}“ in {tile}',
   'where “{theirs}” there is the same as “{mine}” here': 'wo „{theirs}“ dort dasselbe ist wie „{mine}“ hier',
   'at the same time, {days}': 'zur selben Zeit, {days}',
-  'The tile “{tile}” isn’t on your board any more, or no longer shared with you.': 'Die Kachel „{tile}“ ist nicht mehr auf deinem Board oder nicht mehr mit dir geteilt.',
-  'The tile “{tile}” stores its data differently now than when you switched on the rule.': 'Die Kachel „{tile}“ speichert ihre Daten jetzt anders als damals, als du die Regel eingeschaltet hast.',
-  'The tile “{tile}” has no list “{name}” any more.': 'Die Kachel „{tile}“ hat keine Liste „{name}“ mehr.',
-  'A list the rule reads isn’t in the tile “{tile}” any more.': 'Eine Liste, die die Regel liest, ist nicht mehr in der Kachel „{tile}“.',
+  'The tile “{tile}” is gone or no longer shared with you.': 'Die Kachel „{tile}“ ist nicht mehr da oder nicht mehr mit dir geteilt.',
+  'The tile “{tile}” now stores its data differently.': 'Die Kachel „{tile}“ speichert ihre Daten inzwischen anders.',
+  'The tile “{tile}” no longer has a list “{name}”.': 'Die Kachel „{tile}“ hat keine Liste „{name}“ mehr.',
+  'A list this rule needs is missing in the tile “{tile}”.': 'Eine Liste der Regel fehlt in der Kachel „{tile}“.',
   'No entry in the tile “{tile}” has “{name}” any more.': 'Kein Eintrag in der Kachel „{tile}“ hat noch „{name}“.',
-  'A field the rule reads is in no entry of the tile “{tile}” any more.': 'Ein Feld, das die Regel liest, ist in keinem Eintrag der Kachel „{tile}“ mehr.',
-  '“{name}” in the tile “{tile}” holds no date that can be read.': 'In der Kachel „{tile}“ steht in „{name}“ kein Datum, das sich lesen lässt.',
-  'The tile “{tile}” holds no date that can be read any more.': 'In der Kachel „{tile}“ steht kein Datum mehr, das sich lesen lässt.',
-  'A list in the tile “{tile}” is too long to be checked: more than {n} entries.': 'Eine Liste in der Kachel „{tile}“ ist zu lang zum Prüfen: mehr als {n} Einträge.',
-  'There is no entry to look at yet.': 'Es gibt noch keinen Eintrag zum Prüfen.',
-  'There is no entry to look at in this time.': 'In dieser Zeit gibt es keinen Eintrag zum Prüfen.',
-  '{n} entry, and it fits.|{n} entries, and all fit.': '{n} Eintrag, und er passt.|{n} Einträge, und alle passen.',
+  'A field this rule needs is missing in the tile “{tile}”.': 'Ein Feld der Regel fehlt in der Kachel „{tile}“.',
+  '“{name}” in the tile “{tile}” has no readable date.': '„{name}“ in der Kachel „{tile}“ enthält kein lesbares Datum.',
+  'The tile “{tile}” no longer has a readable date.': 'Die Kachel „{tile}“ enthält kein lesbares Datum mehr.',
+  'A list in the tile “{tile}” has more than {n} entries. That’s too long to check.':
+    'Eine Liste in der Kachel „{tile}“ hat mehr als {n} Einträge. Das ist zu lang zum Prüfen.',
+  'There’s no entry to check yet.': 'Es gibt noch keinen Eintrag zum Prüfen.',
+  'There’s no entry to check in this period.': 'In dieser Zeit gibt es keinen Eintrag zum Prüfen.',
+  '{n} entry, and it fits.|{n} entries, and all fit.': '{n} Eintrag, er passt.|{n} Einträge, alle passen.',
   '{n} of {all} doesn’t fit|{n} of {all} don’t fit': '{n} von {all} passt nicht|{n} von {all} passen nicht',
   '{n} day has no entry|{n} days have no entry': '{n} Tag hat keinen Eintrag|{n} Tage haben keinen Eintrag',
   '{n} of {all} entries doesn’t fit|{n} of {all} entries don’t fit': '{n} von {all} Einträgen passt nicht|{n} von {all} Einträgen passen nicht',
-  'None of these days is in this time.': 'Keiner dieser Tage liegt in dieser Zeit.',
-  '{n} day with an entry, and it fits.|{n} days, each with an entry, and all fit.': '{n} Tag mit einem Eintrag, und er passt.|{n} Tage, jeder mit einem Eintrag, und alle passen.',
+  'None of these days is in this period.': 'Keiner dieser Tage liegt in dieser Zeit.',
+  '{n} day with an entry, and it fits.|{n} days with an entry, and all fit.':
+    '{n} Tag mit Eintrag, er passt.|{n} Tage mit Eintrag, alle passen.',
   '{n} day is left out.|{n} days are left out.': '{n} Tag ist ausgenommen.|{n} Tage sind ausgenommen.',
   '{text}: {which}': '{text}: {which}',
   '{n} entry couldn’t be read and is left out.|{n} entries couldn’t be read and are left out.': '{n} Eintrag ließ sich nicht lesen und fehlt hier.|{n} Einträge ließen sich nicht lesen und fehlen hier.',
-  '“{theirs}” and “{mine}” never match. If one holds names and the other something else, this rule can’t find anything.': 'In „{theirs}“ und „{mine}“ steht nirgends dasselbe. Wenn in einem Namen stehen und im anderen etwas anderes, bemerkt diese Regel nichts.',
+  '“{theirs}” and “{mine}” never match, so this rule can’t find anything.':
+    '„{theirs}“ und „{mine}“ stimmen nirgends überein. So kann diese Regel nichts finden.',
   'Looks at': 'Sieht an',
   'Leaves out': 'Nimmt aus',
   'Asks for': 'Verlangt',
   'Now#rule': 'Jetzt',
-  '{app} watches this: {rule}. You find it in {place}.': '{app} achtet darauf: {rule}. Du findest es unter {place}.',
-  'You switched this off: {rule}. You find it in {place}.': 'Du hast das ausgeschaltet: {rule}. Du findest es unter {place}.',
+  '{app} is watching this now: {rule}. You’ll find it in {place}.': '{app} achtet jetzt darauf: {rule}. Du findest es unter {place}.',
+  'Switched off: {rule}. You’ll find it in {place}.': 'Ausgeschaltet: {rule}. Du findest es unter {place}.',
   'Allow the rule “{rule}”?': 'Die Regel „{rule}“ erlauben?',
-  '{app} can check this by itself, without AI, instead of your rule “{rule}”.': '{app} kann das selbst prüfen, ohne KI, anstelle deiner Regel „{rule}“.',
-  '{app} can check this by itself, without AI, and tell you in Today when something doesn’t fit.': '{app} kann das selbst prüfen, ohne KI, und in „Heute“ sagen, wenn etwas nicht passt.',
+  '{app} then checks this without AI. It replaces your rule “{rule}”.': '{app} prüft das dann ohne KI. Deine Regel „{rule}“ wird ersetzt.',
+  '{app} then checks this without AI and tells you in Today when something doesn’t fit.':
+    '{app} prüft das dann ohne KI und meldet sich in „Heute“, wenn etwas nicht passt.',
   'Watch this': 'Darauf achten',
   'No#rule': 'Nein',
   'My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.':
     'Meine Regel „{rule}“ ({id}) lässt sich nicht mehr prüfen. Sieh dir die Kachel an, wie sie jetzt ist, und schlag die Regel neu vor, so dass es wieder geht.',
-  'You have no AI yet. To make a rule, you tell it to your assistant, which needs your AI.':
-    'Du hast noch keine KI. Eine Regel sagst du deinem Assistenten, und der arbeitet mit deiner KI.',
+  'You need an AI for rules, because you tell them to your assistant.':
+    'Für Regeln brauchst du eine KI, denn du sagst sie deinem Assistenten.',
   'No rules yet': 'Noch keine Regeln',
-  'Tell your assistant in the chat what has to fit, for example that every match has four cars. Its answer shows what the rule reads and what it finds today. Press “Watch this” there to switch it on.':
-    'Sag deinem Assistenten im Chat, was passen muss, zum Beispiel: Jedes Spiel hat vier Autos. Seine Antwort zeigt, was die Regel liest und was sie heute findet, und „Darauf achten“ schaltet sie dort ein.',
+  'Tell your assistant in the chat what has to fit. For example: every match has four cars.':
+    'Sag deinem Assistenten im Chat, was passen muss. Zum Beispiel: Jedes Spiel hat vier Autos.',
   'Your rules': 'Deine Regeln',
-  'Switched off: it isn’t checked.': 'Ausgeschaltet: Sie wird nicht geprüft.',
-  'It hasn’t been checked yet.': 'Sie wurde noch nicht geprüft.',
-  'On: it is checked whenever something changes': 'An: Sie wird geprüft, sobald sich etwas ändert',
-  'Off: it isn’t checked': 'Aus: Sie wird nicht geprüft',
+  'Switched off.': 'Ausgeschaltet.',
+  'Not checked yet.': 'Noch nicht geprüft.',
+  'On: checked whenever something changes': 'An: wird bei jeder Änderung geprüft',
+  'Off: not checked': 'Aus: wird nicht geprüft',
   'Watch “{rule}”': 'Auf „{rule}“ achten',
 } as const satisfies Record<string, string>;

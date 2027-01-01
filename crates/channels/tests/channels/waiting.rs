@@ -38,7 +38,7 @@ async fn it_is_told_once_it_waited_a_while() {
     hub.waits(vec![table("films"), question("a")]).await;
     assert_eq!(says(&world, &phone), Vec::<String>::new());
     hub.later(MINUTE).await;
-    assert_eq!(says(&world, &phone), ["Mein Board: Der Assistent bittet, in die Tabelle films zu schreiben /settings/database (2)"]);
+    assert_eq!(says(&world, &phone), ["Mein Board: Der Assistent möchte in die Tabelle films schreiben /settings/database (2)"]);
     hub.later(MINUTE).await;
     assert_eq!(says(&world, &phone)[1], "Garten: Bo fragt: Rain? /shared/bo/garden (2)");
     hub.later(MINUTE * 60).await;
@@ -77,7 +77,7 @@ async fn what_waits_already_is_no_news() {
     set(json!({ "waits": true, "asks": false })).await;
     hub.waits(vec![table("films"), table("books"), table("songs"), question("c")]).await;
     hub.later(MINUTE * 3).await;
-    assert_eq!(says(&world, &phone)[1..], ["Mein Board: Der Assistent bittet, in die Tabelle songs zu schreiben /settings/database (4)"]);
+    assert_eq!(says(&world, &phone)[1..], ["Mein Board: Der Assistent möchte in die Tabelle songs schreiben /settings/database (4)"]);
 
     let notes = async || hub.step(|_, everyone| Ok(everyone.db().query_one("SELECT COUNT(*) FROM device_waits", [], |row| row.get::<_, i64>(0))?)).await.unwrap();
     assert_eq!(notes().await, 3);

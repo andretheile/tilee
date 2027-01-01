@@ -70,7 +70,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
   await expect(dialog.getByTestId('playbook')).toHaveAttribute('data-state', 'off');
   await expect(toggle).not.toBeChecked();
   await expect(dialog.locator('.page-switch-name')).toHaveText('Off');
-  expect(await readHint(dialog, 'Off')).toMatch(/^Off since .+\. Your assistant doesn’t read them\. The text stays here, so you can switch them on again\.$/);
+  expect(await readHint(dialog, 'Off')).toMatch(/^Off since .+\. Your assistant doesn’t read them\.$/);
   expect(await dialog.getByTestId('playbook-text').textContent()).toBe(TEXT);
   expect(runner.received.filter((t) => t.type === 'playbook-set')).toEqual([{ id: expect.any(String), type: 'playbook-set', widget: 'echo', on: false }]);
   expect(runner.head!.message).toBe("Switch off the assistant's instructions for widgets/echo/");
@@ -104,7 +104,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
   await rows.first().getByRole('button', { name: 'Read the instructions for “Echo”' }).click();
   const read = page.getByTestId('playbook-dialog');
   await expect(read).toHaveAccessibleName('Instructions for the assistant');
-  expect(await readHint(read, 'Instructions for the assistant')).toBe('What your assistant follows when it works with “Echo”. Your builder writes them with the tile.');
+  expect(await readHint(read, 'Instructions for the assistant')).toBe('What your assistant follows for “Echo”. Your builder wrote it.');
   expect(await read.getByTestId('playbook-text').textContent()).toBe(TEXT);
 });
 

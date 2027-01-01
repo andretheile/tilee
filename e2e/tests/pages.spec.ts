@@ -60,7 +60,7 @@ test('a page shows a stranger what is on it, and a list member more', async ({ w
   await expect(stranger.locator('.page-name')).toContainText('Alice Example');
   await expect(stranger.locator('.page-handle')).toHaveText(`@${alice.handle}`);
   await expect(stranger.locator('.page-about-line')).toHaveText('Notes from the garden');
-  await expect(stranger.locator('.page-made')).toHaveText('Made by a user of Tilee');
+  await expect(stranger.locator('.page-made')).toHaveText('Made by someone on Tilee');
   await expect(tile(stranger, 'echo')).toBeVisible();
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
   await expect(stranger.locator('.tile-page')).toHaveCount(1);
@@ -105,7 +105,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   // The page is one of the ways that few need: closed at first.
   await expect(dialog.getByRole('checkbox', { name: /On my page/ })).toHaveCount(0);
   await moreWays(dialog);
-  await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
+  await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone who opens your page/);
   await expect(tile(stranger, 'echo')).toBeVisible();
@@ -293,10 +293,10 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   // Two widgets marked while the page is off wait there, and the page says how many.
   await share(alice.page, server.url, 'echo', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and will show once the page is on.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is set to show on your page. It appears when you switch the page on.');
   await share(alice.page, server.url, 'version', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are set to show on your page. They appear when you switch the page on.');
 
   // The button opens the page settings, where the page is switched on.
   await off.getByRole('link', { name: 'Open page settings' }).click();
@@ -312,11 +312,11 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   await markPage(alice.page);
   await setPage(alice.page, server.url, { enabled: false });
   await expect(alice.page.getByRole('heading', { name: 'Your page is off' })).toBeVisible();
-  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
+  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are set to show on your page. They appear when you switch the page on.');
   expect(await isSamePage(alice.page)).toBe(true);
 });
 
-test('someone else\'s page that is off is no page, signed in or not, and the page asks nothing of the owner\'s for them', async ({ world, server }) => {
+test('someone else\'s page that is off is no page, and the page asks nothing of the owner\'s for them', async ({ world, server }) => {
   const alice = await alicePage(world);
   await share(alice.page, server.url, 'echo', { page: true });
   const unknown = await world.anonymous();

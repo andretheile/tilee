@@ -81,7 +81,7 @@ fn is_going(handle: &str) -> Refusal {
 }
 
 pub(crate) fn another_handle() -> Refusal {
-    Refusal::invalid("handle_mismatch", "The handle didn’t match: nothing was deleted.")
+    Refusal::invalid("handle_mismatch", "The handle doesn’t match. Nothing was deleted.")
 }
 
 /// `delete-account <handle> [--with-page-accounts]`: marks the account, and waits for the running hub to do the rest.

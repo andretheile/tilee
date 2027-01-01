@@ -55,7 +55,7 @@ export function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onT
       <div className="dialog-body">
         <header className="dialog-head">
           <div>
-            <h2 id={titleId}>{t('Before you take “{title}”', { title: entry.title })}</h2>
+            <h2 id={titleId}>{t('Add “{title}”?', { title: entry.title })}</h2>
             <Sentences entry={entry} withScript={withScript} />
           </div>
           <CloseButton onClick={() => ref.current?.close()} />
@@ -63,14 +63,14 @@ export function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onT
         {changed && (
           <p className="panel-notice" data-tone="danger" role="alert" data-testid="script-changed">
             <AlertIcon size={14} />
-            <span>{t('Its owner changed it since you looked at it, so nothing was taken. This is the current one. Read it again.')}</span>
+            <span>{t('The tile has just changed. Read it again.')}</span>
           </p>
         )}
         {entry.project && <TakenProject project={entry.project} from={entry} />}
         {withScript && (
           <>
             <ScriptNotes of={entry} gets={gets} />
-            <ScriptFiles files={scriptFiles(entry.files)} hint={t('Read it before you take it. This is the code that will run.')} />
+            <ScriptFiles files={scriptFiles(entry.files)} hint={t('This is the code that will run for you.')} />
           </>
         )}
         {instructions && <TakeInstructions text={instructions.text} version={entry.version} follow={follow} onFollow={setFollow} />}
@@ -114,7 +114,7 @@ function Sentences({ entry, withScript }: { entry: LibraryEntryFull; withScript:
       )}
       {madeForPeople(entry.files) && (
         <p className="dialog-lead" data-testid="take-people">
-          {t('It is made to know the people you share it with. It learns nothing about them unless you switch that on when you share it and each of them agrees.')}
+          {t('This tile can show names. You have to allow that when you share it, and so does each person.')}
         </p>
       )}
       {withScript && (

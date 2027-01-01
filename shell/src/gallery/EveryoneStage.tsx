@@ -59,7 +59,7 @@ export function ForEveryone({ n, offered, proposal, takeBack, children: propose 
       {children}
     </Stage>
   );
-  if (!offered) return stage('later', <p className="share-hint">{t('Public, under an open licence. Possible once it is in this server’s gallery.')}</p>);
+  if (!offered) return stage('later', <p className="share-hint">{t('Public, under an open licence. Offer it on this server first.')}</p>);
   const standing = proposal && <ProposalStanding proposal={proposal} className="copy-proposal" />;
   if (proposal && proposalOpen(proposal)) {
     // One of an older version waits when the newer one could not be proposed with its offer.

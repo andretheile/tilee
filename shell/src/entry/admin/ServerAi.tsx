@@ -46,7 +46,7 @@ export function ServerAiSettings() {
         />
       ) : (
         <section className="settings-section">
-          {all.models.length === 0 && <p className="field-hint">{t('This server has no AI of its own yet. With one, the people you choose need no subscription for the chat.')}</p>}
+          {all.models.length === 0 && <p className="field-hint">{t('This server has no AI of its own yet. With one, people here don’t need a subscription.')}</p>}
           <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
             {t('Add a model')}
           </button>
@@ -60,24 +60,24 @@ export function ServerAiSettings() {
 function trouble(why: Trouble): string {
   switch (why) {
     case 'fetch':
-      return t('It can’t download the model at the moment and tries again in a few minutes. Is it online?');
+      return t('The model can’t be downloaded there right now. Is the computer online?');
     case 'disk':
-      return t('Its disk has no room for the model. Free some space and start the program there again.');
+      return t('The disk has no room for the model. Free some space, then restart the program there.');
     case 'start':
-      return t('The model doesn’t start there. The program’s window on that computer says more.');
+      return t('The model doesn’t start there. The program’s window says why.');
   }
 }
 
 /** What a computer does that does not answer now, in a sentence. `isKnown`: it has answered before. */
 function doing({ there, does }: Computer, isKnown: boolean): string | null {
-  if (!there && (does || isKnown)) return t('It is switched off, asleep or not connected. The AI is back as soon as it is.');
+  if (!there && (does || isKnown)) return t('The computer is off, asleep or not connected.');
   switch (does?.is) {
     case undefined:
-      return t('It is connected and getting ready. If this takes longer than a few minutes, the program’s window there says why.');
+      return t('It’s getting ready. If it takes longer, the program’s window says why.');
     case 'fetching':
-      return t('It is downloading the model {model}: {percent} %.', { model: modelTitle(does.model), percent: formatNumber(does.percent) });
+      return t('It’s downloading {model}: {percent} %.', { model: modelTitle(does.model), percent: formatNumber(does.percent) });
     case 'starting':
-      return t('It is loading the model {model}.', { model: modelTitle(does.model) });
+      return t('It’s starting {model}.', { model: modelTitle(does.model) });
     case 'serving':
       return null;
     case 'failing':
@@ -105,11 +105,11 @@ function where(on: ServerModel['on']): string {
 function whoReads(on: ServerModel['on']): string {
   switch (on.is) {
     case 'server':
-      return t('It was set up with the server itself, and is changed there.');
+      return t('You can only change it in the server’s own settings.');
     case 'computer':
-      return t('Anyone who uses this computer can read what people write to its AI.');
+      return t('Whoever has this computer can read along.');
     case 'provider':
-      return t('What people write goes to OpenRouter and to {maker}. OpenRouter allows adults only.', { maker: on.maker });
+      return t('What people write goes to OpenRouter and {maker}. OpenRouter is for adults only.', { maker: on.maker });
   }
 }
 
@@ -174,8 +174,8 @@ function ModelRow({ model: { id: number, model, title: given, on, forChosen, peo
             {on.is !== 'server' && (
               <Removal what={on.is === 'computer' ? t('Disconnect') : t('Remove this model')} busy={busy === 'remove'} onRemove={() => void run(async () => models.put(await ask('DELETE /api/admin/models/{id}', { id })), 'remove')}>
                 {on.is === 'computer'
-                  ? t('Anyone using this model will have to choose another one. A new line connects the computer again.')
-                  : t('Anyone using this model will have to choose another one.')}
+                  ? t('Anyone using it has to choose another one. A new line connects the computer again.')
+                  : t('Anyone using it has to choose another one.')}
               </Removal>
             )}
             {error && (
@@ -218,7 +218,7 @@ function meant(text: string, all: readonly AdminAccount[]): string {
   const known = all.find((account) => account.handle === handle);
   if (known) return known.handle;
   const named = all.filter(({ name }) => name.trim().toLowerCase() === typed);
-  if (named.length > 1) throw new Error(t('More than one person here has that name. Type the handle, which starts with @.'));
+  if (named.length > 1) throw new Error(t('Several people here have this name. Enter the handle with @.'));
   if (!named[0]) throw new Error(t('Nobody here has that name or handle.'));
   return named[0].handle;
 }
@@ -334,7 +334,7 @@ function Name({ given = '', own, busy, onSave }: TypedProps<string> & { given: s
         <SaveTyped isSaving={busy === 'name'} disabled={!changed || busy !== null} />
       </span>
       <span id={`${id}-hint`} className="field-hint" role="status">
-        {isSaved ? t('Saved.') : t("Everyone here sees this name instead of the model's own. Leave it empty to show that one again.")}
+        {isSaved && t('Saved.')}
       </span>
     </form>
   );

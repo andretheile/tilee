@@ -107,7 +107,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "ask-prepared" => {
             let (routine, asked) = (text("/prepared/routine"), text("/prepared/text"));
-            (say(format!("“{routine}” prepared a question: {asked}"), format!("„{routine}“ hat eine Frage vorbereitet: {asked}")), of_tile())
+            (say(format!("“{routine}” has prepared a question: {asked}"), format!("„{routine}“ hat eine Frage vorbereitet: {asked}")), of_tile())
         }
         "wish" => {
             let (name, wished) = (text("/wish/with/name"), text("/wish/text"));

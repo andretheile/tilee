@@ -13,10 +13,9 @@ export function TwoLinks() {
     <section className="two-links" aria-label={t('Your two links')} data-testid="two-links">
       <h2 className="two-links-title">{t('Your two links')}</h2>
       <ul>
-        <Way to="/" icon={<BoardMark size={18} />} name={t('Your board')} about={t('Tiles, your day, and an assistant that works with them.')} />
-        <Way to={PLAIN_CHAT} icon={<ChatIcon size={18} />} name={t('Plain chat')} about={t('Just talk with the AI of this server, without your board.')} />
+        <Way to="/" icon={<BoardMark size={18} />} name={t('Your board')} about={t('Tiles, your day and an assistant.')} />
+        <Way to={PLAIN_CHAT} icon={<ChatIcon size={18} />} name={t('Plain chat')} about={t('Chat with AI, without your board.')} />
       </ul>
-      <p className="two-links-note">{t('You sign in to both with the same account. On a phone, you can put each on the home screen.')}</p>
     </section>
   );
 }

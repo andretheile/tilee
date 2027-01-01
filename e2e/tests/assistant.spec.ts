@@ -295,8 +295,8 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
   await dialog.getByLabel('What the assistant does').fill('Look at my calendar and tell me what matters today.');
   // Silent when there is nothing to say is the default; this one always answers.
-  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
-  await dialog.getByRole('switch', { name: 'Only tell me when there is something to say' }).uncheck({ force: true });
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there’s something to say' })).toBeChecked();
+  await dialog.getByRole('switch', { name: 'Only tell me when there’s something to say' }).uncheck({ force: true });
   await dialog.getByRole('button', { name: 'Create routine' }).click();
 
   const row = dialog.locator('.routine-row');
@@ -374,7 +374,7 @@ test('a quiet routine that answers NOTHING leaves no message', async ({ world })
   await dialog.getByText('Every few minutes').click();
   await dialog.getByLabel('Minutes between runs').fill('30');
   await dialog.getByLabel('What the assistant does').fill('Look for mail that needs an answer today.');
-  await expect(dialog.getByRole('switch', { name: 'Only tell me when there is something to say' })).toBeChecked();
+  await expect(dialog.getByRole('switch', { name: 'Only tell me when there’s something to say' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Create routine' }).click();
   const row = dialog.locator('.routine-row');
   await expect(row.locator('.routine-schedule')).toContainText('Every 30 minutes');
@@ -446,7 +446,7 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   const row = dialog.locator('.routine-row');
   const question = row.getByRole('group', { name: 'Delete Today?' });
   await row.getByRole('button', { name: 'Delete Today' }).dblclick();
-  await expect(question).toContainText('Delete “Today”? This can’t be undone. To stop it for a while, switch it off.');
+  await expect(question).toContainText('Delete “Today”? This can’t be undone.');
   for (const button of await question.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
   await question.getByRole('button', { name: 'Keep it' }).click();

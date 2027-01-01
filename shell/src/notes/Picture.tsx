@@ -46,7 +46,7 @@ function Arrows({ needs, from, to }: { needs: PageLink['needs']; from: Spot; to:
 function TheirField({ box, of }: { box: Box; of: { name: string } | null }) {
   return (
     <div className="memory-theirs" aria-hidden="true" data-own={of ? undefined : ''} style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}>
-      <bdi>{of ? t('Notes of {name}', { name: of.name }) : t('Your notes')}</bdi>
+      <bdi>{of ? t('Notes from {name}', { name: of.name }) : t('Your notes')}</bdi>
     </div>
   );
 }
@@ -64,7 +64,7 @@ export function Picture({ pages, centre, onGo, onTile, back, root }: { pages: Pa
   const px = (at: { x: number; y: number }) => ({ x: (at.x / 100) * (size?.width ?? 0), y: (at.y / 100) * (size?.height ?? 0) });
   const middle = px(shown);
   return (
-    <section className="memory-picture" aria-label={t('“{title}” and what it is linked with', { title: centre.title })} data-testid="memory-picture" data-fields={shown.fields.length > 0 ? '' : undefined}>
+    <section className="memory-picture" aria-label={t('“{title}” and everything linked to it', { title: centre.title })} data-testid="memory-picture" data-fields={shown.fields.length > 0 ? '' : undefined}>
       <div className="memory-ways">
         {back && (
           <button type="button" className="knows-back" onClick={back}>

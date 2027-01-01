@@ -82,7 +82,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await board.getByLabel('Your name').fill('Mira');
     await board.getByLabel('Password').fill('correct horse battery staple');
     await board.getByRole('button', { name: 'Create my board' }).click();
-    await board.getByRole('button', { name: "I don't have any of these" }).click(minutes(2));
+    await board.getByRole('button', { name: 'I don’t have any of these' }).click(minutes(2));
     await board.getByRole('button', { name: 'Go to my board' }).click();
     await expect(board.locator('.account-button')).toBeVisible(minutes(2));
 

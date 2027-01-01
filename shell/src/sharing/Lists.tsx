@@ -37,9 +37,9 @@ export function Lists() {
 
       {lists && lists.memberOf.length > 0 && (
         <section className="sub-section" aria-labelledby="member-of">
-          <WithHint about={t('Who shares with you by name')} hint={t('People who share with you alone, or have you on a list of theirs. Only they see what a list is called.')}>
+          <WithHint about={t('Who shares with you')} hint={t('People who share with you directly or through one of their lists.')}>
             <h2 id="member-of" className="sub-heading">
-              {t('Who shares with you by name')}
+              {t('Who shares with you')}
             </h2>
           </WithHint>
           <ul className="rows">
@@ -71,7 +71,7 @@ function CreateList({ full }: { full: boolean }) {
     >
       <input
         className="input"
-        placeholder={full ? t('You have {n} lists, which is the most.', { n: LISTS_PER_USER }) : t('New list, such as Family')}
+        placeholder={full ? t('You can’t have more than {n} lists', { n: LISTS_PER_USER }) : t('New list, such as Family')}
         aria-label={t('Name of a new list')}
         maxLength={40}
         value={name}
@@ -82,7 +82,7 @@ function CreateList({ full }: { full: boolean }) {
         {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
         {t('Create list')}
       </button>
-      <Hint about={t('Your lists')}>{t('A list is a group of people, such as your family. Share a tile with a list, and everyone on it sees it. Only you see what the list is called and who is on it.')}</Hint>
+      <Hint about={t('Your lists')}>{t('A list is a group of people, such as your family. You can share tiles with a whole list. Only you see it.')}</Hint>
       {error && (
         <p className="form-error inline-form-error" role="alert">
           {error}
@@ -98,7 +98,7 @@ function MemberOfRow({ way }: { way: MemberOf }) {
   const { id, owner, tiles } = way;
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction(listError);
-  const what = tiles.length > 0 ? joinAnd(tiles.map((tile) => t('“{title}”', { title: tile.title }))) : t('No tile now');
+  const what = tiles.length > 0 ? joinAnd(tiles.map((tile) => t('“{title}”', { title: tile.title }))) : t('No tiles right now');
   return (
     <li className="row" data-owner={owner.handle} data-list-id={id ?? undefined}>
       <span className="row-icon" aria-hidden="true">
@@ -109,7 +109,7 @@ function MemberOfRow({ way }: { way: MemberOf }) {
           <span className="row-owner">{owner.name}</span> <span className="row-handle">@{owner.handle}</span>
         </span>
         <span className="row-meta">
-          {confirming ? t('You stop seeing what they share this way.') : id === null ? t('With you alone: {tiles}', { tiles: what }) : t('Through a list: {tiles}', { tiles: what })}
+          {confirming ? t('You won’t see anything this person shares with you any more.') : id === null ? t('With you alone: {tiles}', { tiles: what }) : t('Through a list: {tiles}', { tiles: what })}
         </span>
       </span>
       {confirming ? (
@@ -123,7 +123,7 @@ function MemberOfRow({ way }: { way: MemberOf }) {
           </button>
         </span>
       ) : (
-        <button type="button" className="button button-small" aria-label={t('Leave what {name} shares: {tiles}', { name: owner.name, tiles: what })} onClick={() => setConfirming(true)}>
+        <button type="button" className="button button-small" aria-label={t('Stop seeing what {name} shares: {tiles}', { name: owner.name, tiles: what })} onClick={() => setConfirming(true)}>
           {t('Leave')}
         </button>
       )}

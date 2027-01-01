@@ -76,12 +76,12 @@ export function PageAccountsPanel() {
         >
           <WithHint
             about={t('New page account')}
-            hint={t('Its board has no AI of its own yet. Ask your administrator to set it up.')}
+            hint={t('Its board has no AI of its own yet. Ask your administrator for one.')}
           >
             <h3 className="dialog-part-title">{t('New page account')}</h3>
           </WithHint>
           <div className="page-account-fields">
-            <Field label={t('Handle')} hint={t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".')}>
+            <Field label={t('Handle')} hint={t('At least 3 characters: lowercase letters, digits, “-” and “_”.')}>
               {(id) => (
                 <input
                   id={id}
@@ -101,7 +101,7 @@ export function PageAccountsPanel() {
               <input className="input" value={name} maxLength={40} placeholder={t('Project X')} aria-label={t('Name of the new page account')} onChange={(event) => setName(event.target.value)} />
             </label>
           </div>
-          {full && <p className="field-hint">{t('You manage {max} page accounts, the most this server allows.', { max: data?.max ?? 0 })}</p>}
+          {full && <p className="field-hint">{t('You manage {max} page accounts. This server doesn’t allow more.', { max: data?.max ?? 0 })}</p>}
           <button type="submit" className="button button-primary" disabled={!canCreate || busy !== null}>
             {busy === 'create' ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
             {t('Create page account')}
@@ -181,9 +181,9 @@ function PageAccountCard({ account, me, acting, deletable, busy, run }: CardProp
       </ul>
       {removed && (removed.sources.length > 0 || removed.pushAddresses.length > 0) && (
         <div className="page-account-removed" role="status" data-testid="manager-removed">
-          {removed.sources.length > 0 && <p>{t('The sources {name} made for this account were ended too: {sources}.', { name: removed.name, sources: removed.sources.join(', ') })}</p>}
+          {removed.sources.length > 0 && <p>{t('{name} had created sources for this account. They were ended: {sources}.', { name: removed.name, sources: removed.sources.join(', ') })}</p>}
           {removed.pushAddresses.length > 0 && (
-            <p>{t('The push addresses of {widgets} still work, and {name} may have seen them: make them anew in each tile’s menu.', { name: removed.name, widgets: removed.pushAddresses.join(', ') })}</p>
+            <p>{t('{name} may have seen the push addresses of {widgets}. Create new ones in each tile’s menu.', { name: removed.name, widgets: removed.pushAddresses.join(', ') })}</p>
           )}
         </div>
       )}

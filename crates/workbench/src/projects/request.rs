@@ -155,8 +155,8 @@ impl Request {
     /// One that waits for its person's word.
     pub fn waiting(own: &Account<'_>, id: &str) -> Answer<Self> {
         let found = Self::all(own)?.into_iter().find(|request| request.card.id == id);
-        let request = found.ok_or_else(|| Refusal::missing("not_found", "There is no such request."))?;
-        if request.card.status == Status::Pending { Ok(request) } else { Err(Refusal::conflict("already_answered", "This request was answered already.")) }
+        let request = found.ok_or_else(|| Refusal::missing("not_found", "This request doesn’t exist."))?;
+        if request.card.status == Status::Pending { Ok(request) } else { Err(Refusal::conflict("already_answered", "This request was already answered.")) }
     }
 
     /// One that the workspace carries out. Its word counts also when it comes late.

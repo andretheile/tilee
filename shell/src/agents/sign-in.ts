@@ -71,7 +71,7 @@ function withStep(view: LoginView, step: Step): LoginView {
     case 'need-code': {
       // Every need-code carries a fresh key, and the page encrypts with the latest. One after a
       // code the CLI took means the CLI did not accept it.
-      const again = () => (view.agent === 'opencode' ? t('That key didn’t work. Copy the whole key and paste it again.') : t('That code didn’t work. Copy the newest code from the sign-in page and paste it again.'));
+      const again = () => (view.agent === 'opencode' ? t('That key didn’t work. Copy the whole key and paste it again.') : t('That code didn’t work. Copy the newest one and paste it again.'));
       const codeError: Told | null = view.phase === 'checking' ? again : view.codeError;
       return { ...view, phase: 'need-code', publicKey: step.publicKey, codeError };
     }
@@ -97,9 +97,9 @@ function errorText(error: unknown): string {
       case 'not_installed':
         return t('This AI isn’t available here.');
       case 'not_waiting_for_code':
-        return t('The sign-in isn’t waiting for a code right now.');
+        return t('No code is expected right now.');
       case 'code_too_large':
-        return t('That is too long to be a sign-in code. Copy only the code.');
+        return t('That’s too long. Copy only the code.');
       case 'unknown_login':
         return t('This sign-in has expired. Start again.');
       default:

@@ -13,7 +13,7 @@ export function runsOn({ on }: ServerAi): string {
     case 'computer':
       return t('On {name}', { name: on.name });
     case 'provider':
-      return t('By {maker}, through OpenRouter', { maker: on.maker });
+      return t('From {maker}, through OpenRouter', { maker: on.maker });
   }
 }
 
@@ -23,11 +23,11 @@ export function whoReads(ai: ServerAi): string {
   const model = calledHere(ai);
   switch (on.is) {
     case 'server':
-      return t('{model} runs on the server owner’s computer. They could read this chat.', { model });
+      return t('It runs on {model}, on a computer of the person who runs this server. They can read along.', { model });
     case 'computer':
-      return t('{model} runs on {name}. Anyone who uses that computer could read this chat.', { model, name: on.name });
+      return t('It runs on {model} on {name}. Whoever has that computer can read along.', { model, name: on.name });
     case 'provider':
-      return t('This is {model}. What you write goes to OpenRouter and to {maker}.', { model, maker: on.maker });
+      return t('It runs on {model}. What you write goes to OpenRouter and {maker}.', { model, maker: on.maker });
   }
 }
 
@@ -43,12 +43,12 @@ export function whyAway(ai: ServerAi): string | null {
     case 'there':
       return null;
     case 'away':
-      return t('The computer that answers is off or asleep. Ask again when it’s back on.');
+      return t('The computer for this is off or asleep. Try again later.');
     case 'comes':
-      return t('The computer that answers is still downloading its model, which can take an hour. Ask your question after that.');
+      return t('The model is still downloading. That can take an hour.');
     case 'spent': {
       const now = new Date();
-      return t('You have used up your {money} for {month}. {model} answers again from {date}.', {
+      return t('You’ve used up your {money} for {month}. {model} answers again from {date}.', {
         money: money(on.is === 'provider' ? on.dollars : 0),
         month: formatDate(now, { month: 'long', timeZone: 'UTC' }),
         model: calledHere(ai),
@@ -74,5 +74,5 @@ export function whereNow(ai: ServerAi): string {
 
 /** What a question waits for that has no answer yet: so many other people come before, or with 0 something else of one's own. */
 export function whoIsBefore(before: number): string {
-  return before === 0 ? t('One moment, something else of yours comes first.') : t('One moment, {n} person is before you.|One moment, {n} people are before you.', { n: before });
+  return before === 0 ? t('One moment, something else of yours comes first.') : t('One moment, {n} person is ahead of you.|One moment, {n} people are ahead of you.', { n: before });
 }

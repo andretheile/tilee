@@ -16,7 +16,7 @@ export function MailPart({ mail, perDay }: { mail: MailChannel; perDay: number }
       testId="mail-channel"
       state={mail.on ? 'on' : 'off'}
       name={t('Mail')}
-      hint={t('What the board sends you by mail passes through your mail provider. It sends only the results of routines you choose and what the assistant tells you if you allow it; nothing you write by mail reaches the board. Switch it off here.')}
+      hint={t('Mail passes through your mail provider. It contains routines you choose and hints you allow. Replies don’t arrive.')}
       sent={mail.on ? mail.sentToday : null}
       perDay={perDay}
       error={error}
@@ -27,7 +27,7 @@ export function MailPart({ mail, perDay }: { mail: MailChannel; perDay: number }
           {mail.on && <AssistantSwitch on={mail.assistant} busy={busy !== null} onChange={(assistant) => set({ assistant })} />}
         </>
       ) : (
-        <p className="secret-meta">{t('Confirm an e-mail address first, in {place}; then mail can be switched on here.', { place: settingsPlace('address') })}</p>
+        <p className="secret-meta">{t('Confirm your e-mail address in {place} first.', { place: settingsPlace('address') })}</p>
       )}
     </Way>
   );

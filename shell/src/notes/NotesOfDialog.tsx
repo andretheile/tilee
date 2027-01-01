@@ -29,7 +29,7 @@ export function NotesOfDialog({ owner, page: first = null, onClose }: { owner: s
   return (
     <dialog {...modal} className="dialog knows-dialog" aria-labelledby={titleId} data-testid="notes-of">
       <div className="dialog-body" ref={body}>
-        <Head id={titleId} title={theirs ? t('Notes of {name}', { name: theirs.owner.name }) : t('Notes')} lead={theirs && t('Only to look. {name} decides what stands here.', { name: theirs.owner.name })} onClose={onClose} />
+        <Head id={titleId} title={theirs ? t('Notes from {name}', { name: theirs.owner.name }) : t('Notes')} lead={theirs && t('{name} decides what you see here.', { name: theirs.owner.name })} onClose={onClose} />
         {error && !theirs ? (
           <div className="knows-failed">
             <p className="form-error" role="alert">
@@ -42,7 +42,7 @@ export function NotesOfDialog({ owner, page: first = null, onClose }: { owner: s
         ) : now === null ? (
           <LoadingRows />
         ) : !theirs ? (
-          <p className="field-hint">{t('Nothing is shown to you here now.')}</p>
+          <p className="field-hint">{t('There’s nothing to see here right now.')}</p>
         ) : page ? (
           <div className="knows-page" data-testid="their-page">
             {!only && (
@@ -58,7 +58,7 @@ export function NotesOfDialog({ owner, page: first = null, onClose }: { owner: s
         {theirs && (
           <footer className="dialog-foot">
             <button type="button" className="button" onClick={() => setStopping(true)}>
-              {t('No longer show me…')}
+              {t('Stop showing me these…')}
             </button>
           </footer>
         )}
@@ -80,7 +80,7 @@ export function NoNotesDialog({ owner, onClose }: { owner: AccountUser; onClose:
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="no-notes">
       <div className="dialog-body">
-        <Head id={titleId} title={t('No notes of {name}?', { name: owner.name })} lead={t('They are gone from your board at once. What you or your assistant noted stays.')} onClose={() => onClose(false)} />
+        <Head id={titleId} title={t('No notes from {name}?', { name: owner.name })} lead={t('They disappear at once. What you or your assistant noted from them stays.')} onClose={() => onClose(false)} />
         <ul className="folder-choices">
           <li>
             <button type="button" className="button folder-choice" disabled={busy !== null} onClick={() => void say('stop')}>
@@ -91,11 +91,11 @@ export function NoNotesDialog({ owner, onClose }: { owner: AccountUser; onClose:
           <li>
             <button type="button" className="button folder-choice" disabled={busy !== null} onClick={() => void say('never')}>
               {busy === 'never' && <SpinnerIcon size={12} />}
-              {t('None from {name}, also later', { name: owner.name })}
+              {t('None from {name}, not even later', { name: owner.name })}
             </button>
           </li>
         </ul>
-        <p className="field-hint">{t('After the second, {name} hears that you want none when they try again. You can allow it again under “Shared with me”.', { name: owner.name })}</p>
+        <p className="field-hint">{t('{name} finds out the next time they try. You can allow it again under “Shared with me”.', { name: owner.name })}</p>
         {error && (
           <p className="form-error" role="alert">
             {error}

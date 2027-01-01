@@ -66,7 +66,7 @@ function inputOf({ title, prompt, when, quiet, widget, internet, onEvent, maxEve
   if (!title.trim()) return t('Give it a title.');
   if (!prompt.trim()) return t('Write what the assistant should do.');
   const max = Number(maxEventRuns);
-  if (widget && onEvent && (!Number.isInteger(max) || max < 1 || max > EVENT_RUNS_MAX)) return t('Let its tile start it 1 to {max} times a day.', { max: EVENT_RUNS_MAX });
+  if (widget && onEvent && (!Number.isInteger(max) || max < 1 || max > EVENT_RUNS_MAX)) return t('You can allow 1 to {max} starts a day.', { max: EVENT_RUNS_MAX });
   return {
     title: title.trim(),
     prompt: prompt.trim(),
@@ -126,17 +126,17 @@ export function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, 
       <OfTile routine={routine} widgets={widgets} taken={taken} draft={draft} onChange={change} />
       <InternetField internet={draft.internet} routineLevel={routineLevel} levelNote={levelNote} onChange={(internet) => change({ internet })} />
 
-      <SwitchRow label={t('Only tell me when there is something to say')} hint={t('If it answers “NOTHING”, you get no message.')} checked={draft.quiet} onChange={(quiet) => change({ quiet })} />
+      <SwitchRow label={t('Only tell me when there’s something to say')} hint={t('If it answers “NOTHING”, it stays quiet.')} checked={draft.quiet} onChange={(quiet) => change({ quiet })} />
       <SwitchRow
         label={t('Arranges your board')}
-        hint={t('It also puts your tiles in the order of what matters today. Only one routine can arrange your board, so this switches it off in the other one.')}
+        hint={t('Orders your tiles by what matters today. Only one routine can do this, so the other one stops.')}
         checked={draft.arranges}
         onChange={(arranges) => change({ arranges })}
       />
       {!draft.widget && (
         <SwitchRow
           label={t('Goes through the notes')}
-          hint={t('It looks through your assistant’s notes for things that disagree, are over or appear twice. It changes nothing. You find the results under “To check”. Only one routine can do this, so this switches it off in the other one.')}
+          hint={t('Looks for notes that disagree, are out of date or appear twice. You’ll find the results under “To check”. Only one routine can do this, so the other one stops.')}
           checked={draft.tidies}
           onChange={(tidies) => change({ tidies })}
         />
@@ -162,7 +162,7 @@ export function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, 
 
 function PromptField({ prompt, onChange }: { prompt: string; onChange: (prompt: string) => void }) {
   return (
-    <Field label={t('What the assistant does')} hint={t('The assistant reads your data and may change it and what is in Today. It never changes your tiles.')}>
+    <Field label={t('What the assistant does')} hint={t('The assistant may read and change your data, but never your tiles.')}>
       {(id) => (
         <>
           <textarea
@@ -171,7 +171,7 @@ function PromptField({ prompt, onChange }: { prompt: string; onChange: (prompt: 
             name="prompt"
             rows={5}
             maxLength={PROMPT_MAX}
-            placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
+            placeholder={t('Check my calendar and the weather, and put what matters into Today.')}
             value={prompt}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -188,7 +188,7 @@ type OfTileProps = Pick<RoutineFormProps, 'routine' | 'widgets' | 'taken'> & { d
 function OfTile({ routine, widgets, taken, draft: { widget, onEvent, maxEventRuns }, onChange }: OfTileProps) {
   return (
     <>
-      <Field label={t('Keeps a tile current')}>
+      <Field label={t('Keeps a tile up to date')}>
         {(id) => (
           <select id={id} className="input" value={widget} onChange={(e) => onChange({ widget: e.target.value })}>
             <option value="">{t('No tile of its own')}</option>
@@ -205,14 +205,14 @@ function OfTile({ routine, widgets, taken, draft: { widget, onEvent, maxEventRun
       </Field>
       {widget && (
         <SwitchRow
-          label={t('Also runs when its tile asks')}
-          hint={t('Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })}
+          label={t('Also runs when its tile starts it')}
+          hint={t('For example with a new entry, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })}
           checked={onEvent}
           onChange={(on) => onChange({ onEvent: on })}
         />
       )}
       {widget && onEvent && (
-        <Field className="routine-event-limit" label={t('Times a day its tile may start it')} hint={t('1 to {max}. They count toward the daily limit of routine runs too.', { max: EVENT_RUNS_MAX })}>
+        <Field className="routine-event-limit" label={t('Starts per day by its tile')} hint={t('1 to {max}. They count towards the daily limit.', { max: EVENT_RUNS_MAX })}>
           {(id) => (
             <input
               id={id}

@@ -35,11 +35,11 @@ function WhatGoes({ account, preview }: { account: AdminAccount; preview: Accoun
   return (
     <ul className="delete-list">
       {managed.length > 0 && (
-        <li>{t('The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.', { handles: atHandles(managed), place: settingsPlace('new-accounts') })}</li>
+        <li>{t('The provisioner removes the workspace of {handles}. If it can’t, it waits in {place} under “Workspaces to remove”.', { handles: atHandles(managed), place: settingsPlace('new-accounts') })}</li>
       )}
-      {ownComputer.length > 0 && <li>{t('The workspace on their own computer of {handles} is disconnected; its files stay on that computer.', { handles: atHandles(ownComputer) })}</li>}
-      {preview.sharedTiles > 0 && <li>{t('{n} tile shared with others goes for them too.|{n} tiles shared with others go for them too.', { n: preview.sharedTiles })}</li>}
-      {account.address && account.kind === 'person' && <li>{t('{address} gets one mail that says the person who runs this server deleted the account.', { address: account.address.display })}</li>}
+      {ownComputer.length > 0 && <li>{t('The own computer of {handles} is disconnected. The files there stay.', { handles: atHandles(ownComputer) })}</li>}
+      {preview.sharedTiles > 0 && <li>{t('{n} shared tile disappears for others too.|{n} shared tiles disappear for others too.', { n: preview.sharedTiles })}</li>}
+      {account.address && account.kind === 'person' && <li>{t('{address} gets an e-mail about it.', { address: account.address.display })}</li>}
     </ul>
   );
 }
@@ -107,10 +107,10 @@ export function DeletePanel({ account, onCancel, onDeleted }: { account: AdminAc
     <div className="account-delete" role="group" aria-label={t('Delete the account {handle}', { handle: `@${handle}` })} data-testid="account-delete">
       <p className="field-hint">
         {account.kind === 'page'
-          ? t('Deleting the page account {handle} can’t be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.', { handle: `@${handle}` })
+          ? t('Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the handle for 12 months.', { handle: `@${handle}` })
           : !hasBoards
-            ? t('Deleting {handle} can’t be undone: the conversations, the e-mail address and passkeys go. Nobody can take the handle for 12 months.', { handle: `@${handle}` })
-            : t('Deleting {handle} can’t be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.', { handle: `@${handle}` })}
+            ? t('Delete {handle}? All conversations will be gone for good. Nobody can use the handle for 12 months.', { handle: `@${handle}` })
+            : t('Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the handle for 12 months.', { handle: `@${handle}` })}
       </p>
       <WhatGoes account={account} preview={preview} />
       {preview.pageAccounts.length > 0 && <PageAccountsToo handle={handle} pages={preview.pageAccounts} chosen={withPages} onChoose={setWithPages} />}

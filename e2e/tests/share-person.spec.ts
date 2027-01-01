@@ -74,7 +74,7 @@ test('one person, without a list: a handle, what they may do, Share, Done; they 
   await expect(tile).toHaveAttribute('data-access', 'edit');
   await expect(tile.locator('.tile-view-only')).toHaveCount(0);
   const notice = (await openNotices(theo.page)).locator('.notice', { hasText: 'To-do' });
-  await expect(notice).toContainText('Mira Example shares “To-do” with you');
+  await expect(notice).toContainText('Mira Example is sharing “To-do” with you');
 });
 
 test('a handle nobody has is told in the window and shares nothing; words that are no handle never reach the server', async ({ world }) => {
@@ -103,7 +103,7 @@ test('a handle nobody has is told in the window and shares nothing; words that a
   // Her own.
   await field(dialog).fill(`@${mira.handle}`);
   await field(dialog).press('Enter');
-  await expect(dialog.getByRole('alert')).toHaveText('You always see your own tiles; share them with other people.');
+  await expect(dialog.getByRole('alert')).toHaveText('This is your own tile. Share it with others.');
 });
 
 test('a name never stands for a handle: a person named like somebody else’s handle is picked or not shared with', async ({ world, server }) => {
@@ -119,7 +119,7 @@ test('a name never stands for a handle: a person named like somebody else’s ha
     if (request.method() === 'PUT' && request.url().includes('/api/shares/todo/people/')) put.push(new URL(request.url()).pathname.split('/').at(-1)!);
   });
   const dialog = await openShare(mira.page);
-  const ask = 'Everyone chooses their own name. Pick the person below, or type their handle with @ in front.';
+  const ask = 'People choose their own names. Pick someone from the list, or type their handle with @.';
 
   // Theo's handle is Eve's name too: it asks, with Theo first, and shares with nobody yet.
   await field(dialog).fill(theo.handle);
@@ -210,7 +210,7 @@ test('people she knows are suggested, by a list or another tile; the right is ch
   await expect(tile).toHaveCount(0);
   // Nina's list never came up on anyone's page but Mira's.
   await nina.page.goto('/lists');
-  await expect(nina.page.locator(`.row[data-owner="${mira.handle}"]`)).toContainText('Through a list: No tile now');
+  await expect(nina.page.locator(`.row[data-owner="${mira.handle}"]`)).toContainText('Through a list: No tiles right now');
   await expect(nina.page.getByText('Secret club')).toHaveCount(0);
 });
 
@@ -222,7 +222,7 @@ test('someone shared with by name can leave, and is not told that the owner stop
   await theo.page.goto('/lists');
   const way = theo.page.locator(`.row[data-owner="${mira.handle}"]`);
   await expect(way).toContainText('With you alone: “To-do”');
-  await way.getByRole('button', { name: 'Leave what Mira Example shares: “To-do”' }).click();
+  await way.getByRole('button', { name: 'Stop seeing what Mira Example shares: “To-do”' }).click();
   await way.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(way).toHaveCount(0);
   await theo.page.goto('/');

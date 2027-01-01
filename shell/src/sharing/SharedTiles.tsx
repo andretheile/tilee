@@ -36,7 +36,7 @@ export function SharedTiles({ tileAs }: { tileAs: (tile: SharedWidget) => ReactN
       ) : value.widgets.length === 0 ? (
         <div className="empty">
           <p className="empty-title">{t('Nothing is shared with you yet')}</p>
-          <p className="empty-text">{t('When someone shares a tile with you, or with everyone on this server, it shows up here.')}</p>
+          <p className="empty-text">{t('Tiles that others share with you appear here.')}</p>
         </div>
       ) : (
         byOwner(value.widgets).map(({ owner, tiles }) => (

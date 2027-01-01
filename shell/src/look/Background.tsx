@@ -185,7 +185,7 @@ function Backgrounds({ theme: { background }, scheme, onChange }: BackgroundsPro
             {t('Remove picture')}
           </button>
         )}
-        <Hint about={t('Your picture')}>{t('PNG, JPEG or WebP, up to 5 MB. Only you see it; it never reaches a tile or a shared page.')}</Hint>
+        <Hint about={t('Your picture')}>{t('PNG, JPEG or WebP, up to 5 MB. Only you see it.')}</Hint>
       </div>
       {error && (
         <p className="form-error" role="alert">

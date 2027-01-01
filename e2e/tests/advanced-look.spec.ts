@@ -32,7 +32,7 @@ test('the parts of a look are changed under "Advanced looks", which is closed at
   await page.goto('/');
   const before = { corner: await style(tile(page), 'box-shadow'), button: await style(frame(page, 'echo').locator('html'), '--t-pill') };
   const fold = await openAdvanced(page);
-  const undo = fold.getByRole('button', { name: 'Undo what you set here' });
+  const undo = fold.getByRole('button', { name: 'Undo your changes here' });
   await expect(undo).toBeDisabled();
 
   await choose(fold, 'Edge of a tile', 'Strong');
@@ -40,10 +40,10 @@ test('the parts of a look are changed under "Advanced looks", which is closed at
   await fold.getByLabel('Colour', { exact: true }).fill('#aa0000');
   await choose(fold, 'Shadow of a tile', 'Hard');
   await choose(fold, 'Title of a tile', 'A gradient');
-  await choose(fold, 'Where the title stands', 'In the middle');
+  await choose(fold, 'Title position', 'In the middle');
   await choose(fold, 'Buttons', 'Raised');
   await choose(fold, 'Page', 'Checks');
-  await choose(fold, 'A tile in full screen', 'With edge and corners');
+  await choose(fold, 'A tile in full screen', 'With edges and corners');
   await expect.poll(() => themeOf(runner).background).toEqual({ kind: 'none' });
   await expect.poll(() => themeOf(runner).parts).toMatchObject({
     tile: { edge: [{ width: 3, colour: '#aa0000' }], shadow: [{ x: 5, y: 5, colour: '#000000', strength: 100 }] },
@@ -62,7 +62,7 @@ test('the parts of a look are changed under "Advanced looks", which is closed at
   const again = await openAdvanced(page);
   await expect(again.getByRole('radiogroup', { name: 'Edge of a tile' }).getByRole('radio', { name: 'Strong' })).toBeChecked();
   await expect(again.getByLabel('Colour', { exact: true }).first()).toHaveValue('#aa0000');
-  await again.getByRole('button', { name: 'Undo what you set here' }).click();
+  await again.getByRole('button', { name: 'Undo your changes here' }).click();
   await expect.poll(() => themeOf(runner)).not.toHaveProperty('parts');
   await expect.poll(() => style(tile(page), 'box-shadow')).toBe(before.corner);
   await expect.poll(() => style(frame(page, 'echo').locator('html'), '--t-pill')).toBe(before.button);
@@ -125,7 +125,7 @@ test('CSS of one\'s own is tried on the board, kept or given back, out while a w
   await take.click();
 
   const strip = page.locator('.trying-look');
-  await expect(strip).toContainText('You are trying your own CSS.');
+  await expect(strip).toContainText('You’re trying your own CSS.');
   await expect.poll(spacing).toBe('7px');
   await expect.poll(inTile).toBe('5px');
   expect(themeOf(runner)).not.toHaveProperty('css');
@@ -163,7 +163,7 @@ test('CSS that hides the way to the settings goes by itself, and a line says so'
   const { page, runner } = await world.user('hidden', { files: () => files({ css: { page: '.account { display: none } .board-title { letter-spacing: 7px }' } }), viewport: { width: 1440, height: 900 } });
   await runner.connect();
   await page.goto('/');
-  const line = page.getByRole('status').filter({ hasText: 'Your own CSS hides the way to the settings' });
+  const line = page.getByRole('status').filter({ hasText: 'Your CSS hides the way to the settings' });
   await expect(line).toBeVisible();
   await expect(page.locator('.account > button')).toBeVisible();
   await line.getByRole('button', { name: 'Look at it' }).click();

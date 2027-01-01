@@ -68,7 +68,7 @@ export function TimezonePanel() {
           onClick={() => choose(device)}
         >
           <ClockIcon size={12} />
-          {t("Use this device's: {zone}", { zone: device.replace(/_/g, ' ') })}
+          {t('This device’s time zone: {zone}', { zone: device.replace(/_/g, ' ') })}
         </button>
       )}
       <FormError message={error} />

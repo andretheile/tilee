@@ -67,7 +67,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   const list = await takenOff(page);
   await expect(list.getByRole('button', { name: /^Put back: / })).toBeVisible();
   await list.getByRole('button', { name: /^Remove / }).click();
-  await expect(list.getByText(/for good\? Its data is kept for 7 days/)).toBeVisible();
+  await expect(list.getByText(/but its data only for 7 days/)).toBeVisible();
   await list.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(list.getByText('All your tiles are on the board.')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -78,12 +78,12 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   // Newest first: the removal; the empty first board last, before the take (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
   await expect(panel.locator('.commit-message').last()).toHaveText('First version');
-  await expect(panel.getByText(/You can restore once it is back/)).toHaveCount(0);
+  await expect(panel.getByText(/You can restore when it’s back/)).toHaveCount(0);
   const row = panel.locator('.removed-widget[data-widget="todo"]');
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
   await row.getByRole('button', { name: /^Bring back/ }).click();
   await expect(panel.getByText(/is back on your board\./)).toBeVisible();
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version from \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
   await context.close();
 });

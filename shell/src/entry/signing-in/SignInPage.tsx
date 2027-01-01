@@ -32,7 +32,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
   const passkeys = options?.passkeys === true;
   const { busy, error, onSubmit } = useSubmit(
     () => signIn(handle, password, passkeys),
-    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t("That address or handle and that password don't match.") : messageFor(failure)),
+    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t('That address or handle and that password don’t match.') : messageFor(failure)),
   );
 
   // Right after this page deleted the account, the sign-in page says so, once.
@@ -111,7 +111,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
       )}
       {forgot && options && (
         <p className="auth-note" role="status">
-          {t('To set a new password, ask the person who runs {app} for a link.', { app: options.appName })}
+          {t('Ask the person who runs {app} for a link.', { app: options.appName })}
         </p>
       )}
       <Joining options={options} />
@@ -130,7 +130,6 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </p>
       ) : (
         <div className="auth-join">
-          {hasBoards && <p className="auth-note">{t('New here? Your board starts with ready-made tiles. You don’t need an AI for them.')}</p>}
           <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
             {hasBoards ? t('Create a board') : t('Create an account')}
           </a>
@@ -142,7 +141,7 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </div>
       )
     ) : (
-      <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this server for an invite.')}</p>
+      <p className="auth-note">{t('You need an invitation to join. Ask the person who runs this server.')}</p>
     )}
     {/* Where anyone may register, the gallery shows a visitor what they can build. */}
     {hasBoards && options?.registration === 'open' && (

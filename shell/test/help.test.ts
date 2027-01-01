@@ -92,7 +92,7 @@ describe('the parts', () => {
     const base = servers()[0]!;
     const withApp = helpFacts({ ...base, galleryProposals: true });
     const without = helpFacts({ ...base, galleryProposals: undefined });
-    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Share\*\*.*\*\*Copies for others\*\*.*\*\*Propose it for everyone\*\*.*administrator.*handle/s);
+    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Share\*\*.*\*\*Copies for others\*\*.*\*\*Suggest it for everyone\*\*.*administrator.*handle/s);
     expect(write('en', helpEn, without).parts.gallery.body).toMatch(/no further than this server’s gallery/);
     expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Teilen\*\*.*\*\*Kopien für andere\*\*.*\*\*Für alle vorschlagen\*\*.*Admin.*Benutzernamen/s);
     expect(write('de', helpDe, without).parts.gallery.body).toMatch(/nicht weiter als bis in die Galerie dieses Servers/);

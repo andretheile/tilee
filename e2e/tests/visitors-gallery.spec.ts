@@ -91,7 +91,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await expect(page).toHaveURL(`${mail.server.url}/gallery`);
     const chosen = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(chosen).toHaveAttribute('data-chosen', '');
-    await expect(chosen.getByRole('status')).toHaveText('You chose this tile before you signed up. Add it to your board when you like.');
+    await expect(chosen.getByRole('status')).toHaveText('You chose this tile earlier.');
     await expect(chosen.getByRole('button', { name: 'Add to my board' })).toBeVisible();
     await expect(chosen).toBeInViewport();
     expect(await page.evaluate(() => window.sessionStorage.getItem('tilee.visitor-tile'))).toBeNull();
@@ -137,7 +137,7 @@ test('on a hub of invitations /gallery is the sign-in page, and the sign-in page
   const asked = tileRequests(page);
   await page.goto('/');
   await expect(page.getByLabel('Handle')).toBeFocused();
-  await expect(page.getByText('There is no sign-up here.')).toBeVisible();
+  await expect(page.getByText('You need an invitation to join.')).toBeVisible();
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(400);
   await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
@@ -216,7 +216,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.getByRole('heading', { name: 'Try a few tiles' })).toBeInViewport({ ratio: 1 });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('You don’t need an AI to use tiles. To build your own, connect one you already have, such as Claude or ChatGPT.')).toBeVisible();
+    await expect(part.getByText('Ready-made tiles work without an AI. To build your own, connect one such as Claude or ChatGPT.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);

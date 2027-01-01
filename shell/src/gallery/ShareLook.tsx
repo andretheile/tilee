@@ -33,7 +33,7 @@ export function ShareLook({ look, onClose }: { look: OwnLook; onClose: () => voi
   return (
     <dialog {...modal} className="dialog look-share" aria-labelledby={id} data-testid="share-look" data-look={look.name}>
       <div className="dialog-body">
-        <Head id={id} title={t('Share “{title}”', { title: ownLookTitle(look) })} lead={t('Others take a copy of the look. Your board, your tiles and your background picture aren’t in it.')} onClose={onClose} />
+        <Head id={id} title={t('Share “{title}”', { title: ownLookTitle(look) })} lead={t('Others get a copy. Your background picture isn’t included.')} onClose={onClose} />
         <LookSamples look={look} theme={theme} />
         {look.from && !look.from.changed ? <p className="share-hint">{t('You haven’t changed anything in this look yet. Change its colours, corners or font, then you can share it as yours.')}</p> : <Stages look={look} />}
       </div>
@@ -127,7 +127,7 @@ function Here({ look, entry, mine, onChanged }: HereProps) {
   if (!entry || !mine) {
     return (
       <Stage n={1} stage="server" state="open" title={title}>
-        <p className="share-hint">{t('For the people with an account here.')}</p>
+        <p className="share-hint">{t('For everyone with an account here.')}</p>
         {form(t('Share it here'))}
       </Stage>
     );
@@ -135,7 +135,7 @@ function Here({ look, entry, mine, onChanged }: HereProps) {
   if (mine.isRemoved) {
     return (
       <Stage n={1} stage="server" state="open" title={title}>
-        <p>{t('An administrator took this look out of the gallery, so it gets no new version. Withdraw it first; what you share next is then a new one.')}</p>
+        <p>{t('An administrator removed this look from the gallery. Withdraw it, then you can share it again.')}</p>
         <button type="button" className="button button-small" disabled={withdrawing.busy !== null} onClick={() => void withdrawing.run(() => withdrawLook(entry.id)).then((done) => done && onChanged())}>
           {withdrawing.busy && <SpinnerIcon size={12} />} {t('Withdraw it')}
         </button>
@@ -147,14 +147,14 @@ function Here({ look, entry, mine, onChanged }: HereProps) {
   if (!mine.isCurrent) {
     return (
       <Stage n={1} stage="server" state="open" title={title}>
-        <p>{t('You changed the look since. People here take version {version}, as it was.', { version })}</p>
+        <p>{t('You changed the look. Others still get version {version}.', { version })}</p>
         {form(t('Share the new version'))}
       </Stage>
     );
   }
   return (
     <Stage n={1} stage="server" state="done" title={title} at={relativeTime(mine.sharedAt, now)}>
-      <p className="share-hint">{t('Version {version}. People here can take it.', { version })}</p>
+      <p className="share-hint">{t('Version {version} is in the gallery.', { version })}</p>
       <Offered card={`.look-card[data-look="${CSS.escape(entry.id)}"]`} withdraw={() => withdrawLook(entry.id)} onWithdrawn={onChanged}>
         <button type="button" className="link-button" aria-expanded={writing} onClick={() => setWriting(!writing)}>
           {t('Change its words')}
@@ -195,7 +195,7 @@ function ShareForm({ look, mine, label, onShared }: { look: OwnLook; mine: Share
       <div className="copy-fields">
         <WordsFields value={text} onChange={write} titleMax={TITLE_MAX} />
       </div>
-      <small className="field-hint">{t('Write the title and the description in English. People whose page is in German see the German ones, if there are any.')}</small>
+      <small className="field-hint">{t('Write both in English. You can add German too.')}</small>
       {problems.length > 0 && <ProblemList problems={problems} noFile />}
       <Consent which="server" consent={consent} />
       <button type="button" className="button button-primary copy-commit" disabled={!wordsReady(text) || !consent.agreed || busy !== null} onClick={() => void run(share)}>
@@ -228,17 +228,17 @@ function ProposeForm({ entry }: { entry: GalleryLook }) {
   };
   return (
     <div className="copy-everyone">
-      <p className="share-hint">{t('The look goes as it is in this server’s gallery, with its words there. This server’s administrator looks at it first.')}</p>
+      <p className="share-hint">{t('The look and its texts come from this server’s gallery. The administrator checks it first.')}</p>
       <label className="field">
         <span className="field-label">{t('Credit me as (optional)')}</span>
         <input className="input" value={credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={(event) => setCredit(event.target.value)} />
-        <small className="field-hint">{t('Exactly as you type it, or no name at all.')}</small>
+        <small className="field-hint">{t('Shown publicly. You can leave this empty.')}</small>
       </label>
       {problems.length > 0 && <ProblemList problems={problems} noFile />}
       <Consent which="everyone" consent={consent} />
       <button type="button" className="button button-primary copy-commit" disabled={!consent.agreed || busy !== null} onClick={() => void run(propose)}>
         {busy && <SpinnerIcon size={13} />}
-        {t('Propose it for everyone')}
+        {t('Suggest it for everyone')}
       </button>
       <Failed>{error}</Failed>
     </div>

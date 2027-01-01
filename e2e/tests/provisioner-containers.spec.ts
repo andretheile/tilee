@@ -86,7 +86,7 @@ async function makeLink(note: string): Promise<string> {
   const dialog = await openNewAccounts(admin);
   await dialog.getByLabel('Who is it for?').fill(note);
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
-  return dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
+  return dialog.getByTestId('new-link').getByLabel('The invitation’s link').inputValue();
 }
 
 async function newPage(): Promise<Page> {
@@ -232,13 +232,13 @@ test('a create that fails for good is told to the person and the administrator; 
     const page = await newPage();
     await accept(page, link, handle, 'Quin Example');
     const strip = page.getByTestId('workspace-strip');
-    await expect(strip).toContainText("Your AI’s place couldn't be set up", { timeout: 3 * 60_000 });
+    await expect(strip).toContainText('Your AI couldn’t be set up', { timeout: 3 * 60_000 });
     expect(await page.content()).not.toContain('image_missing');
     expect(provLines('job.done', `handle=${handle}`).some((l) => l.includes('code=image_missing'))).toBe(true);
 
     const row = await accountRow(admin, handle);
     const chip = row.getByTestId('workspace-chip');
-    await expect(chip).toHaveText("The workspace couldn't be made");
+    await expect(chip).toHaveText('The workspace couldn’t be created');
     must(['tag', IMAGE.wsKept, IMAGE.wsTest]);
     await row.getByRole('button', { name: `Try again to make the workspace of @${handle}` }).click();
     await expect(row).toContainText('no AI connected yet', { timeout: 5 * 60_000 });

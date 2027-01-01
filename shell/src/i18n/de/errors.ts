@@ -3,385 +3,342 @@
 export const errors = {
   // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
   'Accept the terms of use to create your board.': 'Akzeptiere die Nutzungsbedingungen, um dein Board anzulegen.',
-  'The terms of use changed while this page was open: read them again, then accept them.': 'Die Nutzungsbedingungen haben sich geändert, während diese Seite offen war: Lies sie noch einmal und akzeptiere sie dann.',
-  'Many people are asking for a code right now, more than this server can send. Try again in an hour.': 'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in einer Stunde noch einmal.',
-  "That code isn't right.": 'Der Code stimmt nicht.',
-  'Too many handles were checked. Wait a minute.': 'Es wurden zu viele Benutzernamen geprüft. Warte eine Minute.',
+  'The terms of use have just changed. Read them again.': 'Die Nutzungsbedingungen haben sich gerade geändert. Lies sie noch einmal.',
+  'Too many people are asking for a code right now. Try again in an hour.':
+    'Gerade fordern zu viele Leute einen Code an. Versuch es in einer Stunde noch einmal.',
+  'That code isn’t right.': 'Der Code stimmt nicht.',
+  'Too many handles checked. Wait a minute.': 'Zu viele Benutzernamen geprüft. Warte eine Minute.',
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
-  'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
+  'This only works through the board’s address.': 'Das geht nur über die Adresse des Boards.',
   // --- The server's own AI -----------------------------------------------------------------
-  'Nobody signs in to the AI of this server: whoever runs the server decides who may use it.': 'Bei der KI dieses Servers meldet sich niemand an: Wer den Server betreibt, entscheidet, wer sie nutzen darf.',
-  'This AI model of the server isn’t there for you, or not any longer. Choose another one.':
-    'Dieses KI-Modell des Servers ist nicht für dich da, oder nicht mehr. Wähle ein anderes.',
-  'What you can spend on this AI model this month doesn’t reach for this. Choose another one, or wait until next month.':
-    'Was du diesen Monat für dieses KI-Modell ausgeben kannst, reicht dafür nicht. Wähle ein anderes, oder warte bis zum nächsten Monat.',
-  'OpenRouter doesn’t take this key. Copy it once more from openrouter.ai, under Keys.':
-    'OpenRouter nimmt diesen Schlüssel nicht. Kopier ihn noch einmal von openrouter.ai, unter „Keys“.',
+  'The person who runs the server decides who may use this AI.': 'Wer den Server betreibt, entscheidet, wer diese KI nutzen darf.',
+  'This AI model is no longer available to you. Choose another one.': 'Dieses KI-Modell ist nicht mehr für dich da. Wähle ein anderes.',
+  'Your budget for this AI model is used up for this month. Choose another one.':
+    'Dein Budget für dieses KI-Modell reicht diesen Monat nicht mehr. Wähle ein anderes.',
+  'OpenRouter doesn’t accept this key. Copy it again from openrouter.ai under Keys.':
+    'OpenRouter nimmt diesen Schlüssel nicht an. Kopier ihn noch einmal von openrouter.ai unter „Keys“.',
   'A paid model needs a key from OpenRouter.': 'Ein bezahltes Modell braucht einen Schlüssel von OpenRouter.',
-  'OpenRouter doesn’t answer at the moment. Try again in a few minutes.': 'OpenRouter antwortet gerade nicht. Versuch’s in ein paar Minuten noch einmal.',
-  'OpenRouter doesn’t have this model any longer.': 'OpenRouter hat dieses Modell nicht mehr.',
-  'Another AI model of this server is called that already.': 'Ein anderes KI-Modell dieses Servers heißt schon so.',
-  'This model was set up with the server itself (MODEL_URL), and is taken away there.':
-    'Dieses Modell wurde mit dem Server selbst eingerichtet (MODEL_URL) und wird auch dort entfernt.',
-  'The AI of this server isn’t there at the moment, or is just starting. Try again in a few minutes.':
-    'Die KI dieses Servers ist gerade nicht da oder startet noch. Versuch’s in ein paar Minuten noch einmal.',
-  'The computer that has the AI of this server is switched off or asleep. Try again once it is back.':
-    'Der Computer mit der KI dieses Servers ist ausgeschaltet oder im Ruhezustand. Versuch’s noch einmal, sobald er wieder da ist.',
-  'The AI of this server broke off. Try again.': 'Die KI dieses Servers hat abgebrochen. Versuch’s noch einmal.',
-  'The AI of this server didn’t take this. Mostly it is too long for it.': 'Die KI dieses Servers hat das nicht angenommen. Meistens ist es zu lang für sie.',
-  'The AI of this server doesn’t answer as it should. Whoever runs the server finds the reason in its log.':
-    'Die KI dieses Servers antwortet nicht, wie sie soll. Den Grund findet im Protokoll, wer den Server betreibt.',
-  'The AI of this server is still busy with other questions of yours. Try again once they are answered.':
-    'Die KI dieses Servers ist noch mit anderen Fragen von dir beschäftigt. Versuch’s noch einmal, sobald sie beantwortet sind.',
-  'There is no such conversation. It may have been deleted.': 'Diese Unterhaltung gibt es nicht. Vielleicht wurde sie gelöscht.',
-  'This conversation is as long as one can be. Go on in a new one.': 'Diese Unterhaltung ist so lang, wie eine sein kann. Mach in einer neuen weiter.',
-  'You have as many conversations as this server keeps for one person. Delete some that you no longer need.':
-    'Du hast so viele Unterhaltungen, wie dieser Server für eine Person aufhebt. Lösch welche, die du nicht mehr brauchst.',
-  'An answer is being written in this conversation. Wait for it, or stop it first.': 'In dieser Unterhaltung wird gerade eine Antwort geschrieben. Warte darauf oder stopp sie zuerst.',
+  'OpenRouter isn’t answering. Try again in a few minutes.': 'OpenRouter antwortet nicht. Versuch es in ein paar Minuten noch einmal.',
+  'OpenRouter no longer has this model.': 'OpenRouter hat dieses Modell nicht mehr.',
+  'Another model already has this name.': 'Ein anderes Modell heißt schon so.',
+  'This model was set up on the server itself (MODEL_URL). You can only remove it there.':
+    'Dieses Modell wurde auf dem Server selbst eingerichtet (MODEL_URL). Entfernen geht nur dort.',
+  'The AI can’t be reached right now. Try again in a few minutes.':
+    'Die KI ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+  'The computer with the AI is off or asleep. Try again later.':
+    'Der Computer mit der KI ist aus oder schläft. Versuch es später noch einmal.',
+  'The AI stopped. Try again.': 'Die KI hat abgebrochen. Versuch es noch einmal.',
+  'The AI didn’t accept this. It may be too long.': 'Die KI hat das nicht angenommen. Vielleicht ist es zu lang.',
+  'The AI isn’t answering properly. The server’s log says why.':
+    'Die KI antwortet nicht richtig. Der Grund steht im Protokoll des Servers.',
+  'The AI is still answering other questions of yours. Try again after that.':
+    'Die KI beantwortet noch andere Fragen von dir. Versuch es danach noch einmal.',
+  'This conversation no longer exists.': 'Diese Unterhaltung gibt es nicht mehr.',
+  'This conversation is full. Continue in a new one.': 'Diese Unterhaltung ist voll. Mach in einer neuen weiter.',
+  'You can’t have more conversations. Delete an old one first.': 'Mehr Unterhaltungen gehen nicht. Lösch zuerst eine alte.',
+  'An answer is being written here. Wait, or stop it.': 'Hier wird gerade eine Antwort geschrieben. Warte oder stopp sie.',
   'This server has no AI of its own.': 'Dieser Server hat keine eigene KI.',
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   // Warum es nicht geht (errors.ts)
-  'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die volle Adresse an, etwa {example}.',
-  'Only a tile with a page of its own can go to another server.': 'Nur eine Kachel mit eigener Seite kann auf einen anderen Server.',
-  'That server didn’t answer as a Tilee that shares with others. Check the address, or ask the person for it.':
-    'Dieser Server hat nicht wie ein Tilee geantwortet, das mit anderen teilt. Prüf die Adresse oder frag die Person danach.',
-  'That server shows another key than before. The administrator of this server has to look at it first.':
-    'Dieser Server zeigt einen anderen Schlüssel als bisher. Das muss sich zuerst der Admin dieses Servers ansehen.',
-  'This server runs a changed Tilee, and those can’t share with others.': 'Auf diesem Server läuft ein verändertes Tilee, und die können nicht mit anderen teilen.',
-  'That server says it runs a changed Tilee, and those can’t share with others.': 'Dieser Server gibt an, dass dort ein verändertes Tilee läuft, und die können nicht mit anderen teilen.',
-  'The administrator of this server doesn’t allow sharing with that one.': 'Der Admin dieses Servers erlaubt es nicht, mit jenem zu teilen.',
-  'This tile is shared with that person or offered to them already.': 'Diese Kachel ist mit dieser Person schon geteilt oder ihr schon angeboten.',
-  'This tile is shared with as many people on other servers as it can be.': 'Diese Kachel ist mit so vielen Leuten auf anderen Servern geteilt, wie es geht.',
-  'That took too long, so nothing was shared. Look at it once more.': 'Das hat zu lange gedauert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
-  'The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.':
-    'Die Kachel oder der andere Server hat sich inzwischen geändert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
+  'For other servers, enter the full address, such as {example}.': 'Gib für andere Server die volle Adresse an, etwa {example}.',
+  'Only tiles with a page of their own can be shared with other servers.':
+    'Nur Kacheln mit eigener Seite lassen sich mit anderen Servern teilen.',
+  'There’s no Tilee at this address that can share. Check the address.':
+    'Unter dieser Adresse antwortet kein Tilee, das teilen kann. Prüf die Adresse.',
+  'The other server has a new key. An administrator has to check it first.':
+    'Der andere Server hat einen neuen Schlüssel. Ein Admin muss ihn zuerst prüfen.',
+  'This server runs a modified Tilee. It can’t share with other servers.':
+    'Dieser Server nutzt ein verändertes Tilee. Teilen mit anderen Servern geht damit nicht.',
+  'The other server runs a modified Tilee. You can’t share with it.':
+    'Der andere Server nutzt ein verändertes Tilee. Teilen geht damit nicht.',
+  'Your administrator doesn’t allow sharing with this server.': 'Dein Admin erlaubt das Teilen mit diesem Server nicht.',
+  'This tile is already shared with this person.': 'Mit dieser Person ist die Kachel schon geteilt.',
+  'This tile can’t be shared with more people on other servers.':
+    'Mit mehr Leuten auf anderen Servern lässt sich diese Kachel nicht teilen.',
+  'That took too long. Nothing was shared.': 'Das hat zu lange gedauert. Nichts wurde geteilt.',
+  'Something has changed since. Nothing was shared, so take another look.':
+    'Inzwischen hat sich etwas geändert. Nichts wurde geteilt, sieh es dir noch einmal an.',
   // --- The share dialog (sharing/) ----------------------------------------------------------
-  'That address is on another server. Here you can only name people who have an account on this one.':
-    'Diese Adresse gehört zu einem anderen Server. Hier kannst du nur Leute angeben, die auf diesem ein Konto haben.',
+  'This address belongs to another server. Only people from this one work here.':
+    'Diese Adresse gehört zu einem anderen Server. Hier gehen nur Leute von diesem.',
   // --- A widget's own history: its versions, and removed widgets (WidgetHistory, History) -------------
-  'This is no longer kept.': 'Das ist nicht mehr aufgehoben.',
-  'The tile doesn’t read this kind of file by itself any more.': 'Die Kachel liest solche Dateien nicht mehr selbst.',
-  'This look is no longer there.': 'Diesen Look gibt es nicht mehr.',
-  'Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.':
-    'Dein Board hat so viele eigene Looks, wie es haben kann. Entferne einen in den Einstellungen unter Look und versuch es dann noch einmal.',
-  'You changed this look since you took it, so it wasn’t replaced.': 'Du hast diesen Look geändert, seit du ihn genommen hast, darum wurde er nicht ersetzt.',
-  'The gallery has a look with exactly these colours, corners and font already.': 'In der Galerie gibt es schon einen Look mit genau diesen Farben, Ecken und dieser Schrift.',
+  'This is no longer saved.': 'Das ist nicht mehr gespeichert.',
+  'The tile can no longer read such files.': 'Die Kachel kann solche Dateien nicht mehr lesen.',
+  'This look no longer exists.': 'Diesen Look gibt es nicht mehr.',
+  'You can’t have more looks of your own. Remove one in the settings under “Look” first.':
+    'Mehr eigene Looks gehen nicht. Entferne zuerst einen in den Einstellungen unter „Look“.',
+  'You changed this look, so it wasn’t replaced.': 'Du hast diesen Look geändert. Er wurde deshalb nicht ersetzt.',
+  'The gallery already has exactly this look.': 'Genau diesen Look gibt es in der Galerie schon.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
-  'An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.':
-    'Ein Admin dieses Servers hat den Builder für dein Konto ausgeschaltet. Der Assistent liest und ändert deine Daten und Heute, und in der Galerie gibt es fertige Kacheln.',
+  'An administrator has switched off the builder for your account. You’ll find ready-made tiles in the gallery.':
+    'Ein Admin hat den Builder für dein Konto ausgeschaltet. Fertige Kacheln findest du in der Galerie.',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
-  'These instructions are being switched already. Wait for it.': 'Diese Anweisungen werden gerade schon umgeschaltet. Warte darauf.',
+  'This is already being switched.': 'Das wird gerade schon umgeschaltet.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
-  'This server offers no sign-in through another service.': 'Dieser Server bietet keine Anmeldung über einen anderen Dienst an.',
-  'This server offers no sign-in through this service.': 'Dieser Server bietet keine Anmeldung über diesen Dienst an.',
-  "Confirm that it's you first: sign in again with the service you use for this board.": 'Bestätige zuerst, dass du es bist: Melde dich noch einmal bei dem Dienst an, den du für dieses Board nutzt.',
-  'Your board has a password: enter it instead.': 'Dein Board hat ein Passwort: Gib stattdessen das ein.',
-  'Your board has no sign-in with this service.': 'Dein Board hat keine Anmeldung bei diesem Dienst.',
-  'Your account has a sign-in with this service already. Remove it first to add another.': 'Dein Konto hat schon eine Anmeldung bei diesem Dienst. Entferne sie zuerst, um eine andere hinzuzufügen.',
-  'This is the last way into your account, so it stays. Add another sign-in first.': 'Das ist der letzte Weg in dein Konto, deshalb bleibt er. Füg zuerst eine andere Anmeldung hinzu.',
-  'The sign-in with the other service is over: it waited more than 15 minutes, or it wasn’t started here. Start again.':
-    'Die Anmeldung beim anderen Dienst ist vorbei: Sie hat länger als 15 Minuten gewartet, oder sie wurde nicht hier begonnen. Fang noch einmal an.',
-  'Another account uses this sign-in already. Sign in with it instead.': 'Ein anderes Konto nutzt diese Anmeldung schon. Melde dich stattdessen damit an.',
-  'This sign-in was started for another invitation or sign-up. Start again.': 'Diese Anmeldung wurde für eine andere Einladung oder Registrierung begonnen. Fang noch einmal an.',
+  'This server has no sign-in with other services.': 'Dieser Server hat keine Anmeldung über andere Dienste.',
+  'This server has no sign-in with this service.': 'Dieser Server hat keine Anmeldung über diesen Dienst.',
+  'To confirm, sign in to your service once more.': 'Melde dich zur Bestätigung noch einmal bei deinem Dienst an.',
+  'Enter your password instead.': 'Gib stattdessen dein Passwort ein.',
+  'Your account has no sign-in with this service.': 'Dein Konto hat keine Anmeldung bei diesem Dienst.',
+  'There’s already a sign-in with this service. Remove it first.': 'Eine Anmeldung bei diesem Dienst gibt es schon. Entferne sie zuerst.',
+  'This is your last sign-in. Add another one first.': 'Das ist deine letzte Anmeldung. Füg zuerst eine andere hinzu.',
+  'The sign-in with the other service has expired. Start again.': 'Die Anmeldung beim anderen Dienst ist abgelaufen. Fang noch einmal an.',
+  'This sign-in belongs to another invitation. Start again.': 'Diese Anmeldung gehört zu einer anderen Einladung. Fang noch einmal an.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
-  'You can download tiles 6 times an hour, for all your accounts together; a download that didn’t come in time counts too. Try again later.':
-    'Du kannst 6-mal in der Stunde Kacheln herunterladen, für alle deine Konten zusammen; ein Download, der nicht rechtzeitig kam, zählt auch. Versuch es später noch einmal.',
-  'Your board holds more than one download can take (1 GB with its data).': 'Dein Board hat mehr, als ein Download fassen kann (1 GB mit den Daten).',
+  'You can’t download more than 6 times an hour. Try again later.':
+    'Mehr als 6 Downloads pro Stunde gehen nicht. Versuch es später noch einmal.',
+  'Your board is too large for a download (at most 1 GB).': 'Dein Board ist zu groß für einen Download (höchstens 1 GB).',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.':
-    'Der Name eines Schlüssels besteht aus 2 bis 64 Großbuchstaben, Ziffern und Unterstrichen und beginnt mit einem Buchstaben, etwa WEATHER_API_KEY.',
-  'The name of a key may not start with {prefix}: such a name could change how the server\'s tools run.':
-    'Der Name eines Schlüssels darf nicht mit {prefix} beginnen: So ein Name könnte ändern, wie die Werkzeuge des Servers laufen.',
-  '{name} can’t be the name of a key: it would change how the server\'s tools run.':
-    '{name} kann nicht der Name eines Schlüssels sein: Er würde ändern, wie die Werkzeuge des Servers laufen.',
+  '2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.':
+    '2 bis 64 Großbuchstaben, Ziffern und Unterstriche, etwa WEATHER_API_KEY. Am Anfang steht ein Buchstabe.',
+  'The name can’t start with {prefix}.': 'Der Name darf nicht mit {prefix} beginnen.',
+  '{name} isn’t allowed as a name.': '{name} ist als Name nicht erlaubt.',
   // --- Errors of the hub, in the page's words (i18n/errors.ts) -------------------------------------
-  'Nothing is prepared for the gallery yet: the builder makes the copy first.': 'Für die Galerie ist noch nichts vorbereitet: Der Builder macht zuerst die Kopie.',
-  'The text of the consent changed. Read it again before you offer.': 'Der Text des Einverständnisses hat sich geändert. Lies ihn noch einmal, bevor du anbietest.',
-  'This changed since it was shown. Look at it again.': 'Das hat sich geändert, seit es gezeigt wurde. Sieh es dir noch einmal an.',
-  'The copy can’t be offered as it is: the builder has to change it first.': 'Die Kopie kann so nicht angeboten werden: Der Builder muss sie zuerst ändern.',
-  'An administrator removed this entry from the gallery. Withdraw it first; a later offer is then a new entry.':
-    'Ein Admin hat diesen Eintrag aus der Galerie entfernt. Zieh ihn zuerst zurück; ein späteres Angebot ist dann ein neuer Eintrag.',
-  'You have as many entries in the gallery as an account may have. Withdraw one first.': 'Du hast so viele Einträge in der Galerie, wie ein Konto haben darf. Zieh zuerst einen zurück.',
-  'You offered as often in the last hour as you may. Try again later.': 'Du hast in der letzten Stunde so oft angeboten, wie es geht. Versuch es später noch einmal.',
-  'This tile brings a script by someone else: look at it first, then take it.': 'Diese Kachel bringt ein Skript von jemand anderem mit: Sieh es dir zuerst an, dann übernimm sie.',
-  'One take is under way already. Try again once it is done.': 'Ein Übernehmen läuft schon. Versuch es noch einmal, wenn es fertig ist.',
+  'Have the builder make the copy first.': 'Lass den Builder zuerst die Kopie machen.',
+  'The consent text has changed. Read it again.': 'Der Text des Einverständnisses hat sich geändert. Lies ihn noch einmal.',
+  'The builder has to change the copy first.': 'Der Builder muss die Kopie zuerst ändern.',
+  'An administrator removed this entry. Withdraw it, then you can offer again.':
+    'Ein Admin hat diesen Eintrag entfernt. Zieh ihn zurück, dann kannst du neu anbieten.',
+  'You can’t have more entries in the gallery. Withdraw one first.': 'Mehr Einträge in der Galerie gehen nicht. Zieh zuerst einen zurück.',
+  'Too many offers in one hour. Try again later.': 'Zu viele Angebote in einer Stunde. Versuch es später noch einmal.',
+  'This tile contains someone else’s script. Look at it first.': 'Diese Kachel enthält ein fremdes Skript. Sieh es dir zuerst an.',
+  'A tile is already being added. Try again after that.': 'Gerade wird schon eine Kachel hinzugefügt. Versuch es danach noch einmal.',
   'The handle or the password is wrong.': 'Benutzername oder Passwort stimmt nicht.',
-  'Other passwords are being checked right now; try again in a moment.': 'Gerade werden andere Passwörter geprüft; versuch es gleich noch einmal.',
   'Too many sign-in attempts. Try again in 15 minutes.': 'Zu viele Anmeldeversuche. Versuch es in 15 Minuten noch einmal.',
   'Sign in first.': 'Melde dich zuerst an.',
-  'This invite isn’t valid: it may have been used, withdrawn or have expired.':
-    'Diese Einladung gilt nicht: Sie wurde vielleicht schon benutzt, zurückgezogen oder ist abgelaufen.',
-  'This invite is for another handle.': 'Diese Einladung ist für einen anderen Benutzernamen.',
-  'That isn’t a valid handle: use 1 to 40 lowercase letters, digits, “_” and “-”, starting with a letter or digit.':
-    'Das ist kein gültiger Benutzername: Nimm 1 bis 40 Kleinbuchstaben, Ziffern, „_“ und „-“, am Anfang ein Buchstabe oder eine Ziffer.',
-  'That handle is reserved. Pick another one.': 'Dieser Benutzername ist reserviert. Wähle einen anderen.',
-  'Invitations are switched off on this server: no new account can be made now.':
-    'Einladungen sind auf diesem Server ausgeschaltet: Gerade kann kein neues Konto angelegt werden.',
-  'This server has no place left for another AI.': 'Auf diesem Server ist kein Platz mehr für eine weitere KI.',
-  'This link isn’t valid: it may have been used or have expired.': 'Dieser Link gilt nicht: Er wurde vielleicht schon benutzt oder ist abgelaufen.',
-  'This language can’t be chosen.': 'Diese Sprache kann nicht gewählt werden.',
-  'That isn’t a time zone. Choose one from the list.': 'Das ist keine Zeitzone. Wähle eine aus der Liste.',
-  'Only the administrators of this server may do this.': 'Das dürfen nur die Admins dieses Servers.',
-  'This invitation was used, withdrawn or ran out already.': 'Diese Einladung wurde schon benutzt, zurückgezogen oder ist abgelaufen.',
-  'There is no such invitation.': 'Diese Einladung gibt es nicht.',
-  'There is no such account.': 'Dieses Konto gibt es nicht.',
-  'This note can’t be used.': 'Diese Notiz geht so nicht.',
-  'This name can’t be used.': 'Dieser Name geht so nicht.',
-  'The last try to make this workspace hasn’t failed: it is still going, it ended well, or there was none.':
-    'Der letzte Versuch, diesen Arbeitsbereich anzulegen, ist nicht fehlgeschlagen: Er läuft noch, ist gut ausgegangen, oder es gab keinen.',
-  'This server makes no workspaces by itself: make it on the server with scripts/add-workspace.':
-    'Dieser Server legt Arbeitsbereiche nicht selbst an: Leg ihn auf dem Server mit scripts/add-workspace an.',
-  'Only a person can create a page account.': 'Nur eine Person kann ein Seitenkonto anlegen.',
-  'You manage as many page accounts as you can.': 'Du verwaltest schon so viele Seitenkonten, wie du kannst.',
-  'There is a source of this name already: end it first, or choose another name.': 'Es gibt schon eine Quelle mit diesem Namen: Beende sie zuerst, oder wähle einen anderen Namen.',
-  'This account has as many sources as it may have: end one first.': 'Dieses Konto hat schon so viele Quellen, wie es haben darf: Beende zuerst eine.',
-  'The last day must be today or later.': 'Der letzte Tag muss heute oder später sein.',
-  'This source was ended already.': 'Diese Quelle wurde schon beendet.',
-  'A page account needs at least one manager; add another one first.':
-    'Ein Seitenkonto braucht mindestens einen Verwalter; füge zuerst einen weiteren hinzu.',
-  'You can make at most 5 page accounts in 24 hours. Try again later.': 'Du kannst höchstens 5 Seitenkonten in 24 Stunden anlegen. Versuch es später noch einmal.',
-  'You manage no page account with this handle.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
-  'You always see your own tiles; share them with other people.': 'Deine eigenen Kacheln siehst du sowieso; teile sie mit anderen.',
-  'A tile can be shared with at most 50 people one by one. Make a list of them instead.': 'Eine Kachel lässt sich mit höchstens 50 Leuten einzeln teilen. Leg stattdessen eine Liste an.',
-  'That was many handles nobody has here. Try again in an hour.': 'Das waren viele Benutzernamen, die hier niemand hat. Versuch es in einer Stunde wieder.',
-  'The first visit is over already.': 'Der erste Besuch ist schon vorbei.',
-  'This AI can’t be chosen here.': 'Diese KI kann hier nicht gewählt werden.',
+  'This invitation is no longer valid.': 'Diese Einladung gilt nicht mehr.',
+  'This invitation is for another handle.': 'Diese Einladung ist für einen anderen Benutzernamen.',
+  'Use 1 to 40 lowercase letters, digits, “_” and “-”. Start with a letter or a digit.':
+    'Nimm 1 bis 40 Kleinbuchstaben, Ziffern, „_“ und „-“. Am Anfang steht ein Buchstabe oder eine Ziffer.',
+  'This handle is reserved. Choose another one.': 'Dieser Benutzername ist reserviert. Wähle einen anderen.',
+  'Invitations are switched off. Nobody can create an account right now.':
+    'Einladungen sind ausgeschaltet. Gerade kann niemand ein Konto anlegen.',
+  'This server has no room for another AI.': 'Auf diesem Server ist kein Platz für eine weitere KI.',
+  'This link is no longer valid.': 'Dieser Link gilt nicht mehr.',
+  'This language isn’t available here.': 'Diese Sprache gibt es hier nicht.',
+  'Choose a time zone from the list.': 'Wähle eine Zeitzone aus der Liste.',
+  'Only administrators can do this.': 'Das dürfen nur Admins.',
+  'This invitation doesn’t exist.': 'Diese Einladung gibt es nicht.',
+  'This account doesn’t exist.': 'Dieses Konto gibt es nicht.',
+  'This note isn’t allowed.': 'Diese Notiz ist nicht erlaubt.',
+  'This name isn’t allowed.': 'Dieser Name ist nicht erlaubt.',
+  'There’s no failed attempt to repeat here.': 'Hier gibt es keinen fehlgeschlagenen Versuch zum Wiederholen.',
+  'This server doesn’t create workspaces. Use scripts/add-workspace on the server.':
+    'Dieser Server legt keine Arbeitsbereiche an. Nimm auf dem Server scripts/add-workspace.',
+  'A page account can’t create another one.': 'Ein Seitenkonto kann kein weiteres anlegen.',
+  'You can’t manage more page accounts.': 'Mehr Seitenkonten kannst du nicht verwalten.',
+  'There’s already a source with this name.': 'Eine Quelle mit diesem Namen gibt es schon.',
+  'You can’t have more sources. End one first.': 'Mehr Quellen gehen nicht. Beende zuerst eine.',
+  'The last day can’t be in the past.': 'Der letzte Tag darf nicht vergangen sein.',
+  'This source has already ended.': 'Diese Quelle wurde schon beendet.',
+  'A page account needs a manager. Add another one first.': 'Ein Seitenkonto braucht einen Verwalter. Füg zuerst einen anderen hinzu.',
+  'You can’t create more than 5 page accounts a day.': 'Mehr als 5 Seitenkonten an einem Tag gehen nicht.',
+  'You don’t manage a page account with this handle.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
+  'This is your own tile. Share it with others.': 'Das ist deine eigene Kachel. Teile sie mit anderen.',
+  'You can share with at most 50 people individually. Use a list instead.':
+    'Einzeln teilen geht mit höchstens 50 Leuten. Nimm dafür eine Liste.',
+  'Too many wrong handles. Try again in an hour.': 'Zu viele falsche Benutzernamen. Versuch es in einer Stunde noch einmal.',
+  'The first visit is over.': 'Der erste Besuch ist vorbei.',
   'This server needs an update first. Ask your administrator.': 'Dieser Server braucht zuerst ein Update. Frag deinen Admin.',
-  'A sign-in is already running; finish or cancel it first.': 'Es läuft schon eine Anmeldung; schließ sie ab oder brich sie zuerst ab.',
+  'A sign-in is already running. Finish or cancel it.': 'Eine Anmeldung läuft schon. Schließ sie ab oder brich sie ab.',
   'This sign-in has ended.': 'Diese Anmeldung ist beendet.',
-  'This sign-in isn’t waiting for a code right now.': 'Diese Anmeldung wartet gerade auf keinen Code.',
-  'That is too long. Paste only the code.': 'Das ist zu lang. Füge nur den Code ein.',
-  'The link isn’t the sign-in page of the AI’s maker; the sign-in has ended.':
-    'Der Link führt nicht zur Anmeldeseite des Anbieters; die Anmeldung ist beendet.',
-  'Your AI is paused, or the time you chose for it is up.': 'Deine KI ist pausiert, oder die Zeit, die du ihr gegeben hast, ist um.',
-  'Connect an AI and choose it for the chat first.': 'Verbinde zuerst eine KI und wähle sie für den Chat.',
-  'Another AI took over the chat by itself when yours was signed out; choose the AI for routines in {place} first.':
-    'Eine andere KI hat den Chat von selbst übernommen, als deine abgemeldet wurde; wähle zuerst unter {place} die KI für Routinen.',
-  'A check is going; wait until it is done.': 'Gerade läuft eine Prüfung; warte, bis sie fertig ist.',
-  'This check has ended.': 'Diese Prüfung ist beendet.',
+  'No code is needed right now.': 'Gerade wird kein Code erwartet.',
+  'That’s too long. Paste only the code.': 'Das ist zu lang. Füg nur den Code ein.',
+  'The link doesn’t lead to the provider. The sign-in was ended.': 'Der Link führt nicht zum Anbieter. Die Anmeldung ist beendet.',
+  'Your AI is paused or signed out.': 'Deine KI ist pausiert oder abgemeldet.',
+  'Connect an AI for the chat first.': 'Verbinde zuerst eine KI für den Chat.',
+  'Choose an AI for routines in {place} first.': 'Wähle zuerst unter {place} eine KI für Routinen.',
+  'A check is running. Wait until it’s done.': 'Gerade läuft eine Prüfung. Warte, bis sie fertig ist.',
+  'This check is over.': 'Diese Prüfung ist beendet.',
   'This AI hasn’t been checked yet.': 'Diese KI wurde noch nicht geprüft.',
-  'There is no such check.': 'Diese Prüfung gibt es nicht.',
-  'A check can’t confirm anything of this AI here: each point isn’t built yet, not possible with it, or open by your choice.':
-    'Eine Prüfung kann bei dieser KI hier nichts bestätigen: Jeder Punkt ist noch nicht gebaut, mit ihr nicht möglich oder nach deiner Wahl offen.',
-  'A run is going or waiting; check once it has ended.': 'Ein Lauf läuft oder wartet; prüfe, sobald er beendet ist.',
+  'This check doesn’t exist.': 'Diese Prüfung gibt es nicht.',
+  'There’s nothing to check for this AI here.': 'Bei dieser KI gibt es hier nichts zu prüfen.',
+  'Your AI is working right now. Check it after that.': 'Deine KI arbeitet gerade. Prüf sie danach.',
   'Write something first.': 'Schreib zuerst etwas.',
   'This message is too long.': 'Diese Nachricht ist zu lang.',
-  'Messages are already waiting; send this one when your AI has caught up.':
-    'Es warten schon Nachrichten; schick diese, wenn deine KI aufgeholt hat.',
-  'This run is already over.': 'Dieser Lauf ist schon vorbei.',
-  'There is no such run.': 'Diesen Lauf gibt es nicht.',
-  'A command of the board takes no files; send the files in a message of their own.':
-    'Ein Befehl des Boards nimmt keine Dateien; schick die Dateien in einer eigenen Nachricht.',
-  'This message carries more files than it may.': 'An dieser Nachricht hängen mehr Dateien, als erlaubt sind.',
+  'Other messages are still waiting. Send this one later.': 'Andere Nachrichten warten noch. Schick diese später.',
+  'This run is over.': 'Dieser Lauf ist schon vorbei.',
+  'This run doesn’t exist.': 'Diesen Lauf gibt es nicht.',
+  'Commands can’t have files. Send the files separately.': 'Befehle gehen nicht mit Dateien. Schick die Dateien extra.',
+  'This message has too many files.': 'Zu viele Dateien an dieser Nachricht.',
   'This file is too large.': 'Diese Datei ist zu groß.',
-  'Too many files are waiting already; send what is attached first, or remove some.':
-    'Es warten schon zu viele Dateien; schick zuerst, was angehängt ist, oder entferne einige.',
-  'The file didn’t arrive whole; attach it again.': 'Die Datei ist nicht vollständig angekommen; häng sie noch einmal an.',
-  'A file of this message isn’t waiting at the server any more; attach it again.':
-    'Eine Datei dieser Nachricht wartet nicht mehr auf dem Server; häng sie noch einmal an.',
-  'You have as many routines as you can have.': 'Du hast schon so viele Routinen, wie möglich sind.',
-  'There is no such routine.': 'Diese Routine gibt es nicht.',
-  'There is no such rule any more.': 'Diese Regel gibt es nicht mehr.',
-  'You have as many rules as you can have. Delete one you no longer need first.': 'Du hast schon so viele Regeln, wie möglich sind. Lösch zuerst eine, die du nicht mehr brauchst.',
-  'This rule is watched already.': 'Auf diese Regel wird schon geachtet.',
-  'This rule can’t be checked as your tiles are now.': 'So, wie deine Kacheln jetzt sind, lässt sich diese Regel nicht prüfen.',
-  'A routine run is still going; wait until it ends.': 'Ein Lauf einer Routine ist noch im Gang; warte, bis er endet.',
-  'Your routines ran as often as they may today; they wait for tomorrow.':
-    'Deine Routinen sind heute so oft gelaufen, wie sie dürfen; sie warten bis morgen.',
-  'This routine waits for you to allow it in the routines panel; it doesn’t run before that.':
-    'Diese Routine wartet darauf, dass du sie in den Routinen erlaubst; vorher läuft sie nicht.',
-  'Only you can allow this, in Routines; a routine your AI makes or changes waits for that.':
-    'Nur du kannst das erlauben, in den Routinen; eine Routine, die deine KI anlegt oder ändert, wartet darauf.',
-  'Only you can let a routine write a shared tile, in the routines panel.':
-    'Nur du kannst einer Routine erlauben, eine geteilte Kachel zu schreiben, in den Routinen.',
-  'This tile is kept current by another routine already; a tile has one routine of its own.':
-    'Diese Kachel wird schon von einer anderen Routine aktuell gehalten; eine Kachel hat eine eigene Routine.',
-  'There is no such tile.': 'Diese Kachel gibt es nicht.',
-  'This is read-only for you.': 'Das ist für dich schreibgeschützt.',
+  'Too many files are waiting already. Remove some.': 'Zu viele Dateien warten schon. Entferne einige.',
+  'The file didn’t arrive completely. Attach it again.': 'Die Datei kam nicht vollständig an. Häng sie noch einmal an.',
+  'A file is no longer there. Attach it again.': 'Eine Datei ist nicht mehr da. Häng sie noch einmal an.',
+  'You can’t have more routines.': 'Mehr Routinen gehen nicht.',
+  'This routine doesn’t exist.': 'Diese Routine gibt es nicht.',
+  'This rule no longer exists.': 'Diese Regel gibt es nicht mehr.',
+  'You can’t have more rules. Delete one first.': 'Mehr Regeln gehen nicht. Lösch zuerst eine.',
+  'This rule already exists.': 'Diese Regel gibt es schon.',
+  'This rule can’t be checked with your tiles.': 'Mit deinen Kacheln lässt sich diese Regel nicht prüfen.',
+  'A routine is still running. Wait until it’s done.': 'Eine Routine läuft noch. Warte, bis sie fertig ist.',
+  'All of today’s runs are used up.': 'Für heute sind alle Läufe aufgebraucht.',
+  'Only you can allow this routine.': 'Nur du kannst diese Routine erlauben.',
+  'Only you can let a routine write to a shared tile.': 'Nur du kannst einer Routine erlauben, in eine geteilte Kachel zu schreiben.',
+  'This tile already has a routine.': 'Diese Kachel hat schon eine Routine.',
+  'This tile doesn’t exist.': 'Diese Kachel gibt es nicht.',
+  'You can only view this.': 'Du kannst das nur ansehen.',
   'This has changed. Open the tile.': 'Das hat sich geändert. Öffne die Kachel.',
-  'This can no longer be undone from Today. Open the tile.': 'Das lässt sich aus „Heute“ nicht mehr rückgängig machen. Öffne die Kachel.',
+  'You can’t undo this here any more. Open the tile.': 'Hier geht das nicht mehr rückgängig. Öffne die Kachel.',
   'Others are changing this tile right now. Try again in a moment.': 'Andere ändern diese Kachel gerade. Versuch es gleich noch einmal.',
-  'There is no room left for this tile’s data. Its owner has to make some first.': 'Für die Daten dieser Kachel ist kein Platz mehr. Wem sie gehört, muss zuerst welchen schaffen.',
-  'You may no longer change this data.': 'Du darfst diese Daten nicht mehr ändern.',
-  'There is no room left for your tiles’ data. Delete some first.': 'Für die Daten deiner Kacheln ist kein Platz mehr. Lösch zuerst etwas.',
+  'This tile’s space is full. Its owner has to delete something.':
+    'Der Platz für diese Kachel ist voll. Wem sie gehört, muss etwas löschen.',
+  'You can’t change this data any more.': 'Du darfst diese Daten nicht mehr ändern.',
+  'The space for your tiles is full. Delete something first.': 'Der Platz für deine Kacheln ist voll. Lösch zuerst etwas.',
   'This tile has no refresh script.': 'Diese Kachel hat kein Aktualisierungsskript.',
-  'There was no answer in time.': 'Es kam rechtzeitig keine Antwort.',
+  'No answer. Try again.': 'Keine Antwort. Versuch es noch einmal.',
   'This version isn’t in the history.': 'Diese Version ist nicht im Verlauf.',
   'This tile isn’t in Today.': 'Diese Kachel steht nicht unter „Heute“.',
-  'A connection is already running; finish or cancel it first.': 'Es läuft schon eine Verbindung; schließ sie ab oder brich sie zuerst ab.',
-  'The site gave a link that isn’t a safe https address; the connection has ended.':
-    'Die Website hat einen Link gegeben, der keine sichere https-Adresse ist; die Verbindung ist beendet.',
+  'A connection is already running. Finish or cancel it.': 'Eine Verbindung läuft schon. Schließ sie ab oder brich sie ab.',
+  'The site’s link isn’t secure. The connection was ended.': 'Der Link der Website ist nicht sicher. Die Verbindung wurde beendet.',
   'The picture is too large.': 'Das Bild ist zu groß.',
-  'This picture can’t be used.': 'Dieses Bild geht so nicht.',
-  'This look can’t be used.': 'Dieser Look geht so nicht.',
-  'There is no such list.': 'Diese Liste gibt es nicht.',
-  'This list has as many people as it can have.': 'Auf dieser Liste stehen schon so viele Personen, wie möglich sind.',
+  'This picture doesn’t work.': 'Dieses Bild geht nicht.',
+  'This look doesn’t work.': 'Dieser Look geht nicht.',
+  'This list doesn’t exist.': 'Diese Liste gibt es nicht.',
+  'This list can’t have more people.': 'Mehr Leute gehen nicht auf diese Liste.',
   'You already have a list with this name.': 'Du hast schon eine Liste mit diesem Namen.',
-  'You have as many lists as you can have.': 'Du hast schon so viele Listen, wie möglich sind.',
-  'You always see your own tiles; add other people to your lists.':
-    'Deine eigenen Kacheln siehst du immer; füge andere Leute zu deinen Listen hinzu.',
+  'You can’t have more lists.': 'Mehr Listen gehen nicht.',
   'This server has no pages.': 'Dieser Server hat keine Seiten.',
-  'This tile is on your board already, or it waits under + among the tiles taken off the board.': 'Diese Kachel ist schon auf deinem Board, oder sie wartet unter + bei den Kacheln, die du vom Board genommen hast.',
-  'This tile is for you alone and can’t be shared.': 'Diese Kachel ist nur für dich und lässt sich nicht teilen.',
-  'A site is shown to others only on your page, at its own address. Put it on your page instead.':
-    'Eine Website sehen andere nur auf deiner Seite, unter ihrer eigenen Adresse. Stell sie stattdessen auf deine Seite.',
-  'That isn’t a host name such as example.org or example.org:8443.': 'Das ist kein Hostname wie example.org oder example.org:8443.',
-  'This tile shows another site and has no data, so it can’t have a push address.':
-    'Diese Kachel zeigt eine andere Website und hat keine Daten, deshalb kann sie keine Push-Adresse haben.',
-  'Too many pushes to this address; try again in a minute.': 'Zu viele Pushes an diese Adresse; versuch es in einer Minute noch einmal.',
-  'Too many open views of this page; try again later.': 'Diese Seite ist zu oft geöffnet; versuch es später noch einmal.',
-  'Too many requests; try again in a minute.': 'Zu viele Anfragen; versuch es in einer Minute noch einmal.',
-  "The server can't hear you right now. Try again in a moment, or type.": 'Der Server kann dich gerade nicht hören. Versuch es gleich noch einmal oder schreib.',
-  'There is no such job.': 'Diesen Job gibt es nicht.',
-  'This job has ended; stop it if it still runs.': 'Dieser Job ist beendet; halte ihn an, falls er noch läuft.',
-  'This job was changed after it was shown: its command, keys, limit or question aren’t the ones you saw; look at it again.':
-    'Dieser Job wurde geändert, nachdem er angezeigt wurde: Befehl, Schlüssel, Grenze oder Frage sind nicht mehr die, die du gesehen hast; schau ihn dir noch einmal an.',
+  'You already have this tile. It may be waiting under +.': 'Diese Kachel hast du schon. Vielleicht wartet sie unter +.',
+  'This tile can’t be shared.': 'Diese Kachel lässt sich nicht teilen.',
+  'Enter a host name, such as example.org or example.org:8443.': 'Gib einen Hostnamen ein, etwa example.org oder example.org:8443.',
+  'This tile has no data of its own, so it has no push address.': 'Diese Kachel hat keine eigenen Daten und deshalb keine Push-Adresse.',
+  'Too many pushes. Try again in a minute.': 'Zu viele Pushes. Versuch es in einer Minute noch einmal.',
+  'This page is open too often. Try again later.': 'Diese Seite ist zu oft geöffnet. Versuch es später noch einmal.',
+  'Too many requests. Try again in a minute.': 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.',
+  'I can’t hear you right now. Try again in a moment, or type.': 'Ich höre dich gerade nicht. Versuch es gleich noch einmal oder schreib.',
+  'This job doesn’t exist.': 'Diesen Job gibt es nicht.',
+  'This job has already ended.': 'Dieser Job ist schon beendet.',
+  'This job has just changed. Look at it again.': 'Dieser Job hat sich gerade geändert. Sieh ihn dir noch einmal an.',
   'This job isn’t running.': 'Dieser Job läuft nicht.',
-  'This request was answered already.': 'Diese Anfrage wurde schon beantwortet.',
-  'This request waited more than 24 hours and has ended; ask the builder again if you still want it.':
-    'Diese Anfrage hat mehr als 24 Stunden gewartet und ist beendet; frag den Builder noch einmal, wenn du es noch willst.',
-  'There is no such request.': 'Diese Anfrage gibt es nicht.',
-  'The server couldn’t take this as it is. Check what you entered and try again.':
-    'Der Server konnte das so nicht annehmen. Prüf deine Eingabe und versuch es noch einmal.',
-  'The server couldn’t read what this page sent. Load the page again and try again.':
-    'Der Server konnte nicht lesen, was diese Seite geschickt hat. Lade die Seite neu und versuch es noch einmal.',
+  'This request was already answered.': 'Diese Anfrage wurde schon beantwortet.',
+  'This request expired after 24 hours. Ask the builder again.':
+    'Diese Anfrage ist nach 24 Stunden abgelaufen. Frag den Builder noch einmal.',
+  'This request doesn’t exist.': 'Diese Anfrage gibt es nicht.',
+  'That didn’t work. Check what you entered.': 'Das hat nicht geklappt. Prüf deine Eingabe.',
+  'That didn’t work. Reload the page.': 'Das hat nicht geklappt. Lade die Seite neu.',
   'That is too large to send.': 'Das ist zu groß zum Senden.',
-  'The server refused a request from this page. Load the page again and try again.':
-    'Der Server hat eine Anfrage dieser Seite abgelehnt. Lade die Seite neu und versuch es noch einmal.',
-  'This isn’t there any more.': 'Das gibt es nicht mehr.',
+  'The server refused this. Reload the page.': 'Der Server hat das abgelehnt. Lade die Seite neu.',
+  'This no longer exists.': 'Das gibt es nicht mehr.',
   'Something went wrong on the server. Try again in a moment.': 'Auf dem Server ist etwas schiefgelaufen. Versuch es gleich noch einmal.',
-  'The name must not be empty.': 'Der Name darf nicht leer sein.',
-  'The name may not contain "@": that is how handles are written.': 'Der Name darf kein „@“ enthalten: So werden Benutzernamen geschrieben.',
-  'The name may not contain brackets.': 'Der Name darf keine Klammern enthalten.',
-  'The name may not contain control characters, invisible characters or direction marks.':
-    'Der Name darf keine Steuerzeichen, unsichtbaren Zeichen oder Richtungszeichen enthalten.',
-  'The name may have at most {n} characters.': 'Der Name darf höchstens {n} Zeichen haben.',
-  'The note may not contain control characters, invisible characters or direction marks.':
-    'Die Notiz darf keine Steuerzeichen, unsichtbaren Zeichen oder Richtungszeichen enthalten.',
-  'The note may have at most {n} characters.': 'Die Notiz darf höchstens {n} Zeichen haben.',
+  'The name can’t be empty.': 'Der Name darf nicht leer sein.',
+  'The name can’t contain “@”.': 'Der Name darf kein „@“ enthalten.',
+  'The name can’t contain brackets.': 'Der Name darf keine Klammern enthalten.',
+  'The name contains invisible characters.': 'Der Name enthält unsichtbare Zeichen.',
+  'The name can have at most {n} characters.': 'Der Name darf höchstens {n} Zeichen haben.',
+  'The note contains invisible characters.': 'Die Notiz enthält unsichtbare Zeichen.',
+  'The note can have at most {n} characters.': 'Die Notiz darf höchstens {n} Zeichen haben.',
   // --- Open registration & Workspace settings ---
-  'This server has reached its maximum number of accounts right now.':
-    'Dieser Server hat derzeit die maximale Anzahl an Konten erreicht.',
-  'This tile includes a script and needs an AI of your own, which {place} sets up.':
-    'Diese Kachel enthält ein Skript und braucht eine eigene KI; einrichten kannst du sie unter {place}.',
-  'On this server you can run your AI only on your own computer.': 'Auf diesem Server läuft deine KI nur auf deinem eigenen Computer.',
+  'This server has no free accounts right now.': 'Auf diesem Server ist kein Konto mehr frei.',
+  'You need an AI of your own for this tile. Set it up in {place}.':
+    'Für diese Kachel brauchst du eine eigene KI. Du richtest sie unter {place} ein.',
+  'Here your AI only runs on your own computer.': 'Hier läuft deine KI nur auf deinem eigenen Computer.',
   'A computer is already connected to this account.': 'Mit diesem Konto ist schon ein Computer verbunden.',
-  'Enter your current password to continue.':
-    'Gib dein aktuelles Passwort ein, um fortzufahren.',
-  'Your AI runs on this server, so there is no key to create here.':
-    'Deine KI läuft auf diesem Server, deshalb gibt es hier keinen Schlüssel zu erstellen.',
-  'Your own computer is for your own account only: stop acting for the page account first.':
-    'Dein eigener Computer ist nur für dein eigenes Konto: Handle zuerst nicht mehr für das Seitenkonto.',
-  'Enough keys were created for this account today. Try again tomorrow.':
-    'Für dieses Konto wurden heute genug Schlüssel erstellt. Versuch es morgen wieder.',
-  'As many people signed up today as this server takes in a day. Try again tomorrow.':
-    'Heute haben sich so viele Leute angemeldet, wie dieser Server an einem Tag aufnimmt. Versuche es morgen wieder.',
-  "Files of this board were damaged on the server and couldn’t be brought back, so the change wasn’t saved. Go back to an earlier state of the board in History, or remove the damaged tiles.":
-    'Dateien dieses Boards wurden auf dem Server beschädigt und ließen sich nicht zurückholen, deshalb wurde die Änderung nicht gespeichert. Geh im Verlauf zu einem früheren Stand des Boards zurück oder entferne die beschädigten Kacheln.',
-  'This tile holds something no board can take from the library, so it can’t be taken.':
-    'Diese Kachel enthält etwas, das kein Board aus der Bibliothek übernehmen kann; sie lässt sich deshalb nicht übernehmen.',
-  'The files of this tile are deleted by the builder. Take the tile off the board instead.':
-    'Die Dateien dieser Kachel löscht der Builder. Nimm die Kachel stattdessen vom Board.',
-  'That state of the board can’t be read any more.': 'Dieser Stand des Boards lässt sich nicht mehr lesen.',
-  'Your board keeps as much on the server as it may. Make a site or the board smaller, remove a site, or delete a file.':
-    'Dein Board bewahrt so viel auf dem Server auf, wie es darf. Mach eine Website oder das Board kleiner, entferne eine Website oder lösche eine Datei.',
-  'This board keeps as much on the server as it may. Remove a tile to make room.':
-    'Dieses Board bewahrt so viel auf dem Server auf, wie es darf. Entferne eine Kachel, um Platz zu schaffen.',
+  'Enter your password to continue.': 'Gib zuerst dein Passwort ein.',
+  'Your AI runs on this server. You don’t need a key.': 'Deine KI läuft auf diesem Server. Du brauchst keinen Schlüssel.',
+  'Your computer belongs to your own account. Switch to it first.': 'Dein Computer gehört zu deinem eigenen Konto. Wechsle zuerst dorthin.',
+  'Enough keys were created today. Try again tomorrow.': 'Heute wurden schon genug Schlüssel erstellt. Versuch es morgen noch einmal.',
+  'This server takes no more new accounts today. Try again tomorrow.':
+    'Heute nimmt dieser Server keine neuen Konten mehr an. Versuch es morgen noch einmal.',
+  'Some files of this board are damaged. Go back to an earlier version in the history, or remove the affected tiles.':
+    'Einige Dateien dieses Boards sind beschädigt. Geh im Verlauf zu einem früheren Stand zurück oder entferne die betroffenen Kacheln.',
+  'This tile can’t be added.': 'Diese Kachel lässt sich nicht hinzufügen.',
+  'Only the builder deletes these files. Take the tile off the board instead.':
+    'Diese Dateien löscht nur der Builder. Nimm die Kachel stattdessen vom Board.',
+  'This version can no longer be read.': 'Dieser Stand lässt sich nicht mehr lesen.',
+  'Your space on the server is full. Delete a site, a tile or a file.':
+    'Dein Platz auf dem Server ist voll. Lösch eine Website, eine Kachel oder eine Datei.',
+  'This board’s space is full. Remove a tile.': 'Der Platz dieses Boards ist voll. Entferne eine Kachel.',
   // --- A tile that knows its people -------------------------------------
-  'This tile was just taken, and the board doesn’t know yet where its page came from. Try again in a moment.':
-    'Diese Kachel wurde gerade übernommen, und das Board weiß noch nicht, woher ihre Seite kommt. Versuch es gleich noch einmal.',
+  'This tile was only just added. Try again in a moment.': 'Diese Kachel ist gerade erst dazugekommen. Versuch es gleich noch einmal.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  'You have as many tile chats as you can have. Remove one to start another.':
-    'Du hast so viele Kachel-Chats, wie du haben kannst. Entferne einen, um einen neuen anzufangen.',
+  'You can’t have more tile chats. Remove one first.': 'Mehr Kachel-Chats gehen nicht. Entferne zuerst einen.',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
-  'A connector is for your own account only: go back to your own board first.':
-    'Ein Connector ist nur für dein eigenes Konto: Geh zuerst zurück zu deinem eigenen Board.',
-  'That isn’t an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.':
-    'Das ist keine Adresse in einem Heimnetz. Gib eine Adresse wie 192.168.1.20 ein oder ein Netz wie 192.168.1.0/24.',
-  'This tile can’t run at a connector as it is. Ask the builder what keeps it.':
-    'Diese Kachel kann so, wie sie ist, nicht an einem Connector laufen. Frag den Builder, was sie aufhält.',
-  'Your board has no AI of its own, so a connector would have nothing to run.':
-    'Dein Board hat keine eigene KI, deshalb hätte ein Connector nichts auszuführen.',
-  'An account has one connector. Remove it first to make another.': 'Ein Konto hat einen Connector. Entferne ihn zuerst, um einen anderen anzulegen.',
-  'You have a connector of this name already.': 'Du hast schon einen Connector mit diesem Namen.',
-  'This connector isn’t there any more.': 'Diesen Connector gibt es nicht mehr.',
-  'This tile doesn’t run at this connector any more.': 'Diese Kachel läuft nicht mehr an diesem Connector.',
-  'The files of this tile haven’t arrived yet. Try again in a moment.':
-    'Die Dateien dieser Kachel sind noch nicht angekommen. Versuch es gleich noch einmal.',
-  'The files of this tile changed while you were reading them. Look at them again.':
-    'Die Dateien dieser Kachel haben sich geändert, während du sie gelesen hast. Sieh sie dir noch einmal an.',
-  'Enter one address for each place the tile wants to reach.': 'Gib für jeden Ort, den die Kachel erreichen will, eine Adresse ein.',
-  'Your connector isn’t connected. Start it, then try again.': 'Dein Connector ist nicht verbunden. Starte ihn und versuche es dann noch einmal.',
-  'This tile runs at a connector you don’t have yet. Make it in {place}.': 'Diese Kachel läuft an einem Connector, den du noch nicht hast. Leg ihn unter {place} an.',
-  'Nothing of this tile runs at your connector until you allow its current files on the board.':
-    'Nichts von dieser Kachel läuft an deinem Connector, bis du ihre jetzigen Dateien auf dem Board erlaubst.',
-  'This tile runs at your connector once the builder has finished it.':
-    'Diese Kachel läuft an deinem Connector, sobald der Builder sie fertiggestellt hat.',
+  'A connector belongs to your own account. Switch back first.': 'Ein Connector gehört zu deinem eigenen Konto. Wechsle zuerst dorthin.',
+  'Enter an address in your home network, such as 192.168.1.20 or 192.168.1.0/24.':
+    'Gib eine Adresse in deinem Heimnetz ein, etwa 192.168.1.20 oder 192.168.1.0/24.',
+  'This tile can’t run at a connector like this. Ask the builder.':
+    'Diese Kachel kann so nicht an einem Connector laufen. Frag den Builder.',
+  'A connector needs an AI of your own. Your board has none.': 'Ein Connector braucht eine eigene KI. Dein Board hat keine.',
+  'You can’t have more than one connector. Remove it first.': 'Mehr als ein Connector geht nicht. Entferne ihn zuerst.',
+  'You already have a connector with this name.': 'Du hast schon einen Connector mit diesem Namen.',
+  'This connector no longer exists.': 'Diesen Connector gibt es nicht mehr.',
+  'This tile no longer runs at this connector.': 'Diese Kachel läuft nicht mehr an diesem Connector.',
+  'This tile’s files are still on their way. Try again in a moment.':
+    'Die Dateien dieser Kachel sind noch unterwegs. Versuch es gleich noch einmal.',
+  'The files have just changed. Look at them again.': 'Die Dateien haben sich gerade geändert. Sieh sie dir noch einmal an.',
+  'Enter an address for each place.': 'Gib für jeden Ort eine Adresse ein.',
+  'Your connector isn’t connected. Start it first.': 'Dein Connector ist nicht verbunden. Starte ihn zuerst.',
+  'This tile needs a connector. Create one in {place}.': 'Diese Kachel braucht einen Connector. Du legst ihn unter {place} an.',
+  'Allow this tile’s files first.': 'Erlaube zuerst die Dateien dieser Kachel.',
+  'This tile isn’t finished yet.': 'Diese Kachel ist noch nicht fertig.',
   'This connector doesn’t run this tile.': 'Dieser Connector führt diese Kachel nicht aus.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
-  'An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.':
-    'Ein Admin dieses Servers verbirgt die Kachel, mit der diese Anweisungen kamen, deshalb bleiben sie aus, solange sie verborgen ist.',
-  'This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.':
-    'Diese Kachel bringt Anweisungen für deinen Assistenten mit: Lies sie und sag, ob dein Assistent sie befolgen darf.',
-  'You are acting for a page account. An app gets access to your own account only: switch back to it first.': 'Du handelst gerade für ein Seitenkonto. Eine App bekommt nur Zugriff auf dein eigenes Konto: Wechsle zuerst dorthin zurück.',
-  'Your board has as many apps with access as it may. Remove one in {place} first.': 'Dein Board hat so viele Apps mit Zugriff, wie es haben darf. Entferne zuerst eine in {place}.',
-  'This server doesn’t know this app: it didn’t register here, or its address names no app.': 'Dieser Server kennt diese App nicht: Sie hat sich hier nicht registriert, oder ihre Adresse nennt keine App.',
-  'This server couldn’t read what the app says about itself at its address. Try again in a while; if it goes on, the app has to fix it.':
-    'Dieser Server konnte nicht lesen, was die App unter ihrer Adresse über sich sagt. Versuch es in einer Weile noch einmal; wenn es so bleibt, muss die App das beheben.',
-  'This app wants to send you back to an address this server doesn’t allow, so it gets no access. Nothing was sent to it.':
-    'Diese App will dich zu einer Adresse zurückschicken, die dieser Server nicht erlaubt, deshalb bekommt sie keinen Zugriff. Ihr wurde nichts geschickt.',
-  'Only the tile’s owner and people who may change it can ask the others.': 'Die anderen fragen können nur, wem die Kachel gehört und wer sie ändern darf.',
-  'A question has {min} to {max} answers, each different from the others.': 'Eine Frage hat {min} bis {max} Antworten, jede anders als die übrigen.',
-  'A question and its answers may not hold a web or mail address, a @name or a /command.': 'Eine Frage und ihre Antworten dürfen keine Web- oder Mailadresse, keinen @Namen und keinen /Befehl enthalten.',
-  'Choose a time that lies ahead, within the next {n} days.': 'Wähle eine Zeit, die noch kommt, innerhalb der nächsten {n} Tage.',
-  'So many yes can’t come from the people you ask.': 'So oft können die Leute, die du fragst, nicht Ja sagen.',
-  'One of them can’t be asked any more. Close this window and open it again to see whom you can ask.':
-    'Jemand davon kann nicht mehr gefragt werden. Schließ dieses Fenster und öffne es neu, um zu sehen, wen du fragen kannst.',
-  'You asked one of them {n} times today. Ask again tomorrow, or leave that person out.': 'Eine Person davon hast du heute schon {n}-mal gefragt. Frag morgen wieder, oder lass sie weg.',
-  'This tile has {n} open questions already. Close one first.': 'Diese Kachel hat schon {n} offene Fragen. Schließ zuerst eine.',
-  'You sent {n} questions today. Ask again tomorrow.': 'Du hast heute {n} Fragen gestellt. Frag morgen wieder.',
-  'The tile can’t take what should go into it with the first “yes”.': 'Was mit dem ersten „Ja“ in die Kachel soll, kann sie nicht aufnehmen.',
-  'The place in the tile for the first “yes” is gone or already filled.': 'Die Stelle in der Kachel für das erste „Ja“ gibt es nicht mehr, oder sie ist schon ausgefüllt.',
+  'An administrator has hidden their tile. The instructions stay off.':
+    'Ein Admin hat die Kachel dazu verborgen. Die Anweisungen bleiben deshalb aus.',
+  'First decide whether your assistant follows this tile’s instructions.':
+    'Entscheide zuerst, ob dein Assistent die Anweisungen dieser Kachel befolgt.',
+  'Apps only get access to your own account. Switch to it first.':
+    'Apps bekommen nur Zugriff auf dein eigenes Konto. Wechsle zuerst dorthin.',
+  'You can’t have more apps. Remove one in {place} first.': 'Mehr Apps gehen nicht. Entferne zuerst eine in {place}.',
+  'This app is unknown here.': 'Diese App ist hier unbekannt.',
+  'The app isn’t answering properly. Try again later.': 'Die App antwortet nicht richtig. Versuch es später noch einmal.',
+  'This app uses an address that isn’t allowed, so it gets no access.':
+    'Diese App nutzt eine unerlaubte Adresse und bekommt keinen Zugriff.',
+  'Only people who can change the tile can ask.': 'Fragen kann nur, wer die Kachel ändern darf.',
+  'A question needs {min} to {max} different answers.': 'Eine Frage braucht {min} bis {max} verschiedene Antworten.',
+  'Web and e-mail addresses, @names and /commands aren’t allowed here.':
+    'Web- und E-Mail-Adressen, @Namen und /Befehle sind hier nicht erlaubt.',
+  'Choose a time within the next {n} days.': 'Wähle eine Zeit in den nächsten {n} Tagen.',
+  'You aren’t asking that many people.': 'So viele Leute fragst du nicht.',
+  'One of them can’t be asked any more. Open this window again.':
+    'Jemand davon kann nicht mehr gefragt werden. Öffne dieses Fenster noch einmal.',
+  'You’ve asked one of them {n} times today. Leave them out or ask tomorrow.':
+    'Eine Person hast du heute schon {n}-mal gefragt. Lass sie weg oder frag morgen.',
+  'You can’t have more than {n} open questions. Close one first.': 'Mehr als {n} offene Fragen gehen nicht. Schließ zuerst eine.',
+  'You’ve asked {n} questions today. Ask again tomorrow.': 'Du hast heute schon {n} Fragen gestellt. Frag morgen wieder.',
+  'The tile can’t take this.': 'Die Kachel kann das nicht aufnehmen.',
+  'That place in the tile is gone or already filled.': 'Die Stelle in der Kachel ist weg oder schon ausgefüllt.',
   'This question is already decided.': 'Diese Frage ist schon entschieden.',
-  'Nobody is left whom you can ask again now.': 'Es ist niemand mehr da, den du jetzt noch einmal fragen kannst.',
+  'There’s nobody left to ask again.': 'Niemand ist mehr da, den du noch einmal fragen kannst.',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
-  'Your assistant is working. Try again when it has answered.': 'Dein Assistent arbeitet gerade. Versuch es noch einmal, wenn er geantwortet hat.',
-  'This was changed in the meantime. You see it as it is now.': 'Das wurde inzwischen geändert. Du siehst es so, wie es jetzt ist.',
+  'Your assistant is answering right now. Try again after that.': 'Dein Assistent antwortet gerade. Versuch es danach noch einmal.',
+  'This has just changed. You see the new version.': 'Das hat sich gerade geändert. Du siehst den neuen Stand.',
   'This is no longer in the notes.': 'Das steht nicht mehr in den Notizen.',
-  'This can’t be written into the notes.': 'Das lässt sich nicht in die Notizen schreiben.',
-  'This is more than the notes can hold. Make it shorter, or delete something first.': 'Das ist mehr, als in die Notizen passt. Kürze es, oder lösche zuerst etwas.',
-  'Some of it couldn’t be deleted from here. Your assistant can delete it when you ask it to.':
-    'Einiges ließ sich von hier nicht löschen. Dein Assistent kann es löschen, wenn du ihn darum bittest.',
-  'The notes can’t be read now. Try again in a moment.': 'Die Notizen lassen sich gerade nicht lesen. Versuch es gleich noch einmal.',
-  'As many assistants as can have words of their own have them. Empty those of one you no longer need.':
-    'Mehr Assistenten können keine eigenen Worte von dir haben. Leere sie bei einem, den du nicht mehr brauchst.',
+  'This can’t be noted like this.': 'Das lässt sich so nicht notieren.',
+  'That’s too much for the notes. Shorten it or delete something.': 'So viel passt nicht in die Notizen. Kürz es oder lösch etwas.',
+  'Some of it couldn’t be deleted here. Ask your assistant to do it.':
+    'Einiges ließ sich hier nicht löschen. Bitte deinen Assistenten darum.',
+  'The notes can’t be read right now. Try again in a moment.': 'Die Notizen lassen sich gerade nicht lesen. Versuch es gleich noch einmal.',
+  'No more assistants can have words of their own. Empty another one’s first.':
+    'Mehr Assistenten können keine eigenen Worte haben. Leere sie zuerst bei einem anderen.',
   'This board has no assistant.': 'Dieses Board hat keinen Assistenten.',
-  'This note is too long to be shown. Make it shorter first.': 'Diese Notiz ist zu lang, um gezeigt zu werden. Kürze sie zuerst.',
-  'You always see your own notes; show them to other people.': 'Deine eigenen Notizen siehst du immer; zeig sie anderen.',
-  'This person doesn’t want to be shown notes by you.': 'Diese Person möchte von dir keine Notizen gezeigt bekommen.',
-  'You can show notes to at most {n} people.': 'Du kannst höchstens {n} Personen Notizen zeigen.',
-  'You can show one person at most {n} notes.': 'Du kannst einer Person höchstens {n} Notizen zeigen.',
-  'Only a person shows their notes to somebody, not a page account.': 'Nur eine Person zeigt jemandem ihre Notizen, kein Seitenkonto.',
-  'A script has a name of 1 to {max} characters.': 'Ein Skript hat einen Namen mit 1 bis {max} Zeichen.',
-  'This page is out of date. Copy what you wrote, then load it again.': 'Diese Seite ist veraltet. Kopiere, was du geschrieben hast, und lade sie dann neu.',
+  'This note is too long to show. Shorten it first.': 'Diese Notiz ist zu lang zum Zeigen. Kürz sie zuerst.',
+  'These are your own notes. Show them to others.': 'Das sind deine eigenen Notizen. Zeig sie anderen.',
+  'This person doesn’t want notes from you.': 'Diese Person möchte keine Notizen von dir.',
+  'You can’t show notes to more than {n} people.': 'Notizen zeigen geht mit höchstens {n} Personen.',
+  'You can’t show one person more than {n} notes.': 'Mehr als {n} Notizen pro Person gehen nicht.',
+  'A page account can’t show notes.': 'Ein Seitenkonto kann keine Notizen zeigen.',
+  'The name needs 1 to {max} characters.': 'Der Name braucht 1 bis {max} Zeichen.',
+  'This page is out of date. Copy your text and reload it.': 'Diese Seite ist veraltet. Kopier deinen Text und lade sie neu.',
   'Write the script first.': 'Schreib zuerst das Skript.',
-  'The script is too long: it can have at most {max} characters.': 'Das Skript ist zu lang: Es darf höchstens {max} Zeichen haben.',
-  'A script gets at most {max} keys, each by its name.':
-    'Ein Skript bekommt höchstens {max} Schlüssel und Passwörter, jeden mit seinem Namen.',
-  'Your own scripts run once this server has been updated; if your AI runs on your own computer, update it there.':
-    'Eigene Skripte laufen, sobald dieser Server ein Update hat; läuft deine KI auf deinem eigenen Computer, aktualisiere sie dort.',
+  'The script is too long. At most {max} characters.': 'Das Skript ist zu lang. Höchstens {max} Zeichen.',
+  'At most {max} keys per script.': 'Höchstens {max} Schlüssel pro Skript.',
+  'Your own scripts need an update. If your AI runs on your computer, update it there.':
+    'Eigene Skripte brauchen ein Update. Läuft deine KI auf deinem Computer, aktualisiere sie dort.',
   // Wishing for a change of somebody else's tile.
-  'A wish has at most {max} characters.': 'Ein Wunsch hat höchstens {max} Zeichen.',
-  'A wish may not hold a web or mail address, a @name or a /command.': 'In einem Wunsch dürfen keine Web- oder E-Mail-Adresse, kein @Name und kein /Befehl stehen.',
-  'This tile is yours: tell your builder what should be different.': 'Diese Kachel gehört dir: Sag deinem Builder, was anders werden soll.',
-  'The tile’s owner takes no wishes from you.': 'Wem die Kachel gehört, nimmt von dir keine Wünsche an.',
-  'You have as many open wishes for this tile as one can have. Wait for its owner, or take one back.':
-    'Du hast so viele offene Wünsche für diese Kachel, wie man haben kann. Warte auf eine Antwort, oder nimm einen zurück.',
-  'You asked and wished as much from this person today as one can. Wish again tomorrow.': 'Du hast diesen Menschen heute so oft gefragt und um etwas gebeten, wie es geht. Wünsch dir morgen wieder etwas.',
-  'The builder has this wish already.': 'Diesen Wunsch hat der Builder schon.',
-  'This wish is in the tile already.': 'Dieser Wunsch ist schon in der Kachel.',
-  'The builder is still at work. Try again when it has finished.': 'Der Builder arbeitet noch. Versuch es wieder, wenn er fertig ist.',
-  'The tile has changed meanwhile. Look at it once more.': 'Die Kachel hat sich inzwischen geändert. Sieh sie dir noch einmal an.',
-  'Everybody has this version already.': 'Diese Version haben schon alle.',
-  'The version of the others isn’t known here. Choose it in the tile’s history.': 'Die Version der anderen ist hier nicht bekannt. Wähle sie im Verlauf der Kachel.',
+  'At most {max} characters.': 'Höchstens {max} Zeichen.',
+  'Web and e-mail addresses, @names and /commands aren’t allowed in a request.':
+    'Web- und E-Mail-Adressen, @Namen und /Befehle sind in einem Wunsch nicht erlaubt.',
+  'This is your own tile. Tell your builder.': 'Das ist deine eigene Kachel. Sag es deinem Builder.',
+  'This person doesn’t take requests from you.': 'Diese Person nimmt von dir keine Wünsche an.',
+  'You can’t have more open requests for this tile. Withdraw one first.':
+    'Mehr offene Wünsche für diese Kachel gehen nicht. Nimm zuerst einen zurück.',
+  'That’s enough for this person today. Ask again tomorrow.': 'Für heute reicht es bei dieser Person. Wünsch dir morgen wieder etwas.',
+  'The builder already has this request.': 'Diesen Wunsch hat der Builder schon.',
+  'This request is already done.': 'Dieser Wunsch ist schon erfüllt.',
+  'The builder is still working. Try again after that.': 'Der Builder arbeitet noch. Versuch es danach noch einmal.',
+  'Everyone already has this version.': 'Diese Version haben schon alle.',
+  'The others’ version is unknown. Choose it in the tile’s history.':
+    'Die Version der anderen ist unbekannt. Wähle sie im Verlauf der Kachel.',
 } as const satisfies Record<string, string>;

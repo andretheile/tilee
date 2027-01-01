@@ -12,7 +12,7 @@ export function Links({ pages, page, onGo, onTile }: { pages: Pages; page: Known
   const heading = useId();
   return linksByGraph(pages, page).map(({ of, same, links }, index) => (
     <div key={same ? '' : `@${of?.handle ?? ''}`} className="memory-links">
-      <h4 id={`${heading}-${index}`}>{same ? t('Linked with') : of ? t('Linked with notes of {name}', { name: of.name }) : t('Linked with your notes')}</h4>
+      <h4 id={`${heading}-${index}`}>{same ? t('Linked with') : of ? t('Linked to notes from {name}', { name: of.name }) : t('Linked to your notes')}</h4>
       {links.length === 0 ? (
         <p className="field-hint">{t('Nothing yet.')}</p>
       ) : (
@@ -46,5 +46,5 @@ export function Links({ pages, page, onGo, onTile }: { pages: Pages; page: Known
 function needsText(link: PageLink, page: KnownPage): string | null {
   if (link.needs === 'it') return t('“{title}” depends on this', { title: page.title });
   if (link.needs === 'this') return t('Depends on “{title}”', { title: page.title });
-  return link.needs === 'both' ? t('Each depends on the other') : null;
+  return link.needs === 'both' ? t('They depend on each other') : null;
 }

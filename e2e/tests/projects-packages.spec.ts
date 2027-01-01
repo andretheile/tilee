@@ -56,11 +56,11 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await expect(card).toContainText('Package: garmin-sync 1.0.0');
   await expect(card.getByRole('link', { name: 'its page on PyPI' })).toHaveAttribute('href', 'https://pypi.org/project/garmin-sync/1.0.0/');
   await expect(card).toContainText('It and 2 other packages come from PyPI as ready-made packages, each checked against its hash before it is installed');
-  await expect(card).toContainText('this code will be able to read and change your tiles’ tables');
-  await expect(card).toContainText('It may reach, over https only: connect.garmin.com');
+  await expect(card).toContainText('this code can read and change your files and the tables of your tiles');
+  await expect(card).toContainText('Sites it can reach, over https only: connect.garmin.com');
   await expect(card).toContainText('What the builder says it is for: Syncs the watch <b>now</b>');
   await expect(card).not.toContainText('Repository:');
-  await card.getByText('Every package the lock names (in all: 3)').click();
+  await card.getByText('All packages it names (3)').click();
   await expect(card).toContainText('urllib3 2.2.0');
   await expect(card).not.toContainText('--hash');
   await card.getByRole('button', { name: 'Add it' }).click();
@@ -70,7 +70,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   const item = dialog.locator('.project-item');
   await expect(item.locator('.project-item-head strong')).toHaveText('garmin-sync');
   await expect(item).toContainText('Package: garmin-sync 1.0.0');
-  await expect(item).toContainText('Packages from PyPI, each checked against its hash: 3 in all');
+  await expect(item).toContainText('Packages from PyPI, each one checked (by its hash): 3 in total');
 
   await ask(runner, { kind: 'update', source: 'packages', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK2, fromLock: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' });
   const update = dialog.locator('.project-update-card').filter({ hasText: 'Change the project garmin-sync' });
@@ -80,7 +80,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await expect(update).toContainText('fitparse 1.2.0, new');
   await expect(update).toContainText('urllib3 2.2.0, no longer');
   await expect(update).toContainText('Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.');
-  await expect(update).not.toContainText('this code will be able to read');
+  await expect(update).not.toContainText('this code can read');
   await update.getByRole('button', { name: 'Decline' }).click();
   await expect(update).toContainText('Declined.');
   expect(runner.received.filter((t) => (t.type as string) === 'project-apply').map((t) => t.id)).toEqual([addId]);

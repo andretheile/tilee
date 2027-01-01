@@ -77,7 +77,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   const published = await publishWidget(server.url, token, { files: { 'index.html': PAGE, 'widget.json': MANIFEST }, data: { balance: 1234 }, version: 'abc1234' });
   expect(published.status).toBe(200);
   expect(await published.json()).toMatchObject({ widget: 'balance', commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
-  await expect(row.getByTestId('source-last')).toContainText('the tile balance, abc1234. It is on your board now.');
+  await expect(row.getByTestId('source-last')).toContainText('the tile balance, abc1234. It’s on your board now.');
   expect(user.runner.commits[0]!.message).toBe('Publish balance from budget-repo (abc1234)');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 

@@ -75,7 +75,7 @@ test('making a connector: what it is, its token shown once with the server’s a
 
   const dialog = await openSetting(page, 'Connectors');
   await expect(dialog).toHaveAccessibleName('Connectors');
-  expect(await readHint(dialog, 'Connectors')).toContain('A connector is a small program on a computer in your home');
+  expect(await readHint(dialog, 'Connectors')).toContain('A small program on a computer in your home');
   await expect(dialog.getByLabel('Its name')).toHaveValue('home');
   await dialog.getByLabel('Current password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Create connector' }).click();
@@ -129,7 +129,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
   await expect(card(page)).toContainText('The script can reach exactly these addresses and nothing else in your home network.');
   await field.fill('8.8.8.8');
   await card(page).getByRole('button', { name: 'Allow at home' }).click();
-  await expect(card(page).getByRole('alert')).toHaveText('That isn’t an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.');
+  await expect(card(page).getByRole('alert')).toHaveText('Enter an address in your home network, such as 192.168.1.20 or 192.168.1.0/24.');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
 
   await field.fill('192.168.1.20');

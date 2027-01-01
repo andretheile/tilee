@@ -16,11 +16,11 @@ export function placesText(places: Places): string {
 export function registrationText(registration: Registration): string {
   switch (registration) {
     case 'open':
-      return t('Anyone can make an account here by themselves, and invitations work too.');
+      return t('Anyone can create an account, even without an invitation.');
     case 'invite':
-      return t('Only people with an invitation can make an account.');
+      return t('Invitation only.');
     case 'closed':
-      return t('Nobody can make a new account now, not even with an invitation. People who have an account can still sign in.');
+      return t('Nobody can create an account right now, not even with an invitation.');
   }
 }
 
@@ -40,13 +40,13 @@ export function errorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'no_places_left':
-        return t('No place is left: a waiting invitation must be withdrawn first.');
+        return t('No places left. Withdraw a waiting invitation first.');
       case 'registration_closed':
-        return t('Invitations are switched off on this server. People who have an account can still sign in.');
+        return t('Invitations are switched off on this server.');
       case 'invitation_ended':
-        return t('That invitation was used or ran out meanwhile.');
+        return t('This invitation was already used or has expired.');
       case 'not_admin':
-        return t('Only the administrators of this server can make invitations.');
+        return t('Only administrators can create invitations.');
     }
   }
   return errorSentence(error);
@@ -57,5 +57,5 @@ export function endedText(invitation: Invitation): string {
   const withdrawn = invitation.state === 'withdrawn';
   if (!invitation.endedAt) return withdrawn ? t('Withdrawn') : t('Ran out');
   const date = dayText(invitation.endedAt);
-  return withdrawn ? t('Withdrawn on {date}', { date }) : t('Ran out on {date}', { date });
+  return withdrawn ? t('Withdrawn on {date}', { date }) : t('Expired on {date}', { date });
 }

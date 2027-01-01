@@ -474,7 +474,7 @@ async fn nonsense_takes_nothing_from_what_there_is() {
         assert_eq!(asks("/f/x").await.status, 403);
     }
     let too_many = asks("/f/x").await;
-    assert_eq!((refused(&too_many), too_many.header("retry-after")), ((429, "Too many requests; try again in a minute.".into()), "60"));
+    assert_eq!((refused(&too_many), too_many.header("retry-after")), ((429, "Too many requests. Try again in a minute.".into()), "60"));
     for _ in 0..1200 {
         assert_eq!(asks(&cover).await.status, 200);
     }

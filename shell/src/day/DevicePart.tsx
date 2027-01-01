@@ -15,7 +15,7 @@ import { pushBlocked, PushRefused, pushSupport, thisDevice } from './this-device
 /** Why this device was not allowed or changed, which the browser may have refused. */
 function deviceError(failure: unknown): string {
   if (!(failure instanceof PushRefused)) return errorSentence(failure);
-  return failure.reason === 'denied' ? t('Notifications are blocked for this page in the browser’s settings. Allow them there, then try again.') : t('This browser couldn’t set up notifications. Try again later.');
+  return failure.reason === 'denied' ? t('Your browser blocks notifications for this page. Allow them in its settings, then try again.') : t('Setting it up didn’t work. Try again later.');
 }
 
 export function DevicePart({ device, perDay, account }: { device: DeviceChannel; perDay: number; account: string }) {
@@ -36,7 +36,7 @@ export function DevicePart({ device, perDay, account }: { device: DeviceChannel;
       testId="device-channel"
       state={isHere ? 'here' : devices.length > 0 ? 'elsewhere' : 'none'}
       name={t('Notifications on this device')}
-      hint={t('A notification shows the tile’s name and the first line of what is told, and passes the push service of your phone’s or browser’s maker in encrypted form. The server sends there only the results of routines you choose, the lines of tiles you send to your phone, what waits for you and questions from people you share tiles with, unless you switch that off, and what the assistant tells you if you allow it; at most {max} a day. Remove a device here to switch it off.', { max: perDay })}
+      hint={t('A notification shows the tile and its first line. It passes encrypted through the maker of your device or browser, at most {max} a day.', { max: perDay })}
       sent={devices.length > 0 ? device.sentToday : null}
       perDay={perDay}
       error={error}
@@ -61,12 +61,12 @@ export function DevicePart({ device, perDay, account }: { device: DeviceChannel;
         <>
           <SwitchRow
             label={t('When I need to answer something')}
-            hint={t('When something in the bell is still unanswered after two minutes, such as a routine to allow or a sign-in that ends soon.')}
+            hint={t('Sent when something in the bell is open for two minutes, such as a routine to allow.')}
             checked={device.waits}
             disabled={busy !== null}
             onChange={(waits) => set({ waits })}
           />
-          <AsksSwitch on={device.asks} busy={busy !== null} hint={t('Press it to open the tile, where you can answer.')} onChange={(asks) => set({ asks })} />
+          <AsksSwitch on={device.asks} busy={busy !== null} hint={t('Press it to open the tile. You can answer there.')} onChange={(asks) => set({ asks })} />
           <AssistantSwitch on={device.assistant} busy={busy !== null} onChange={(assistant) => set({ assistant })} />
         </>
       )}
@@ -87,12 +87,12 @@ function Allow({ isFull, max, busy, onAllow }: { isFull: boolean; max: number; b
   return (
     <p className="secret-meta">
       {support === 'home-screen'
-        ? t('On an iPhone or iPad, add this page to your home screen first (Share, Add to Home Screen) and open it from there; then you can turn notifications on.')
+        ? t('On iPhone and iPad, add this page to your home screen from the Share menu and open it from there.')
         : support === 'none'
           ? t('This browser can’t show notifications.')
           : pushBlocked()
-            ? t('Notifications are blocked for this page in the browser’s settings. Allow them there, then try again.')
-            : t('You have notifications on {max} devices, which is the most. Remove one to add this one.', { max })}
+            ? t('Your browser blocks notifications for this page. Allow them in its settings, then try again.')
+            : t('You can’t add more than {max} devices. Remove one first.', { max })}
     </p>
   );
 }

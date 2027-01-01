@@ -92,7 +92,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   // She shares echo with it from the tile; the tile gets a badge naming the audience.
   await alice.page.locator('.back-link').click();
   const dialog = await openShareDialog(alice.page, 'echo', 'Echo');
-  await expect(await openHint(dialog, 'Share “Echo”')).toContainText('They see this tile live, and nothing else of your board.');
+  await expect(await openHint(dialog, 'Share “Echo”')).toContainText('They only see this tile.');
   // A list is shared to view unless the owner says otherwise.
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveCount(0);
   await dialog.getByRole('checkbox', { name: /Family/ }).check();
@@ -200,7 +200,7 @@ test('a member can leave a list, and the share ends for them at once', async ({ 
   await expect(row).toContainText(`Alice Example @${alice.handle}`);
   await expect(row).toContainText('Through a list: “Echo”');
   await expect(bob.page.getByText('Friends')).toHaveCount(0);
-  await row.getByRole('button', { name: 'Leave what Alice Example shares: “Echo”' }).click();
+  await row.getByRole('button', { name: 'Stop seeing what Alice Example shares: “Echo”' }).click();
   await row.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(row).toHaveCount(0);
   await bob.page.locator('.back-link').click();
@@ -228,7 +228,7 @@ test('a public link works without a session, follows the widget live, and stops 
   expect(response?.headers()['x-robots-tag']).toBe('noindex, nofollow');
   await expect(stranger.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   await expect(stranger.locator('.public-title')).toHaveText('Echo');
-  await expect(stranger.locator('.public-by')).toHaveText('Shared by Pat Example, a user of Tilee');
+  await expect(stranger.locator('.public-by')).toHaveText('Shared by Pat Example on Tilee');
   const widget = stranger.frameLocator('.tile-public iframe');
   await expect(widget.locator('#value')).toHaveText('for everyone');
   await expect(stranger.locator('.conn')).toHaveAttribute('data-connection', 'live');

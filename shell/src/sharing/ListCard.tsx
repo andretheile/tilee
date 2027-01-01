@@ -19,9 +19,9 @@ export function listError(error: unknown): string {
       case 'unknown_user':
         return unknownSentence();
       case 'own_list':
-        return t('You always see your own tiles; add other people.');
+        return t('That’s you. Add other people.');
       case 'list_name_taken':
-        return t('You already have a list with that name.');
+        return t('You already have a list with this name.');
     }
   }
   // The page's sentence for any other code, else the hub's message.
@@ -72,8 +72,8 @@ export function ListCard({ list }: { list: OwnedList }) {
         <div className="confirm" role="group" aria-label={t('Delete {name}', { name: list.name })}>
           <p>
             {tiles.length > 0
-              ? t('Delete “{name}”? Everyone on it stops seeing what you share with it.', { name: list.name })
-              : t('Delete “{name}”? Nothing is shared with it.', { name: list.name })}
+              ? t('Delete “{name}”? The people on it will no longer see what you share with them.', { name: list.name })
+              : t('Delete “{name}”?', { name: list.name })}
           </p>
           <div className="confirm-actions">
             <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => deleteList(list.id), 'delete')}>

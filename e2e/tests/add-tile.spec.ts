@@ -90,7 +90,7 @@ test('"Take off the board" in a tile\'s menu: Undo puts it where it was, nothing
   await page.clock.install();
   await page.goto('/');
   await takeOff(page.locator(pinned('version')));
-  await expect(notice(page)).toHaveText('“Version” is off the board. You find it under +.Undo');
+  await expect(notice(page)).toHaveText('“Version” is off the board. You can bring it back with +.Undo');
   // Nothing else has moved.
   await expect.poll(() => pinnedOf(runner)).toEqual(OWN.filter((entry) => entry.widget !== 'version'));
   await notice(page).getByRole('button', { name: 'Undo' }).click();

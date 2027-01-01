@@ -3,8 +3,8 @@
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
 import { AskFirst } from '../parts/AskFirst.tsx';
-import { linkTo, navigate } from '../parts/hooks.ts';
-import { t, tx } from '../i18n/index.ts';
+import { navigate } from '../parts/hooks.ts';
+import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { canReach } from '../rules/workspace.ts';
 import type { BoardResponse } from '../server/index.ts';
@@ -92,15 +92,6 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
             ))}
           </ul>
         )}
-        <p className="share-hint">
-          {tx('Find tiles that others share with you under {shared}.', {
-            shared: (
-              <a href="/shared" onClick={linkTo('/shared')}>
-                {t('Shared with me')}
-              </a>
-            ),
-          })}
-        </p>
       </div>
     </dialog>
   );

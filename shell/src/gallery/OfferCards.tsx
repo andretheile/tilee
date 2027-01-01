@@ -187,7 +187,7 @@ function OfferFacts({ entry }: { entry: LibraryEntryFull }) {
     <ul className="gallery-facts">
       {entry.hasScript && entry.contacts.length > 0 && (
         <li>
-          <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
+          <PlugIcon size={11} /> {t('Data from {hosts}', { hosts: joinAnd(entry.contacts) })}
         </li>
       )}
       {entry.wantsSecrets.map((name) => (
@@ -209,7 +209,7 @@ function Taken({ action, card }: { action: TakeAction; card: React.RefObject<HTM
   }, [card]);
   return (
     <p ref={said} className="chat-suggestion-sent" role="status" tabIndex={-1}>
-      <CheckIcon size={12} /> {action === 'add' ? t('It’s on your board now.') : t('It is on your board now, and the builder starts from it.')}
+      <CheckIcon size={12} /> {action === 'add' ? t('It’s on your board now.') : t('It’s on your board. The builder continues from there.')}
     </p>
   );
 }

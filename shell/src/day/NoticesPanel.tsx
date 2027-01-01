@@ -57,7 +57,7 @@ export function NoticesPanel({ entries, isLoaded, now, onClose }: { entries: rea
         <LoadingRows />
       ) : groups.length === 0 ? (
         <p className="notices-empty" data-testid="notices-empty">
-          {t('There’s nothing you need to do.')}
+          {t('Nothing to do.')}
         </p>
       ) : (
         groups.map(({ group, shown }) => (

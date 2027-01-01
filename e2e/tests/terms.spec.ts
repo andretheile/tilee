@@ -38,7 +38,7 @@ const APP = 'Example';
 const TERMS_TEXT = ['# Terms of use of this test server', '', 'Each person answers for what they do here with their agent.', '', '<b>not bold</b> <script>window.termed = true</script>', ''].join('\n');
 const BOX = 'I accept the {terms}.';
 const REFUSED = 'Accept the terms of use to create your board.';
-const CHANGED_SENTENCE = 'The terms of use changed while this page was open: read them again, then accept them.';
+const CHANGED_SENTENCE = 'The terms of use have just changed. Read them again.';
 
 const SHOTS = process.env.SHOTS_DIR;
 /** With SHOTS_DIR set, a screenshot to look at, light and dark. */

@@ -434,7 +434,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const toggle = choice.getByRole('switch', { name: 'Let your AI sleep' });
   await expect(toggle).toBeChecked();
   expect(await readHint(choice, 'Let your AI sleep')).toBe(
-    'Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.',
+    'Your AI sleeps when nobody needs it. It wakes within seconds when you open your board or a routine is due.',
   );
 
   // Switched off with the keyboard.
@@ -457,7 +457,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const german = settings.getByTestId('sleep-choice');
   const schalter = german.getByRole('switch', { name: 'KI schlafen lassen' });
   await expect(schalter).not.toBeChecked();
-  expect(await readHint(german, 'KI schlafen lassen', G)).toMatch(/^Deine KI schläft, solange niemand sie nutzt/);
+  expect(await readHint(german, 'KI schlafen lassen', G)).toMatch(/^Deine KI schläft, wenn niemand sie braucht/);
   // On again.
   await schalter.check();
   await expect(schalter).toBeChecked();
@@ -566,7 +566,7 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
   // The sign-in: the Agents view says that the workspace wakes, and the sign-in's dialog that it waits.
   await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   const agents = page.getByRole('dialog', { name: 'Deine KI' });
-  await expect(agents.getByText('Deine KI wird geweckt. Was du hier startest, wartet einen Moment auf sie.')).toBeVisible();
+  await expect(agents.getByText('Deine KI wacht auf. Gleich geht es los.')).toBeVisible();
   await agents.locator('[data-agent="codex"]').getByRole('button', { name: 'Verbinden' }).click();
   const signin = page.getByRole('dialog', { name: 'ChatGPT verbinden' });
   await signin.getByRole('button', { name: 'Anmeldung starten' }).click();
@@ -636,11 +636,11 @@ test('sharing a widget that asks the database says, in English and German, that 
     return dialog;
   };
   let dialog = await share('numbers', 'Share “Numbers”');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your database, so people who see it can roughly tell when your AI was last awake.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('People who see this tile can roughly tell when your AI was last awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('lookup', 'Share “Lookup”');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your database with values that people who see it can choose, so they can tell when your AI is awake.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('People who see this tile can tell when your AI is awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('echo', 'Share “Echo”');
@@ -651,11 +651,11 @@ test('sharing a widget that asks the database says, in English and German, that 
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt deine Datenbank ab, darum können alle, die sie sehen, ungefähr erkennen, wann deine KI zuletzt wach war.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel ungefähr erkennen, wann deine KI zuletzt wach war.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('lookup', '„Lookup“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt deine Datenbank mit Werten ab, die alle wählen können, die sie sehen, darum können sie erkennen, wann deine KI wach ist.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel erkennen, wann deine KI wach ist.');
   await page.keyboard.press('Escape');
 
   // A workspace the provisioner does not start and stop: its answers say nothing of it, and the dialog neither.

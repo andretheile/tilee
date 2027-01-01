@@ -33,7 +33,7 @@ export function ProposalsSettings() {
       )}
       <Failed>{error ? decisionError(error) : null}</Failed>
       {proposals.length === 0 ? (
-        <p className="share-hint">{t('Nothing is proposed yet.')}</p>
+        <p className="share-hint">{t('Nothing suggested yet.')}</p>
       ) : (
         <ul className="inv-list" aria-label={t('Proposed for everyone')}>
           {proposals.map((proposal) => (

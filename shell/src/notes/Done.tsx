@@ -32,11 +32,11 @@ export async function changePage(set: SetKey, change: Exclude<NoteChange, { do: 
 export const askAssistant = (around: Surroundings, set: SetKey, text: string): Promise<void> => around.askAssistant(set, nameOfAssistant(around, set), text);
 
 const SAID: Record<Done['what'], () => string> = {
-  changed: () => t('That is what its notes say now.'),
-  deleted: () => t('It no longer finds this in its notes.'),
-  kept: () => t('It stays. You won’t be asked about it again.'),
+  changed: () => t('Changed.'),
+  deleted: () => t('It’s deleted from the notes.'),
+  kept: () => t('It stays.'),
   right: () => t('The note stays as it is.'),
-  asked: () => t('Your assistant is working on it. You can see in the chat what it does.'),
+  asked: () => t('Your assistant is working on it. You can watch in the chat.'),
 };
 
 /** After a change to the notes of `set`: what it means for the conversation that goes on, a new one, and the way back. */
@@ -54,7 +54,7 @@ export function DoneNotice({ done, set, onDone }: { done: Done; set: SetKey; onD
   return (
     <div className="dialog-notice dialog-notice-action knows-done" role="status" data-testid="knows-done">
       <p>
-        {SAID[done.what]()} {remembers !== null && (done.what === 'deleted' ? t('This conversation may still remember it.') : t('This conversation may still remember what was there.'))}
+        {SAID[done.what]()} {remembers !== null && (done.what === 'deleted' ? t('It may still remember this in this conversation.') : t('It may still remember the old version in this conversation.'))}
       </p>
       <span className="knows-done-actions">
         {done.undo && (

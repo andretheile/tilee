@@ -120,7 +120,7 @@ test('an administrator finds every account with its address, filters them, and d
     await expect(own.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
     // The switch "Builder": in every person's row, the administrator's own too; a page account has none.
-    expect(await readHint(own, 'Builder for @chief')).toBe('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.');
+    expect(await readHint(own, 'Builder for @chief')).toBe('Without the builder, this person can’t build or change tiles. Tiles, data and the chat stay.');
     await expect(own.getByRole('switch', { name: 'Builder for @chief' })).toBeChecked();
     await expect(list.locator('.account-row[data-handle="annaclub"]').getByRole('switch')).toHaveCount(0);
     const benSwitch = list.locator('.account-row[data-handle="ben"]').getByRole('switch', { name: 'Builder for @ben' });
@@ -143,12 +143,12 @@ test('an administrator finds every account with its address, filters them, and d
     await anna.getByRole('button', { name: 'Delete the account @anna' }).click();
     const panel = anna.getByTestId('account-delete');
     await expect(panel.getByTestId('account-delete-pages')).toContainText('@annaclub');
-    await expect(panel).toContainText('anna@example.org gets one mail that says the person who runs this server deleted the account.');
+    await expect(panel).toContainText('anna@example.org gets an e-mail about it.');
     await panel.getByLabel('Current password').fill(PASSWORD);
     await panel.getByLabel('Type the handle again').fill('anna');
     await panel.getByRole('button', { name: 'Delete @anna for good' }).click();
     await expect(panel.getByRole('alert')).toHaveText(
-      'Refused: @anna is the last manager of the page accounts annaclub, which would be deleted with it. Choose to delete them too, or give them another manager first.',
+      'Only @anna manages the page accounts annaclub. Delete them too, or give them another manager first.',
     );
     await panel.getByLabel('Delete these page accounts too').check();
     await panel.getByRole('button', { name: 'Delete @anna for good' }).click();

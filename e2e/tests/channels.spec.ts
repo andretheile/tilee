@@ -54,16 +54,15 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
   const part = dialog.getByTestId('telegram-channel');
-  // Before anything is switched on: what passes through Telegram, what is sent, how it stops.
+  // Before anything is switched on: what passes through Telegram, and what is sent.
   await expect(part).toHaveAttribute('data-state', 'unpaired');
   const said = await readHint(part, 'Telegram');
-  expect(said).toContain('passes through Telegram’s servers');
-  expect(said).toContain('Unpair here to switch it off');
+  expect(said).toContain('pass through Telegram’s servers');
   await part.getByRole('button', { name: 'Pair with Telegram' }).click();
   await expect(part).toHaveAttribute('data-state', 'pairing');
   const code = (await part.getByTestId('pairing-code').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
-  await expect(part.getByRole('link', { name: 'Open the chat in Telegram' })).toHaveAttribute('href', `https://t.me/tilee_test_bot?start=${code.replace(/-/g, '')}`);
+  await expect(part.getByRole('link', { name: 'Open chat in Telegram' })).toHaveAttribute('href', `https://t.me/tilee_test_bot?start=${code.replace(/-/g, '')}`);
 
   const chat = 424_242_001;
   telegram.text(chat, code);

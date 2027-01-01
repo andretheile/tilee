@@ -75,7 +75,7 @@ async function signUpWithProvider(page: Page, world: World, handle: string, addr
     await page.goto('/signup');
     await page.getByRole('button', { name: 'Continue with Example ID' }).click();
     await expect(page).toHaveURL(/\/signup\?with=example$/);
-    await expect(page.getByTestId('signup-identity')).toHaveText(`You'll sign in with Example ID, as ${address}. No password needed.`);
+    await expect(page.getByTestId('signup-identity')).toHaveText(`You’ll sign in with Example ID as ${address}.`);
   } finally {
     world.provider.claims = (claims) => claims;
   }
@@ -106,16 +106,16 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
     await settings.getByRole('button', { name: 'Add a sign-in with Example ID' }).click();
     // The password is asked first, as adding a passkey asks.
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
-    await expect(settings.getByRole('alert')).toHaveText('Enter your password: adding a sign-in asks for it every time.');
+    await expect(settings.getByRole('alert')).toHaveText('Enter your password first, please.');
     await settings.getByLabel('Your password').fill('not the password');
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
-    await expect(settings.getByRole('alert')).toHaveText("That password isn't right.");
+    await expect(settings.getByRole('alert')).toHaveText('That password isn’t right.');
     sso.provider.subject = `subject-of-${handle}`;
     await settings.getByLabel('Your password').fill(PASSWORD);
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
     // Through the provider and back to the same entry.
     await expect(page).toHaveURL(/\/settings\/sign-ins$/);
-    await expect(settings.getByText('Added: Example ID. You can sign in with it here from now on.')).toBeVisible();
+    await expect(settings.getByText('Sign-in added: Example ID')).toBeVisible();
     await expect(settings.getByTestId('sign-in').filter({ hasText: 'Example ID' })).toContainText('Not used yet');
     await picture(page, 'settings-sign-ins');
     expect((await nthMail(sso.mail.relay, address, 2)).subject).toContain('Example');
@@ -139,7 +139,7 @@ test('a "no" at the provider is said on the sign-in page once, and a reload does
     await page.goto('/login');
     await page.getByRole('button', { name: 'Continue with Example ID' }).click();
     const said = page.getByTestId('signin-failure');
-    await expect(said).toHaveText('The sign-in with the other service was cancelled there. Nothing changed.');
+    await expect(said).toHaveText('The sign-in with the other service was cancelled.');
     await expect(page).toHaveURL(/\/$/);
     expect(new URL(page.url()).search).toBe('');
     // It is said in place of the front page, which is there again once it was said.
@@ -174,7 +174,7 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await page.getByRole('button', { name: 'Confirm with Example ID' }).click();
     // Back at the same entry, with what was typed, and confirmed.
     await expect(page).toHaveURL(/\/settings\/e-mail-address$/);
-    await expect(page.getByTestId('confirmed')).toHaveText('Confirmed with Example ID. Go on within five minutes.');
+    await expect(page.getByTestId('confirmed')).toHaveText('Confirmed with Example ID. Continue within five minutes.');
     await expect(page.getByRole('textbox', { name: 'E-mail address' })).toHaveValue(next);
     await page.getByRole('button', { name: 'Send a code' }).click();
     await expect(page.getByLabel('Code from the e-mail')).toBeVisible();
@@ -189,9 +189,9 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await picture(page, 'settings-sign-ins-no-password');
     const row = settings.getByTestId('sign-in').filter({ hasText: 'Example ID' });
     await row.getByRole('button', { name: 'Remove Example ID' }).click();
-    await expect(row.getByText('Remove the sign-in with Example ID? It no longer signs you in.')).toBeVisible();
+    await expect(row.getByText('Remove the sign-in with Example ID?')).toBeVisible();
     await row.getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(row.getByRole('alert')).toHaveText('This is the last way into your account, so it stays. Add another sign-in first.');
+    await expect(row.getByRole('alert')).toHaveText('This is your last sign-in. Add another one first.');
     await expect(settings.getByTestId('sign-in')).toHaveCount(1);
 
     // A first password is set right above it, confirmed the same way; the sign-in stays, and may go now.
@@ -203,7 +203,7 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await expect(password.getByTestId('confirmed')).toBeVisible();
     await password.getByLabel('New password').fill('another horse battery staple');
     await password.getByRole('button', { name: 'Set the password' }).click();
-    await expect(password.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+    await expect(password.getByRole('status')).toHaveText('Your new password is set. You’re signed out everywhere else.');
     await expect(password.getByRole('button', { name: 'Change password' })).toBeVisible();
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Remove Example ID' }).click();
@@ -225,7 +225,7 @@ test('an invitation accepted with a provider: its address and code, then name an
     await page.getByRole('button', { name: 'Continue with Example ID' }).click();
     await expect(page).toHaveURL(new RegExp(`/invite/${code}\\?with=example$`));
     // The provider proves no address here: the address and its code come first.
-    await expect(page.getByTestId('signup-identity')).toHaveText("You'll sign in with Example ID. No password needed.");
+    await expect(page.getByTestId('signup-identity')).toHaveText("You’ll sign in with Example ID.");
     await page.getByLabel('Your e-mail address').fill(address);
     await page.getByRole('button', { name: 'Send me a code' }).click();
     await page.getByLabel('Code from the e-mail').fill(codeOf(await nthMail(sso.mail.relay, address, 1)));

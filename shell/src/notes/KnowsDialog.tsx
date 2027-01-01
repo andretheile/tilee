@@ -96,7 +96,6 @@ export function KnowsDialog({ set: first, onClose }: { set: SetKey; onClose: () 
             <h2 id={titleId} ref={heading} tabIndex={-1}>
               {set === null ? t('What your assistant knows') : t('What “{title}” knows', { title: nameOfSet(around, set) })}
             </h2>
-            {path === null && <p className="dialog-lead">{t('How this assistant should be, and what it keeps about you. You can correct all of it here.')}</p>}
           </div>
           <CloseButton onClick={close} />
         </header>
@@ -106,7 +105,7 @@ export function KnowsDialog({ set: first, onClose }: { set: SetKey; onClose: () 
           <div className="knows-parts" key={set ?? ''}>
             <section className="dialog-part" aria-labelledby={`${titleId}-wish`}>
               <h3 className="dialog-part-title" id={`${titleId}-wish`}>
-                {t('How it should be')}
+                {t('How your assistant should be')}
               </h3>
               {error ? (
                 <p className="form-error" role="alert">

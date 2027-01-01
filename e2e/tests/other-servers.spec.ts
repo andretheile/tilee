@@ -45,7 +45,7 @@ async function offer(page: Page, address: string): Promise<Locator> {
   await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-  await expect(dialog.locator('.share-told')).toHaveText(`Offered to @${address}. They see it once they take it.`);
+  await expect(dialog.locator('.share-told')).toHaveText(`@${address} still has to accept the tile.`);
   return dialog;
 }
 
@@ -64,8 +64,8 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
 
   // The second look: what, with whom, how, and where. "No" shares nothing.
   const confirm = dialog.getByTestId('far-confirm');
-  await expect(confirm.getByRole('heading', { name: 'Share with somebody on another server?' })).toBeFocused();
-  await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look, and change nothing', /^mira\.test unproven/]);
+  await expect(confirm.getByRole('heading', { name: 'Share with someone on another server?' })).toBeFocused();
+  await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look only', /^mira\.test unproven/]);
   await expect(confirm).toContainText('The person who runs mira.test can read what is in this tile too.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await expect(confirm).toHaveCount(0);
@@ -82,7 +82,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   await mira.page.goto('/');
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'To-do' });
   await expect(notice).toContainText('Anna Example offers you “To-do”', COMES);
-  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test can’t prove that it runs an unchanged Tilee.`);
+  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test can’t prove that it runs the original Tilee.`);
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await expect(mira.page.locator(`article.tile[data-widget="${ref}"]`)).toHaveCount(0);
   await offers(mira.page).getByRole('button', { name: 'Take “To-do”' }).click();
@@ -156,7 +156,7 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   const field = dialog.getByRole('textbox', { name: 'Name or handle' });
   await field.fill('@mira@nobody.test');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('That server didn’t answer as a Tilee that shares with others.');
+  await expect(dialog.getByRole('alert')).toContainText('There’s no Tilee at this address that can share.');
 
   await field.fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
@@ -164,7 +164,7 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   internet.plug('mira', false);
   try {
     await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-    await expect(row(dialog, address)).toContainText('Their server hasn’t heard about it yet');
+    await expect(row(dialog, address)).toContainText('Hasn’t reached their server yet');
   } finally {
     internet.plug('mira', true);
   }
@@ -185,7 +185,7 @@ test('at a phone’s width and in German everything of it can be read and presse
   await dialog.getByRole('textbox', { name: G('Name or handle') }).fill(`@${address}`);
   await dialog.getByRole('button', { name: G('Share'), exact: true }).click();
   const confirm = dialog.getByTestId('far-confirm');
-  await expect(confirm.locator('dd')).toHaveText(['Aufgaben', `@${address}`, G('look, and change nothing'), /^mira\.test nicht nachgewiesen/]);
+  await expect(confirm.locator('dd')).toHaveText(['Aufgaben', `@${address}`, G('look only'), /^mira\.test nicht nachgewiesen/]);
   await fits(anna.page, confirm);
   await confirm.getByRole('button', { name: G('Yes, share it') }).click();
   await expect(row(dialog, address)).toBeVisible();

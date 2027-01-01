@@ -96,7 +96,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
     const meant = whoIsMeant(text, known, serverName);
     if (meant === null || 'pick' in meant) {
       setAsked(meant?.pick ?? []);
-      setFailed(meant === null ? unknownSentence() : t('Everyone chooses their own name. Pick the person below, or type their handle with @ in front.'));
+      setFailed(meant === null ? unknownSentence() : t('People choose their own names. Pick someone from the list, or type their handle with @.'));
       field.current?.focus();
       return;
     }
@@ -158,7 +158,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
           }}
         />
       )}
-      {far && <p className="share-hint">{t('This person is on another server. They can only look, and you check everything once more before it is shared.')}</p>}
+      {far && <p className="share-hint">{t('This person is on another server and can only look.')}</p>}
       <div className="share-person-do">
         {!only && <AccessChoice id={id} access={far ? 'view' : access} onlyLook={far} disabled={disabled} onChange={setAccess} />}
         {/* Not switched off while it works: the focus stays, and a second press does nothing (onSubmit). */}

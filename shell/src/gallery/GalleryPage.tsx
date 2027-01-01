@@ -93,7 +93,7 @@ export function GalleryPage() {
             <Shelf
               heading={t('From people here')}
               alone={filter === 'people'}
-              empty={t('Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.')}
+              empty={t('Nobody here has offered a tile yet. You can offer yours under “Share”.')}
               count={people.length}
               id="gallery-people"
               hideEmpty={filter === 'all'}
@@ -225,7 +225,7 @@ function askBuilder(request: string): void {
 function AskBuilder({ q }: { q: string }) {
   return (
     <button type="button" className="button" onClick={() => askBuilder(t('Make me a tile for this: {q}', { q }))}>
-      {t('Ask the builder for it')}
+      {t('Ask the builder')}
     </button>
   );
 }

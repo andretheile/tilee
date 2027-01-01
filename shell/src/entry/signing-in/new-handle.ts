@@ -43,7 +43,7 @@ export function useNewHandle(name: string, fixed: string | null): { handle: stri
           if (answer.available) setChecked({ handle: answer.handle, ok: true, text: t('{handle} is free', { handle: shown }) });
           else if (answer.problem === 'taken') setChecked({ handle: answer.handle, ok: false, text: t('{handle} is taken. Try another one.', { handle: shown }) });
           else if (answer.problem === 'reserved' && answer.handle.length >= 3) setChecked({ handle: answer.handle, ok: false, text: t('{handle} is reserved. Try another one.', { handle: shown }) });
-          else setChecked({ handle: answer.handle, ok: false, text: t('A handle needs at least 3 characters: lowercase letters, digits, - and _, starting with a letter or a digit.') });
+          else setChecked({ handle: answer.handle, ok: false, text: t('At least 3 characters: lowercase letters, digits, - and _. Start with a letter or a digit.') });
         },
         () => active && setChecked(null),
       );

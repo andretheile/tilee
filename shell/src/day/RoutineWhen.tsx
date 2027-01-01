@@ -40,12 +40,12 @@ const isTime = (time: string) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time);
 export function scheduleOf({ kind, times, days, minutes, monthDay, monthTime }: When): RoutineSchedule | string {
   if (kind === 'every') {
     const n = Number(minutes);
-    if (!Number.isInteger(n) || n < EVERY_MIN) return t('Run it every {minutes} minutes or less often.', { minutes: EVERY_MIN });
+    if (!Number.isInteger(n) || n < EVERY_MIN) return t('The shortest interval is {minutes} minutes.', { minutes: EVERY_MIN });
     return { kind, minutes: n };
   }
   if (kind === 'monthly') {
     const day = Number(monthDay);
-    if (!Number.isInteger(day) || day < 1 || day > ROUTINE_DAY_MAX) return t('Choose a day from 1 to {max}: every month has it.', { max: ROUTINE_DAY_MAX });
+    if (!Number.isInteger(day) || day < 1 || day > ROUTINE_DAY_MAX) return t('Choose a day from 1 to {max}.', { max: ROUTINE_DAY_MAX });
     return isTime(monthTime) ? { kind, day, time: monthTime } : t('Choose a time of day.');
   }
   if (!times.every(isTime)) return t('Choose a time of day.');
@@ -118,7 +118,7 @@ function Daily({ when: { times, days }, onChange }: WhenProps) {
           </button>
         )}
       </div>
-      <div className="day-chips" role="group" aria-label={t('Days (none means every day)')}>
+      <div className="day-chips" role="group" aria-label={t('Days (every day if none is chosen)')}>
         {WEEK.map((day) => (
           <label key={day} className="day-chip" title={dayName(day, 'long')}>
             <input

@@ -37,7 +37,7 @@ export const withdrawLookProposal = (id: string) => askOnce('DELETE /api/gallery
 async function take({ id, version }: GalleryLook, body: Omit<TakeLookRequest, 'version'>): Promise<void> {
   const answer = await askOnce('POST /api/gallery/looks/{id}/take', { id, body: { version, ...body } });
   const outcome = answer.outcome ?? (await outcomeOf(answer.trigger));
-  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look couldn’t be put on your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
+  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look couldn’t be added to your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
   await boardAgain();
 }
 
@@ -64,11 +64,11 @@ export const asItIs = ({ version, onBoard }: Pick<GalleryLook, 'version' | 'onBo
 export function lookError(error: unknown): string {
   switch (error instanceof HubError ? error.code : '') {
     case 'changed':
-      return t('There is a newer version of this look now. Look at it again.');
+      return t('There’s a newer version of this look. Take another look at it.');
     case 'name_taken':
-      return t('Your board has too many looks of this name. Remove one in the settings, under Look, then try again.');
+      return t('Your board has too many looks with this name. Remove one in the settings under “Look” first.');
     case 'too_many_entries':
-      return t('You share as many looks here as an account may. Withdraw one first.');
+      return t('You can’t share more looks. Withdraw one first.');
     default:
       return proposalError(error);
   }

@@ -81,7 +81,7 @@ async function addPasskey(page: Page, name: string): Promise<void> {
   await settings.getByLabel('Name of the passkey').fill(name);
   await settings.getByLabel('Your password').fill(PASSWORD);
   await settings.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(settings.getByText(`Added: ${name}. It signs you in here from now on.`)).toBeVisible();
+  await expect(settings.getByText(`Passkey added: ${name}`)).toBeVisible();
   await expect(settings.getByTestId('passkey').filter({ hasText: name })).toBeVisible();
 }
 
@@ -104,10 +104,10 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
     await settings.getByRole('button', { name: 'Add a passkey' }).click();
     await expect(settings.getByLabel('Name of the passkey')).toHaveValue(/^Chrome on /);
     await settings.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText('Enter your password: adding a passkey asks for it every time.');
+    await expect(settings.getByRole('alert')).toHaveText('Enter your password first.');
     await settings.getByLabel('Your password').fill('not the password');
     await settings.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText("That password isn't right.");
+    await expect(settings.getByRole('alert')).toHaveText('That password isn’t right.');
     expect(await one.credentials()).toHaveLength(0);
     await addPasskey(one.page, 'Work laptop');
     const [credential] = await one.credentials();
@@ -172,7 +172,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await one.page.goto('/settings/passkeys');
     const phone = one.page.getByTestId('passkey').filter({ hasText: 'Phone' });
     await phone.getByRole('button', { name: 'Remove Phone' }).click();
-    await expect(phone.getByText('Remove the passkey Phone? It no longer signs you in. Your password stays.')).toBeVisible();
+    await expect(phone.getByText('Remove the passkey Phone? Your password stays.')).toBeVisible();
     await phone.getByRole('button', { name: 'Keep it' }).click();
     await expect(one.page.getByTestId('passkey')).toHaveCount(2);
     await phone.getByRole('button', { name: 'Remove Phone' }).click();
@@ -229,9 +229,9 @@ test('after a sign-in with the password, the page says why a passkey no longer w
     await one.page.getByLabel('Password').fill(PASSWORD);
     await one.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     const notice = one.page.getByTestId('passkey-notice');
-    await expect(notice.getByRole('heading', { name: 'A passkey of yours no longer works here' })).toBeVisible();
+    await expect(notice.getByRole('heading', { name: 'One of your passkeys no longer works here' })).toBeVisible();
     await expect(notice).toContainText('Old phone');
-    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this server is at localhost now.');
+    await expect(notice).toContainText('Made for old.example. It no longer works because this server is now at localhost.');
     await notice.getByRole('button', { name: 'Open Passkeys' }).click();
     await expect(one.page.getByTestId('passkey').filter({ hasText: 'Old phone' })).toContainText('Made for old.example');
   } finally {
@@ -257,7 +257,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
     await settings.getByRole('button', { name: G('Add a passkey') }).click();
     await settings.getByLabel(G('Your password')).fill('falsch');
     await settings.getByRole('button', { name: G('Add'), exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText(G("That password isn't right."));
+    await expect(settings.getByRole('alert')).toHaveText(G('That password isn’t right.'));
     await settings.getByLabel(G('Your password')).fill(PASSWORD);
     await settings.getByRole('button', { name: G('Add'), exact: true }).click();
     await expect(settings.getByTestId('passkey')).toHaveCount(1);

@@ -143,7 +143,7 @@ test('it speaks German', async ({ browser, hub }, testInfo) => {
   const context = await browser.newContext({ baseURL: hub.url, locale: 'de-DE', viewport: PHONE });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page.getByText(G('A chat with AI, for the people on this server.'))).toBeVisible();
+  await expect(page.getByText(G('A chat with AI for the people on this server.'))).toBeVisible();
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await signIn(context, hub, 'chief');
   await page.goto('/settings');

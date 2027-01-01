@@ -122,9 +122,9 @@ test('an answer says what it changed in a tile, and undoes it; once the tile cha
   const contents = dialog.getByRole('region', { name: 'Contents' });
   await expect(contents.locator('.commit-message')).toHaveText([
     'Added Salt',
-    /^Back to what was there on /,
+    /^Bring back what was there on /,
     'Added Tea, removed Flour and Eggs',
-    /^Back to what was there on /,
+    /^Bring back what was there on /,
     'Added Milk and Bread, removed Flour',
   ]);
   await expect(contents.locator('.commit-meta')).toContainText(['you', 'your assistant', 'your assistant', 'you', 'your assistant']);
@@ -151,13 +151,13 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await expect(contents.locator('[data-current]')).toContainText('Removed Flour and Eggs');
   await expect(contents.locator('[data-current]')).toContainText('its script');
   expect(await readHint(contents, 'Contents')).toBe(
-    'What was in this tile before. You can put it back, and undo that here too.\n\nKept for 30 days, at most 20 changes. Your database isn’t part of this.',
+    'What was in this tile before. You can bring it back, and undo that too.\n\nKept for 30 days, up to 20 changes. Your database isn’t included.',
   );
   await shot(page, 'history');
-  const back = contents.getByRole('button', { name: /^Put this back: / });
+  const back = contents.getByRole('button', { name: /^Bring this back: / });
   await back.focus();
   await page.keyboard.press('Enter');
-  await expect(contents.getByRole('status')).toHaveText(/^Put back what was there on /);
+  await expect(contents.getByRole('status')).toHaveText(/^What was there on .+ is back\.$/);
   await expect(contents.locator('.commit')).toHaveCount(3);
   await expect(list).toHaveText(['Flour', 'Eggs', 'Milk']);
   await expect(back.last()).toBeFocused();
@@ -181,7 +181,7 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   // Deleting asks first, on the answer that deletes nothing.
   await contents.getByRole('button', { name: 'Delete earlier contents' }).click();
   const sure = contents.getByRole('group', { name: 'Delete earlier contents' });
-  await expect(sure).toContainText('The current contents stay. This can’t be undone.');
+  await expect(sure).toContainText('What’s in it now stays. You can’t undo this.');
   await expect(sure.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await shot(page, 'history-delete');
   await sure.getByRole('button', { name: 'Delete earlier contents' }).click();

@@ -29,7 +29,7 @@ test('two servers have a person of the same name each, and neither is taken for 
   const field = window.getByRole('textbox', { name: 'Name or handle' });
   await field.fill(await there.address());
   await field.press('Enter');
-  await expect(window.getByRole('alert')).toHaveText('That address is on another server. Here you can only name people who have an account on this one.');
+  await expect(window.getByRole('alert')).toHaveText('This address belongs to another server. Only people from this one work here.');
   await expect(window.locator('.share-person-row')).toHaveCount(0);
   await window.getByRole('button', { name: 'Close', exact: true }).click();
 

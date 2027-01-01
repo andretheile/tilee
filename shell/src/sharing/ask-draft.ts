@@ -53,7 +53,7 @@ export function questionOf(draft: Draft, count: number): { text: string; answers
   const text = askText(draft.text, ASK_TEXT_MAX);
   if (text === null) return { missing: draft.text.trim() === '' ? t('Write your question first.') : t('A question can have up to {max} characters.', { max: ASK_TEXT_MAX }), at: 'text' };
   const answers = draft.answers.map((answer) => askText(answer, ASK_ANSWER_MAX)).filter((answer) => answer !== null);
-  if (answers.length < draft.answers.length) return { missing: t('Every answer needs a word, at most {max} characters long.', { max: ASK_ANSWER_MAX }) };
+  if (answers.length < draft.answers.length) return { missing: t('Each answer needs 1 to {max} characters.', { max: ASK_ANSWER_MAX }) };
   if (count === 0) return { missing: t('Choose who you want to ask.') };
   const until = draft.until ? new Date(draft.until) : null;
   if (until && !(until.getTime() > Date.now())) return { missing: t('That time has already passed.') };

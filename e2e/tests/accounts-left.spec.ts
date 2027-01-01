@@ -12,8 +12,8 @@ import { expect, test, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
-const LEFT = '{n} account is left on this server.|{n} accounts are left on this server.';
-const NONE = 'No account is left on this server right now.';
+const LEFT = '{n} account left.|{n} accounts left.';
+const NONE = 'No accounts left right now.';
 const START = 'Start with your e-mail address to create your board on {app}.';
 
 test('the front page, the sign-in page and the sign-up say how many accounts are left, with many, one and none, in English and in German', async ({ browser }) => {
@@ -26,7 +26,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await en.goto('/');
     await expect(en.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
     await expect(en.getByRole('link', { name: 'Create a board' })).toBeVisible();
-    await expect(en.getByTestId('accounts-left')).toHaveText('3 accounts are left on this server.');
+    await expect(en.getByTestId('accounts-left')).toHaveText('3 accounts left.');
     await fitsWidth(en);
     const dePage = await german.newPage();
     await dePage.goto('/');
@@ -35,7 +35,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await fitsWidth(dePage);
     await en.getByRole('link', { name: 'Create a board' }).click();
     await expect(en.getByRole('heading', { name: 'Create your board' })).toBeVisible();
-    await expect(en.locator('.auth-lead')).toHaveText(`Start with your e-mail address to create your board on Example. 3 accounts are left on this server.`);
+    await expect(en.locator('.auth-lead')).toHaveText(`Start with your e-mail address to create your board on Example. 3 accounts left.`);
     await expect(en.getByLabel('Your e-mail address')).toBeVisible();
     await fitsWidth(en);
 
@@ -43,7 +43,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await opened(browser, mail, uniqueHandle('al'));
     await opened(browser, mail, uniqueHandle('al'));
     await en.getByRole('link', { name: 'Back to sign in' }).click();
-    await expect(en.getByTestId('accounts-left')).toHaveText('1 account is left on this server.');
+    await expect(en.getByTestId('accounts-left')).toHaveText('1 account left.');
     await expect(en.getByRole('link', { name: 'Create a board' })).toBeVisible();
     await dePage.reload();
     await expect(dePage.getByTestId('accounts-left')).toHaveText(G(LEFT, { n: 1 }));
@@ -53,7 +53,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await fitsWidth(dePage);
     const late = await english.newPage();
     await late.goto('/signup');
-    await expect(late.getByTestId('accounts-left')).toHaveText('1 account is left on this server.');
+    await expect(late.getByTestId('accounts-left')).toHaveText('1 account left.');
 
     // None: the last place is taken while these pages are open.
     await opened(browser, mail, uniqueHandle('al'));
@@ -128,7 +128,7 @@ test('with 20 or more accounts left the pages say no number; with 19 they do', a
 
     await opened(browser, mail, uniqueHandle('nineteen'));
     await page.goto('/');
-    await expect(page.getByTestId('accounts-left')).toHaveText('19 accounts are left on this server.');
+    await expect(page.getByTestId('accounts-left')).toHaveText('19 accounts left.');
   } finally {
     await context.close();
     await mail.stop();

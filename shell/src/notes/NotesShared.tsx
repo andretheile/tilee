@@ -95,8 +95,8 @@ function ShownToMe({ now: { offers, from, never }, busy, onLook, onNo, onOpen, o
       {from.map(({ owner, pages }) => (
         <div key={owner.handle} className="notes-shared-person" data-owner={owner.handle}>
           <Person who={owner}>
-            <button type="button" className="button button-small owner-count" aria-label={t('No longer show me notes of {name}', { name: owner.name })} onClick={() => onNo(owner)}>
-              {t('No longer show me…')}
+            <button type="button" className="button button-small owner-count" aria-label={t('Stop showing me notes from {name}', { name: owner.name })} onClick={() => onNo(owner)}>
+              {t('Stop showing me these…')}
             </button>
           </Person>
           <TheirPages pages={pages} onOpen={(page) => onOpen(owner.handle, page)} />
@@ -104,7 +104,7 @@ function ShownToMe({ now: { offers, from, never }, busy, onLook, onNo, onOpen, o
       ))}
       {never.length > 0 && (
         <div className="notes-shared-person">
-          <p className="sub-text">{t('From these people you want no notes:')}</p>
+          <p className="sub-text">{t('You get no notes from these people:')}</p>
           <ul className="rows">
             {never.map((owner) => (
               <li key={owner.handle} className="row" data-never={owner.handle}>
@@ -135,7 +135,7 @@ function ShownByMe({ mine, busy, onStop }: { mine: readonly ShownToPerson[]; bus
       {mine.map((person) => (
         <div key={person.handle} className="notes-shared-person" data-reader={person.handle}>
           <Person who={person}>
-            <button type="button" className="button button-small owner-count" disabled={busy} aria-label={t('Show {name} nothing any more', { name: person.name })} onClick={() => onStop(person.handle, null)}>
+            <button type="button" className="button button-small owner-count" disabled={busy} aria-label={t('Stop showing {name} anything', { name: person.name })} onClick={() => onStop(person.handle, null)}>
               {t('Stop showing all')}
             </button>
           </Person>

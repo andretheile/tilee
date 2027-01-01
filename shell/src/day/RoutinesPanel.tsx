@@ -72,7 +72,7 @@ export function RoutinesPanel({ onTitle, children }: RoutinesPanelProps) {
           ) : data.routines.length === 0 ? (
             <div className="routines-empty">
               <p className="chat-empty-title">{t('No routines yet')}</p>
-              <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
+              <p>{t('For example: check my calendar and the weather every weekday at 07:00.')}</p>
             </div>
           ) : (
             <ul className="routine-list" aria-label={t('Your routines')}>
@@ -122,10 +122,10 @@ function unavailableText(agents: Agents | null, now: number): string | null {
   if (!active) return null;
   const there = availability(agents?.agents[active], now);
   const agent = AGENT_SERVICES[active];
-  if (there?.kind === 'time-up') return t('The time you chose for {agent} is up: routines that come due are skipped until you sign in again.', { agent });
+  if (there?.kind === 'time-up') return t('The time for {agent} is up. Routines are skipped until you sign in again.', { agent });
   if (there?.kind !== 'paused') return null;
-  if (there.until === null) return t('{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.', { agent, place: settingsPlace('agents') });
-  return t('{agent} is paused until {until}: routines that come due are skipped. Resume it in {place}.', { agent, until: untilText(there.until, now), place: settingsPlace('agents') });
+  if (there.until === null) return t('{agent} is paused, so routines are skipped. Resume it in {place}.', { agent, place: settingsPlace('agents') });
+  return t('{agent} is paused until {until}, so routines are skipped. Resume it in {place}.', { agent, until: untilText(there.until, now), place: settingsPlace('agents') });
 }
 
 /** Above the list: how many runs are left today, and why routines do not run now. */
@@ -142,12 +142,12 @@ function Notices({ data, now }: { data: Routines; now: number }) {
     <>
       {littleLeft(data.runsToday, data.dailyLimit) && (
         <p className="dialog-notice" role="status" data-testid="routine-usage">
-          {data.runsToday >= data.dailyLimit ? t('The daily limit is reached: routines wait for tomorrow.') : t('Runs today: {runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}
+          {data.runsToday >= data.dailyLimit ? t('The daily limit is reached. Routines continue tomorrow.') : t('Runs today: {runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}
         </p>
       )}
       {!online && (
         <p className="dialog-notice" role="status">
-          {onHub ? t("Routines run with your own AI, which you don't have here yet.") : t('Your AI is offline: routines that come due now are skipped.')}
+          {onHub ? t('Routines need an AI of your own. You don’t have one yet.') : t('Your AI is offline. Routines are skipped until it’s back.')}
         </p>
       )}
       {online && unavailable && (
@@ -158,7 +158,7 @@ function Notices({ data, now }: { data: Routines; now: number }) {
       {!unavailable && tookOver && (
         <div className="dialog-notice routines-took-over" role="status" data-testid="routines-took-over">
           <span>
-            {t('The AI you chose was signed out, so {agent} took over the chat. Routines are skipped until you choose an AI for them.', {
+            {t('Your chat AI was signed out, so {agent} took over. Routines are skipped until you choose an AI for them.', {
               agent: AGENT_SERVICES[tookOver],
             })}
           </span>

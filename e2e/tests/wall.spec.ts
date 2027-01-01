@@ -151,8 +151,8 @@ test('the settings start it, keep the night’s times in this browser, and say w
   let section = (await openSetting(page, 'Look')).getByTestId('wall-choice');
   await expect(section.getByLabel('From')).toHaveValue('22:00');
   await expect(section.getByLabel('To')).toHaveValue('06:00');
-  expect(await readHint(section, 'Black at night')).toContain('The light behind the screen stays on');
-  await expect(section).toContainText('This browser can’t keep the screen awake: switch off the automatic lock');
+  expect(await readHint(section, 'Black at night')).toContain('it doesn’t switch off');
+  await expect(section).toContainText('This browser can’t keep the screen awake. Turn off auto-lock');
   await section.getByLabel('From').fill('21:30');
   await section.locator('.page-switch').getByText('Black at night').click();
   await expect(section.getByLabel('From')).toHaveCount(0);
@@ -274,7 +274,7 @@ test('while the hub is away for hours the screen says since when it is old, and 
     hub.down();
     hub.cutStreams();
     await page.clock.fastForward(3 * MINUTE);
-    await expect(old(page)).toHaveText(/^As of 12:0\d PM. Waiting for the connection…$/);
+    await expect(old(page)).toHaveText(/^As of 12:0\d PM. Waiting for a connection…$/);
     const since = await old(page).textContent();
     // Only that line, not the page's usual banner; the tiles stay.
     await expect(page.locator('.reach-banner')).toHaveCount(1);

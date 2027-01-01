@@ -133,7 +133,7 @@ test('what stands in the way: a server that cannot hear, a password that is type
   const { page, panel, line, microphone } = await ready(world, 'voe');
   speech.isAway = true;
   await microphone.click();
-  await expect(panel.getByRole('alert')).toHaveText("The server can't hear you right now. Try again in a moment, or type.", { timeout: 15_000 });
+  await expect(panel.getByRole('alert')).toHaveText('I can’t hear you right now. Try again in a moment, or type.', { timeout: 15_000 });
   await expect(line).toContainText('Paused');
   // What somebody says beside a password that they type is not for the chat.
   speech.isAway = false;

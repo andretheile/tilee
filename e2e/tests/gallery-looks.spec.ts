@@ -82,11 +82,11 @@ test('a look of the gallery is tried on this page alone and kept with one press;
   // Tried one after another, and given back; nothing is sent.
   await harbour.getByRole('button', { name: 'Try it' }).click();
   await expect.poll(pageColour(page)).toBe(BG.harbour);
-  await expect(strip).toContainText('You are trying “Harbour”.');
+  await expect(strip).toContainText('You’re trying “Harbour”.');
   await expect(harbour.getByRole('button', { name: 'Back' })).toBeFocused();
   await shot(page, 'looks-desk-trying');
   await card(page, 'Kiosk').getByRole('button', { name: 'Try it' }).click();
-  await expect(strip).toContainText('You are trying “Kiosk”.');
+  await expect(strip).toContainText('You’re trying “Kiosk”.');
   await expect(harbour.getByRole('button', { name: 'Try it' })).toBeVisible();
   await strip.getByRole('button', { name: 'Back' }).click();
   await expect.poll(pageColour(page)).toBe(plain);
@@ -108,9 +108,9 @@ test('a look of the gallery is tried on this page alone and kept with one press;
 
   // It stays as it is until the person takes the newer one, which the board wears at once.
   await gallery.publish({ looks: { 'harbour.json': published('harbour', 2, BG.deeper), 'kiosk.json': published('kiosk', 1) } });
-  await expect(harbour).toContainText('Your look “Harbour” is version 1 of it.');
+  await expect(harbour).toContainText('Your look “Harbour” is still version 1.');
   await expect.poll(pageColour(page)).toBe(BG.harbour);
-  await harbour.getByRole('button', { name: 'Take version 2' }).click();
+  await harbour.getByRole('button', { name: 'Use version 2' }).click();
   await expect.poll(pageColour(page)).toBe(BG.deeper);
   await expect(harbour).toContainText('Your board has this look.');
 
@@ -121,12 +121,12 @@ test('a look of the gallery is tried on this page alone and kept with one press;
   await expect.poll(pageColour(page)).toBe('#dff0f0');
   await expect(harbour.getByRole('button', { name: 'Try it' })).toBeVisible();
   await gallery.publish({ looks: { 'harbour.json': published('harbour', 3), 'kiosk.json': published('kiosk', 1) } });
-  await harbour.getByRole('button', { name: 'Take version 3' }).click();
-  await expect(harbour).toContainText('You changed this look. Version 3 replaces yours, and your changes are lost.');
+  await harbour.getByRole('button', { name: 'Use version 3' }).click();
+  await expect(harbour).toContainText('You changed this look. Version 3 overwrites your changes.');
   await shot(harbour, 'look-card-question');
   await harbour.getByRole('button', { name: 'Keep mine' }).click();
   await expect.poll(pageColour(page)).toBe('#dff0f0');
-  await harbour.getByRole('button', { name: 'Take version 3' }).click();
+  await harbour.getByRole('button', { name: 'Use version 3' }).click();
   await harbour.getByRole('button', { name: 'Replace it' }).click();
   await expect.poll(pageColour(page)).toBe(BG.harbour);
   expect(Object.keys(runner.draft).filter((file) => file.startsWith('looks/'))).toEqual(['looks/harbour.json']);
@@ -184,7 +184,7 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
   await shot(page, 'share-look-desk');
   await share.click();
   await expect(here).toHaveAttribute('data-state', 'done');
-  await expect(here).toContainText('Version 1. People here can take it.');
+  await expect(here).toContainText('Version 1 is in the gallery.');
 
   // Somebody else finds it, takes it, and cannot give it on as it is.
   const otto = await world.user('getlook', { name: 'Otto Other', files: board(), viewport: { width: 1440, height: 900 } });
@@ -197,14 +197,14 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
   await expect(theirs).toContainText('Your board has this look.');
   await expect.poll(pageColour(otto.page)).toBe(BG.cookbook);
   const passedOn = await shareWindow(otto.page, 'Old cookbook');
-  await expect(passedOn).toContainText('This look is still as you took it.');
+  await expect(passedOn).toContainText('You haven’t changed anything in this look yet.');
   await expect(passedOn.getByRole('checkbox')).toHaveCount(0);
 
   // For everyone: a name to be credited by, and a yes of its own.
   await everyone.getByLabel('Credit me as (optional)').fill('Petra');
   await everyone.getByTestId('everyone-consent').locator('input').check();
   await shot(dialog, 'share-look-everyone');
-  await everyone.getByRole('button', { name: 'Propose it for everyone' }).click();
+  await everyone.getByRole('button', { name: 'Suggest it for everyone' }).click();
   await expect(everyone).toHaveAttribute('data-state', 'waits');
   await expect(everyone.getByRole('button', { name: 'Take it back' })).toBeVisible();
   expect(host.writes()).toEqual([]);
@@ -217,19 +217,19 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
     await expect(row).toContainText(`A look by ${petra.handle}`);
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = settings.getByTestId('proposal-opened');
-    await expect(opened).toContainText(`looks/old-cookbook.json, version 1, proposed by ${petra.handle}`);
+    await expect(opened).toContainText(`looks/old-cookbook.json, version 1, suggested by ${petra.handle}`);
     const drawn = opened.getByTestId('proposed-look');
     await expect(drawn.locator('.style-sample')).toHaveCount(2);
     await expect(drawn).toContainText('Paper and ink, a kitchen from long ago.');
     await expect(drawn).toContainText('Papier und Tinte.');
     await expect(drawn).toContainText('Credited to Petra.');
-    await expect(drawn).toContainText(/The lowest contrast of any text is \d+(?:\.\d)? to 1 in light and \d+(?:\.\d)? to 1 in dark\./);
+    await expect(drawn).toContainText(/Lowest text contrast: \d+(?:\.\d)? to 1 in light, \d+(?:\.\d)? to 1 in dark\./);
     await expect(opened.locator('details.code-file summary code')).toHaveText(['looks/old-cookbook.json']);
     await shot(admin.page, 'proposed-look-desk');
     const before = Object.keys(host.files());
     await opened.getByRole('button', { name: 'Send to the gallery' }).click();
     await expect(opened.getByTestId('proposal-state')).toHaveAttribute('data-state', 'sent');
-    await expect(everyone.getByRole('link', { name: 'Open the proposal at the gallery' })).toBeVisible();
+    await expect(everyone.getByRole('link', { name: 'Open the suggestion in the gallery' })).toBeVisible();
     const pull = host.pulls.at(-1)!;
     expect(Object.keys(host.files(pull.head)).filter((file) => !before.includes(file))).toEqual(['looks/old-cookbook.json']);
     expect(`${pull.title}\n${pull.body}`).not.toMatch(/Petra|ink/);
@@ -243,13 +243,13 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
   const changed = JSON.parse(petra.runner.draft['looks/cookbook.json']!) as { light: Record<string, string> };
   changed.light.bg = '#efe2c8';
   await petra.runner.commit('Darker paper', { ...petra.runner.draft, 'looks/cookbook.json': JSON.stringify(changed) });
-  await expect(here).toContainText('You changed the look since. People here take version 1, as it was.');
+  await expect(here).toContainText('You changed the look. Others still get version 1.');
   await expect(here.getByLabel('Description', { exact: true })).toHaveValue('Paper and ink, a kitchen from long ago.');
   await here.getByTestId('server-consent').locator('input').check();
   await here.getByRole('button', { name: 'Share the new version' }).click();
-  await expect(here).toContainText('Version 2. People here can take it.');
+  await expect(here).toContainText('Version 2 is in the gallery.');
   await otto.page.goto('/gallery');
-  await expect(theirs).toContainText('Your look “Old cookbook” is version 1 of it.');
+  await expect(theirs).toContainText('Your look “Old cookbook” is still version 1.');
 
   // Its own card leads to the same window, and withdraws it; whoever took it keeps theirs.
   await here.getByRole('button', { name: 'Show its card' }).click();
@@ -288,7 +288,7 @@ test('in German on a phone: the looks, trying one, and the window that shares on
   await shot(page, 'looks-phone');
   await tryIt.tap();
   await expect.poll(pageColour(page)).toBe(BG.harbour);
-  await expect(page.locator('.trying-look')).toContainText(G('You are trying “{title}”.', { title: 'Hafen' }));
+  await expect(page.locator('.trying-look')).toContainText(G('You’re trying “{title}”.', { title: 'Hafen' }));
   await fits();
   await shot(page, 'looks-phone-trying');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -303,7 +303,7 @@ test('in German on a phone: the looks, trying one, and the window that shares on
   await dialog.getByLabel(G('Description'), { exact: true }).fill('Paper and ink.');
   await dialog.getByTestId('server-consent').locator('input').check();
   // Its German title is there already: with it goes a German description.
-  await expect(dialog).toContainText(G('In German it needs both, a title and a description, or neither.'));
+  await expect(dialog).toContainText(G('For German you need a title and a description.'));
   await expect(dialog.getByRole('button', { name: G('Share it here') })).toBeDisabled();
   await dialog.getByLabel(G('Description in German (optional)')).fill('Papier und Tinte.');
   await fits();

@@ -32,13 +32,13 @@ type TakeState =
 export function takeLabel(action: TakeAction, where: Options['where'], again = false): string {
   if (action === 'start') return t('Start from this');
   if (again) return t('Add another');
-  return where === 'gallery' ? t('Add to my board') : t('Take it as it is');
+  return where === 'gallery' ? t('Add to my board') : t('Add it as it is');
 }
 
 /** That a take waits for the packages of its project (`Take.installing`). */
 export const Installing = () => (
   <p className="field-hint" role="status" data-testid="take-installing">
-    {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
+    {t('Installing packages. This can take a few minutes.')}
   </p>
 );
 

@@ -103,8 +103,8 @@ test.describe('switched on', () => {
     await expect(body.locator(':scope > *').first()).toHaveAttribute('data-testid', 'mailbox-vendors');
     await expect(body.getByLabel('App password')).toHaveCount(0);
     const about = await readHint(dialog, 'Mailbox');
-    expect(about).toContain('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Your AI, Internet).');
-    expect(about).toContain('For your calendar, put the Calendar tile from the gallery on your board.');
+    expect(about).toContain('Your assistant only reads it while its internet is set to “Off” or “Search” (Settings, Your AI, Internet).');
+    expect(about).toContain('For your calendar, use the Calendar tile from the gallery.');
     await shot(page, 'mailbox-claude-folded-1440');
     await body.getByRole('button', { name: 'Connect here anyway' }).click();
     await expect(body.getByLabel('App password')).toBeVisible();
@@ -266,7 +266,7 @@ test.describe('switched on', () => {
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
     await expect(body.locator('.mailbox-vendor')).toHaveText('ChatGPT bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
-    expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.');
+    expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender gibt es die Kachel „Kalender“ in der Galerie.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');
     await expect(form.locator('.mailbox-first')).toHaveText('web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.');

@@ -38,19 +38,19 @@ export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery
   if (!entry.playbook) return null;
   if (entry.gallery?.id === PRODUCT_GALLERY) {
     return onHub
-      ? t('It comes without the instructions for the assistant its maker wrote for it: this board has no AI of its own, so no assistant follows them.')
-      : t('It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.');
+      ? t('Without the instructions for the assistant. Your board has no AI of its own.')
+      : t('Comes with instructions for your assistant, reviewed by the gallery for everyone. You decide whether it follows them.');
   }
   return entry.gallery
-    ? t('It comes without the instructions for the assistant its maker wrote for it.')
-    : t('It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
+    ? t('The instructions for the assistant are missing.')
+    : t('The instructions for the assistant are missing. They only come through the gallery for everyone.');
 }
 
 /** The same as othersPageSentence for an idea of a gallery: somebody outside this server wrote its page, by the name they gave or by none. */
 function outsidePageSentence(credit: string): string {
   return credit
-    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
-    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
+    ? t('This tile comes from {name}, outside this server. They may see what you type into it.', { name: credit })
+    : t('This tile comes from someone outside this server. They may see what you type into it.');
 }
 
 /** Whose tile it is and what they may see, before it comes onto the person's board. */
@@ -60,19 +60,19 @@ export const whoseSentence = ({ gallery, by }: Pick<LibraryEntry, 'gallery' | 'b
 export function proposalStateText(state: ProposalState, deciding: boolean): string {
   switch (state) {
     case 'waiting':
-      return deciding ? t('Proposed for everyone. You decide whether to send it or decline it.') : t('Proposed for everyone. This server’s administrator looks at it next.');
+      return deciding ? t('Suggested. Send it or decline it.') : t('Suggested. This server’s administrator decides next.');
     case 'sending':
       return t('Being sent to the gallery.');
     case 'sent':
-      return t('Proposed at the gallery: a maintainer there decides.');
+      return t('Suggested. The gallery decides next.');
     case 'merged':
       return t('In the gallery for everyone.');
     case 'closed':
-      return t('Not taken: the gallery closed the proposal.');
+      return t('Declined by the gallery.');
     case 'declined':
-      return t('Not taken: this server’s administrator didn’t send it.');
+      return t('Declined by this server’s administrator.');
     case 'refused':
-      return t('Not taken: it doesn’t pass the gallery’s check as it is now.');
+      return t('Declined: it didn’t pass the gallery’s check.');
   }
 }
 

@@ -6,9 +6,9 @@ import { errorSentence, HubError, type AdminAccount } from '../../server/index.t
 
 export function cameText(account: AdminAccount): string {
   const came = account.came;
-  if (came.how === 'registration') return t('Registered by themselves');
-  if (came.how === 'page') return t('Made as a page account');
-  if (!came.recorded) return t('Came by an invitation (its record is gone after 90 days)');
+  if (came.how === 'registration') return t('Signed up themselves');
+  if (came.how === 'page') return t('Created as a page account');
+  if (!came.recorded) return t('Came by invitation');
   return came.by ? t('Invited by {handle}', { handle: `@${came.by}` }) : t('Invited with the admin command');
 }
 
@@ -39,16 +39,16 @@ export function setupChip(account: AdminAccount): { tone: 'busy' | 'bad' | 'mute
     case 'none':
       // Without a provisioner nothing makes a workspace on the server; one on their own computer waits for its person.
       return account.workspace.mode === 'provisioned'
-        ? { tone: 'muted', text: t("This workspace isn't made automatically here. Make it on the server: {command}", { command: `scripts/add-workspace ${account.handle}` }) }
+        ? { tone: 'muted', text: t('Create this workspace on the server: {command}', { command: `scripts/add-workspace ${account.handle}` }) }
         : null;
     case 'queued':
-      return { tone: 'busy', text: t('Waiting to be made…') };
+      return { tone: 'busy', text: t('Waiting to be created…') };
     case 'making':
       return { tone: 'busy', text: t('Setting up the workspace…') };
     case 'starting':
       return { tone: 'busy', text: t('Starting the workspace…') };
     case 'failed':
-      return { tone: 'bad', text: t("The workspace couldn't be made") };
+      return { tone: 'bad', text: t('The workspace couldn’t be created') };
     default:
       return null;
   }
@@ -72,10 +72,10 @@ function stillListedText(details: Record<string, unknown>): string {
   if (machine === null) return t('The workspace is still on its machine. You can mark it as removed when it’s gone from there.');
   const reportedAt = typeof details.reportedAt === 'string' ? details.reportedAt : null;
   const listed = reportedAt
-    ? t('The provisioner of the machine {machine} still lists this workspace (its last report: {when}). It can be marked removed once its report no longer names it.', { machine, when: fullTime(reportedAt) })
-    : t('The provisioner of the machine {machine} still lists this workspace. It can be marked removed once its report no longer names it.', { machine });
+    ? t('The provisioner on {machine} still lists this workspace (last report: {when}). Wait until it no longer does.', { machine, when: fullTime(reportedAt) })
+    : t('The provisioner on {machine} still lists this workspace. Wait until it no longer does.', { machine });
   if (details.connected !== false || typeof details.command !== 'string') return listed;
-  return `${listed} ${t('That provisioner isn’t connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.', { command: details.command })}`;
+  return `${listed} ${t('This provisioner isn’t connected. If its machine is gone for good, run {command} on the server. Then choose Removed again.', { command: details.command })}`;
 }
 
 /** What the hub refused of "Try again" or "Removed". */
@@ -92,22 +92,22 @@ export function refusalText(error: unknown, handle: string): string {
       case 'bad_credentials':
         return t('The password is wrong.');
       case 'handle_mismatch':
-        return t('The handle didn’t match: nothing was deleted.');
+        return t('The handle doesn’t match. Nothing was deleted.');
       case 'unknown_account':
-        return t('There is no account {handle} any more.', { handle: `@${handle}` });
+        return t('The account {handle} no longer exists.', { handle: `@${handle}` });
       case 'deleting':
-        return t('{handle} is being deleted already.', { handle: `@${handle}` });
+        return t('{handle} is already being deleted.', { handle: `@${handle}` });
       case 'administrator':
         return administratorText(handle);
       case 'last_manager':
-        return t('Refused: {handle} is the last manager of the page accounts {pages}, which would be deleted with it. Choose to delete them too, or give them another manager first.', { handle: `@${handle}`, pages });
+        return t('Only {handle} manages the page accounts {pages}. Delete them too, or give them another manager first.', { handle: `@${handle}`, pages });
       case 'page_accounts_changed':
-        return t('Refused: its page accounts changed meanwhile ({pages}); try again.', { pages });
+        return t('The page accounts have changed ({pages}). Try again.', { pages });
     }
   }
   return errorSentence(error);
 }
 
 function administratorText(handle: string): string {
-  return t('Refused: {handle} is an administrator of this server (ADMINS). Take it out there and restart the server first.', { handle: `@${handle}` });
+  return t('{handle} is an administrator. Take the handle out of ADMINS first, then restart the server.', { handle: `@${handle}` });
 }

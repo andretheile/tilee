@@ -51,12 +51,12 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await page.getByRole('button', { name: 'Connect ChatGPT' }).click();
     await expect(page.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Stay signed in' })).toBeVisible();
-    await expect(page.getByText('Your sign-in is kept where your AI runs.', { exact: false })).toBeVisible();
+    await expect(page.getByText('The sign-in here is removed after this time.', { exact: false })).toBeVisible();
 
     // The workspace's runner is not there yet: the sign-in waits for it, and starts by itself.
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByRole('button', { name: 'Starting…' })).toBeDisabled();
-    await expect(page.getByText('It is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
+    await expect(page.getByText('Almost ready. The sign-in starts by itself.')).toBeVisible();
     const done = gate();
     const runner = world.runner(handle, {
       async onLogin(login, r) {
@@ -73,7 +73,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     done.open();
     await expect(page.getByRole('heading', { name: 'ChatGPT is connected' })).toBeVisible();
 
-    await expect(page.getByText('Your board is ready. Next, you choose your first tiles.')).toBeVisible();
+    await expect(page.getByText('Your board is ready. Next, choose some tiles.')).toBeVisible();
 
     // The board begins with the First steps, and no chat opens by itself.
     await page.getByRole('button', { name: 'Go to my board' }).click();
@@ -162,15 +162,15 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   const page = await world.page(handle);
   await page.goto('/');
   await withFirstSteps(page, handle);
-  await page.getByRole('button', { name: "I don't have any of these" }).click();
-  await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeVisible();
+  await page.getByRole('button', { name: 'I don’t have any of these' }).click();
+  await expect(page.getByRole('heading', { name: 'You’ll need one of these to chat' })).toBeVisible();
   await expect(
     page.getByText(/doesn't come with an AI of its own\. It works with one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, SuperGrok or X Premium Plus, or a key from a provider such as OpenRouter\./),
   ).toBeVisible();
-  await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Your AI.')).toBeVisible();
+  await expect(page.getByText('Your board works without one. You can connect an AI later in Settings, Your AI.')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
-  await page.getByRole('button', { name: "I don't have any of these" }).click();
+  await page.getByRole('button', { name: 'I don’t have any of these' }).click();
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(/\/$/);
   // The board, not a chat that nobody could answer. The workspace has never connected: with the First
@@ -334,7 +334,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     });
     expect(colours.background).toBeGreaterThan(700);
     expect(colours.text).toBeLessThan(100);
-    for (const button of ['Connect', "I don't have any of these"]) {
+    for (const button of ['Connect', 'I don’t have any of these']) {
       const box = await page.getByRole('button', { name: button }).boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
     }
@@ -351,9 +351,9 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.textContent === 'Back')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeFocused();
-    await page.getByRole('button', { name: "I don't have any of these" }).focus();
+    await page.getByRole('button', { name: 'I don’t have any of these' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'You’ll need one of these to chat' })).toBeFocused();
     await fitsWidth(page);
   } finally {
     await context.close();

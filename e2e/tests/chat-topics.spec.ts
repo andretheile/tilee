@@ -108,7 +108,7 @@ test('at 1440: a mark per question and none for an answer, the title on pointing
     'Jump to: Move the dentist to Friday afternoon, please',
     'Jump to: Plan a walk for the weekend with the weather in mind',
     'Jump to: Which of my tiles have not refreshed since yesterday?',
-    'Jump to the routine’s report: Morning summary',
+    'Go to the report of “Morning summary”',
     'Jump to: Summarise the morning summary in three lines',
     'Jump to: What should I cook tonight with what is in the fridge?',
   ]);

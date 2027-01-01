@@ -100,7 +100,7 @@ test('"Change" opens the window with everything in it, "No" takes the question a
   const line = ada.page.locator(pinned('rides')).getByTestId('tile-ask-prepared');
   await expect(line).toHaveText('Ready to send: Never sent?');
   await line.click();
-  await expect(askWindow(ada.page)).toContainText('Your assistant prepared this. Nobody is asked before you press the button below.');
+  await expect(askWindow(ada.page)).toContainText('prepared by your assistant. Nobody is asked until you press the button below.');
   await askWindow(ada.page).getByRole('button', { name: 'Don’t ask this' }).click();
   await expect(askWindow(ada.page)).toHaveCount(0);
 
@@ -147,11 +147,11 @@ test('on a phone, in German: hostile words stay words, somebody who said no more
   expect(await apiCall(ada.page, server, 'DELETE', `/api/shares/rides/people/${theo.handle}`)).toBe(200);
   await expect(card.getByTestId('prepared-ask-people')).toHaveText('Ivy Example');
   // Its time passes while the card is open.
-  await expect(card).toContainText(G('The time is up. Press Change to set another.'), { timeout: 15_000 });
+  await expect(card).toContainText(G('Time is up. Press Change to choose another.'), { timeout: 15_000 });
   await expect(card.getByRole('button', { name: G('Ask {n} person|Ask {n} people', { n: 1 }) })).toBeDisabled();
   await card.getByRole('button', { name: G('Change#ask') }).click();
   await expect(askWindow(ada.page).locator('input[type="datetime-local"]')).toHaveValue('');
-  await expect(askWindow(ada.page)).toContainText(G('Anyone who hasn’t answered gets one reminder.'));
+  await expect(askWindow(ada.page)).toContainText(G('Everyone gets one reminder.'));
 });
 
 test('from a routine it waits in the bell: looked at in the window, or turned down there', async ({ world, server }) => {
@@ -163,8 +163,8 @@ test('from a routine it waits in the bell: looked at in the window, or turned do
   const entries = noticeOf(panel, 'ask-prepared');
   await expect(entries).toHaveCount(2);
   const sunday = entries.filter({ hasText: 'Sunday' });
-  await expect(sunday.locator('.notice-title')).toHaveText('“Rides of the week” prepared a question: Who can drive on Sunday?');
-  await expect(sunday).toContainText('It goes to Ivy Example, Theo Example. Nobody has been asked yet.');
+  await expect(sunday.locator('.notice-title')).toHaveText('“Rides of the week” has prepared a question: Who can drive on Sunday?');
+  await expect(sunday).toContainText('It will go to Ivy Example, Theo Example. Nobody has been asked yet.');
   await sunday.getByRole('button', { name: 'No', exact: true }).click();
   await expect(entries).toHaveCount(1);
   await entries.getByRole('button', { name: 'Look at it' }).click();

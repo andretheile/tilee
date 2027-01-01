@@ -35,12 +35,12 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await expect(password).toBeFocused();
   // What goes is said before it is done, with the form.
   await expect(section).toContainText('What goes');
-  await expect(section).toContainText('What doesn’t go');
+  await expect(section).toContainText('What stays');
   await expect(section).toContainText(`Nobody, you included, can take the handle @${quentin.handle} for 12 months.`);
   // The page account whose only manager he is goes with him, and the page names it first.
   await expect(section.getByTestId('delete-page-accounts')).toContainText(`Chess Club (@${club})`);
   await expect(section.getByTestId('delete-page-accounts')).not.toContainText('Book Club');
-  await expect(section).toContainText('The page accounts you manage with others stay, without you.');
+  await expect(section).toContainText('Page accounts that you manage with others stay.');
   await expect(section).not.toContainText('goes back to');
   await page.keyboard.type('not the password at all');
   const last = section.getByRole('button', { name: 'Delete my account for good' });

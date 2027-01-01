@@ -134,7 +134,7 @@ export function SeparationSection({ name, agent, online, waking, available, anyC
       {checking && (
         <p className="separation-checking" role="status" data-testid="separation-checking">
           <SpinnerIcon size={12} />
-          <span>{t('Checking {agent}, which usually takes a minute or two. Messages you send meanwhile are answered after that.', { agent: label })}</span>
+          <span>{t('Checking {agent}. This takes a minute or two. New messages wait until then.', { agent: label })}</span>
         </p>
       )}
 
@@ -152,7 +152,7 @@ export function SeparationSection({ name, agent, online, waking, available, anyC
         </button>
       )}
       {details === 'loading' && <LoadingRows n={2} />}
-      {details === 'none' && <p className="separation-note">{t('There is no check to show yet.')}</p>}
+      {details === 'none' && <p className="separation-note">{t('No check yet.')}</p>}
       {details !== null && typeof details === 'object' && <CheckSteps steps={details.steps} />}
     </section>
   );
@@ -163,7 +163,7 @@ function Confirm({ label, canStart, starting, waking, onStart, onCancel }: { lab
   return (
     <div className="separation-confirm" role="group" aria-label={t('Check {agent}', { agent: label })}>
       <p>
-        {t('A check runs {agent} twice for a short time, once as the builder and once as the assistant, to see what it can reach. This uses a little of your plan.', { agent: label })}
+        {t('The check starts {agent} twice for a short time. It uses a little of your plan.', { agent: label })}
       </p>
       <div className="separation-confirm-actions">
         <button type="button" className="button button-small button-primary" disabled={!canStart} data-waiting={starting && waking ? '' : undefined} onClick={onStart}>
@@ -219,8 +219,8 @@ function Notes({ label, agent, checkOffered }: { label: string; agent: AgentInfo
   const failed = anyPoint(separation, (state) => state === 'failed');
   const notBuilt = anyPoint(separation, (state) => state === 'not_built');
   const checkedFor = (date: string) => {
-    if (age === 'version') return t('Checked for version {version} on {date}; this is version {current} now, so it needs a new check.', { version: version!, date, current: agent.version ?? '' });
-    if (age === 'way') return t('Checked for version {version} on {date}; {agent} runs another way since then, so it needs a new check.', { version: version!, date, agent: label });
+    if (age === 'version') return t('Checked for version {version} on {date}. Version {current} is running now, so check again.', { version: version!, date, current: agent.version ?? '' });
+    if (age === 'way') return t('Checked for version {version} on {date}. {agent} runs differently since then, so check again.', { version: version!, date, agent: label });
     return t('Checked for version {version} on {date}.', { version: version!, date });
   };
   return (
@@ -233,21 +233,21 @@ function Notes({ label, agent, checkOffered }: { label: string; agent: AgentInfo
       {/* An agent that stopped early, and nothing it did showed a leak. */}
       {isIncomplete(agent) && !failed && !checking && (
         <p className="separation-note separation-incomplete" data-testid="separation-incomplete">
-          {t('{agent} stopped before the check was finished. What it did do was fine.', { agent: label })}
+          {t('{agent} stopped early. Everything until then was fine.', { agent: label })}
         </p>
       )}
       {failed && (
         <p className="separation-failed" role="alert">
           <AlertIcon size={12} />
           <span>
-            {t("Tell the administrator of this server. Until it is fixed, don’t use {agent} for routines that read other people's text, such as mail or web pages.", { agent: label })}
+            {t('Tell your administrator. Until then, don’t use {agent} for routines that read mail or web pages.', { agent: label })}
           </span>
         </p>
       )}
       {/* A fact about this board, not a failure, and nothing to report. */}
       {notBuilt && (
         <p className="separation-not-built" data-testid="separation-not-built">
-          {t("{agent} is fine for chatting. Until this server keeps it from its own sign-in, don’t use it for routines that read other people's text, such as mail or web pages.", { agent: label })}
+          {t('{agent} is fine for chatting. Don’t use it yet for routines that read mail or web pages.', { agent: label })}
         </p>
       )}
       {separation.problem && !checking && (

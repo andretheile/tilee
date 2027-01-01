@@ -28,7 +28,7 @@ export function ChatCopy({ name, title, latest }: { name: string; title: string;
   if (!latest) {
     return (
       <p className="chat-copy-later" data-widget={name}>
-        {t('A later answer has the newer copy of “{title}”.', { title })}
+        {t('There’s a newer copy of “{title}” further down.', { title })}
       </p>
     );
   }
@@ -48,7 +48,7 @@ export function ChangedHint({ name, title, at }: { name: string; title: string; 
   if (error || !entry || entry.removed || !copyOutdated(at, standing.preparedAt, entry.offeredAt)) return null;
   return (
     <div className="chat-next-hint" data-testid="changed-hint" data-widget={name}>
-      <p className="chat-next-note">{t('“{title}” is in the gallery as version {version} and has changed since.', { title, version: entry.version })}</p>
+      <p className="chat-next-note">{t('“{title}” is in the gallery as version {version}. Your tile is newer.', { title, version: entry.version })}</p>
       {ask.working ? (
         <p className="chat-next-note" role="status">
           <SpinnerIcon size={12} /> {t('The builder is making the copy.')}
@@ -71,7 +71,7 @@ export function MergedHint({ name, title }: { name: string; title: string }) {
   if (!open && !board.widgets[name]?.update) return null;
   return (
     <div className="chat-next-hint" data-testid="merged-hint" data-widget={name}>
-      <p className="chat-next-note">{t('“{title}” has your changes and the new version in it now. It goes on your board when you say so.', { title })}</p>
+      <p className="chat-next-note">{t('“{title}” is ready, with your changes. Put the new version on your board when you like.', { title })}</p>
       <button type="button" className="chat-suggest" onClick={() => setOpen(true)}>
         <ExpandIcon size={13} /> {t('Look at it')}
       </button>
