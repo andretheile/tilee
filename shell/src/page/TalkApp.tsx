@@ -78,7 +78,7 @@ export function TalkApp({ path }: { path: string }) {
         <LoadingRows />
       ) : (
         <>
-          <p className="status-title">{t("Can't reach the server")}</p>
+          <p className="status-title">{t('Can’t reach the server')}</p>
           <p className="status-text">{errorSentence(error)}</p>
           <button type="button" className="button" onClick={() => void begin()}>
             {t('Try again')}

@@ -43,7 +43,7 @@ export function Tiles({ here, day, drawn, newOf, firstSteps }: TilesProps) {
   }
   const into = (index: number, key: string) => {
     const entry = layout[index];
-    if (entry && isFolder(entry)) arrangement.say(t('A folder can’t go into another folder.'));
+    if (entry && isFolder(entry)) arrangement.say(t('You can’t put a folder inside another folder.'));
     else if (entry) placing.putInto(entry.widget, key);
   };
   return (

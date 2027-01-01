@@ -27,15 +27,15 @@ export function enteredText(entered: AskEntered): string {
     case 'made':
       return t('Entered in the tile.');
     case 'changed':
-      return t('Not in the tile: somebody changed the place for it meanwhile.');
+      return t('Not entered: someone has changed that place since.');
     case 'gone':
-      return t('Not in the tile: the place for it is gone.');
+      return t('Not entered: that place no longer exists.');
     case 'no_right':
-      return t('Not in the tile: you may no longer change the tile.');
+      return t('Not entered: you can’t change this tile any more.');
     case 'unnamed':
-      return t('Not in the tile: the tile doesn’t have the name.');
+      return t('Not entered: the tile doesn’t know the name.');
     case 'failed':
-      return t('Not in the tile: it couldn’t be saved.');
+      return t('Not entered: it couldn’t be saved.');
   }
 }
 
@@ -87,7 +87,7 @@ function readable(text: string): string {
 
 function valueText(value: AskChange['values'][number][1]): string {
   if (value === '$name' || value === '$person') return t('their name');
-  if (value === '$today') return t('the day somebody says yes');
+  if (value === '$today') return t('the day someone says yes');
   if (value === true) return t('yes#value');
   if (value === false) return t('no#value');
   if (value === null || value === '') return t('empty#value');
@@ -103,6 +103,6 @@ export function changeText(change: Pick<AskChange, 'item' | 'values'>, yes: stri
 /** Why somebody cannot be asked, or what else there is to know of them; null for nothing. */
 export function personNote(person: AskablePerson): string | null {
   if (person.not === 'no') return t('Can’t be asked');
-  if (person.not === 'today') return t('You’ve asked them often enough today');
+  if (person.not === 'today') return t('Asked often enough today');
   return person.owner ? t('The tile’s owner') : null;
 }

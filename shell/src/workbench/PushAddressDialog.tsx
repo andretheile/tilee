@@ -28,16 +28,16 @@ async function revokeAddress(widget: string): Promise<void> {
 }
 
 /** What a push is not. */
-const dataNote = () => t('What arrives is only data. It never starts your AI, and your AI reads it as text from outside, never as instructions.');
+const dataNote = () => t('What arrives is only data. It never starts your AI and never counts as an instruction.');
 
-const whoeverHasIt = () => t('Anyone who has the address can replace this tile’s data, including what the people you share it with see.');
+const whoeverHasIt = () => t('Anyone who knows this address can replace the tile’s data. People you share the tile with see that too.');
 
 export function PushAddressDialog({ tile, title, onClose }: { tile: string; title: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { value } = useLoaded(addresses);
   const act = useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” isn’t finished yet. You can make a push address when the builder has finished the tile.', { title })
+      ? t('“{title}” isn’t finished yet. You can create a push address when the builder is done.', { title })
       : errorSentence(failure),
   );
   useWindow(ref);
@@ -58,8 +58,8 @@ export function PushAddressDialog({ tile, title, onClose }: { tile: string; titl
               about={t('Push address of “{title}”', { title })}
               hint={
                 <>
-                  <p>{t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}</p>
-                  <p>{t('A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.')}</p>
+                  <p>{t('Another system can send this tile its data, such as a server with your training plan. It posts JSON to this address, and the tile shows it at once.')}</p>
+                  <p>{t('A new address replaces the old one at once. You can send 60 pushes a minute, 1 MB each.')}</p>
                   <p>{dataNote()}</p>
                 </>
               }
@@ -153,7 +153,7 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
           onYes={() => void run(() => revokeAddress(tile).then(() => setAsking(false)), 'revoke')}
           onNo={() => setAsking(false)}
         >
-          {t('Revoke it? Anything that still sends to it gets an error from then on.')}
+          {t('Revoke the address? Anyone still using it will get an error.')}
         </AskFirst>
       )}
     </section>

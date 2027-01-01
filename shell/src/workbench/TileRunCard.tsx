@@ -43,7 +43,7 @@ export function TileRunCard({ title, changed, onNotNow, ...at }: CardProps) {
       </h4>
       <TileRunBody {...at} />
       <p className="tile-setup-foot">
-        <button type="button" className="link-button" onClick={onNotNow} title={t('At home, in the tile’s menu, brings this back.')}>
+        <button type="button" className="link-button" onClick={onNotNow} title={t('You’ll find this again under “At home” in the tile’s menu.')}>
           {t('Not now')}
         </button>
       </p>

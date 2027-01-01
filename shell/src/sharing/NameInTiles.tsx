@@ -48,9 +48,9 @@ export function NameInTiles() {
       )}
       {stops.length > 0 && (
         <section className="settings-section" aria-labelledby={stopsId} data-testid="ask-stops">
-          <WithHint about={t('No more questions and wishes')} hint={t('People who share a tile with you can ask you something about it, and people you share one with can wish for a change. Anyone you don’t want to hear from is listed here.')}>
+          <WithHint about={t('No more questions and requests')} hint={t('You no longer get questions and requests from these people.')}>
             <h3 className="settings-heading" id={stopsId}>
-              {t('No more questions and wishes')}
+              {t('No more questions and requests')}
             </h3>
           </WithHint>
           <ul className="secret-rows people-rows">
@@ -132,7 +132,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
       </p>
       {row.marks.length > 0 && (
         <div className="people-marks" data-testid="own-marks">
-          <p className="secret-meta">{t('Your marks here: {n}|Your marks here: {n}', { n: row.marks.length })}</p>
+          <p className="secret-meta">{t('Your ticks here: {n}|Your ticks here: {n}', { n: row.marks.length })}</p>
           <ul className="people-mark-list">
             {row.marks.map((mark) => (
               <li key={mark.key} className="people-mark" data-key={mark.key}>
@@ -143,7 +143,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
                   type="button"
                   className="link-button"
                   disabled={busy !== null}
-                  aria-label={t('Clear your mark “{text}”', { text: valueText(mark.value) })}
+                  aria-label={t('Remove your tick “{text}”', { text: valueText(mark.value) })}
                   onClick={() => void run(() => clearOwnMarks(row.owner.handle, row.widget, [mark.key]), mark.key)}
                 >
                   {t('Clear')}
@@ -158,7 +158,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
               disabled={busy !== null}
               onClick={() => void run(() => clearOwnMarks(row.owner.handle, row.widget, row.marks.map((m) => m.key)), 'all')}
             >
-              {busy === 'all' ? <SpinnerIcon size={12} /> : null} {t('Clear all my marks here')}
+              {busy === 'all' ? <SpinnerIcon size={12} /> : null} {t('Remove all my ticks here')}
             </button>
           )}
         </div>

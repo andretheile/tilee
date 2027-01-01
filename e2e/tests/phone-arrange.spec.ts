@@ -64,9 +64,9 @@ test('on a phone: Arrange moves tiles up and down in the column; one taken off i
   await page.keyboard.press('Escape');
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
-  expect(await readHint(bar, 'Arranging the board')).toContain('Hold a tile and drag it, or move it up and down with its arrows.');
+  expect(await readHint(bar, 'Arranging the board')).toContain('Press and hold a tile and drag it, or use its arrows.');
   // No day's order stood: nothing about it.
-  await expect(bar).not.toContainText('today’s order');
+  await expect(bar).not.toContainText('Today’s order');
   // Nothing of the wide grid: no layer to drag, no corner to resize.
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
   // And only the order: nothing goes off the board here.
@@ -207,7 +207,7 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await page.goto('/');
   await chooseInMenu(page, 'Anordnen');
   const bar = page.getByRole('region', { name: 'Board anordnen' });
-  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten.');
+  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel gedrückt und zieh sie, oder tipp auf ihre Pfeile.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
   await button(page, 'Echo nach unten schieben').click();

@@ -79,8 +79,8 @@ export function ChatTopics({ follow, messages, onNewest, show, onShown, children
         <button
           type="button"
           className="chat-newest"
-          aria-label={t('Jump to the newest message')}
-          title={t('Jump to the newest message')}
+          aria-label={t('Go to the newest message')}
+          title={t('Go to the newest message')}
           onClick={() => {
             jumpToEnd(follow);
             onNewest();

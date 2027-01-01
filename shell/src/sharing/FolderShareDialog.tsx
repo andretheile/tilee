@@ -31,14 +31,14 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, ofOthers: SharedW
     const ref = parseWidgetRef(widget);
     if (ref) {
       const theirs = ofOthers?.widgets.find((tile) => tile.ref === widget);
-      out.left.push({ widget, title: shownTitle(theirs?.manifest) ?? ref.name, why: t('{name} shares this one themself.', { name: theirs?.owner.name ?? ref.owner }) });
+      out.left.push({ widget, title: shownTitle(theirs?.manifest) ?? ref.name, why: t('This tile belongs to {name}.', { name: theirs?.owner.name ?? ref.owner }) });
       continue;
     }
     const manifest = board.widgets[widget]?.manifest;
     const title = shownTitle(manifest) ?? widget;
     if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('Only you can see it.') });
-    else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
-    else if (finished !== null && !finished.has(widget)) out.left.push({ widget, title, why: t('The builder is still working on it.') });
+    else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('You can only show a site on your page.') });
+    else if (finished !== null && !finished.has(widget)) out.left.push({ widget, title, why: t('It isn’t finished yet.') });
     else out.own.push({ widget, title });
   }
   return out;
@@ -94,7 +94,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
   return (
     <dialog {...modal} className="dialog folder-dialog folder-share-dialog" aria-labelledby={titleId} data-testid="folder-share">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself isn’t shared.')}</p><p>{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.')}</p></>} onClose={onClose} />
+        <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('All your tiles in this folder are shared with the people you choose.')}</p><p>{t('Existing sharing stays. You can end it in each tile.')}</p></>} onClose={onClose} />
         <section className="dialog-part" aria-label={t('People')}>
           {done === null && (
             // Only chosen here: whether a handle typed by hand is somebody's is said when it is shared.
@@ -122,7 +122,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
         {tiles.known ? <WhatGoes tiles={tiles} /> : <LoadingRows />}
         {done !== null && (
           <p className="share-status" role="status">
-            <CheckIcon size={12} /> {t('{n} tile is shared with them now.|{n} tiles are shared with them now.', { n: done })}
+            <CheckIcon size={12} /> {t('{n} tile shared.|{n} tiles shared.', { n: done })}
           </p>
         )}
         {error && (
@@ -149,7 +149,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
 function WhatGoes({ tiles: { own, left } }: { tiles: Sorted }) {
   return (
     <section className="dialog-part folder-share-tiles" aria-label={t('Tiles')}>
-      <p className="copy-subhead">{own.length > 0 ? t('It shares:') : t('None of the tiles in it can be shared this way.')}</p>
+      <p className="copy-subhead">{own.length > 0 ? t('It shares:') : t('None of these tiles can be shared this way.')}</p>
       {own.length > 0 && (
         <ul className="folder-share-list" data-testid="folder-share-own">
           {own.map((tile) => (
@@ -161,7 +161,7 @@ function WhatGoes({ tiles: { own, left } }: { tiles: Sorted }) {
       )}
       {left.length > 0 && (
         <>
-          <p className="copy-subhead">{t('Not shared this way:')}</p>
+          <p className="copy-subhead">{t('These tiles aren’t shared:')}</p>
           <ul className="folder-share-list" data-testid="folder-share-left">
             {left.map((tile) => (
               <li key={tile.widget} data-widget={tile.widget}>

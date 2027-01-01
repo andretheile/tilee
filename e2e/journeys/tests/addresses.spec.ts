@@ -26,10 +26,10 @@ test('two servers have a person of the same name each, and neither is taken for 
   await mira.closeChat();
 
   const window = await mira.sharing('todo', 'Todo');
-  const field = window.getByRole('textbox', { name: 'Name or handle' });
+  const field = window.getByRole('textbox', { name: 'Name or username' });
   await field.fill(await there.address());
   await field.press('Enter');
-  await expect(window.getByRole('alert')).toHaveText('That address is on another server. Here you can only name people who have an account on this one.');
+  await expect(window.getByRole('alert')).toHaveText('This address belongs to another server. Only people from this one work here.');
   await expect(window.locator('.share-person-row')).toHaveCount(0);
   await window.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -39,7 +39,7 @@ test('two servers have a person of the same name each, and neither is taken for 
   // The address of one server opens nothing on the other.
   const stranger = await journey.stranger();
   await stranger.page.goto(south.url);
-  await stranger.page.getByLabel(/^(E-mail address or handle|Handle)$/).fill(await here.address());
+  await stranger.page.getByLabel(/^(E-mail address or username|Handle)$/).fill(await here.address());
   await stranger.page.getByLabel('Password', { exact: true }).fill('correct horse battery staple');
   await stranger.page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(stranger.page.getByRole('alert')).toBeVisible();

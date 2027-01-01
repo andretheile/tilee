@@ -28,7 +28,7 @@ export function ServerStage({ tile, state, prepared, entry, shown, now }: Props)
   if (state === 'done' && entry) {
     return (
       <Stage n={2} stage="server" state="done" title={title} at={relativeTime(entry.offeredAt ?? '', now)}>
-        <p className="share-hint">{t('Version {version}. People here can take it.', { version: entry.version })}</p>
+        <p className="share-hint">{t('Version {version} is in the gallery.', { version: entry.version })}</p>
         <Offered card={`.gallery-card[data-entry="${CSS.escape(entry.id)}"]`} withdraw={() => withdrawEntry(entry.id)} onWithdrawn={shown.reload} />
       </Stage>
     );
@@ -42,7 +42,7 @@ export function ServerStage({ tile, state, prepared, entry, shown, now }: Props)
   }
   return (
     <Stage n={2} stage="server" state="later" title={title}>
-      <p className="share-hint">{t('For the people with an account here.')}</p>
+      <p className="share-hint">{t('For everyone with an account here.')}</p>
     </Stage>
   );
 }
@@ -86,7 +86,7 @@ export function Offered({ card, withdraw, onWithdrawn, children }: OfferedProps)
       </p>
       {asking && (
         <AskFirst about={t('Withdraw it?')} yes={t('Withdraw')} busy={busy !== null} onYes={() => void yes()} onNo={() => setAsking(false)}>
-          {t('Withdraw it from this server’s gallery? Copies others took stay with them.')}
+          {t('Withdraw it from this server’s gallery? Others keep their copies.')}
         </AskFirst>
       )}
       <Failed>{error}</Failed>
@@ -114,7 +114,7 @@ function OfferHere({ tile, prepared, removed, shown }: { tile: string; prepared:
       {removed && (
         <div className="panel-notice" data-tone="danger" role="alert">
           <AlertIcon size={14} />
-          <p>{t('An administrator removed your entry of this tile from the gallery, so it gets no new version. Withdraw it first; your next offer is then a new entry.')}</p>
+          <p>{t('An admin removed your entry. Withdraw it, then you can offer the tile again.')}</p>
           <button type="button" className="button button-small" disabled={withdrawing.busy !== null} onClick={() => void withdraw(removed.id)}>
             {withdrawing.busy && <SpinnerIcon size={12} />} {t('Withdraw it')}
           </button>

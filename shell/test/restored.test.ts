@@ -30,9 +30,9 @@ describe('a restored version', () => {
     const board = version('Restore the board from 2026-12-21 22:22 UTC (614f532)');
     const tile = version('Restore Budget from 2026-12-21 22:22 UTC (614f532)');
     // 22:22 in UTC is 11:22 in the evening in Berlin.
-    expect(plain(versionLines(board, [board, old], NOW, null))).toEqual({ subject: 'Back to the version of Dec 21, 11:22 PM', author: 'you' });
-    expect(plain(versionLines(tile, [tile, old], NOW, null))).toEqual({ subject: '“Budget” back to the version of Dec 21, 11:22 PM', author: 'you' });
-    expect(plain(versionLines(tile, [tile, old], NOW, null, { own: true })).subject).toBe('Back to the version of Dec 21, 11:22 PM');
+    expect(plain(versionLines(board, [board, old], NOW, null))).toEqual({ subject: 'Back to the version from Dec 21, 11:22 PM', author: 'you' });
+    expect(plain(versionLines(tile, [tile, old], NOW, null))).toEqual({ subject: '“Budget” back to the version from Dec 21, 11:22 PM', author: 'you' });
+    expect(plain(versionLines(tile, [tile, old], NOW, null, { own: true })).subject).toBe('Back to the version from Dec 21, 11:22 PM');
     setLanguage('de');
     expect(plain(versionLines(tile, [tile, old], NOW, null))).toEqual({ subject: '„Budget“ zurück zur Version vom 21. Dez., 23:22', author: 'du' });
   });
@@ -41,12 +41,12 @@ describe('a restored version', () => {
     const at = (message: string) => restoredOf(message, [])?.at;
     expect(at('Restore Notes from 2026-12-21 22:22 UTC (614f532)')).toBe(Date.parse('2026-12-21T22:22:00Z'));
     expect(at('Restore Notes from 2026-12-21 22:22 UTC+01:00 (614f532)')).toBe(Date.parse('2026-12-21T21:22:00Z'));
-    expect(plain(versionLines(version('Restore the board from 2025-03-02 09:05 UTC (614f532)'), [], NOW, null)).subject).toBe('Back to the version of Mar 2, 2025, 10:05 AM');
+    expect(plain(versionLines(version('Restore the board from 2025-03-02 09:05 UTC (614f532)'), [], NOW, null)).subject).toBe('Back to the version from Mar 2, 2025, 10:05 AM');
   });
 
   it('gives a tile restored on the hub, known by its folder there, its title', () => {
     const lines = versionLines(version('Restore widgets/todo/ from 2026-12-21 22:22 UTC (614f532)'), [], NOW, null, { titleOf: (name) => (name === 'todo' ? 'To-do' : name) });
-    expect(lines.subject).toMatch(/^“To-do” back to the version of /);
+    expect(lines.subject).toMatch(/^“To-do” back to the version from /);
   });
 
   it('names nobody on a page account, which several people manage, and leaves every other message as it is', () => {

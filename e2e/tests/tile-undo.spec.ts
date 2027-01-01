@@ -114,7 +114,7 @@ test('an answer says what it changed in a tile, and undoes it; once the tile cha
   // The person changed it since: nothing is taken from them, and the history is one press away.
   await put('Flour', 'Eggs', 'Salt');
   await line.getByRole('button', { name: 'Undo: Shopping list' }).click();
-  await expect(line.getByRole('status')).toHaveText('Changed again since then. Look in its history.');
+  await expect(line.getByRole('status')).toHaveText('Changed again since then. Check its history.');
   await expect(list).toHaveText(['Flour', 'Eggs', 'Salt']);
   await shot(page, 'answer-changed-since');
   await line.getByRole('button', { name: 'History' }).click();
@@ -122,9 +122,9 @@ test('an answer says what it changed in a tile, and undoes it; once the tile cha
   const contents = dialog.getByRole('region', { name: 'Contents' });
   await expect(contents.locator('.commit-message')).toHaveText([
     'Added Salt',
-    /^Back to what was there on /,
+    /^Bring back what was there on /,
     'Added Tea, removed Flour and Eggs',
-    /^Back to what was there on /,
+    /^Bring back what was there on /,
     'Added Milk and Bread, removed Flour',
   ]);
   await expect(contents.locator('.commit-meta')).toContainText(['you', 'your assistant', 'your assistant', 'you', 'your assistant']);
@@ -151,13 +151,13 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await expect(contents.locator('[data-current]')).toContainText('Removed Flour and Eggs');
   await expect(contents.locator('[data-current]')).toContainText('its script');
   expect(await readHint(contents, 'Contents')).toBe(
-    'What was in this tile before. You can put it back, and undo that here too.\n\nKept for 30 days, at most 20 changes. Your database isn’t part of this.',
+    'What was in this tile before. You can bring it back, and undo that too.\n\nKept for 30 days, up to 20 changes. Your database isn’t included.',
   );
   await shot(page, 'history');
-  const back = contents.getByRole('button', { name: /^Put this back: / });
+  const back = contents.getByRole('button', { name: /^Bring this back: / });
   await back.focus();
   await page.keyboard.press('Enter');
-  await expect(contents.getByRole('status')).toHaveText(/^Put back what was there on /);
+  await expect(contents.getByRole('status')).toHaveText(/^What was there on .+ is back\.$/);
   await expect(contents.locator('.commit')).toHaveCount(3);
   await expect(list).toHaveText(['Flour', 'Eggs', 'Milk']);
   await expect(back.last()).toBeFocused();
@@ -170,24 +170,24 @@ test('Contents in a tile’s history puts back and deletes, without a workspace,
   await (await tileMenuEntry(page.locator(pinned('echo')), 'History')).click();
   await back.first().click();
   const question = contents.getByRole('group', { name: 'Put this back' });
-  await expect(question).toContainText('The tile stores its data differently now. It may not show the old contents correctly.');
+  await expect(question).toContainText('The tile now stores its data differently. It may not show the old contents correctly.');
   await shot(page, 'history-other-form');
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(back.first()).toBeFocused();
   await back.first().click();
-  await question.getByRole('button', { name: 'Put it back anyway' }).click();
+  await question.getByRole('button', { name: 'Bring it back anyway' }).click();
   await expect(list).toHaveText(['Milk']);
 
   // Deleting asks first, on the answer that deletes nothing.
   await contents.getByRole('button', { name: 'Delete earlier contents' }).click();
   const sure = contents.getByRole('group', { name: 'Delete earlier contents' });
-  await expect(sure).toContainText('The current contents stay. This can’t be undone.');
+  await expect(sure).toContainText('What’s in it now stays. You can’t undo this.');
   await expect(sure.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await shot(page, 'history-delete');
   await sure.getByRole('button', { name: 'Delete earlier contents' }).click();
-  await expect(contents.getByRole('status')).toHaveText('The earlier contents are deleted.');
+  await expect(contents.getByRole('status')).toHaveText('Earlier contents deleted.');
   await expect(contents.locator('.commit')).toHaveCount(0);
-  await expect(contents).toContainText('When something in this tile changes, you can get the old contents back here.');
+  await expect(contents).toContainText('When something in this tile changes, you can bring back what was there before.');
   await expect(list).toHaveText(['Milk']);
   expect((await call('GET', '/api/widgets/echo/contents')).body.earlier).toEqual([]);
 });
@@ -211,7 +211,7 @@ test('a tile somebody shares: the person undoes what their own assistant did the
   await expect(line).toContainText('added Rice');
   await ada.put('Beans');
   await line.getByRole('button', { name: /^Undo: / }).click();
-  await expect(line.getByRole('status')).toHaveText('Changed again since then, so it can no longer be undone here.');
+  await expect(line.getByRole('status')).toHaveText('Changed again since then, so you can’t undo it here any more.');
   await expect(line.getByRole('button')).toHaveCount(0);
 });
 

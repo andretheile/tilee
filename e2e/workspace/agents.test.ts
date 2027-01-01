@@ -67,7 +67,7 @@ async function signIn(agent: AgentName) {
   };
 }
 
-const IN_A_TERMINAL = (user: string) => `Sign in from a terminal instead, as the user ${user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.`;
+const IN_A_TERMINAL = (user: string) => `Sign in from a terminal instead, as the user ${user}. Settings, Your AI, says under Details how to open one.`;
 
 test('are shown with their versions, and with who is signed in, also by a terminal', async () => {
   const { agents: shown, active } = await agents();
@@ -76,7 +76,7 @@ test('are shown with their versions, and with who is signed in, also by a termin
   expect(state).toEqual({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false', opencode: 'true 2.6.7 false' });
   expect(shown.claude).toMatchObject({ method: null, expiresAt: null, detail: 'Not signed in.', models: [], internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
   expect(shown.codex).toMatchObject({ internetLevels: ['off', 'search', 'open'], separationRev: 2 });
-  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no key of a provider yet.', internetLevels: ['off', 'open'], separationRev: 2 });
+  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no provider key yet.', internetLevels: ['off', 'open'], separationRev: 2 });
 
   await new StandIn(workspace, 'codex').signsIn();
   await workspace.stop();
@@ -132,12 +132,12 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   const refused = await signIn('claude');
   await refused.next();
   await refused.pastes('a-wrong-one');
-  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude exited with code 1.' });
+  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in didn’t finish: Claude exited with code 1.' });
 
   await new StandIn(workspace, 'codex').will({ login: 'fail' });
   const failed = await signIn('codex');
   await failed.next();
-  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: ChatGPT exited with code 1\. ./) });
+  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in didn’t finish: ChatGPT exited with code 1\. ./) });
 
   expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false } });
 });

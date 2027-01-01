@@ -41,21 +41,21 @@ export function unsureWords({ names, count }: Unsure): string {
 function failureText(why: IntakeFailure | undefined): string {
   switch (why) {
     case 'fence':
-      return t('A tile can’t read files by itself here yet: this server needs an update first. Ask your administrator.');
+      return t('Tiles can’t read files here yet. This server needs an update first. Ask your admin.');
     case 'file':
       return t('The file couldn’t be opened.');
     case 'time':
-      return t('The tile took longer than a minute to read it, so the board stopped it.');
+      return t('The tile took more than a minute to read it and was stopped.');
     case 'size':
-      return t('The tile read more than it can hold.');
+      return t('There’s more in this file than a tile can hold.');
     case 'busy':
       return t('Other files are still being read. Try again in a moment.');
     case 'changed':
-      return t('The tile kept changing while it was reading the file. Try again in a moment.');
+      return t('The tile kept changing in the meantime. Try again in a moment.');
     case 'away':
       return t('Nothing came back. Try again in a moment.');
     default:
-      return t('Something went wrong in the tile while it read the file.');
+      return t('Something went wrong while reading the file.');
   }
 }
 
@@ -65,9 +65,9 @@ export function readingWords({ name, reading, error }: FileReading): string | nu
   if (error !== null) return t('“{file}” wasn’t read. {reason}', { file, reason: errorSentence(error) });
   switch (reading?.state) {
     case 'same':
-      return t('The tile holds everything from “{file}” already.', { file });
+      return t('Everything from “{file}” is already in the tile.', { file });
     case 'refused':
-      return t('The tile doesn’t know what to do with “{file}”. It says: “{said}”', { file, said: quoted(reading.said ?? '') });
+      return t('The tile can’t use “{file}”. It says: “{said}”', { file, said: quoted(reading.said ?? '') });
     case 'failed':
       return t('“{file}” wasn’t read. {reason}', { file, reason: failureText(reading.why) });
     default:

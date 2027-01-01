@@ -50,7 +50,7 @@ export async function verifyKept(): Promise<void> {
 
 /** Why none of it could be asked for, or done. */
 export const databaseError = (error: unknown): string =>
-  error instanceof HubError && error.code === 'too_many_requests' ? t('Asked often just now. Try again in a minute.') : errorSentence(error);
+  error instanceof HubError && error.code === 'too_many_requests' ? t('Too many requests. Try again in a minute.') : errorSentence(error);
 
 /** What a part of the settings asks for by itself: at first, whenever `when` is another one, and by `again`. Only the answer to what it asked last counts. */
 export function useLookedUp<T>(look: () => Promise<T>, when: string): { value: T | null; error: string | null; busy: boolean; again: () => void } {

@@ -15,12 +15,12 @@ export function TakenProject({ project, from: { by, gallery } }: { project: Entr
       <h3 id="take-project" className="dialog-part-title">
         {t('Its project: {name}', { name: project.name })}
       </h3>
-      <p className="share-hint">{t('Taking it sets this project up for you first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>
+      <p className="share-hint">{t('This project is set up too. You can remove it in {place}.', { place: settingsPlace('projects') })}</p>
       {gallery && (
         <p className="share-hint" data-testid="take-project-gallery">
           {gallery.host
-            ? t('The project comes from the gallery at {host}, as its maintainers merged it; nobody on this server checked its packages.', { host: gallery.host })
-            : t('The project comes from the gallery shared with everyone, as its maintainers merged it; nobody on this server checked its packages.')}
+            ? t('The project comes from the gallery at {host}. Nobody on this server checked its packages.', { host: gallery.host })
+            : t('The project comes from the gallery for everyone. Nobody on this server checked its packages.')}
         </p>
       )}
       <MainPackage p={project} />
@@ -29,7 +29,7 @@ export function TakenProject({ project, from: { by, gallery } }: { project: Entr
       <Hosts hosts={project.hosts} />
       {project.purpose && (
         <p className="field-hint" data-testid="take-project-purpose">
-          {gallery ? t('What the gallery says it is for: {purpose}', { purpose: project.purpose }) : t('What {name} says it is for: {purpose}', { name: by.name, purpose: project.purpose })}
+          {gallery ? t('Purpose, says the gallery: {purpose}', { purpose: project.purpose }) : t('What {name} says it is for: {purpose}', { name: by.name, purpose: project.purpose })}
         </p>
       )}
       <Reach />

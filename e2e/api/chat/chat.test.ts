@@ -340,7 +340,7 @@ describe('the runner', () => {
     await setUp(400);
     await send('one');
     await waitFor(async () => ((await chat()).run === null ? true : undefined), 3000);
-    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Your AI did not answer.' });
+    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Your AI didn’t answer.' });
   });
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {

@@ -623,9 +623,11 @@ mod tests {
         ] {
             assert!(refused(text).starts_with(&(begins.clone() + why)), "{text}");
         }
-        for (list, entry) in
-            [("adopted", r#""../x""#), ("adopted", r#"{"handle":"ann","container":"abc"}"#), ("held", r#"{"id":"x","type":"create","handle":"ann","since":1,"reason":"pause"}"#)]
-        {
+        for (list, entry) in [
+            ("adopted", r#""../x""#),
+            ("adopted", r#"{"handle":"ann","container":"abc"}"#),
+            ("held", r#"{"id":"x","type":"create","handle":"ann","since":1,"reason":"pause"}"#),
+        ] {
             let text = empty.replacen(&format!("\"{list}\": []"), &format!("\"{list}\": [{entry}]"), 1);
             assert!(refused(&text).contains("it is not as this program writes it"), "{text}");
         }

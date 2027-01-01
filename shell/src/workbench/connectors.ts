@@ -48,7 +48,7 @@ export async function takeBackTile(id: string, tile: string): Promise<void> {
   void connectors.again();
 }
 
-const noAnswer = () => t('The connector didn’t answer. Look at the list: it shows what is stored.');
+const noAnswer = () => t('The connector didn’t answer. The list shows what is saved.');
 
 /** Stores a key at a connector, sealed for the key that it reported. */
 export async function setConnectorSecret(id: string, name: string, value: string): Promise<void> {
@@ -59,7 +59,7 @@ export async function setConnectorSecret(id: string, name: string, value: string
   if (!connector) throw new HubError('no such connector', 'unknown_connector', 404); // i18n-ignore
   if (!connector.online || !connector.publicKey) throw new HubError('offline', 'connector_offline', 409); // i18n-ignore
   const body = await encryptSecretValue(stored, name, connector.publicKey);
-  await done(await askOnce('PUT /api/connectors/{id}/secrets/{name}', { id, name, body }), () => t('The connector didn’t store it.'), noAnswer);
+  await done(await askOnce('PUT /api/connectors/{id}/secrets/{name}', { id, name, body }), () => t('The connector didn’t save it.'), noAnswer);
   void connectors.again();
 }
 
@@ -74,18 +74,18 @@ export function connectorSecretErrorText(error: unknown, name: string, deleting 
   if (error instanceof HubError && error.code === 'connector_offline') {
     return deleting ? t('Your connector “{name}” isn’t connected. Start it, then delete the key again.', { name }) : t('Your connector “{name}” isn’t connected. Start it, then enter the value again.', { name });
   }
-  if (error instanceof HubError && error.code === 'too_many_secrets') return t('A connector keeps at most 50 keys. Delete one first.');
+  if (error instanceof HubError && error.code === 'too_many_secrets') return t('You can’t have more than 50 keys on a connector. Delete one first.');
   return secretErrorText(error, deleting);
 }
 
 /** The sentence every value field of the connector `name` carries. */
 export const connectorValueNote = (name: string): string =>
-  t('It is encrypted on this page for your connector “{name}”. The server can’t read it, and nobody can see it here again.', { name });
+  t('This is encrypted in your browser for your connector “{name}”. Even the server can’t read it.', { name });
 
 /** What is the case with the connector `name` (null: the account has none of that name), and what to do; null when its keys can be set now. */
 export function connectorSecretsNotice(connector: Connector | null, name: string): string | null {
-  if (!connector) return t('This tile runs at your connector “{name}”, which you don’t have yet. Create it in {place}; its keys can be entered once it is connected.', { name, place: settingsPlace('connectors') });
-  if (!connector.online) return t('Your connector “{name}” isn’t connected. Its keys can be entered once it is.', { name });
-  if (!connector.publicKey) return t('Your connector “{name}” is starting. Its keys can be entered in a moment.', { name });
+  if (!connector) return t('This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}. Then you can enter its keys.', { name, place: settingsPlace('connectors') });
+  if (!connector.online) return t('Your connector “{name}” isn’t connected. After that, you can enter its keys.', { name });
+  if (!connector.publicKey) return t('Your connector “{name}” is starting. You can enter its keys in a moment.', { name });
   return null;
 }

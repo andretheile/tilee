@@ -89,12 +89,12 @@ function Title({ routine }: { routine: Routine }) {
     <p className="routine-title">
       <span>{routine.title}</span>
       {routine.arranges && (
-        <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Its runs put your tiles in the order of what matters today')}>
+        <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Orders your tiles by what matters today')}>
           {t('Arranges your board')}
         </span>
       )}
       {routine.tidies && (
-        <span className="routine-quiet routine-tidies" data-testid="routine-tidies" title={t('Its runs look through what your assistant noted, and change none of it')}>
+        <span className="routine-quiet routine-tidies" data-testid="routine-tidies" title={t('Reads your assistant’s notes and changes nothing')}>
           {t('Goes through the notes')}
         </span>
       )}
@@ -166,13 +166,13 @@ function TileKept({ routine, now, titleOf, busy, act }: { routine: Routine; now:
   const { widget, orphaned, waitingSince } = routine;
   return (
     <>
-      {widget && !orphaned && <p className="routine-widget">{tx('Keeps {widget} current', { widget: <strong>{titleOf(widget)}</strong> })}</p>}
+      {widget && !orphaned && <p className="routine-widget">{tx('Keeps {widget} up to date', { widget: <strong>{titleOf(widget)}</strong> })}</p>}
       {/* It came due behind another routine's run and waits for its turn. */}
       {waitingSince && (
         <p className="routine-widget routine-waits" data-testid="routine-waits" role="status">
           <ClockIcon size={11} />
           <span>
-            {t('Waiting since {when}, because another routine is running. It is skipped if it can’t start by {until}.', {
+            {t('Waiting since {when} for another routine. If it can’t start by {until}, it’s skipped.', {
               when: clockTime(Date.parse(waitingSince)),
               until: clockTime(Date.parse(waitingSince) + ROUTINE_WAIT_MINUTES * 60_000),
             })}
@@ -185,15 +185,15 @@ function TileKept({ routine, now, titleOf, busy, act }: { routine: Routine; now:
             <RefreshIcon size={11} />
             <span data-testid="routine-on-event">
               {littleLeft(routine.eventRunsToday, routine.maxEventRuns)
-                ? t('Also runs when its tile asks, {runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })
-                : t('Also runs when its tile asks')}
+                ? t('Also runs when its tile starts it, {runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })
+                : t('Also runs when its tile starts it')}
             </span>
             <button type="button" className="link-button" disabled={busy !== null} onClick={() => act('no-event', () => updateRoutine(routine.id, { onEvent: false }))}>
               {t('Take that away')}
             </button>
           </p>
           {/* A run may switch the routine on again; this it cannot give back. */}
-          <Hint about={t('Take that away')}>{t('If you switch this off, no run can switch it back on. A run can only switch the routine itself on again.')}</Hint>
+          <Hint about={t('Take that away')}>{t('Only you can switch this on again.')}</Hint>
         </div>
       )}
       {(routine.onEvent || routine.recentRuns.some((run) => run.by === 'refresh' || run.by === 'job')) && <RecentRuns routine={routine} now={now} />}
@@ -232,7 +232,7 @@ function TilesWritten({ routine, titleOf, act }: { routine: Routine; titleOf: (t
     <>
       {routine.orphaned && (
         <div className="routine-orphan" role="status">
-          <p>{tx('Its tile {widget} is gone, so it is off. Delete it, or switch it on again if the tile comes back.', { widget: <code>{routine.widget}</code> })}</p>
+          <p>{tx('Its tile {widget} is gone, so it’s off.', { widget: <code>{routine.widget}</code> })}</p>
           <button type="button" className="button button-small button-danger" onClick={() => act('delete', () => deleteRoutine(routine.id))}>
             <TrashIcon size={12} /> {t('Delete it')}
           </button>
@@ -241,7 +241,7 @@ function TilesWritten({ routine, titleOf, act }: { routine: Routine; titleOf: (t
       {routine.writes.map((name) => (
         <p key={name} className="routine-writes">
           <UsersIcon size={11} />
-          <span>{tx('May write {widget} while it is shared.', { widget: <strong>{titleOf(name)}</strong> })}</span>
+          <span>{tx('May write to {widget}.', { widget: <strong>{titleOf(name)}</strong> })}</span>
           <button type="button" className="link-button" onClick={() => act('writes', () => updateRoutine(routine.id, { writes: routine.writes.filter((n) => n !== name) }))}>
             {t('Stop that')}
           </button>
@@ -263,7 +263,7 @@ function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routin
           type="button"
           className="button button-small"
           aria-label={t('Run {title} now', { title: routine.title })}
-          title={!online ? t('Your AI is offline') : limited ? t('Today’s runs are used up') : undefined}
+          title={!online ? t('Your AI is offline') : limited ? t('All runs for today are used up') : undefined}
           disabled={busy !== null || !online || limited || lastState(routine.lastRun) === 'running'}
           onClick={() => act('run', () => runRoutine(routine.id))}
         >
@@ -283,7 +283,7 @@ function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routin
       )}
       {confirming && (
         <AskFirst about={t('Delete {title}?', { title })} yes={t('Delete')} busy={busy === `${routine.id}:delete`} waits={busy !== null} onYes={() => act('delete', () => deleteRoutine(routine.id))} onNo={() => setConfirming(false)}>
-          {t('Delete “{title}”? This can’t be undone. To stop it for a while, switch it off.', { title })}
+          {t('Delete “{title}”? This can’t be undone.', { title })}
         </AskFirst>
       )}
     </div>
@@ -292,9 +292,9 @@ function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routin
 
 function switchTitle(routine: Routine): string {
   if (!routine.approved) return t('Off until you allow it');
-  if (!routine.enabled) return t('Off: runs only when you run it now');
+  if (!routine.enabled) return t('Off: only runs when you start it');
   if (!routine.onEvent) return t('On: runs on its schedule');
-  return t('On: runs on its schedule and when its tile asks. If you switch “Also runs when its tile asks” off, no run can switch it back on.');
+  return t('On: runs on its schedule and when its tile starts it.');
 }
 
 /** Off while it waits for the person's yes: it runs on its schedule only once it is allowed. */

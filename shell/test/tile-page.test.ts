@@ -167,7 +167,7 @@ describe('what is in a tile', () => {
     let left = false;
     void leaving().then(() => (left = true));
     await vi.advanceTimersByTimeAsync(5000);
-    expect([left, page.said]).toEqual([false, ['Your last changes haven’t been saved yet because the network is down. This continues as soon as they are.']]);
+    expect([left, page.said]).toEqual([false, ['You’re offline. Your last changes will be saved when you’re back online.']]);
     away = false;
     await vi.advanceTimersByTimeAsync(20_000);
     expect([left, changesWait(), await stands]).toEqual([true, false, at(1)]);

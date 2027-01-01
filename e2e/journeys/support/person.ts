@@ -89,7 +89,7 @@ export class Person extends Visitor {
   /** Takes the invitation: the form's three fields, and the page that welcomes them. Some say the handle already. */
   async accept(): Promise<void> {
     await this.page.getByLabel('Your name').fill(this.name);
-    const handle = this.page.getByRole('textbox', { name: /^Your handle/ });
+    const handle = this.page.getByRole('textbox', { name: /^Your username/ });
     if (await handle.isEditable()) await handle.fill(this.handle);
     await expect(handle).toHaveValue(this.handle);
     await this.page.getByLabel('Password').fill(PASSWORD);
@@ -115,7 +115,7 @@ export class Person extends Visitor {
 
   /** From the welcome page to the board without signing an AI in. */
   async passOnAgent(): Promise<void> {
-    await this.page.getByRole('button', { name: 'I don\'t have any of these' }).click();
+    await this.page.getByRole('button', { name: 'I don’t have any of these' }).click();
     await this.page.getByRole('button', { name: 'Go to my board' }).click();
     await expect(this.page).toHaveURL(`${this.tilee.url}/`);
   }
@@ -158,7 +158,7 @@ export class Person extends Visitor {
   }
 
   async signIn(as = this.handle): Promise<void> {
-    await this.page.getByLabel(/^(E-mail address or handle|Handle)$/).fill(as);
+    await this.page.getByLabel(/^(E-mail address or username|Handle)$/).fill(as);
     await this.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(this.page.locator('.account-button')).toBeVisible();
@@ -285,7 +285,7 @@ export class Person extends Visitor {
   /** Shares a tile with another person; `as` is what is typed for them. */
   async share(name: string, title: string, other: Person, right: 'Can look' | 'Can tick and add', as = `@${other.handle}`): Promise<void> {
     const window = await this.sharing(name, title);
-    await window.getByRole('textbox', { name: 'Name or handle' }).fill(as);
+    await window.getByRole('textbox', { name: 'Name or username' }).fill(as);
     await window.getByRole('radio', { name: right }).check({ force: true });
     await window.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(window.locator('.share-told')).toContainText(other.name);
@@ -295,7 +295,7 @@ export class Person extends Visitor {
   /** Finds a tile that `owner` just shared among the notices and puts it on the board. */
   async takeShared(name: string, title: string, owner: Person): Promise<void> {
     const notice = noticeOf(await openNotices(this.page), 'share');
-    await expect(notice).toContainText(`${owner.name} shares “${title}” with you`);
+    await expect(notice).toContainText(`${owner.name} is sharing “${title}” with you`);
     await notice.getByRole('button', { name: 'Show' }).click();
     await this.#putOnBoard(name, title, owner);
   }
@@ -303,7 +303,7 @@ export class Person extends Visitor {
   /** Types the address of somebody on another server into a tile's Share window, and what the page says to that. */
   async shareWith(address: string, name: string, title: string): Promise<Locator> {
     const window = await this.sharing(name, title);
-    await window.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+    await window.getByRole('textbox', { name: 'Name or username' }).fill(`@${address}`);
     await window.getByRole('button', { name: 'Share', exact: true }).click();
     return window;
   }
@@ -313,7 +313,7 @@ export class Person extends Visitor {
     const window = await this.shareWith(other.fullAddress, name, title);
     await expect(window.getByTestId('far-confirm')).toContainText(`@${other.fullAddress}`);
     await window.getByRole('button', { name: 'Yes, share it' }).click();
-    await expect(window.locator('.share-told')).toContainText(`Offered to @${other.fullAddress}`);
+    await expect(window.locator('.share-told')).toContainText(`@${other.fullAddress} still has to accept the tile.`);
     await window.getByRole('button', { name: 'Close', exact: true }).click();
   }
 

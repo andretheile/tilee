@@ -123,10 +123,10 @@ export function DissolveFolderDialog({ name, hasChat, onDissolve, onClose }: { n
       <div className="dialog-body">
         <Head
           id={titleId}
-          title={t('Dissolve the folder “{folder}”?', { folder: name })}
+          title={t('Break up the folder “{folder}”?', { folder: name })}
           lead={[
-            t('Its tiles go back onto the board, each at a free spot. No tile is removed.'),
-            hasChat ? t('Its chat stays in the list of chats, marked as not on the board.') : null,
+            t('Its tiles go back on the board. You won’t lose any.'),
+            hasChat ? t('Its chat stays in the list of chats.') : null,
           ]
             .filter(Boolean)
             .join(' ')}

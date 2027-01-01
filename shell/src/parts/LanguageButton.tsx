@@ -23,7 +23,7 @@ export function LanguageTrouble() {
   if (!trouble) return null;
   return (
     <p className="field-hint language-trouble" role="alert" data-testid="language-trouble">
-      {t('The German texts couldn’t be loaded. Check your connection and try again, or reload the page.')}
+      {t('Couldn’t load the German texts. Check your connection and reload the page.')}
     </p>
   );
 }

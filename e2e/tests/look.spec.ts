@@ -350,7 +350,7 @@ test('the look says why it cannot change while the workspace is offline', async 
   await runner.disconnect();
   await workspaceOffline(page, true);
   const dialog = await openSettings(page);
-  await expect(dialog.getByText(/Your AI is offline, so the look can’t be changed now/)).toBeVisible();
+  await expect(dialog.getByText(/You can change the look when it’s back\./)).toBeVisible();
   await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: /^Soft/ })).toBeDisabled();
   // The agent settings live in the hub and still work.
   await openSetting(dialog.page(), 'Models');
@@ -367,7 +367,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
     },
   });
   const dialog = await openSettings(page, 'AI');
-  expect(await readHint(dialog, 'Models')).toMatch(/A larger model and a higher thinking level use up more/);
+  expect(await readHint(dialog, 'Models')).toMatch(/Larger models and more thinking use up more/);
   const builderModel = dialog.getByLabel('Model for Builder');
   await expect(builderModel).toHaveAttribute('placeholder', 'default: opus');
   await expect(dialog.getByLabel('Model for Routines')).toHaveAttribute('placeholder', 'default: haiku');
@@ -403,7 +403,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
   await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('The assistant now uses “haiku”. A larger model uses more of your allowance.');
   await ask.fill('/effort ultra');
   await ask.press('Enter');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” isn’t a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
   await ask.fill('What is on today?');
   await ask.press('Enter');
   expect(await runner.waitForTrigger('agent-run', (t) => t.mode === 'assistant')).toMatchObject({ model: 'haiku', effort: null });
@@ -433,7 +433,7 @@ test('the model field takes a name as long as the hub accepts, and refuses what 
   // A "/" is refused for Claude Code, and nothing is stored.
   await builderModel.fill('anthropic/sonnet');
   await builderModel.press('Enter');
-  await expect(dialog.locator('.model-row[data-kind="builder"] .model-status')).toHaveText('Claude takes a model name without "/".');
+  await expect(dialog.locator('.model-row[data-kind="builder"] .model-status')).toHaveText('Claude takes a model name without “/”.');
   expect((await (await page.request.get('/api/agents/models')).json()).settings.claude.builder.model).toBe(long);
 });
 

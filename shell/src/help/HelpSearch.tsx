@@ -77,7 +77,7 @@ export function HelpSearch({ text, base, part, onTop }: { text: HelpText; base: 
         // A press on a hit keeps the focus in the field until it is one: losing it would close the list under the press.
         <div className="help-hits" id={hits} onMouseDown={(event) => event.preventDefault()}>
           <p className={found.length > 0 ? 'sr-only' : 'help-nothing'} role="status">
-            {found.length > 0 ? t('Places found: {count}', { count: found.length }) : t('Nothing in the help has these words.')}
+            {found.length > 0 ? t('Places found: {count}', { count: found.length }) : t('No results in the help.')}
           </p>
           {found.length > 0 && (
             <ul>

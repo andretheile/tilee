@@ -38,93 +38,76 @@ impl Says {
         Ok(match (language, self) {
             (_, Self::Answer(text)) => text,
             (En, Self::Paired) => format!(
-                "This chat is now paired with @{handle} on {app}. What you write here goes to the assistant of @{handle}, as if typed on that board, and its answers come \
-                 back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, \
-                 Notifications."
+                "This chat is now connected to @{handle} on {app}. Your messages go to the assistant of @{handle}, and the answers come back here. Everything passes through \
+                 Telegram’s servers. Is this not your account? Send /unpair. You can also disconnect later in Settings, Notifications."
             ),
             (De, Self::Paired) => format!(
-                "Dieser Chat ist jetzt mit @{handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von @{handle}, als wäre es auf diesem Board getippt, \
-                 und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es \
-                 später mit /unpair oder unter Einstellungen, Mitteilungen."
+                "Dieser Chat ist jetzt mit @{handle} auf {app} verbunden. Deine Nachrichten gehen an den Assistenten von @{handle}, und die Antworten kommen hier an. Alles \
+                 läuft über die Server von Telegram. Das ist nicht dein Konto? Dann schick /unpair. Trennen kannst du auch später unter Einstellungen, Mitteilungen."
             ),
             (En, Self::Start) => {
-                format!("This chat is paired with @{handle} on {app}. Write to your assistant here. If this is not your account, send /unpair.")
+                format!("This chat is connected to @{handle} on {app}. Write to your assistant here. Is this not your account? Send /unpair.")
             }
             (De, Self::Start) => {
-                format!("Dieser Chat ist mit @{handle} auf {app} verbunden. Schreib hier deinem Assistenten. Wenn das nicht dein Konto ist, schick /unpair.")
+                format!("Dieser Chat ist mit @{handle} auf {app} verbunden. Schreib hier deinem Assistenten. Das ist nicht dein Konto? Dann schick /unpair.")
             }
-            (En, Self::Occupied) => format!(
-                "This chat is paired with @{handle} on {app}, so that code was not used. If this is not your account, send /unpair; then this chat can be paired with yours. \
-                 Otherwise unpair it first on the board of @{handle}, in Settings, Notifications."
-            ),
+            (En, Self::Occupied) => {
+                format!("This chat is already connected to @{handle} on {app}, so the code wasn’t used. Send /unpair first. Then you can connect this chat to another account.")
+            }
             (De, Self::Occupied) => format!(
-                "Dieser Chat ist mit @{handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser \
-                 Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von @{handle}, unter Einstellungen, Mitteilungen."
+                "Dieser Chat ist schon mit @{handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Schick zuerst /unpair. Dann kannst du den Chat mit einem \
+                 anderen Konto verbinden."
             ),
             (En, Self::Unpaired) => {
-                format!("This chat is no longer paired with @{handle} on {app}: nothing more goes from here to that board, and nothing comes back here.")
+                format!("This chat is no longer connected to @{handle} on {app}.")
             }
             (De, Self::Unpaired) => {
-                format!("Dieser Chat ist nicht mehr mit @{handle} auf {app} verbunden: von hier geht nichts mehr an dieses Board, und nichts kommt mehr hierher.")
+                format!("Dieser Chat ist nicht mehr mit @{handle} auf {app} verbunden.")
             }
-            (En, Self::Tries) => {
-                "That looks like a code, but this chat has sent too many codes in the last 10 minutes, so it was not looked at and not passed on. Try again later.".into()
+            (En, Self::Tries) => "This chat has sent too many codes. Try again in 10 minutes.".into(),
+            (De, Self::Tries) => "Dieser Chat hat zu viele Codes geschickt. Versuch es in 10 Minuten noch einmal.".into(),
+            (En, Self::Late(time)) => format!("Your message from {time} UTC reached {app} too late, so it wasn’t sent to your assistant. Send it again if it still matters."),
+            (De, Self::Late(time)) => {
+                format!("Deine Nachricht von {time} UTC kam zu spät bei {app} an und ging nicht an deinen Assistenten. Schick sie noch einmal, wenn sie noch wichtig ist.")
             }
-            (De, Self::Tries) => "Das sieht aus wie ein Code, aber dieser Chat hat in den letzten 10 Minuten zu viele Codes geschickt, deshalb wurde er nicht angesehen und \
-                                  nicht weitergegeben. Versuch es später noch einmal."
+            (En, Self::Unsupported) => "You can only send text, pictures and files to your assistant here.".into(),
+            (De, Self::Unsupported) => "Du kannst deinem Assistenten hier nur Text, Bilder und Dateien schicken.".into(),
+            (En, Self::BoardOnly(command)) => format!("{command} changes a setting. You can only do that on the board."),
+            (De, Self::BoardOnly(command)) => format!("{command} ändert eine Einstellung. Das geht nur auf dem Board."),
+            (En, Self::TooLong) => format!("Not sent: a message can have at most {MESSAGE} characters."),
+            (De, Self::TooLong) => format!("Nicht gesendet: Eine Nachricht darf höchstens {MESSAGE} Zeichen haben."),
+            (En, Self::UnknownTopic) => "This topic doesn’t belong to any of your tile chats, so your message wasn’t sent. Write in General to reach your assistant.".into(),
+            (De, Self::UnknownTopic) => "Dieses Thema gehört zu keinem deiner Kachel-Chats, deshalb wurde deine Nachricht nicht gesendet. Schreib deinem Assistenten in \
+                                         „Allgemein“."
                 .into(),
-            (En, Self::Late(time)) => format!("Not passed on: your message from {time} UTC reached {app} only now, too late to act on. Send it again if it still matters."),
-            (De, Self::Late(time)) => format!(
-                "Nicht weitergegeben: deine Nachricht von {time} UTC ist erst jetzt bei {app} angekommen, zu spät, um sie auszuführen. Schick sie noch einmal, wenn sie noch wichtig ist."
-            ),
-            (En, Self::Unsupported) => "Only text, pictures and files reach your assistant from here.".into(),
-            (De, Self::Unsupported) => "Von hier erreichen deinen Assistenten nur Text, Bilder und Dateien.".into(),
-            (En, Self::BoardOnly(command)) => format!("{command} changes a setting, and settings are changed on the board only."),
-            (De, Self::BoardOnly(command)) => format!("{command} ändert eine Einstellung, und Einstellungen änderst du nur auf dem Board."),
-            (En, Self::TooLong) => format!("Not passed on: a message may have at most {MESSAGE} characters."),
-            (De, Self::TooLong) => format!("Nicht weitergegeben: eine Nachricht hat höchstens {MESSAGE} Zeichen."),
-            (En, Self::UnknownTopic) => "This topic belongs to none of your tile chats (one that was removed says so in its name), so nothing written here is passed on. Write in \
-                                         General to reach your board’s assistant."
-                .into(),
-            (De, Self::UnknownTopic) => "Dieses Thema gehört zu keinem deiner Kachel-Chats (bei einem entfernten steht das in seinem Namen), deshalb wird hier Geschriebenes \
-                                         nicht weitergegeben. Schreib in „Allgemein“, um den Assistenten deines Boards zu erreichen."
-                .into(),
-            (En, Self::Refused(why)) => format!("Not passed on to your assistant: {}", reason(&why, En)),
-            (De, Self::Refused(why)) => format!("Nicht an deinen Assistenten weitergegeben: {}", reason(&why, De)),
+            (En, Self::Refused(why)) => format!("Not sent to your assistant: {}", reason(&why, En)),
+            (De, Self::Refused(why)) => format!("Nicht an deinen Assistenten gesendet: {}", reason(&why, De)),
         })
     }
 }
 
 fn reason(code: &str, language: Language) -> String {
     let (en, de) = match code {
-        "workspace_offline" => ("your AI is offline. Send it again once it is back.", "deine KI ist offline. Schick die Nachricht noch einmal, sobald sie wieder da ist."),
-        "no_active_agent" => ("no AI is chosen for the chat yet. Choose one on the board.", "für den Chat ist noch keine KI gewählt. Wähle eine auf dem Board."),
-        "not_signed_in" => ("your AI has to be signed in again, on the board.", "deine KI muss auf dem Board neu angemeldet werden."),
-        "agent_unavailable" => ("your AI is paused, or its time is up; the board says more.", "deine KI ist pausiert, oder ihre Zeit ist um; mehr steht auf dem Board."),
-        "queue_full" => (
-            "several messages are waiting already. Send this one when your assistant has caught up.",
-            "es warten schon mehrere Nachrichten. Schick diese, wenn dein Assistent aufgeholt hat.",
-        ),
-        "command_with_attachments" => {
-            ("a command takes no files. Send the file in a message of its own.", "ein Befehl nimmt keine Dateien. Schick die Datei in einer eigenen Nachricht.")
-        }
+        "workspace_offline" => ("your AI is offline. Send it again later.", "Deine KI ist offline. Schick die Nachricht später noch einmal."),
+        "no_active_agent" => ("no AI is chosen for the chat. Choose one on the board.", "Für den Chat ist keine KI ausgewählt. Wähle eine auf dem Board."),
+        "not_signed_in" => ("your AI is signed out. Sign in again on the board.", "Deine KI ist abgemeldet. Melde sie auf dem Board neu an."),
+        "agent_unavailable" => ("your AI is paused or signed out. You can change that on the board.", "Deine KI ist pausiert oder abgemeldet. Das änderst du auf dem Board."),
+        "queue_full" => ("too many messages are waiting. Send this one again later.", "Es warten zu viele Nachrichten. Schick diese später noch einmal."),
+        "command_with_attachments" => ("commands can’t have files. Send the file separately.", "Befehle können keine Dateien haben. Schick die Datei einzeln."),
         "no_files" => (
-            "files cannot reach your AI now; the board says why when you attach one there.",
-            "Dateien können deine KI gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.",
+            "your AI can’t get files right now. Attach one on the board to see why.",
+            "Deine KI kann gerade keine Dateien bekommen. Häng auf dem Board eine an, dann siehst du den Grund.",
         ),
         "too_large" => {
             let most = super::FILE_MOST / (1024 * 1024);
             return match language {
                 En => format!("the file is larger than {most} MB."),
-                De => format!("die Datei ist größer als {most} MB."),
+                De => format!("Die Datei ist größer als {most} MB."),
             };
         }
-        "uploads_full" => ("too many files wait for your AI already.", "es warten schon zu viele Dateien auf deine KI."),
-        "file_failed" => ("the file could not be fetched from Telegram. Send it again.", "die Datei konnte nicht von Telegram geholt werden. Schick sie noch einmal."),
-        _ => (
-            "it could not be passed on now. Try again later, or write on the board.",
-            "sie konnte gerade nicht weitergegeben werden. Versuch es später noch einmal oder schreib auf dem Board.",
-        ),
+        "uploads_full" => ("too many files are waiting for your AI. Try again later.", "Es warten zu viele Dateien auf deine KI. Versuch es später noch einmal."),
+        "file_failed" => ("the file couldn’t be loaded from Telegram. Send it again.", "Die Datei ließ sich nicht von Telegram laden. Schick sie noch einmal."),
+        _ => ("something went wrong. Try again later or write on the board.", "Etwas ist schiefgegangen. Versuch es später noch einmal oder schreib auf dem Board."),
     };
     if language == En { en } else { de }.to_owned()
 }
@@ -132,16 +115,16 @@ fn reason(code: &str, language: Language) -> String {
 /// What a chat that the hub does not know is told, whatever it sent. Nobody knows its language.
 pub(crate) fn to_stranger(app: &str) -> String {
     format!(
-        "{app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n\
-         {app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben."
+        "{app}: This bot only answers people who connected it to their account in Settings, Notifications.\n\
+         {app}: Dieser Bot antwortet nur Leuten, die ihn unter Einstellungen, Mitteilungen, mit ihrem Konto verbunden haben."
     )
 }
 
 /// To a chat whose message was larger than the hub takes.
 pub fn too_large(app: &str) -> String {
     format!(
-        "{app}: this message was too large to take, so it was passed over. Send it again in smaller parts.\n\
-         {app}: Diese Nachricht war zu groß, um sie anzunehmen, deshalb wurde sie übergangen. Schick sie in kleineren Teilen noch einmal."
+        "{app}: This message was too long. Send it again in smaller parts.\n\
+         {app}: Diese Nachricht war zu lang. Schick sie noch einmal in kleineren Teilen."
     )
 }
 

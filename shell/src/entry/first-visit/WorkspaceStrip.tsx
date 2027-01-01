@@ -32,18 +32,18 @@ export function WorkspaceStrip({ workspace, quiet = false }: { workspace: Worksp
       {kind === 'failed' ? <AlertIcon size={16} /> : kind === 'slow' ? <ClockIcon size={16} /> : <SpinnerIcon size={16} />}
       {kind === 'failed' ? (
         <>
-          <p className="ws-title">{t("Your AI’s place couldn't be set up")}</p>
+          <p className="ws-title">{t('Your AI couldn’t be set up')}</p>
           {/* Without an address (or without mail), the sentence about an e-mail is left out. */}
           <p className="ws-text">
             {mailed
-              ? t("The person who runs {app} has been told and will fix it. We'll e-mail you when it's ready. You don't need to do anything.", { app: appName })
-              : t("The person who runs {app} has been told and will fix it. You don't need to do anything.", { app: appName })}
+              ? t('The person who runs {app} knows about it. We’ll e-mail you when everything is ready.', { app: appName })
+              : t('The person who runs {app} knows about it. You don’t need to do anything.', { app: appName })}
           </p>
         </>
       ) : kind === 'slow' ? (
         <>
           <p className="ws-title">{t('This is taking longer than usual')}</p>
-          <p className="ws-text">{mailed ? t("You can wait here, or close this page: we'll e-mail you when it's ready.") : t('You can wait here, or close this page and come back later.')}</p>
+          <p className="ws-text">{mailed ? t('You can close this page. We’ll e-mail you when everything is ready.') : t('You can close this page and come back later.')}</p>
         </>
       ) : (
         <>

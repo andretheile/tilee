@@ -139,7 +139,7 @@ fn declared(own: &Account<'_>, name: &str) -> Answer<(Project, Settings)> {
         return Err(Refusal::conflict("not_read", "The workspace reads this project's settings after it is installed; try again in a moment."));
     };
     let settings = contract.settings().ok().flatten().cloned();
-    settings.map(|settings| (project, settings)).ok_or_else(|| Refusal::conflict("no_settings", "This project has no settings."))
+    settings.map(|settings| (project, settings)).ok_or_else(|| Refusal::conflict("no_settings", "No settings."))
 }
 
 /// Whether the values are few enough together, with those that `change` has in the place of what is kept.
@@ -171,7 +171,7 @@ pub(super) fn save(own: &Own<'_>, project: &str, typed: Map<String, Value>) -> A
     }
     let refuse = |message: String, fields: BTreeMap<String, String>| Err(Refusal::invalid("invalid_settings", message).with("fields", fields));
     if !wrong.is_empty() {
-        return refuse("Nothing was saved: a value doesn’t fit its setting.".to_owned(), wrong);
+        return refuse("Not saved. One value doesn’t fit its setting.".to_owned(), wrong);
     }
     let before = Kept::of(own, &project.about.name)?;
     if let Err(why) = fit_together(&settings, &before, &change) {
@@ -256,7 +256,7 @@ pub(super) fn propose(own: &Own<'_>, project: &str, name: &str, value: &str, by:
 }
 
 fn gone() -> Refusal {
-    Refusal::missing("proposal_gone", "This suggestion is no longer open. It was set, put away or replaced.")
+    Refusal::missing("proposal_gone", "This suggestion is already settled.")
 }
 
 /// Sets what was proposed, as the person's own act. They saw this one value, so it does not count as saving the settings.

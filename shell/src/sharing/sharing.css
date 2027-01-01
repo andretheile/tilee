@@ -1311,10 +1311,6 @@
   min-width: 0;
 }
 
-.ask-pair-hint {
-  grid-column: 1 / -1;
-}
-
 .tile-ask.ask-preview {
   margin: 0;
 }

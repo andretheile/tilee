@@ -180,7 +180,7 @@ describe('the first yes entered in the tile', () => {
     await asking.give('alice', 'bob', 'view', 'rides');
     await asking.pair('bob');
     expect(await yes(id, 'alice')).toBe('no_right');
-    expect(await asking.phone('bob')).toEqual(['Tile "Rides" of Alice: Alice said yes: Who can drive on Thursday? Not in the tile: you may no longer change the tile.']);
+    expect(await asking.phone('bob')).toEqual(['Tile "Rides" of Alice: Alice said yes: Who can drive on Thursday? Not entered: you can’t change this tile any more.']);
     expect((await asking.inRides()).data).toEqual(RIDES);
   });
 

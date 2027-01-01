@@ -76,7 +76,7 @@ test('a look is tried on the board, on this page only, and kept or given back; a
   await page.keyboard.press('Enter');
   await expect.poll(pageColour(page)).toBe(COOKBOOK.light);
   await expect(strip).toHaveRole('status');
-  await expect(strip).toContainText('You are trying “Old cookbook”.');
+  await expect(strip).toContainText('You’re trying “Old cookbook”.');
   await expect(card.getByRole('button', { name: 'Back' })).toBeFocused();
   await shot(page, 'try-desk');
   // Beside the chat, over no part of it, on every page of the board.
@@ -134,7 +134,7 @@ test('three looks to choose from are three cards, one after another on the board
   await expect.poll(pageColour(page)).toBe(COOKBOOK.light);
   await chat.getByRole('button', { name: 'Try it: Harbour' }).click();
   await expect.poll(pageColour(page)).toBe(HARBOUR);
-  await expect(strip).toContainText('You are trying “Harbour”.');
+  await expect(strip).toContainText('You’re trying “Harbour”.');
   await expect(chat.locator('.chat-look').getByRole('button', { name: 'Back' })).toHaveCount(1);
 
   // On the board's other pages the line stays, and the settings of the look end the trying: they show what the board has.

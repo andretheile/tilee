@@ -62,8 +62,8 @@ test('the gallery shows an idea of the product’s gallery marked with its sourc
   // Taken onto the board: first the step, which says who wrote its page.
   await packing.getByRole('button', { name: 'Add to my board' }).click();
   const dialog = page.locator('dialog.take-dialog');
-  await expect(dialog.getByRole('heading', { name: 'Before you take “Packing list”' })).toBeVisible();
-  await expect(dialog.getByTestId('take-sentence')).toHaveText('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
+  await expect(dialog.getByRole('heading', { name: 'Add “Packing list”?' })).toBeVisible();
+  await expect(dialog.getByTestId('take-sentence')).toHaveText('This tile comes from someone outside this server. They may see what you type into it.');
   await expect(dialog.getByTestId('script-sentence')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   const trigger = await viewer.runner.waitForTrigger('library-take');
@@ -124,7 +124,7 @@ test('on a hub without an account at the gallery for everyone, one’s own card 
   await expect(dialog.locator('.copy-stage[data-stage="copy"]')).toHaveAttribute('data-state', 'done');
   const server = dialog.locator('.copy-stage[data-stage="server"]');
   await expect(server).toHaveAttribute('data-state', 'done');
-  await expect(server).toContainText('Version 1. People here can take it.');
+  await expect(server).toContainText('Version 1 is in the gallery.');
   // Nothing of the gallery for everyone: no stage, no consent of its, no download.
   await expect(dialog.getByText('In the gallery for everyone')).toHaveCount(0);
   await expect(dialog.getByRole('link', { name: /\.zip$/ })).toHaveCount(0);

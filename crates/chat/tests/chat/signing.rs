@@ -133,7 +133,7 @@ async fn who_is_signed_in_goes_on() {
     let state = now(&hub).await;
     assert_eq!((&state["active"], &state["agents"]["codex"]["signedIn"]), (&json!("codex"), &json!(false)));
     let state = hub.reads("assistant").await;
-    assert!(said(&state).contains(&("signed-in", "ChatGPT is connected again. Send your message again to go on.")), "{state}");
+    assert!(said(&state).contains(&("signed-in", "ChatGPT is connected again. Send your message again.")), "{state}");
     for conversation in ["builder", "assistant:todo"] {
         let state = hub.reads(conversation).await;
         assert!(!said(&state).iter().any(|(about, _)| *about == "signed-in"), "{state}");

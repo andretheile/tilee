@@ -56,13 +56,13 @@ function Reading({ asked }: { asked: FileReading }) {
             <p role="status">
               <SpinnerIcon size={13} /> {t('The tile reads “{file}”…', { file: quoted(asked.name) })}
             </p>
-            <p className="field-hint">{t('Nothing changes until you have seen it. You can close this. You find the result in the bell.')}</p>
+            <p className="field-hint">{t('Nothing changes until you’ve seen it. You can close this and find the result under the bell later.')}</p>
           </>
         ) : (
           <>
             <p role="status">{said}</p>
             {same?.unsure && <NotKnown unsure={same.unsure} />}
-            {!same && <p className="field-hint">{t('Nothing in the tile has changed. The assistant can look at the file instead.')}</p>}
+            {!same && <p className="field-hint">{t('Nothing in the tile has changed. You can also give the file to the assistant.')}</p>}
             <footer className="dialog-foot">
               <button type="button" className="button" onClick={close}>
                 {t('Close')}

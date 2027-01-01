@@ -55,8 +55,8 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   page.on('request', (request) => boards.push(new URL(request.url()).pathname));
   await page.goto('/chat');
   await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
-  await expect(page.getByText('It doesn’t see your board')).toBeVisible();
-  await expect(page.getByText('Glimmer 30B runs on')).toBeVisible();
+  await expect(page.getByText('It can’t see your board')).toBeVisible();
+  await expect(page.getByText('It runs on Glimmer 30B')).toBeVisible();
   // There is one, and nothing to choose.
   await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
@@ -139,14 +139,14 @@ test('nobody opens the conversation of somebody else, and a link to it asks for 
 
   const quins = await world.page('quin');
   await quins.goto(link);
-  await expect(quins.getByText('There is no such conversation.')).toBeVisible();
+  await expect(quins.getByText('This conversation no longer exists.')).toBeVisible();
   await expect(quins.getByText('A secret of mine')).toHaveCount(0);
 
   const context = await browser.newContext({ baseURL: server.url });
   const page = await context.newPage();
   await page.goto(link);
   await expect(page.getByText('to your chat')).toBeVisible();
-  await page.getByLabel('Handle', { exact: true }).fill('paul');
+  await page.getByLabel('Username', { exact: true }).fill('paul');
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(link);
@@ -210,11 +210,11 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         const picker = page.getByRole('button', { name: /^Model:/ });
         await expect(picker).toHaveText('Glimmer 30B');
-        await expect(page.getByText('Glimmer 30B runs on the server owner’s computer.')).toBeVisible();
+        await expect(page.getByText('It runs on Glimmer 30B, on a computer of the person who runs this server.')).toBeVisible();
         await picker.click();
         const [own, paid] = [page.getByRole('menuitemradio', { name: /^Glimmer 30B/ }), page.getByRole('menuitemradio', { name: /^Large 5/ })];
         await expect(own).toBeChecked();
-        await expect(paid).toContainText('By Acme, through OpenRouter');
+        await expect(paid).toContainText('From Acme, through OpenRouter');
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('choose.png') });
         await paid.click();
@@ -228,10 +228,10 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         // The dollar for this month is used up: nobody else answers until they say so.
         const status = page.locator('.talk-composer').getByRole('status');
-        await expect(status).toContainText(/^You have used up your \$1 for \w+\. Large 5 answers again from /);
+        await expect(status).toContainText(/^You’ve used up your \$1 for \w+\. Large 5 answers again from /);
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('used-up.png') });
-        await status.getByRole('button', { name: 'Go on with Glimmer 30B' }).click();
+        await status.getByRole('button', { name: 'Continue with Glimmer 30B' }).click();
         await expect(status).toHaveCount(0);
         await asks(page, 'And how does it end?');
         await expect(answers(page)).toHaveCount(2);
@@ -281,7 +281,7 @@ test('whoever waits for the model sees how many people are before them, in the c
   await asks(umas, 'Count');
   await expect(umas.locator('[data-writes]')).toContainText('One more.');
   await asks(veras, 'Am I next?');
-  await expect(veras.locator('[data-writes]')).toHaveText('One moment, 1 person is before you.');
+  await expect(veras.locator('[data-writes]')).toHaveText('One moment, 1 person is ahead of you.');
 
   // A build asks the model as well, as the agent in a workspace does.
   const { runner, page } = await world.user('will', { name: 'Will Example' });
@@ -298,13 +298,13 @@ test('whoever waits for the model sees how many people are before them, in the c
     data: { model: 'org/glimmer:30b', stream: true, messages: [{ role: 'user', content: 'Build it' }] },
   });
   const live = chat.locator('.chat-working');
-  await expect(live).toHaveText('One moment, 2 people are before you.');
+  await expect(live).toHaveText('One moment, 2 people are ahead of you.');
   await fitsWidth(veras);
   await veras.screenshot({ path: testInfo.outputPath('waits-phone.png') });
   await page.screenshot({ path: testInfo.outputPath('waits-board.png') });
   // Also where the page is opened only now.
   await page.reload();
-  await expect(live).toHaveText('One moment, 2 people are before you.');
+  await expect(live).toHaveText('One moment, 2 people are ahead of you.');
 
   await umas.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(answers(veras)).toHaveText(/You said: Am I next/);

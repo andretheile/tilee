@@ -53,7 +53,7 @@ export function refreshTrouble(info: TileInfo, board: BoardResponse, trigger: Ta
  * in the page's language), or why the refresh the person asked for did not run.
  */
 export function refreshWords(strip: RefreshStrip | null, status: RefreshStatus | undefined): string | null {
-  if (strip?.kind === 'failed' && status?.ok === false) return saidText(status.message.trim(), status.messageSaid) || t('The refresh script failed without an error message.');
+  if (strip?.kind === 'failed' && status?.ok === false) return saidText(status.message.trim(), status.messageSaid) || t('The refresh script failed without saying why.');
   if (strip?.kind === 'not-run' && strip.trigger.message) return saidText(strip.trigger.message, strip.trigger.messageSaid);
   return null;
 }
@@ -152,10 +152,10 @@ export function windowLine(window: RefreshWindow, ended: string | undefined, atC
   const n = Number(/^(\d+)m$/.exec(window.every)?.[1] ?? 0);
   const hours = atConnector
     ? t('Every {n} minutes from {from} to {until}', { n, from: window.from, until: window.until })
-    : t('Every {n} minutes from {from} to {until}: your AI stays awake then', { n, from: window.from, until: window.until });
+    : t('Every {n} minutes from {from} to {until}. Your AI stays awake during that time', { n, from: window.from, until: window.until });
   const endedAt = ended ? Date.parse(ended) : NaN;
   if (!Number.isFinite(endedAt) || new Date(endedAt).toDateString() !== new Date(now).toDateString()) return hours;
-  return `${hours}. ${t('Done for today. Its script found what it was looking for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
+  return `${hours}. ${t('Done for today. The script found what it was waiting for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
 }
 
 /**

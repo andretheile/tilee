@@ -107,7 +107,7 @@ function WidgetDocument({ held, onTookKeyboard, ...props }: FrameProps & { held:
         pageCame(ref.current);
         // A widget document loads exactly once. A second load means it navigated away.
         loads.current += 1;
-        if (loads.current > 1) props.onFault(t('It tried to open another page, so the board stopped it.'));
+        if (loads.current > 1) props.onFault(t('Stopped, because it tried to open another page.'));
       }}
     />
   );

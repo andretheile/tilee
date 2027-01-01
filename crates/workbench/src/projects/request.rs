@@ -143,7 +143,7 @@ impl Request {
         let mut all: Vec<Self> = own.all()?;
         for request in &mut all {
             let ends = match request.card.status {
-                Status::Pending if now - request.card.requested_at.0 > WAITS => (Status::Expired, "Nobody answered it within a week."),
+                Status::Pending if now - request.card.requested_at.0 > WAITS => (Status::Expired, "Nobody answered for a week."),
                 Status::Applying if request.due().is_some_and(|due| now > due.0) => (Status::Failed, "The workspace did not say how it ended."),
                 _ => continue,
             };
@@ -155,8 +155,8 @@ impl Request {
     /// One that waits for its person's word.
     pub fn waiting(own: &Account<'_>, id: &str) -> Answer<Self> {
         let found = Self::all(own)?.into_iter().find(|request| request.card.id == id);
-        let request = found.ok_or_else(|| Refusal::missing("not_found", "There is no such request."))?;
-        if request.card.status == Status::Pending { Ok(request) } else { Err(Refusal::conflict("already_answered", "This request was answered already.")) }
+        let request = found.ok_or_else(|| Refusal::missing("not_found", "This request doesn’t exist."))?;
+        if request.card.status == Status::Pending { Ok(request) } else { Err(Refusal::conflict("already_answered", "This request was already answered.")) }
     }
 
     /// One that the workspace carries out. Its word counts also when it comes late.

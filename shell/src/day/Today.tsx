@@ -261,7 +261,7 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
         <span className="today-line-text">{text}</span>
       </div>
       <span className="today-line-away">
-        <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
+        <button type="button" className="today-line-dismiss" aria-label={t('Hide the assistant’s note')} title={t('Hide')} onClick={onDismiss}>
           <CloseIcon size={12} />
         </button>
       </span>
@@ -277,7 +277,7 @@ function TodayUndo({ today, onUndo }: { today: Today; onUndo: () => void }) {
       {!hidden && error !== null && <span>{errorSentence(error)}</span>}
       {hidden && (
         <>
-          <span>{hidden.kind === 'later' ? t('Back tomorrow. The tile stays as it is.') : t('Hidden from Today.')}</span>
+          <span>{hidden.kind === 'later' ? t('Back tomorrow.') : t('Hidden from Today.')}</span>
           <button type="button" className="link-button" onClick={onUndo} onPointerEnter={() => today.hold(true)} onPointerLeave={() => today.hold(false)}>
             {t('Undo')}
           </button>

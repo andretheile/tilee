@@ -11,7 +11,7 @@ import { GivenFiles, withoutFileRefs } from './GivenFiles.tsx';
 
 export function RoutineLabel({ title }: { title: string }) {
   return (
-    <span className="chat-routine" title={t('A routine ran this by itself')}>
+    <span className="chat-routine" title={t('Started by a routine')}>
       <ClockIcon size={11} />
       <span>{title}</span>
     </span>

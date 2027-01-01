@@ -77,7 +77,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   // Less internet than asked: the runner's reason in German, inside the hub's sentence.
   const lead = (text: string) => text.replace(/[.;\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   const internet = chat.locator('[data-notice="internet"]');
-  await expect(internet).toHaveText(G('{reason}; this run had no internet.', { reason: lead(G('{agent} cannot search without also opening pages; this run has no web access.', { agent: 'Claude' })) }));
+  await expect(internet).toHaveText(G('{reason}. This run had no internet.', { reason: lead(G('{agent} can’t search without opening pages. This run had no internet.', { agent: 'Claude' })) }));
   await expect(internet).toHaveAttribute('data-tone', 'muted');
 
   // The hub's answers to its own commands.
@@ -89,7 +89,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   await input.fill('/model');
   await input.press('Enter');
   await expect(chat.locator('[data-notice="command"]').last()).toContainText(
-    `${G('The assistant uses “{model}” (the default).', { model: 'opus' })} ${G('Choices: {choices}; your account may offer other names too.', { choices: 'opus, sonnet, haiku, fable' })}`,
+    `${G('The assistant uses “{model}” (the default).', { model: 'opus' })} ${G('Choices: {choices}. Your account may offer others too.', { choices: 'opus, sonnet, haiku, fable' })}`,
   );
 
   // An expired login: the hub's notice, with "sign in again".
@@ -123,7 +123,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     const page = await context.newPage();
     await page.goto(link);
     await page.getByLabel(G('Your name')).fill('Gerda Beispiel');
-    await page.getByRole('textbox', { name: new RegExp(`^${G('Your handle')}`) }).fill(handle);
+    await page.getByRole('textbox', { name: new RegExp(`^${G('Your username')}`) }).fill(handle);
     await page.getByLabel(G('Password')).fill(PASSWORD);
     await page.getByRole('button', { name: G('Create my board') }).click();
     await expect(page).toHaveURL(`${server.url}/welcome`);
@@ -144,8 +144,8 @@ test('the first visit in German: the greeting and its three suggestions, which g
     await expect(page.getByRole('region', { name: G('First steps') })).toBeVisible();
     await page.getByRole('button', { name: G('Chat'), exact: true }).click();
     const chat = page.getByRole('complementary', { name: G('Chat') });
-    await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'ChatGPT' }));
-    const suggestions = chat.getByRole('group', { name: G('Suggestions: put one into your message') }).getByRole('button');
+    await expect(chat.locator('[data-notice="welcome"]')).toContainText(G('{agent} is connected and can build your board. Tell it what you’d like to see.', { agent: 'ChatGPT' }));
+    const suggestions = chat.getByRole('group', { name: G('Suggestions for your message') }).getByRole('button');
     await expect(suggestions).toHaveText([G('A list of what’s in the freezer'), G('Whose turn it is to bring cake'), G('Make the colours warmer')]);
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     const input = chat.getByRole('textbox', { name: G('Message to the builder') });
@@ -179,7 +179,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await runner.connect();
   await runner.reportSecrets(true);
   await runner.reportAgents({
-    claude: agent({ detail: 'The sign-in may have ended; sign in again.', detailSaid: { code: 'agent.login_may_have_ended' } }),
+    claude: agent({ detail: 'The sign-in may have ended. Sign in again.', detailSaid: { code: 'agent.login_may_have_ended' } }),
     codex: agent({ version: '0.172.0', signedIn: false, method: null, detail: 'Not signed in.', detailSaid: { code: 'agent.not_signed_in' } }),
   });
   await speak(page, 'de');
@@ -189,14 +189,14 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await openSetting(page, G('Your AI'));
   const agents = page.getByRole('dialog', { name: G('Your AI') });
   const claude = agents.locator('[data-agent="claude"]');
-  await expect(claude.getByTestId('agent-detail')).toHaveText(G('The sign-in may have ended; sign in again.'));
+  await expect(claude.getByTestId('agent-detail')).toHaveText(G('The sign-in may have ended. Sign in again.'));
 
   // "Check", refused by the workspace with its reason: the hub's sentence around the runner's, in German.
   const section = await agentChecks(agents, 'claude');
   await section.getByRole('button', { name: G('Check') }).click();
   await section.getByRole('button', { name: G('Start the check') }).click();
   await expect(section.getByTestId('separation-problem')).toHaveText(
-    G('The check did not start: {reason}', { reason: G('{agent} is paused until you resume it, so the run was not started.', { agent: 'Claude' }) }),
+    G('The check didn’t start: {reason}', { reason: G('{agent} is paused, so the run wasn’t started.', { agent: 'Claude' }) }),
   );
 
   // A sign-in of Codex that does not finish: the runner's sentence and its hint, in German.
@@ -206,7 +206,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await dialog.getByRole('button', { name: G('Start sign-in') }).click();
   await expect(dialog.getByText(G('The sign-in didn’t finish'))).toBeVisible();
   await expect(dialog.locator('.signin-outcome-text').first()).toHaveText(
-    `${G('The sign-in did not finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Device code sign-in has to be turned on in your ChatGPT security settings first.')}`,
+    `${G('The sign-in didn’t finish: {agent} exited with code {code}.', { agent: 'ChatGPT', code: '1' })} ${G('Turn on device code sign-in in your ChatGPT security settings first.')}`,
   );
 });
 
@@ -235,7 +235,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   await expect(tile.locator('.tile-refresh-error')).toHaveText(`${G('The refresh didn’t run.')}${G('Details')}`);
   await tile.getByRole('button', { name: G('Details') }).click();
   const why = noticeOf(page.getByTestId('notices-panel'), 'refresh');
-  await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('Your AI is restarting; the run did not start.') }));
+  await expect(why.locator('.notice-sentence')).toHaveText(G('Not started: {reason}', { reason: G('Your AI is restarting, so the run didn’t start.') }));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('notices-panel')).toBeHidden();
 
@@ -297,7 +297,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
   await row.hover();
   await row.getByRole('button', { name: G('Restore') }).click();
   await row.getByRole('button', { name: G('Restore this version') }).click();
-  await expect(history).toContainText(G('This earlier version ({sha}) does not exist', { sha: first.sha }));
+  await expect(history).toContainText(G('This earlier version ({sha}) doesn’t exist', { sha: first.sha }));
 });
 
 test('a widget’s restore in German: why it was refused, and a widget brought back without its tile', async ({ world }) => {
@@ -336,7 +336,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await oldest.getByRole('button', { name: /^Die Version vom .+ wiederherstellen$/ }).click();
   await oldest.getByRole('button', { name: G('Restore this version') }).click();
   const refused = dialog.getByRole('alert');
-  const reason = G('Version {sha} did not change the tile {name}', { sha: first.sha.slice(0, 7), name: 'version' });
+  const reason = G('Version {sha} didn’t change the tile {name}', { sha: first.sha.slice(0, 7), name: 'version' });
   await expect(refused).toContainText(reason);
   const [prefix] = catalog['Couldn’t restore the version from {time}: {reason}']!.split('{time}');
   await expect(refused).toHaveText(new RegExp(`^${prefix!.replace(/[.*+?^$()[\]\\|]/g, '\\$&')}`));
@@ -348,6 +348,6 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await expect.poll(() => answer.tile).toBeTruthy();
   const tile = answer.tile!;
   const back = panel.getByRole('status').filter({ hasText: 'board.json' });
-  await expect(back).toHaveText(G('Restore {title} from {when} ({sha}). Its tile could not be placed: board.json is not a board to add to.', tile));
+  await expect(back).toHaveText(G('Restore {title} from {when} ({sha}). Its tile couldn’t be placed because board.json is damaged.', tile));
   await expect(panel.getByText(G('“{title}” is back on your board.', { title: 'Weather' }))).toHaveCount(0);
 });

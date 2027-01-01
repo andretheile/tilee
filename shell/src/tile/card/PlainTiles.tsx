@@ -52,11 +52,11 @@ export function MissingTile({ name, board, at, paint }: Props) {
       fit="card"
     >
       <TileError
-        heading={t("This tile can't be shown")}
+        heading={t('This tile can’t be shown')}
         icon={missing ? <SearchIcon size={15} /> : undefined}
         details={
           missing
-            ? [{ text: t('There is no tile called "{name}".', { name }) }]
+            ? [{ text: t('There’s no tile called “{name}”.', { name }) }]
             : // The board's problems: the hub's sentences in the page's language by their codes.
               problems.map((p) => ({ text: saidText(p.message, p.messageSaid), file: p.file }))
         }
@@ -94,13 +94,13 @@ export function NotSharedTile({ name, board, at, paint }: Props) {
           <LockIcon size={15} />
         </span>
         <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile isn’t shared with you')}</p>
-        <p className="tile-notice-text">{ended ? endedText(ended) : t('Somebody else’s tile was here. They may have stopped sharing it.')}</p>
+        <p className="tile-notice-text">{ended ? endedText(ended) : t('There was a shared tile here. It may no longer be shared.')}</p>
         {removes && (
           <button
             type="button"
             className="button"
             disabled={busy || !possible}
-            title={possible ? undefined : t('Your AI is offline, so your board can’t change now')}
+            title={possible ? undefined : t('Your AI is offline. You can change your board when it’s back')}
             onClick={() => {
               setBusy(true);
               // The board says itself when it could not be written.

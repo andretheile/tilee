@@ -16,10 +16,10 @@ import { ScriptDialog } from './windows.tsx';
 export function ScriptBody({ status }: { status: RefreshStatus | undefined }) {
   const failure = status?.ok === false ? saidText(status.message.trim(), status.messageSaid) : '';
   const output = status?.output ?? '';
-  const quiet = !status || status.ok === null ? t('It hasn’t run yet. What it prints appears here.') : output === '' && failure === '' ? t('It ran and printed nothing.') : null;
+  const quiet = !status || status.ok === null ? t('Hasn’t run yet.') : output === '' && failure === '' ? t('Ran without any output.') : null;
   return (
     // Focusable, so that the keyboard scrolls a long output.
-    <div className="script-body" tabIndex={0} role="group" aria-label={t('What the script printed')} data-testid="script-output">
+    <div className="script-body" tabIndex={0} role="group" aria-label={t('Output of the script')} data-testid="script-output">
       {quiet ? <p className="script-quiet">{quiet}</p> : output && <pre>{output}</pre>}
       {failure && <pre data-failed="">{failure}</pre>}
     </div>
@@ -65,7 +65,7 @@ function CardActions({ titleId }: { titleId: string }) {
  */
 export const scriptCard = {
   title: () => t('A script of your own'),
-  text: () => t('Write a few lines in Python, JavaScript or for the shell. They run as often as you say, without an AI, and the tile shows what they print. Only you see it.'),
+  text: () => t('Write a few lines in Python, JavaScript or for the shell. The tile shows what they print. Only you see it, and no AI is involved.'),
   shown: ({ onHub, noBuilder }: { onHub: boolean; noBuilder: boolean }) => !onHub && !noBuilder,
   Picture: () => (
     <div className="preview script-example" aria-hidden="true">

@@ -130,7 +130,7 @@ test('at rest it says what is new, and opened a page stands in the middle of wha
   // Found by its name; Escape empties the field and does not close the tile.
   const field = opened(page).getByRole('searchbox', { name: 'Find a person, a place or a plan' });
   await field.fill('nobody');
-  await expect(opened(page).getByText('No page has these words.')).toBeVisible();
+  await expect(opened(page).getByText('No page contains these words.')).toBeVisible();
   await field.press('Escape');
   await expect(field).toHaveValue('');
   await expect(opened(page)).toBeVisible();
@@ -167,7 +167,7 @@ test('a note is corrected, deleted and put back there, and so is a page', async 
   await opened(page).getByLabel('Change this note').fill('Starts school in two years.');
   await opened(page).getByRole('button', { name: 'Save' }).click();
   await expect(facts.first()).toContainText('Starts school in two years.');
-  await expect(facts.first()).toContainText('You corrected it');
+  await expect(facts.first()).toContainText('Corrected by you');
   // Corrected today, so it is what the tile says; and the page stays the one in the middle.
   await expect(centre(page)).toHaveAccessibleName('Emil, Person');
 
@@ -175,7 +175,7 @@ test('a note is corrected, deleted and put back there, and so is a page', async 
   const before = runner.notes.files.get('memory/board/emil.md')!;
   await expect(around(page)).toHaveCount(6);
   await facts.filter({ hasText: 'Goes to the Kindergarten' }).getByRole('button', { name: /^Delete/ }).click();
-  await expect(done).toContainText('It no longer finds this in its notes.');
+  await expect(done).toContainText('It’s deleted from the notes.');
   await expect(around(page)).toHaveCount(5);
   await done.getByRole('button', { name: 'Undo' }).click();
   await expect(around(page)).toHaveCount(6);
@@ -295,9 +295,9 @@ test('by the keyboard alone, and what a screen reader hears', async ({ world }) 
   await page.keyboard.press('Enter');
   await expect(centre(page)).toHaveAccessibleName('Lindau, Place');
   await expect(centre(page)).toBeFocused();
-  await expect(picture(page)).toHaveAccessibleName('“Lindau” and what it is linked with');
+  await expect(picture(page)).toHaveAccessibleName('“Lindau” and everything linked to it');
   await expect(picture(page)).toMatchAriaSnapshot(`
-    - region "“Lindau” and what it is linked with":
+    - region "“Lindau” and everything linked to it":
       - button "Back"
       - button "Lindau, Place"
       - button "Grandma Ruth, Person"
@@ -352,7 +352,7 @@ for (const count of [1, 9, 40, 500]) {
       await expect(stars).toHaveCount(Math.min(300, count));
       expect(await wrong(stars)).toEqual([]);
       expect(await opened(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      if (count === 500) await expect(page.getByTestId('memory-sky')).toContainText('200 more pages aren’t in the picture. Find them by their names.');
+      if (count === 500) await expect(page.getByTestId('memory-sky')).toContainText('200 more pages aren’t in the picture. Search for their names.');
       await shot(page, `memory-${count}-${width}`);
     });
   }
@@ -394,9 +394,9 @@ for (const [width, mode, style] of [[360, 'light', 'day'], [390, 'dark', 'day'],
 test('without a page: nothing yet, and older notes that can be read', async ({ world }) => {
   const { runner, page } = await board(world, 'memory-none', { notes: {} });
   const rest = tile(page).getByTestId('memory-rest');
-  await expect(rest).toHaveText('It fills as you talk with your assistant.');
+  await expect(rest).toHaveText('Empty so far. It fills up as you talk to your assistant.');
   await rest.click();
-  await expect(page.locator('.memory-empty')).toHaveText('It fills as you talk with your assistant.');
+  await expect(page.locator('.memory-empty')).toHaveText('Empty so far. It fills up as you talk to your assistant.');
   runner.notes.files.set('memory/board/old.txt', 'Prefers mornings.\n');
   await page.goto('/');
   await expect(rest).toHaveText('Your assistant has older notes. Open the tile to see them.');

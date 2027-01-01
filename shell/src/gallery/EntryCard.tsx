@@ -93,7 +93,7 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
         <CardFace {...shown} titleId={titleId} />
         {chosen && (
           <p className="gallery-chosen" role="status">
-            {t('You chose this tile before you signed up. Add it to your board when you like.')}
+            {t('You chose this tile earlier.')}
           </p>
         )}
         {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} titleId={titleId} onUpdated={onGone} />}
@@ -186,7 +186,7 @@ function TakeStanding({ take, title }: { take: Take; title: string }) {
   return (
     take.busy && (
       <span className="sr-only" role="status">
-        {take.busy === 'add' ? t('Adding “{title}” to your board…', { title }) : t('Taking “{title}”…', { title })}
+        {take.busy === 'add' ? t('Adding “{title}” to your board…', { title }) : t('Adding “{title}”…', { title })}
       </span>
     )
   );
@@ -219,7 +219,7 @@ function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: st
         )}
         {confirming && (
           <AskFirst about={t('Withdraw “{title}”?', { title: entry.title })} yes={t('Withdraw')} busy={busy !== null} onYes={() => void withdraw()} onNo={() => setConfirming(false)}>
-            {t('Withdraw “{title}” from the gallery? Copies others took stay with them.', { title: entry.title })}
+            {t('Withdraw “{title}” from the gallery? Others keep their copies.', { title: entry.title })}
           </AskFirst>
         )}
       </div>

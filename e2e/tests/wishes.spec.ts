@@ -76,16 +76,16 @@ async function wishes(page: Page, tile: string, text = WISH): Promise<Locator> {
 test('somebody wishes, the owner has it built with one press, looks at it, and gives it to everybody', async ({ world }) => {
   const { ada, theo, ref, prompts, go } = await team(world, 'wi1');
   const window = await openWindow(theo.page, ref);
-  await expect(window).toContainText('Only Ada Example reads it');
+  await expect(window).toContainText('Ada Example decides whether to build it.');
   await expect(window.getByLabel('What should be different?')).toBeFocused();
   await expect(window.getByTestId('wish-send')).toBeDisabled();
   await window.getByLabel('What should be different?').fill('See https://example.com');
   await window.getByTestId('wish-send').click();
-  await expect(window.getByRole('alert')).toHaveText('A wish may not hold a web or mail address, a @name or a /command.');
+  await expect(window.getByRole('alert')).toHaveText('Web and e-mail addresses, @names and /commands aren’t allowed in a request.');
   await window.getByLabel('What should be different?').fill(WISH);
   await expect(window.getByRole('alert')).toHaveCount(0);
   await window.getByTestId('wish-send').click();
-  await expect(window.getByRole('status')).toHaveText('Ada Example has your wish. You’ll hear when it is in the tile.');
+  await expect(window.getByRole('status')).toHaveText('Ada Example has your request. You’ll hear when it’s done.');
   await expect(window.getByLabel('What should be different?')).toHaveValue('');
   await expect(window.locator('[data-state="open"]')).toContainText('Ada Example hasn’t answered yet.');
 
@@ -95,10 +95,10 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
   await expect(wish).toContainText(WISH);
   expect(prompts).toEqual([]);
   await wish.getByRole('button', { name: 'Have it built' }).click();
-  await expect(withheld(ada.page)).toContainText('Your builder has the wish');
+  await expect(withheld(ada.page)).toContainText('Your builder has the request');
   await expect(window.locator('[data-state="taken"]')).toContainText('Ada Example is having it built.');
   expect(prompts).toHaveLength(1);
-  expect(prompts[0]).toContain(`Theo Example has it too, and wishes: “${WISH}”`);
+  expect(prompts[0]).toContain(`Theo Example has it too, and would like: “${WISH}”`);
 
   // The builder is done: Ada sees the new version, and Theo the one before.
   go();
@@ -111,10 +111,10 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
   await ada.page.keyboard.press('Escape');
 
   // With her yes everybody has it, and Theo hears so.
-  await withheld(ada.page).getByRole('button', { name: 'Give it to everybody' }).click();
+  await withheld(ada.page).getByRole('button', { name: 'Give it to everyone' }).click();
   await expect(withheld(ada.page)).toHaveCount(0);
   await expect(says(theo.page, ref)).toHaveText('Theo has the key');
-  const told = (await openNotices(theo.page)).locator('.notice', { hasText: `What you wished for is in Keys: ${WISH}` });
+  const told = (await openNotices(theo.page)).locator('.notice', { hasText: `Your request is now in Keys: ${WISH}` });
   await expect(told).toBeVisible();
 });
 
@@ -122,13 +122,13 @@ test('the owner takes the new version back, and the wish waits again', async ({ 
   const { ada, theo, ref, go } = await team(world, 'wi2');
   await wishes(theo.page, ref);
   // From the bell, too.
-  const notice = (await openNotices(ada.page)).locator('.notice', { hasText: `Theo Example wishes: ${WISH}` });
+  const notice = (await openNotices(ada.page)).locator('.notice', { hasText: `Theo Example has a request: ${WISH}` });
   await notice.getByRole('button', { name: 'Have it built' }).click();
   await expect(notice).toHaveCount(0);
   await ada.page.keyboard.press('Escape');
   // The builder is still at work.
   await withheld(ada.page).getByRole('button', { name: 'Let it wait again' }).click();
-  await expect(withheld(ada.page).getByRole('alert')).toHaveText('The builder is still at work. Try again when it has finished.');
+  await expect(withheld(ada.page).getByRole('alert')).toHaveText('The builder is still working. Try again after that.');
   go();
   await expect(says(ada.page, 'keys')).toHaveText('Theo has the key');
   await expect(async () => {
@@ -155,12 +155,12 @@ test('without a builder the owner says that it is in the tile, or that they want
   });
   await ada.page.reload();
   await wishes(theo.page, ref);
-  await waiting(ada.page).getByRole('button', { name: 'It is in the tile' }).click();
+  await waiting(ada.page).getByRole('button', { name: 'It’s in the tile' }).click();
   await expect(waiting(ada.page)).toHaveCount(0);
-  await expect(theo.page.getByTestId('wish-window').locator('[data-state="in"]')).toContainText('It is in the tile.');
+  await expect(theo.page.getByTestId('wish-window').locator('[data-state="in"]')).toContainText('It’s done.');
 
   expect(await apiCall(theo.page, server, 'POST', '/api/wishes', { owner: ada.handle, widget: 'keys', text: 'Another colour' })).toBe(201);
-  await waiting(ada.page).getByRole('button', { name: 'All wishes…' }).click();
+  await waiting(ada.page).getByRole('button', { name: 'All requests…' }).click();
   const all = ada.page.getByTestId('wishes-dialog');
   await expect(all.locator('.ask-item')).toHaveCount(2);
   await all.getByRole('button', { name: 'No more from Theo Example…' }).click();
@@ -182,6 +182,6 @@ test('in German, on a phone', async ({ world }) => {
   await expect(window.locator('[data-state="open"]')).toBeVisible();
   await expect(waiting(ada.page)).toContainText('Theo Example wünscht sich');
   await waiting(ada.page).getByRole('button', { name: G('Have it built') }).click();
-  await expect(withheld(ada.page)).toContainText(G('Your builder has the wish'));
+  await expect(withheld(ada.page)).toContainText(G('Your builder has the request'));
   for (const one of [ada, theo]) expect(await one.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

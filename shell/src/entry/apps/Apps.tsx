@@ -42,8 +42,8 @@ export function AppsSettings() {
           about={t('Your board’s address for apps')}
           hint={
             <>
-              <p>{t('In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.')}</p>
-              <p>{t('An app can do on your board what your assistant can, and no more. It never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.')}</p>
+              <p>{t('Add it to your AI app as a remote MCP server. Then sign in here and choose what the app may do.')}</p>
+              <p>{t('An app can’t do more than your assistant. What it reads goes to the company behind it.')}</p>
             </>
           }
         >
@@ -133,7 +133,7 @@ function GrantRow({ grant }: { grant: AppGrant }) {
       </p>
       {asking && (
         <AskFirst
-          about={t('Remove the access of {app}?', { app: grant.app })}
+          about={t('Remove {app}’s access?', { app: grant.app })}
           yes={t('Remove access')}
           busy={busy}
           onYes={() => void remove()}
@@ -142,7 +142,7 @@ function GrantRow({ grant }: { grant: AppGrant }) {
             setError(null);
           }}
         >
-          {t('{app} loses access to your board at once. To use it again, let it in again from the app.', { app: grant.app })}
+          {t('{app} loses access at once. You can allow it again from the app.', { app: grant.app })}
         </AskFirst>
       )}
       {error && (

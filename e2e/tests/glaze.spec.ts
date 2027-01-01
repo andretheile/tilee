@@ -39,7 +39,7 @@ test('the day is the first tile of the grid: what it covers moves down, the stor
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look, today is the large tile at the top left. The tiles under it move down.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look, Today is the large tile at the top left. The tiles under it move down.');
   const [first, last] = await Promise.all([box(cell(page, 'echo')), box(cell(page, 'weather'))]);
   expect(first.y).toBeCloseTo(last.y, 0);
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
@@ -110,7 +110,7 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   await expect(dialog.getByRole('radio', { name: /^Glazed tiles/ })).toBeChecked();
   const adjust = await adjustLook(dialog, 'Glazed tiles');
   await expect(adjust.getByRole('heading')).toHaveText(['Pattern', 'Colour of the glaze', 'Font']);
-  expect(await readHint(adjust, 'Colour of the glaze')).toBe('It colours the day, the folders and the pattern.');
+  expect(await readHint(adjust, 'Colour of the glaze')).toBe('For the day, the folders and the pattern.');
   await dialog.getByRole('radio', { name: 'Accent #2b59c3' }).click();
   await runner.waitForTrigger('board-edit', (t) => t.theme?.accent === '#2b59c3' && t.theme.style === 'glaze');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();

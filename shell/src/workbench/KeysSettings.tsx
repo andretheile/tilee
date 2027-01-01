@@ -54,7 +54,7 @@ export function KeysSettings() {
       {wanted.length > 0 && (
         <section className="settings-section" aria-labelledby={`${ids}-wanted`}>
           <h3 className="settings-heading" id={`${ids}-wanted`}>
-            {t('Wanted by your tiles')}
+            {t('Needed by your tiles')}
           </h3>
           <ul className="secret-rows">
             {wanted.map((key) => (

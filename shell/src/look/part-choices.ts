@@ -79,7 +79,7 @@ export const BUTTONS: readonly Way<Buttons>[] = [
 
 export const FULL_SCREENS: readonly Way<NonNullable<LookParts['full']>>[] = [
   { name: 'edge', label: () => t('To the edge'), make: () => ({ corners: 0, margin: 0, edge: false }), colours: [] },
-  { name: 'framed', label: () => t('With edge and corners'), make: () => ({ corners: 16, margin: 12, edge: true }), colours: [] },
+  { name: 'framed', label: () => t('With edges and corners'), make: () => ({ corners: 16, margin: 12, edge: true }), colours: [] },
 ];
 
 /** A theme with other parts. What is undefined in them is as the look has it again. */

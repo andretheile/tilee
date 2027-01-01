@@ -47,7 +47,7 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
   const help: MenuEntry = { key: 'help', label: t('Help'), href: HELP_PATH };
   const steps: MenuEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), onSelect: onFirstSteps }] : [];
   // The person's own, also while they act for a page account.
-  const chat: MenuEntry[] = me?.plainChat ? [{ key: 'plain-chat', label: t('Plain chat'), title: t('Just talk with the AI of this server, without your board.'), href: PLAIN_CHAT, external: true }] : [];
+  const chat: MenuEntry[] = me?.plainChat ? [{ key: 'plain-chat', label: t('Plain chat'), title: t('Chat with AI, without your board.'), href: PLAIN_CHAT, external: true }] : [];
   const person: MenuEntry[] =
     user === null
       ? []

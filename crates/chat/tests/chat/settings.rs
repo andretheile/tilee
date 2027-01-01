@@ -133,7 +133,7 @@ async fn a_command_stops_the_run_of_its_conversation() {
     runner.hears().await;
     hub.has("anna", tile_chat("todo")).await;
     assert_eq!(commands(&hub, "assistant:todo", "/stop").await, "Nothing is running in this conversation.");
-    assert_eq!(commands(&hub, "assistant", "/stop").await, "Stopping the run that is going.");
+    assert_eq!(commands(&hub, "assistant", "/stop").await, "Stopping the run.");
     let stops = runner.hears().await;
     assert_eq!((&stops["type"], &stops["run"]), (&json!("run-cancel"), &json!(run)));
 }
@@ -144,35 +144,35 @@ async fn a_command_shows_and_sets_what_the_settings_do() {
     hub.reports(json!({ "claude": agent(json!(["off", "search", "open"]), json!(["opus", "next"])) })).await;
     hub.has("anna", tile_chat("todo")).await;
     for (text, says) in [
-        ("/model", "The assistant uses “opus” (the default). Choices: opus, next, sonnet, haiku, fable; your account may offer other names too."),
-        ("/model my model", "“my model” is not a model name. Choices: opus, next, sonnet, haiku, fable; your account may offer other names too."),
+        ("/model", "The assistant uses “opus” (the default). Choices: opus, next, sonnet, haiku, fable. Your account may offer others too."),
+        ("/model my model", "“my model” isn’t a model name. Choices: opus, next, sonnet, haiku, fable. Your account may offer others too."),
         ("/model sonnet", "The assistant now uses “sonnet”. A larger model uses more of your allowance."),
-        ("/effort", "The assistant thinks at Claude's own level (the default). Levels: low, medium, high, xhigh, max."),
-        ("/effort HIGH", "The assistant now thinks at “high”. A higher level uses more of your allowance."),
-        ("/effort", "The assistant thinks at “high”. Levels: low, medium, high, xhigh, max."),
-        ("/effort none", "“none” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max."),
-        ("/model", "The assistant uses “sonnet”. Choices: opus, next, sonnet, haiku, fable; your account may offer other names too."),
-        ("/web SEARCH now", "“SEARCH now” is not a level. Levels: off, search, sites, open."),
+        ("/effort", "The assistant uses Claude’s own thinking level (the default). Levels: low, medium, high, xhigh, max."),
+        ("/effort HIGH", "The assistant’s thinking level is now “high”. A higher level uses more of your allowance."),
+        ("/effort", "The assistant’s thinking level is “high”. Levels: low, medium, high, xhigh, max."),
+        ("/effort none", "“none” isn’t a thinking level of Claude. Levels: low, medium, high, xhigh, max."),
+        ("/model", "The assistant uses “sonnet”. Choices: opus, next, sonnet, haiku, fable. Your account may offer others too."),
+        ("/web SEARCH now", "“SEARCH now” isn’t a level. Levels: off, search, sites, open."),
     ] {
         assert_eq!(commands(&hub, "assistant:todo", text).await, says, "{text}");
     }
     let mut page = hub.page();
     let sites = commands(&hub, "assistant", "/web Sites").await;
-    assert!(sites.starts_with("The assistant now has “sites”. Web search, and pages on the sites you list"), "{sites}");
-    let falls_short = "Your list of sites is empty: add sites in Settings, Your AI. Claude can’t limit pages to your sites; it will search only.";
+    assert!(sites.starts_with("The assistant’s internet access is now “sites”. Search, and open the sites you list."), "{sites}");
+    let falls_short = "Your list of sites is empty. Add sites in Settings, Your AI. Claude can’t stick to your sites, so it will only search.";
     assert!(sites.ends_with(falls_short), "{sites}");
     let told = hub.told(&mut page).await;
     assert_eq!(told.iter().filter(|name| *name != "chat").collect::<Vec<_>>(), ["agents", "models"]);
-    assert!(commands(&hub, "assistant", "/web").await.ends_with("it will search only. Levels: off, search, sites, open."));
-    assert!(commands(&hub, "builder", "/web off").await.starts_with("The builder always has the internet"));
+    assert!(commands(&hub, "assistant", "/web").await.ends_with("it will only search. Levels: off, search, sites, open."));
+    assert!(commands(&hub, "builder", "/web off").await.starts_with("The builder always has internet access."));
 
     let stands = stands(&hub).await;
     assert_eq!(stands["settings"]["claude"]["assistant"], json!({ "model": "sonnet", "effort": "high" }));
     assert_eq!((&stands["settings"]["claude"]["builder"]["model"], &stands["internet"]["assistant"]), (&Value::Null, &json!("sites")));
 
-    assert_eq!(commands(&hub, "assistant", "/model Reset").await, "The assistant uses the default again: “opus”.");
-    assert_eq!(commands(&hub, "assistant", "/effort default").await, "The assistant thinks at Claude's own level again.");
-    assert!(commands(&hub, "assistant", "/web default").await.starts_with("The assistant now has “search”."));
+    assert_eq!(commands(&hub, "assistant", "/model Reset").await, "The assistant uses “opus” again (the default).");
+    assert_eq!(commands(&hub, "assistant", "/effort default").await, "The assistant uses Claude’s own thinking level again.");
+    assert!(commands(&hub, "assistant", "/web default").await.starts_with("The assistant’s internet access is now “search”."));
     // The person's words are kept as they are, and so is the answer.
     let state = hub.reads("builder").await;
     assert_eq!(said(&state)[0], ("user", "/web off"));
@@ -185,5 +185,5 @@ async fn without_an_agent_there_is_no_model_to_choose() {
     for text in ["/model opus", "/effort"] {
         assert!(commands(&hub, "assistant", text).await.starts_with("Connect an AI and choose it for the chat first"), "{text}");
     }
-    assert!(commands(&hub, "assistant", "/web").await.starts_with("The assistant has “search” (the default)."));
+    assert!(commands(&hub, "assistant", "/web").await.starts_with("The assistant’s internet access is “search” (the default)."));
 }

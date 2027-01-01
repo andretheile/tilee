@@ -25,7 +25,7 @@ export function AsksDialog({ dataKey, title, onAskAnew, onClose }: { dataKey: st
         <Head id={titleId} title={t('Questions about “{title}”', { title })} onClose={onClose} />
         {asks.length === 0 ? (
           <p className="share-hint" role="status">
-            {t('There is no question here any more.')}
+            {t('There’s no question here any more.')}
           </p>
         ) : (
           <ul className="ask-list">

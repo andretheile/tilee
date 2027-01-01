@@ -567,7 +567,7 @@ until [ -e go ]; do sleep 0.02; done; echo "$BOARD_JOB ${BOARD_JOB_INPUT-none}" 
         assert_eq!(stand.asks("job-stop", json!({ "id": "other" })).await["ok"], false);
         assert_eq!(stand.asks("job-stop", json!({ "id": "j1" })).await["ok"], true);
         let stopped = json!({ "code": "job.stopped" });
-        let message = "Stopped on the page; what it wrote stays, and it can be started again.";
+        let message = "You stopped this job. What it has written stays. You can start it again.";
         assert_eq!(end(&stand, "j1").await, json!({ "stopped": true, "message": message, "messageSaid": stopped }));
         assert!(stand.workspace.path("widgets/runs/ended").exists());
 

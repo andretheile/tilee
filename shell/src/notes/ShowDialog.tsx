@@ -145,7 +145,7 @@ export function ShowDialog(props: ShowDialogProps) {
   return (
     <dialog {...modal} className="dialog show-dialog" aria-labelledby={titleId} data-testid="show-notes">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Show “{title}”', { title: page.title })} lead={person ? undefined : t('To people one by one, and only to look. You choose the notes next.')} onClose={onClose} />
+        <Head id={titleId} title={t('Show “{title}”', { title: page.title })} lead={person ? undefined : t('View only. You choose the notes next.')} onClose={onClose} />
         {!person ? (
           <>
             {readers.length > 0 && <WhoSees titleId={`${titleId}-now`} readers={readers} facts={facts} onChoose={choose} />}
@@ -259,7 +259,7 @@ function Preview({ titleId, name, page, facts }: { titleId: string; name: string
           level="h4"
         />
       </div>
-      {facts.some((fact) => linksAlong(fact).length > 0) && <p className="field-hint">{t('A link and its words are there for {name} as soon as they see the page it leads to as well. Until then nothing tells of it.', { name })}</p>}
+      {facts.some((fact) => linksAlong(fact).length > 0) && <p className="field-hint">{t('{name} only sees the link once you show the linked page too.', { name })}</p>}
     </section>
   );
 }
@@ -267,10 +267,10 @@ function Preview({ titleId, name, page, facts }: { titleId: string; name: string
 /** What showing means, before the person does it. */
 const Consequences = ({ name }: { name: string }) => (
   <ul className="show-hints field-hint">
-    <li>{t('The title and the first words of the page go along. Everything else on it stays yours, and so does what your assistant adds.')}</li>
-    <li>{t('What you correct yourself is new for {name} at once. When your assistant changes something, you are asked first.', { name })}</li>
-    <li>{t('{name} is asked once and can say no. The server keeps these words while you show them, so that they can be read while your AI sleeps.', { name })}</li>
-    <li>{t('What {name} or an assistant of theirs writes down from it stays there when you stop.', { name })}</li>
+    <li>{t('They also see the title and the first words of the page. Everything else stays with you.')}</li>
+    <li>{t('{name} sees your changes at once. You approve your assistant’s changes first.', { name })}</li>
+    <li>{t('{name} is asked once and can say no.', { name })}</li>
+    <li>{t('What {name} notes down from it stays there.', { name })}</li>
   </ul>
 );
 
@@ -281,7 +281,7 @@ function TickNote({ fact }: { fact: NoteFactShown }) {
   const notes = [
     ...links.map(({ title, to, why }) => (why ? t('With a link to “{title}”: {why}', { title: title ?? to, why }) : t('With a link to “{title}”', { title: title ?? to }))),
     fact.other ? sourceText(fact, undefined, around) : null,
-    fact.other ? t('Somebody else wrote this') : null,
+    fact.other ? t('Someone else wrote this') : null,
     [fact.text, ...links.map((link) => link.why)].some(aboutHealth) ? t('This seems to be about health') : null,
   ].filter((note) => note !== null);
   return notes.length > 0 && <span className="share-option-meta">{notes.join('. ')}.</span>;

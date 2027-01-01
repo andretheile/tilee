@@ -99,15 +99,15 @@ function OlderWords({ old, now, busy, onShow, onStop }: { old: readonly { reader
     const people = old.filter((one) => one.words === words).map(({ reader }) => reader);
     const [ids, one, names] = [people.map(({ handle: id }) => id), people.length === 1, { names: namesOf(people, old.map(({ reader }) => reader)) }];
     return (
-      <div key={words} className="knows-now knows-tile-says" data-testid="older-words" role="group" aria-label={one ? t('{names} still sees what stood here before', names) : t('{names} still see what stood here before', names)}>
+      <div key={words} className="knows-now knows-tile-says" data-testid="older-words" role="group" aria-label={one ? t('{names} still sees the old version', names) : t('{names} still see the old version', names)}>
         <p className="field-hint">
           {words === now
             ? one
-              ? t('{names} still sees this as it was before, with other links or another day.', names)
-              : t('{names} still see this as it was before, with other links or another day.', names)
+              ? t('{names} still sees the old links or the old day here.', names)
+              : t('{names} still see the old links or the old day here.', names)
             : one
-              ? t('This is another one now. {names} still sees:', names)
-              : t('This is another one now. {names} still see:', names)}
+              ? t('This note is new. {names} still sees:', names)
+              : t('This note is new. {names} still see:', names)}
         </p>
         {words !== now && (
           <p className="knows-text" dir="auto">
@@ -116,7 +116,7 @@ function OlderWords({ old, now, busy, onShow, onStop }: { old: readonly { reader
         )}
         <span className="knows-done-actions">
           <button type="button" className="button button-small" disabled={busy} onClick={() => onShow(ids)}>
-            {words === now ? t('Show {names} how it is now', names) : t('Show {names} the new words', names)}
+            {words === now ? t('Show {names} the new version', names) : t('Show {names} the new text', names)}
           </button>
           {onStop && (
             <button type="button" className="button button-small" disabled={busy} onClick={() => onStop(ids)}>

@@ -81,7 +81,7 @@ export function Find({ pages, hint, several, onGo }: { pages: Pages; hint: strin
             {t('{n} page|{n} pages', { n: found.length })}
           </p>
           {found.length === 0 ? (
-            <p className="field-hint">{t('No page has these words.')}</p>
+            <p className="field-hint">{t('No page contains these words.')}</p>
           ) : (
             <ul className="knows-list">
               {found.slice(0, FOUND_MOST).map((page) => (
@@ -90,7 +90,7 @@ export function Find({ pages, hint, several, onGo }: { pages: Pages; hint: strin
                     <span className="knows-entry-title" dir="auto">
                       {page.title}
                     </span>
-                    <Facts className="knows-entry-meta" of={[pageKind(page.kind), page.of ? t('Notes of {name}', { name: page.of.name }) : several && nameOfAssistant(around, page.set)]} />
+                    <Facts className="knows-entry-meta" of={[pageKind(page.kind), page.of ? t('Notes from {name}', { name: page.of.name }) : several && nameOfAssistant(around, page.set)]} />
                   </button>
                 </li>
               ))}

@@ -90,17 +90,17 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
           value={draft.code}
           onChange={(event) => set({ code: event.target.value })}
         />
-        <span className="field-hint">{t('One run takes a minute at most. The tile shows the end of what it prints.')}</span>
+        <span className="field-hint">{t('A run takes a minute at most. The tile shows the last lines.')}</span>
       </label>
       <label className="share-option routine-quiet-option">
         <input type="checkbox" name="whileAsleep" checked={draft.whileAsleep} onChange={(event) => set({ whileAsleep: event.target.checked })} />
         <span className="share-option-text">
           <span className="share-option-name">{t('Also while nobody looks at the board')}</span>
-          <span className="share-option-meta">{t('Otherwise it rests while your AI sleeps and runs when you open the board. It wakes a sleeping AI only as often as this server allows.')}</span>
+          <span className="share-option-meta">{t('Otherwise it only runs when your AI is awake, for example because you open the board. This server limits how often it wakes the AI.')}</span>
         </span>
       </label>
       <label className="field">
-        <span className="field-label">{t('Keys it gets')}</span>
+        <span className="field-label">{t('Keys for it')}</span>
         <input
           className="input script-secrets"
           name="secrets"
@@ -119,7 +119,7 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
           }}
         />
         <span className="field-hint" id={hintId}>
-          {t('Only their names, with a space between them. The script reads each from its environment; you enter the values in {place}.', { place: settingsPlace('secrets') })}
+          {t('Only the names, with spaces between them. The script reads them from its environment. You enter the values in {place}.', { place: settingsPlace('secrets') })}
         </span>
       </label>
       {(secretFault ?? error) && (

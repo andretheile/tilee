@@ -170,7 +170,13 @@ impl Servers {
                 let mut offer = self.db.prepare_cached("SELECT * FROM given WHERE server = ?1 AND share = ?2")?;
                 Some(offer.query_row(key, |row| {
                     let owner = Account { id: row.get("owner")?, handle: row.get("owner_handle")?, name: row.get("owner_name")? };
-                    Ok(Say::Offer { share, to: row.get("handle")?, from: self.ids.told(owner), tile: TileNamed { name: row.get("widget")?, titles: titles(row)? }, may: May::Look })
+                    Ok(Say::Offer {
+                        share,
+                        to: row.get("handle")?,
+                        from: self.ids.told(owner),
+                        tile: TileNamed { name: row.get("widget")?, titles: titles(row)? },
+                        may: May::Look,
+                    })
                 })?)
             }
             (Said::Accept, _) => {

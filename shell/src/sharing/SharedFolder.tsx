@@ -26,7 +26,7 @@ export function SharedFolderDialog({ owner, tiles, name: start, onClose }: { own
   return (
     <dialog {...modal} className="dialog folder-dialog" aria-labelledby={titleId} data-testid="shared-folder">
       <div className="dialog-body">
-        <Head id={titleId} title={t('A folder for the tiles from {name}', { name: owner })} lead={joinAnd(tiles.map((tile) => `“${tile.title}”`))} hint={<p>{t('The folder is yours: arrange it as you like. The tiles stay {name}’s, and go when {name} stops sharing them.', { name: owner })}</p>} onClose={onClose} />
+        <Head id={titleId} title={t('A folder for the tiles from {name}', { name: owner })} lead={joinAnd(tiles.map((tile) => `“${tile.title}”`))} hint={<p>{t('Arrange the folder as you like. The tiles disappear if {name} stops sharing them.', { name: owner })}</p>} onClose={onClose} />
         <form
           className="folder-new"
           onSubmit={(event) => {

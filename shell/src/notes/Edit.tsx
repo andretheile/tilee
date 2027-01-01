@@ -15,7 +15,7 @@ export function Edit({ label, text, now, hint, rows, max, busy, onText, onCancel
     >
       {now !== null && (
         <div className="knows-now">
-          <p className="field-hint">{t('What it says now:')}</p>
+          <p className="field-hint">{t('It now says:')}</p>
           <p className="knows-text" dir="auto">
             {now}
           </p>

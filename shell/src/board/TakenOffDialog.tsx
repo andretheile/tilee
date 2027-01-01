@@ -3,8 +3,8 @@
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
 import { AskFirst } from '../parts/AskFirst.tsx';
-import { linkTo, navigate } from '../parts/hooks.ts';
-import { t, tx } from '../i18n/index.ts';
+import { navigate } from '../parts/hooks.ts';
+import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { canReach } from '../rules/workspace.ts';
 import type { BoardResponse } from '../server/index.ts';
@@ -56,11 +56,11 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
   return (
     <dialog {...modal} className="dialog taken-off-dialog" aria-labelledby={titleId} data-testid="taken-off">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Taken off the board')} lead={off.length > 0 ? t('Tiles you took off the board, with everything in them.') : undefined} onClose={onClose} />
-        {off.length === 0 && <p>{t('Every tile is on the board.')}</p>}
+        <Head id={titleId} title={t('Taken off the board')} lead={off.length > 0 ? t('Tiles you took off the board. Everything in them is still there.') : undefined} onClose={onClose} />
+        {off.length === 0 && <p>{t('All your tiles are on the board.')}</p>}
         {!online && off.length > 0 && (
           <p className="arrange-offline" role="status">
-            {t('Your AI is offline, so your board can’t change now')}
+            {t('Your AI is offline. You can change your board when it’s back')}
           </p>
         )}
         {off.length > 0 && (
@@ -80,7 +80,7 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
                 </span>
                 {removing === name && (
                   <AskFirst about={t('Remove {title}', { title })} yes={t('Remove')} busy={busy !== null} onYes={() => void run(() => removeTile(name)).then((gone) => gone && setRemoving(null))} onNo={() => ask(null)}>
-                    {t('Remove {title} for good? Its data is kept for 7 days, and you can bring it back in History.', { title })}
+                    {t('Remove {title}? You can bring the tile back from History, but its data only for 7 days.', { title })}
                   </AskFirst>
                 )}
                 {removing === name && error && (
@@ -92,15 +92,6 @@ export function TakenOffDialog({ board, onHub, putBack, onClose }: TakenOffDialo
             ))}
           </ul>
         )}
-        <p className="share-hint">
-          {tx('A tile that somebody shares with you is under {shared}.', {
-            shared: (
-              <a href="/shared" onClick={linkTo('/shared')}>
-                {t('Shared with me')}
-              </a>
-            ),
-          })}
-        </p>
       </div>
     </dialog>
   );

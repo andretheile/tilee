@@ -128,7 +128,7 @@ describe('the greeting', () => {
         conversation: 'builder',
         role: 'notice',
         notice: 'welcome',
-        text: "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.",
+        text: "Claude is connected and can build your board. Tell it what you’d like to see.",
         at: expect.any(String),
         run: null,
         suggestions: ['A list of what’s in the freezer', 'Whose turn it is to bring cake', 'Make the colours warmer'],

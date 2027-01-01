@@ -33,7 +33,7 @@ function troubleText(error: unknown): string {
   if (!(error instanceof NoMicrophone)) return errorSentence(error);
   switch (error.why) {
     case 'blocked':
-      return t('This page may not use your microphone. Allow it in the browser, then try again.');
+      return t('Allow this page to use your microphone in the browser, then try again.');
     case 'none':
       return t('This device has no microphone.');
     case 'taken':

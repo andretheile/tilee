@@ -41,7 +41,7 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
     <section className="dialog-part" aria-labelledby={`${id}-people`}>
       <div className="ask-people-head">
         <h3 className="dialog-part-title" id={`${id}-people`}>
-          {t('Whom you ask')}
+          {t('Who you’re asking')}
         </h3>
         {can.length > 2 && can.length <= ASK_PEOPLE_MAX && (
           <button type="button" className="link-button" onClick={() => onChoose(all ? [] : can)}>
@@ -50,7 +50,7 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
         )}
       </div>
       {whom.people.length === 0 ? (
-        <p className="share-hint">{t('There’s nobody you can ask, because this tile isn’t shared with anyone by name.')}</p>
+        <p className="share-hint">{t('There’s nobody to ask yet. Share this tile with someone first.')}</p>
       ) : (
         <ul className="share-options ask-people">
           {whom.people.map((person) => (
@@ -74,7 +74,7 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
           ))}
         </ul>
       )}
-      {chosen.length > ASK_PEOPLE_MAX && <p className="share-hint" role="status">{t('One question goes to at most {max} people.', { max: ASK_PEOPLE_MAX })}</p>}
+      {chosen.length > ASK_PEOPLE_MAX && <p className="share-hint" role="status">{t('You can ask up to {max} people at once.', { max: ASK_PEOPLE_MAX })}</p>}
     </section>
   );
 }

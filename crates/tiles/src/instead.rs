@@ -16,7 +16,7 @@ pub(crate) enum Instead {
     Broke(Refusal),
 }
 
-pub(crate) const TOO_OFTEN: &str = "Too many requests; try again in a minute.";
+pub(crate) const TOO_OFTEN: &str = "Too many requests. Try again in a minute.";
 
 impl From<Refusal> for Instead {
     fn from(refusal: Refusal) -> Self {

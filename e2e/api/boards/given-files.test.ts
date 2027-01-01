@@ -227,7 +227,7 @@ describe('what is kept, and for how long', () => {
     const full = await file(600, 'three.txt');
     expect([full.status, full.body.error.code]).toEqual([413, 'workspace_uploads_full']);
     // What makes room names what really does.
-    for (const way of ['bin/board file remove', '"Files given to you"', 'its snapshots, sites and history']) expect(full.body.error.message).toContain(way);
+    for (const way of ['bin/board file remove', '"Files from you"', 'its snapshots, sites and history']) expect(full.body.error.message).toContain(way);
     expect(await kept()).toMatchObject({ used: 2 * half, kept: others + 2 * half, limit: MB });
 
     // The same the other way round: a larger board is refused, and the person is told once, in words that name the files.

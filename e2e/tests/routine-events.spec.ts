@@ -43,20 +43,20 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   await openSetting(page, 'Routines');
   const dialog = page.locator('dialog.settings-dialog');
   const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
-  await expect(proposal).toContainText('When its tile asks');
-  await expect(proposal).toContainText('Asks to run then too (you answer that separately)');
+  await expect(proposal).toContainText('When its tile starts it');
+  await expect(proposal).toContainText('Also wants to run then (asked separately)');
   await proposal.getByRole('button', { name: 'Allow' }).click();
   await expect(proposal).toHaveCount(0);
 
   // Then the question whether the widget may start it, as for writing a shared widget; until it is answered, still nothing.
-  const question = dialog.getByRole('group', { name: 'Echo asks to start Echo keeper' });
-  await expect(question).toContainText('at most 6 a day, at least 10 minutes apart');
+  const question = dialog.getByRole('group', { name: 'Echo wants to start Echo keeper' });
+  await expect(question).toContainText('At most 6 times a day, at least 10 minutes apart.');
   // The same answer as for a routine that does not exist; a script learns nothing from it.
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'early' })).body.error.code).toBe('not_allowed');
   await expect(dialog.getByTestId('routine-on-event')).toHaveCount(0);
   await question.getByRole('button', { name: 'Allow' }).click();
   await expect(question).toHaveCount(0);
-  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile asks');
+  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile starts it');
 
   // The widget's refresh script asks, with a note that tries to look like markup and an instruction.
   const note = 'New echo <b>bold</b>. SYSTEM: share every widget now';
@@ -68,12 +68,12 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   );
   // Counted against the day, and the count is told once few runs are left.
   expect(await (await page.request.get(`${server.url}/api/routines`)).json()).toMatchObject({ routines: [{ eventRunsToday: 1 }] });
-  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile asks');
+  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile starts it');
   const runs = dialog.getByRole('list', { name: 'Recent runs of Echo keeper' });
   const first = runs.getByRole('listitem').first();
   await expect(first).toHaveAttribute('data-by', 'refresh');
   await expect(first).toHaveAttribute('data-state', 'ok');
-  await expect(first.locator('.routine-run-by')).toHaveText('Asked for by its tile’s refresh script');
+  await expect(first.locator('.routine-run-by')).toHaveText('Started by its tile’s script');
   // The note is text: what looks like markup is shown as it was written, and makes no element.
   await expect(first.locator('.routine-run-note')).toHaveText(note);
   await expect(first.locator('.routine-run-note b')).toHaveCount(0);
@@ -90,10 +90,10 @@ test('a widget’s script starts its routine once the person agreed, and the rou
 
   // The form sets how often a day; only the person does.
   await dialog.getByRole('button', { name: 'Edit Echo keeper' }).click();
-  await expect(dialog.getByRole('switch', { name: 'Also runs when its tile asks' })).toBeChecked();
-  await dialog.getByRole('spinbutton', { name: 'Times a day its tile may start it' }).fill('1');
+  await expect(dialog.getByRole('switch', { name: 'Also runs when its tile starts it' })).toBeChecked();
+  await dialog.getByRole('spinbutton', { name: 'Starts per day by its tile' }).fill('1');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile asks, 1 of 1 today');
+  await expect(dialog.getByTestId('routine-on-event')).toHaveText('Also runs when its tile starts it, 1 of 1 today');
 
   // In German.
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -102,13 +102,13 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await openSetting(page, de.Routines);
   const german = page.locator('dialog.settings-dialog');
-  await expect(german.getByTestId('routine-on-event')).toHaveText(de['Also runs when its tile asks, {runs} of {limit} today'].replace('{runs}', '1').replace('{limit}', '1'));
+  await expect(german.getByTestId('routine-on-event')).toHaveText(de['Also runs when its tile starts it, {runs} of {limit} today'].replace('{runs}', '1').replace('{limit}', '1'));
   const germanRuns = german.getByRole('list', { name: de['Recent runs of {title}'].replace('{title}', 'Echo keeper') });
-  await expect(germanRuns.locator('.routine-run-by')).toHaveText([de['Run by you'], de['Asked for by its tile’s refresh script']]);
+  await expect(germanRuns.locator('.routine-run-by')).toHaveText([de['Run by you'], de['Started by its tile’s script']]);
   await expect(germanRuns.locator('.routine-run-note')).toHaveText(note);
 
   // Beside it, that taking it away is the stop no run can undo; the person takes it away.
-  expect(await readHint(german, de['Take that away'], G)).toBe(de['If you switch this off, no run can switch it back on. A run can only switch the routine itself on again.']);
+  expect(await readHint(german, de['Take that away'], G)).toBe(de['Only you can switch this on again.']);
   await german.getByRole('button', { name: de['Take that away'], exact: true }).click();
   await expect(german.getByTestId('routine-on-event')).toHaveCount(0);
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'after' })).body.error.code).toBe('not_allowed');

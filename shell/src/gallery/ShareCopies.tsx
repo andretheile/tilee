@@ -46,7 +46,7 @@ export function ShareCopies({ name, title }: { name: string; title: string }) {
       <h3 id="share-copies" className="dialog-part-title" tabIndex={-1}>
         {t('Copies for others')}
       </h3>
-      <p className="share-hint">{t('Others take a copy of their own, with made-up data instead of yours. Nobody sees a copy until you allow it.')}</p>
+      <p className="share-hint">{t('Others get a copy with made-up data.')}</p>
       <CopyPath tile={name} title={title} place="dialog" />
     </section>
   );
@@ -104,7 +104,7 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk;
   const [carried, setCarried] = useState<unknown>(null);
   if (!known) return null;
 
-  const making = inChat ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this. You’ll get a notification when it’s ready.');
+  const making = inChat ? t('The builder is making the copy.') : t('The builder is making the copy. You’ll get a notification when it’s ready.');
   const fix = () => ask.ask(fixRequest(tile));
   const outdated = copyOutdated(known.tileChangedAt, prepared?.preparedAt ?? null, live?.offeredAt ?? null) && (
     <Outdated ask={ask} making={making} offered={offered ? live.version : null} onAsk={() => ask.ask(prepareRequest(tile))} />
@@ -157,7 +157,7 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk;
 function Outdated({ ask, making, offered, onAsk }: { ask: BuilderAsk; making: string; offered: number | null; onAsk: () => void }) {
   return (
     <div className="copy-outdated" data-testid="copy-outdated">
-      <p>{offered === null ? t('Your tile changed since this copy was made.') : t('Your tile changed since you offered version {version}.', { version: offered })}</p>
+      <p>{offered === null ? t('Your tile is newer than this copy.') : t('Your tile is newer than version {version}.', { version: offered })}</p>
       {ask.working ? (
         <BuilderWorks>{making}</BuilderWorks>
       ) : (
@@ -174,13 +174,13 @@ function AskForCopy({ ask, making, onAsk }: { ask: BuilderAsk; making: string; o
   if (ask.working) return <BuilderWorks>{making}</BuilderWorks>;
   return (
     <>
-      <p>{t('The builder makes it from your tile, without your data, names or keys. You look at it here before anyone else sees it.')}</p>
-      {ask.ended && <p className="share-hint">{t('The builder stopped without a copy. Its answer is in the chat.')}</p>}
+      <p>{t('The builder makes it without your data, names or keys. You see it first.')}</p>
+      {ask.ended && <p className="share-hint">{t('There’s no copy. The builder’s answer in the chat says why.')}</p>}
       <button type="button" className="button button-primary" onClick={onAsk}>
         <WrenchIcon size={13} />
-        {t('Ask the builder to make it')}
+        {t('Have the copy made')}
       </button>
-      <p className="share-hint">{t('This sends the builder a message, which uses your AI like any other message. You can close this meanwhile.')}</p>
+      <p className="share-hint">{t('This uses your AI.')}</p>
     </>
   );
 }

@@ -27,7 +27,7 @@ function partWith(marker: string): string {
   expect(hits, marker).toHaveLength(1);
   return hits[0]!;
 }
-const catalog = () => partWith('Die Hilfe konnte nicht geladen werden');
+const catalog = () => partWith('Die Hilfe lässt sich nicht laden');
 const helpEnglish = () => partWith('Each topic has a page of its own');
 const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
 /** A class, as every sentence is in the German catalog too. */
@@ -159,7 +159,7 @@ test('switching to German loads the catalog; when its request fails the page sta
   const address = `**/assets/${catalog()}`;
   await page.route(address, (route) => route.abort());
   await page.getByRole('button', { name: 'Deutsch' }).click();
-  await expect(page.getByTestId('language-trouble')).toHaveText('The German texts couldn’t be loaded. Check your connection and try again, or reload the page.');
+  await expect(page.getByTestId('language-trouble')).toHaveText('Couldn’t load the German texts. Check your connection and reload the page.');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.locator('input[name="handle"]')).toHaveValue('someone');
@@ -300,7 +300,7 @@ test('a chat opened before what it needs has come shows its head at once, then s
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.getByRole('tab', { name: 'Assistant' })).toBeVisible();
-  await expect(panel.getByRole('alert')).toHaveText('The chat couldn’t be loaded. Check your connection, or reload the page.Try again');
+  await expect(panel.getByRole('alert')).toHaveText('Can’t load the chat. Check your connection or reload the page.Try again');
   // The page is as it was: the chat closes, and opens again.
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -354,7 +354,7 @@ for (const phone of [false, true]) {
     await page.goto('/settings/time-zone');
     const window = settingsWindow(page);
     await expect(window.getByRole('heading', { name: 'Settings' })).toBeVisible();
-    await expect(window.getByRole('alert')).toHaveText('The settings couldn’t be loaded. Check your connection, or reload the page.Try again');
+    await expect(window.getByRole('alert')).toHaveText('The settings couldn’t be loaded. Check your connection and reload the page.Try again');
     const frame = (await window.boundingBox())!;
     // It closes as the window does, by its button and by Escape, and opens again from the menu.
     await window.getByRole('button', { name: 'Close' }).click();
@@ -399,7 +399,7 @@ test('notes opened when their part did not come say so, in the tile and in a win
   const { page, tile } = await memoryBoard(world, 'latenotes', (route) => (blocked ? route.abort() : route.continue()));
   await tile.getByTestId('memory-rest').click();
   const sheet = page.locator('dialog[open]');
-  const failure = 'It couldn’t be loaded. Check your connection, or reload the page.Try again';
+  const failure = 'Can’t load this. Check your connection or reload the page.Try again';
   await expect(sheet.getByRole('alert')).toHaveText(failure);
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);

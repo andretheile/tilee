@@ -15,8 +15,8 @@ const store = new MemoryNotes(notesClient, errorSentence);
 
 /** Why there is nothing to ask for here, or null where there is: the tile is of a board with a workspace. */
 export function withoutAssistant({ board, onHub }: Pick<Surroundings, 'board' | 'onHub'>): string | null {
-  if (board?.mode !== 'server') return t('What your assistant knows needs a server with accounts.');
-  return onHub ? t('This tile shows what your assistant knows. There is one when your board has an AI.') : null;
+  if (board?.mode !== 'server') return t('This only works on a server with accounts.');
+  return onHub ? t('Your board needs an AI for this.') : null;
 }
 
 /**

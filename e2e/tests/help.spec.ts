@@ -452,7 +452,7 @@ test('the search goes over the text of every page, in both languages, with a pre
   await title.click();
   await expect(hits).toHaveCount(0);
   await field.fill('xyzzy');
-  await expect(page.getByTestId('help-search').getByRole('status')).toHaveText('Nothing in the help has these words.');
+  await expect(page.getByTestId('help-search').getByRole('status')).toHaveText('No results in the help.');
 
   // In German, without its marks.
   await page.getByTestId('language-link').click();
@@ -622,7 +622,7 @@ test('a server with Telegram, workspaces on request, registration closed and an 
     const page = await context.newPage();
     const seen = await parts(page);
     expect(seen.all).not.toMatch(/e-mail|passkey|if your server/i);
-    expect(seen.account).toContain('Pair with Telegram');
+    expect(seen.account).toContain('Connect Telegram');
     expect(seen.account).toContain('No new boards are being made on Example');
     expect(seen.own).toContain('Run it on your own computer');
     expect(seen.own).toContain('Run it on this server');

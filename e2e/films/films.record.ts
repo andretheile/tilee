@@ -295,7 +295,7 @@ test('start', async ({ world, server, browser }) => {
     await film.show(400);
     await film.press(chat.getByRole('button', { name: /^Send/ }), { hold: 700 });
     weather.open();
-    await expect(chat).toContainText('is on your board');
+    await expect(chat).toContainText('on your board');
     // On a slow machine the tile can draw itself before it has its size; it does so again when its window changes.
     await frame(page, 'weather').locator('html').evaluate(() => void window.dispatchEvent(new Event('resize')));
     await expect(frame(page, 'weather').locator('#svg path').first()).toBeVisible();

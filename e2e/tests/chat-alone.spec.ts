@@ -46,7 +46,7 @@ test('whoever is invited makes an account, and is in the chat', async ({ page, h
   await page.setViewportSize(PHONE);
   await page.goto(link);
   await page.getByRole('textbox', { name: /^Your name/ }).fill('Nora Example');
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill('nora');
+  await page.getByRole('textbox', { name: /^Your username/ }).fill('nora');
   await page.getByRole('textbox', { name: /^Password/ }).fill(PASSWORD);
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await fitsWidth(page);
@@ -77,7 +77,7 @@ test('the sign-in page is that of the chat, and the settings have nothing of a b
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await page.screenshot({ path: testInfo.outputPath('sign-in.png') });
-  await page.getByLabel('Handle', { exact: true }).fill('chief');
+  await page.getByLabel('Username', { exact: true }).fill('chief');
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(`${hub.url}/chat`);
@@ -143,7 +143,7 @@ test('it speaks German', async ({ browser, hub }, testInfo) => {
   const context = await browser.newContext({ baseURL: hub.url, locale: 'de-DE', viewport: PHONE });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page.getByText(G('A chat with AI, for the people on this server.'))).toBeVisible();
+  await expect(page.getByText(G('A chat with AI for the people on this server.'))).toBeVisible();
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await signIn(context, hub, 'chief');
   await page.goto('/settings');

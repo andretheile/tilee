@@ -10,13 +10,13 @@ export function refusalText(error: unknown, handle: string): string {
       case 'bad_credentials':
         return t('The password is wrong.');
       case 'handle_mismatch':
-        return t('Type the handle exactly as it is shown: {handle}', { handle });
+        return t('Type exactly this: {handle}', { handle });
       case 'last_manager':
-        return t('The page accounts that go with your account changed meanwhile. Look at the list again, then delete.');
+        return t('Your page accounts have changed. Check the list again.');
       case 'acting_as_page':
-        return t('Go back to your own board first, then delete.');
+        return t('Go back to your own board first.');
       case 'other_managers':
-        return t('This page account has other managers now: it stays. Remove yourself from its managers instead.');
+        return t('This page account still has other managers, so it stays. Only remove yourself.');
       case 'administrator':
         return administratorText();
     }
@@ -25,5 +25,5 @@ export function refusalText(error: unknown, handle: string): string {
 }
 
 export function administratorText(): string {
-  return t('An administrator’s account isn’t deleted here. The administrator’s guide says how.');
+  return t('An admin’s account can’t be deleted here. The guide for admins says how.');
 }

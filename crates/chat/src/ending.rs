@@ -398,13 +398,13 @@ mod tests {
 
     #[test]
     fn there_is_a_sentence_for_every_other_level_of_internet() {
-        let note = Sentence { text: "this agent has no switch for it; ".into(), said: None };
+        let note = Sentence { text: "this agent has no switch for it".into(), said: None };
         for (asked, given) in Level::ALL.into_iter().flat_map(|asked| Level::ALL.map(|given| (asked, given))).filter(|(asked, given)| asked != given) {
             let has = |note: Option<String>| Internet { asked, given: Some(given), note, note_said: None };
             let (bare, with) = (other_internet(&has(None), "Codex"), other_internet(&has(Some(note.text.clone())), "Codex"));
             let is_warning = given > asked;
-            assert_eq!([&bare, &with].map(|sentence| sentence.text.contains("more internet than you chose")), [is_warning; 2]);
-            assert_eq!(with.text.starts_with("This agent has no switch for it; this run "), !is_warning, "{}", with.text);
+            assert_eq!([&bare, &with].map(|sentence| sentence.text.contains("It was stopped at once.")), [is_warning; 2]);
+            assert_eq!(with.text.starts_with("This agent has no switch for it. This run "), !is_warning, "{}", with.text);
         }
     }
 

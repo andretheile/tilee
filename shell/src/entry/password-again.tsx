@@ -107,14 +107,14 @@ export function usePasswordAgain(back: ConfirmPlace, remember: () => object = ()
     field = (
       <p className="password-again-done" role="status" data-testid="confirmed">
         <CheckIcon size={13} />
-        {t('Confirmed with {name}. Go on within five minutes.', { name: confirmed })}
+        {t('Confirmed with {name}. Continue within five minutes.', { name: confirmed })}
       </p>
     );
   } else if (without) {
     const usable = (known ?? []).filter((identity) => identity.available);
     field = (
       <div className="password-again" data-testid="confirm-with">
-        <p className="field-hint">{t("Your account has no password. Confirm that it's you by signing in again with the service you use for it.")}</p>
+        <p className="field-hint">{t('Your account has no password. To confirm, sign in to your service again.')}</p>
         <div className="password-again-buttons">
           {usable.map((identity) => (
             <button key={identity.id} type="button" className="button" disabled={leaving !== null} aria-busy={leaving === identity.provider} onClick={() => void go(identity)}>
@@ -123,7 +123,7 @@ export function usePasswordAgain(back: ConfirmPlace, remember: () => object = ()
             </button>
           ))}
         </div>
-        {loaded && usable.length === 0 && <p className="form-error">{t('Your account has no sign-in that works here now. Ask the person who runs this server.')}</p>}
+        {loaded && usable.length === 0 && <p className="form-error">{t('No sign-in of your account works here right now. Ask the person who runs this server.')}</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}

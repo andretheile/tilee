@@ -38,7 +38,7 @@ const APP = 'Example';
 const TERMS_TEXT = ['# Terms of use of this test server', '', 'Each person answers for what they do here with their agent.', '', '<b>not bold</b> <script>window.termed = true</script>', ''].join('\n');
 const BOX = 'I accept the {terms}.';
 const REFUSED = 'Accept the terms of use to create your board.';
-const CHANGED_SENTENCE = 'The terms of use changed while this page was open: read them again, then accept them.';
+const CHANGED_SENTENCE = 'The terms of use have just changed. Read them again.';
 
 const SHOTS = process.env.SHOTS_DIR;
 /** With SHOTS_DIR set, a screenshot to look at, light and dark. */
@@ -125,7 +125,7 @@ test('without a file: no link, no box, and /terms says that this server has none
       await expect(page.getByTestId('foot-terms'), to).toHaveCount(0);
     }
     await page.goto(server.admin('invite'));
-    await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     for (const to of ['/terms', '/nutzungsbedingungen']) {
       await page.goto(to);
@@ -204,7 +204,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       try {
         const page = await context.newPage();
         await page.goto(server.admin('invite'));
-        await expect(page.getByRole('heading', { name: L(lang, "You're invited") })).toBeVisible();
+        await expect(page.getByRole('heading', { name: L(lang, 'You’re invited') })).toBeVisible();
         const handle = uniqueHandle(`inv${lang}`);
         await page.getByLabel(L(lang, 'Your name')).fill('Ida Invited');
         await page.locator('input[name="handle"]').fill(handle);
@@ -233,7 +233,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       let loads = 0;
       await page.route('**/api/terms', (route) => (loads++ === 0 ? route.fulfill({ json: { text: '# Terms of use, as they were\n', hash: 'a'.repeat(64) } }) : route.continue()));
       await page.goto(server.admin('invite'));
-      await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
       const handle = uniqueHandle('changed');
       await page.getByLabel('Your name').fill('Chris Changed');
       await page.locator('input[name="handle"]').fill(handle);
@@ -332,7 +332,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       // The operator changes the text: it waits again, as changed.
       acceptance(server, olga, '0'.repeat(64));
       await page.reload();
-      await expect(noticeOf(await openNotices(page), 'terms').locator('.notice-title')).toHaveText('The terms of use of this server have changed');
+      await expect(noticeOf(await openNotices(page), 'terms').locator('.notice-title')).toHaveText('This server’s terms of use have changed');
       await page.keyboard.press('Escape');
 
       // Acting for a page account: no entry, the page account accepts nothing; back on her own board it is there.
@@ -386,7 +386,7 @@ test.describe('a server with terms of use and mail, open to anyone', () => {
   /** The page after the address and its code: the form of name, handle and password. */
   async function proven(page: Page, lang: Lang, address: string, invite: boolean): Promise<void> {
     await page.goto(invite ? mail.server.admin('invite') : '/signup');
-    await expect(page.getByRole('heading', { name: L(lang, invite ? "You're invited" : 'Create your board') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: L(lang, invite ? 'You’re invited' : 'Create your board') })).toBeVisible();
     const before = mail.relay.to(address).length;
     await page.getByLabel(L(lang, 'Your e-mail address')).fill(address);
     await page.keyboard.press('Enter');

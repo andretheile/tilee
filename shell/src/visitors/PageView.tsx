@@ -146,7 +146,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
           <>
             <MissingTile />
             <h1 className="status-title">{t('There’s no page at this address')}</h1>
-            <p className="status-text">{t('Perhaps its owner switched it off.')}</p>
+            <p className="status-text">{t('Its owner may have switched it off.')}</p>
             <a className="button" href="/">
               {t('To the front page')}
             </a>
@@ -167,7 +167,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
           <div className="empty">
             <p className="empty-title">{t('Nothing here yet')}</p>
             <p className="empty-text">
-              {page.viewer.kind === 'owner' ? t('Put a tile on your page from its share dialog.') : t('{name} hasn’t put anything on this page yet.', { name: page.owner.name })}
+              {page.viewer.kind === 'owner' ? t('To put a tile on your page, open its share window.') : t('{name} hasn’t put anything on this page yet.', { name: page.owner.name })}
             </p>
           </div>
         ) : (

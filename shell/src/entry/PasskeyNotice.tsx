@@ -30,7 +30,7 @@ function Notice({ passkeys, address, onSettings, onClose }: { passkeys: PasskeyI
     <dialog ref={ref} className="dialog passkey-notice" aria-labelledby="passkey-notice-title" onClose={onClose} data-testid="passkey-notice">
       <div className="dialog-body">
         <header className="dialog-head">
-          <h2 id="passkey-notice-title">{passkeys.length === 1 ? t('A passkey of yours no longer works here') : t('Passkeys of yours no longer work here')}</h2>
+          <h2 id="passkey-notice-title">{passkeys.length === 1 ? t('One of your passkeys no longer works here') : t('Some of your passkeys no longer work here')}</h2>
         </header>
         <ul className="passkey-list">
           {passkeys.map((passkey) => (
@@ -43,7 +43,7 @@ function Notice({ passkeys, address, onSettings, onClose }: { passkeys: PasskeyI
             </li>
           ))}
         </ul>
-        <p>{t('You signed in with your password, which works as before. In {place}, you can add a new passkey and remove the old one.', { place: settingsPlace('passkeys') })}</p>
+        <p>{t('Your password still works. In {place} you can add a new passkey and remove the old one.', { place: settingsPlace('passkeys') })}</p>
         <footer className="dialog-foot">
           <button type="button" className="button" onClick={() => ref.current?.close()}>
             {t('Not now')}

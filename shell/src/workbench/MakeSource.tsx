@@ -23,11 +23,11 @@ type Typed = typeof EMPTY;
 
 /** Why what is typed cannot be sent, in a sentence. */
 function problemOf(name: string, widgets: string[], sites: string[]): string | null {
-  if (name && !WIDGET_NAME_PATTERN.test(name)) return t('A name is lowercase letters, digits and hyphens, at most 40 characters.');
+  if (name && !WIDGET_NAME_PATTERN.test(name)) return t('A name has up to 40 characters: lowercase letters, digits and hyphens.');
   const bad = [...widgets, ...sites].find((each) => !WIDGET_NAME_PATTERN.test(each));
-  if (bad) return t('“{name}” is no name of a tile or site: lowercase letters, digits and hyphens, at most 40 characters.', { name: bad.slice(0, 40) });
-  if (widgets.length > PUBLISH_LIMITS.widgetsPerSource) return t('A source may publish at most {n} tiles.', { n: PUBLISH_LIMITS.widgetsPerSource });
-  if (sites.length > PUBLISH_LIMITS.sitesPerSource) return t('A source may publish at most {n} sites.', { n: PUBLISH_LIMITS.sitesPerSource });
+  if (bad) return t('“{name}” doesn’t work as a name. Use up to 40 lowercase letters, digits and hyphens.', { name: bad.slice(0, 40) });
+  if (widgets.length > PUBLISH_LIMITS.widgetsPerSource) return t('A source can publish up to {n} tiles.', { n: PUBLISH_LIMITS.widgetsPerSource });
+  if (sites.length > PUBLISH_LIMITS.sitesPerSource) return t('A source can publish up to {n} sites.', { n: PUBLISH_LIMITS.sitesPerSource });
   return null;
 }
 
@@ -68,7 +68,7 @@ function SourceForm({ typed, onType, onMade, onCancel }: { typed: Typed; onType:
   useUnsaved(busy === null && [name, typed.widgets, typed.sites, ends].some((text) => text !== ''));
   return (
     <section className="settings-section">
-      <WithHint about={t('New source')} hint={t('Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.')}>
+      <WithHint about={t('New source')} hint={t('Enter the names of tiles and sites, with commas between them. A source only replaces what it published itself.')}>
         <h3 className="settings-heading">{t('New source')}</h3>
       </WithHint>
       <form
@@ -81,11 +81,11 @@ function SourceForm({ typed, onType, onMade, onCancel }: { typed: Typed; onType:
         {/* i18n-ignore: an example of a name */}
         <Field label={t('Name')} value={name} onType={(text) => onType({ name: text.trim() })} placeholder="budget-repo" maxLength={40} required />
         {/* i18n-ignore: an example of a name */}
-        <Field label={t('Tiles it may publish')} value={typed.widgets} onType={(text) => onType({ widgets: text })} placeholder="balance, measures" />
+        <Field label={t('Tiles')} value={typed.widgets} onType={(text) => onType({ widgets: text })} placeholder="balance, measures" />
         {/* i18n-ignore: an example of a name */}
-        <Field label={t('Sites it may publish')} value={typed.sites} onType={(text) => onType({ sites: text })} placeholder="simulator" />
-        <SwitchRow label={t('Place on the board what it publishes for the first time')} checked={place} onChange={(on) => onType({ place: on })} />
-        <Field label={t('Last day it may publish (optional)')} type="date" value={ends} onType={(text) => onType({ ends: text })} />
+        <Field label={t('Sites')} value={typed.sites} onType={(text) => onType({ sites: text })} placeholder="simulator" />
+        <SwitchRow label={t('Put new ones on my board right away')} checked={place} onChange={(on) => onType({ place: on })} />
+        <Field label={t('Valid until (optional)')} type="date" value={ends} onType={(text) => onType({ ends: text })} />
         {problem && (
           <p className="form-error" role="alert">
             {problem}

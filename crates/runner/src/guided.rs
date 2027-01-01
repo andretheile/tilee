@@ -404,7 +404,7 @@ mod tests {
         for step in 1..=2 {
             assert_eq!(page.pastes("cn_2", &page.step("cn_2", step).await, "").await, "again: The code could not be decrypted.");
         }
-        assert_eq!(page.pastes("cn_2", &page.step("cn_2", 3).await, "").await, "The code could not be decrypted.");
+        assert_eq!(page.pastes("cn_2", &page.step("cn_2", 3).await, "").await, "The code couldn’t be read.");
         assert_eq!(page.step("cn_2", 4).await["message"], "the last of 3: The code could not be decrypted.");
     }
 

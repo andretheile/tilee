@@ -54,22 +54,21 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
   const part = dialog.getByTestId('telegram-channel');
-  // Before anything is switched on: what passes through Telegram, what is sent, how it stops.
+  // Before anything is switched on: what passes through Telegram, and what is sent.
   await expect(part).toHaveAttribute('data-state', 'unpaired');
   const said = await readHint(part, 'Telegram');
-  expect(said).toContain('passes through Telegram’s servers');
-  expect(said).toContain('Unpair here to switch it off');
-  await part.getByRole('button', { name: 'Pair with Telegram' }).click();
+  expect(said).toContain('pass through Telegram’s servers');
+  await part.getByRole('button', { name: 'Connect Telegram' }).click();
   await expect(part).toHaveAttribute('data-state', 'pairing');
   const code = (await part.getByTestId('pairing-code').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
-  await expect(part.getByRole('link', { name: 'Open the chat in Telegram' })).toHaveAttribute('href', `https://t.me/tilee_test_bot?start=${code.replace(/-/g, '')}`);
+  await expect(part.getByRole('link', { name: 'Open chat in Telegram' })).toHaveAttribute('href', `https://t.me/tilee_test_bot?start=${code.replace(/-/g, '')}`);
 
   const chat = 424_242_001;
   telegram.text(chat, code);
   await expect(part).toHaveAttribute('data-state', 'paired');
   await expect(part.getByTestId('pairing-code')).toHaveCount(0);
-  await expect.poll(() => telegram.to(chat).map((m) => m.text).join('\n')).toContain('paired with @');
+  await expect.poll(() => telegram.to(chat).map((m) => m.text).join('\n')).toContain('connected to @');
 
   telegram.text(chat, 'Ping from my phone');
   await expect.poll(() => telegram.to(chat).map((m) => m.text)).toContain('Pong from your board.');
@@ -84,11 +83,11 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   // Unpairing: the chat is a stranger again.
   await page.goto('/settings/messages');
   const again = page.locator('dialog.settings-dialog').getByTestId('telegram-channel');
-  await again.getByRole('button', { name: 'Unpair' }).click();
-  await again.getByRole('group', { name: 'Unpair Telegram?' }).getByRole('button', { name: 'Unpair' }).click();
+  await again.getByRole('button', { name: 'Disconnect' }).click();
+  await again.getByRole('group', { name: 'Disconnect Telegram?' }).getByRole('button', { name: 'Disconnect' }).click();
   await expect(again).toHaveAttribute('data-state', 'unpaired');
   telegram.text(chat, 'Still there?');
-  await expect.poll(() => telegram.to(chat).at(-1)?.text ?? '').toContain('this bot answers only people who paired it');
+  await expect.poll(() => telegram.to(chat).at(-1)?.text ?? '').toContain('This bot only answers people who connected it');
 });
 
 test('a question about a tile comes to the paired chat with a button per answer, one press answers it, and a switch keeps questions away', async ({ world, server, telegram }) => {
@@ -99,11 +98,11 @@ test('a question about a tile comes to the paired chat with a button per answer,
   expect(await apiCall(mira.page, server, 'PUT', `/api/shares/echo/people/${theo.handle}`, { access: 'view' })).toBe(200);
   await theo.page.goto('/settings/messages');
   const part = theo.page.locator('dialog.settings-dialog').getByTestId('telegram-channel');
-  await part.getByRole('button', { name: 'Pair with Telegram' }).click();
+  await part.getByRole('button', { name: 'Connect Telegram' }).click();
   const chat = 424_242_077;
   telegram.text(chat, (await part.getByTestId('pairing-code').textContent())!.trim());
   await expect(part).toHaveAttribute('data-state', 'paired');
-  expect(await readHint(part, 'Telegram')).toContain('questions from people you share tiles with');
+  expect(await readHint(part, 'Telegram')).toContain('questions about shared tiles');
   const asks = part.getByRole('switch', { name: 'Questions from people I share tiles with' });
   await expect(asks).toBeChecked();
 
@@ -146,7 +145,7 @@ test('a tile’s lines to the phone: the switch in its menu, offered once Telegr
   expect(res.status()).toBe(201);
   const chat = 424_242_002;
   telegram.text(chat, ((await res.json()) as { code: string }).code);
-  await expect.poll(() => telegram.to(chat).map((m) => m.text).join('\n')).toContain('paired with @');
+  await expect.poll(() => telegram.to(chat).map((m) => m.text).join('\n')).toContain('connected to @');
 
   // Paired: the switch is there, off, right after Share; on, it shows a check, also after a reload.
   const entry = () => tileMenuEntry(tile, 'Also send its Today lines to my phone', { role: 'menuitemcheckbox' });

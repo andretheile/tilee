@@ -26,7 +26,7 @@ export function DeletePageAccount({ account, busy: other }: { account: PageAccou
   return (
     <div className="page-account-delete" data-testid="delete-page-account">
       <p className="field-hint">
-        {t('Deleting {name} can’t be undone: its board, its tiles and their data, its page, sites and shares go. Nobody can take the handle {handle} for 12 months.', {
+        {t('Delete {name}? The board, tiles, data, page and sites will be gone for good. Nobody can use the username {handle} for 12 months.', {
           name: account.name,
           handle: `@${account.handle}`,
         })}

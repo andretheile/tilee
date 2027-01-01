@@ -104,7 +104,7 @@ function usePasskey(): { busy: boolean; error: string | null; press: () => void 
 
   const press = () => {
     if (busy) return;
-    if (!passkeysSupported()) return setError(t("This browser can't use passkeys. Sign in with your password."));
+    if (!passkeysSupported()) return setError(t('This browser can’t use passkeys. Sign in with your password.'));
     // The button's own question ends the field's, which is not asked again until this one is over.
     endOffer.current();
     void signIn(async () => show((await challenge()).options));

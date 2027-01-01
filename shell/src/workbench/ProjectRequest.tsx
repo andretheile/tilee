@@ -19,27 +19,27 @@ export const projectName = (of: Project | ProjectRequest): string => projectTitl
 /** What a project is for, and in whose words: those of whoever offers the tile whose take set it up, else the builder's. */
 export const purposeWords = (offered: { by: string | null } | null | undefined, purpose: string): string =>
   !offered
-    ? t('What the builder says it is for: {purpose}', { purpose })
+    ? t('Purpose, says the builder: {purpose}', { purpose })
     : offered.by === null
-      ? t('What it is for, as its tile was offered: {purpose}', { purpose })
+      ? t('Purpose, says the tile: {purpose}', { purpose })
       : t('What {name} says it is for: {purpose}', { name: offered.by, purpose });
 
 /** The key that reads a repository, and the one host it goes to. */
-export const readWith = ({ name, host }: { name: string; host: string }): string => t('Read with your key {name}, which goes to {host} only.', { name, host });
+export const readWith = ({ name, host }: { name: string; host: string }): string => t('Read with your key {name}. It only goes to {host}.', { name, host });
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
 export function LicenceLine({ licence }: { licence: Licence | null | undefined }) {
-  if (!licence || (!licence.line && !licence.spdx)) return <p className="field-hint">{t('Licence: the repository states none.')}</p>;
+  if (!licence || (!licence.line && !licence.spdx)) return <p className="field-hint">{t('No licence given.')}</p>;
   const what = [licence.spdx, licence.line].filter(Boolean).join(', ');
-  return <p className="field-hint">{licence.file ? t('Licence, as the repository states it: {what} ({file})', { what, file: licence.file }) : t('Licence, as the repository states it: {what}', { what })}</p>;
+  return <p className="field-hint">{licence.file ? t('Licence, according to the repository: {what} ({file})', { what, file: licence.file }) : t('Licence, according to the repository: {what}', { what })}</p>;
 }
 
 function History({ r }: { r: RepositoryRequest }) {
-  if (r.fromCommit === r.commit) return <p className="field-hint">{t('The version stays as it is; only the hosts change.')}</p>;
-  if (r.history === 'rewritten') return <p className="form-error">{t('The new version doesn’t continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.')}</p>;
-  if (r.history === 'gone') return <p className="form-error">{t('The current version is no longer in the repository: its history was rewritten or the repository was replaced.')}</p>;
-  if (r.history === 'unknown') return <p className="form-error">{t('More than 1,000 changes lie between them, or the history was rewritten: they weren’t counted.')}</p>;
+  if (r.fromCommit === r.commit) return <p className="field-hint">{t('The version stays the same. Only the hosts change.')}</p>;
+  if (r.history === 'rewritten') return <p className="form-error">{t('The new version doesn’t build on the current one. Someone rewrote the repository’s history or replaced it.')}</p>;
+  if (r.history === 'gone') return <p className="form-error">{t('The repository no longer has the current version. Someone rewrote its history or replaced it.')}</p>;
+  if (r.history === 'unknown') return <p className="form-error">{t('The changes weren’t counted. There are more than 1,000, or the history was rewritten.')}</p>;
   const subjects = r.subjects ?? [];
   return (
     <details className="project-subjects">
@@ -57,11 +57,11 @@ function History({ r }: { r: RepositoryRequest }) {
 }
 
 function PackageChanges({ r }: { r: PackagesRequest }) {
-  if (r.lockSha256 === r.fromLockSha256) return <p className="field-hint">{t('The packages stay as they are; only the hosts change.')}</p>;
+  if (r.lockSha256 === r.fromLockSha256) return <p className="field-hint">{t('The packages stay the same. Only the hosts change.')}</p>;
   const c = r.changes ?? { added: [], removed: [], changed: [] };
   return (
     <details className="project-lock-diff" open>
-      <summary>{t('What changes in what will be installed')}</summary>
+      <summary>{t('Changes to the packages')}</summary>
       <ul className="project-files">
         {c.changed.map((p) => (
           <li key={`c-${p.name}`}>{t('{name} from {from} to {to}', { name: p.name, from: p.from, to: p.to })}</li>
@@ -70,9 +70,9 @@ function PackageChanges({ r }: { r: PackagesRequest }) {
           <li key={`a-${p.name}`}>{t('{name} {version}, new', { name: p.name, version: p.version })}</li>
         ))}
         {c.removed.map((p) => (
-          <li key={`r-${p.name}`}>{t('{name} {version}, no longer', { name: p.name, version: p.version })}</li>
+          <li key={`r-${p.name}`}>{t('{name} {version} is dropped', { name: p.name, version: p.version })}</li>
         ))}
-        {c.changed.length + c.added.length + c.removed.length === 0 && <li>{t('The same packages at the same versions, from other files.')}</li>}
+        {c.changed.length + c.added.length + c.removed.length === 0 && <li>{t('The same packages and versions, but from other files.')}</li>}
       </ul>
     </details>
   );
@@ -100,12 +100,12 @@ function OfRepository({ r }: { r: RepositoryRequest }) {
       )}
       {r.kind === 'update' && <History r={r} />}
       {r.kind === 'add' && r.fetchSecret === null && <LicenceLine licence={r.licence} />}
-      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It is fetched only after you allow it, with your key. What it holds and its licence appear here after that.')}</p>}
+      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It’s only downloaded with your key once you allow it. Then you’ll see its contents and licence here.')}</p>}
       {r.fileCount !== undefined && r.bytes !== undefined && <p className="field-hint">{t('{files} files, {mb} MB', { files: String(r.fileCount), mb: mb(r.bytes) })}</p>}
       {r.locks && r.locks.length > 0 && <p className="field-hint">{t('Its packages come from: {files}', { files: r.locks.join(', ') })}</p>}
       {/* Exact versions without hashes are not exact files. */}
       {r.hashed === false && r.fromCommit !== r.commit && (
-        <p className="field-hint project-caution">{t('Its lock file names exact versions without hashes: a package of the same version could be another file than the one its author used.')}</p>
+        <p className="field-hint project-caution">{t('Its lock file names versions without hashes. A package could be a different file from the one its author used.')}</p>
       )}
       {r.changed && r.changed.length > 0 && (
         <details>
@@ -122,18 +122,18 @@ function OfRepository({ r }: { r: RepositoryRequest }) {
       )}
       {r.lockDiff && (
         <details className="project-lock-diff" open>
-          <summary>{t('What changes in what will be installed ({files})', { files: (r.lockFiles ?? []).join(', ') })}</summary>
+          <summary>{t('Changes to the packages ({files})', { files: (r.lockFiles ?? []).join(', ') })}</summary>
           <pre>{r.lockDiff}</pre>
           {r.lockDiffCut && (
             <p className="field-hint">
-              {t('Cut at 64 KB of {kb} KB. Ask the builder to show you the whole change.', {
+              {t('Shortened: this is 64 of {kb} KB. Ask the builder to show you the whole change.', {
                 kb: String(Math.ceil((r.lockDiffBytes ?? 0) / 1024)),
               })}
             </p>
           )}
         </details>
       )}
-      {r.kind === 'update' && r.fromCommit !== r.commit && !r.lockDiff && <p className="field-hint">{t('What will be installed doesn’t change.')}</p>}
+      {r.kind === 'update' && r.fromCommit !== r.commit && !r.lockDiff && <p className="field-hint">{t('The packages stay the same.')}</p>}
     </>
   );
 }
@@ -146,7 +146,7 @@ function OfPackages({ r }: { r: PackagesRequest }) {
       {r.kind === 'add' ? <FromPyPI count={r.packages.length} /> : <PackageChanges r={r} />}
       <PackagesList packages={r.packages} />
       {r.kind === 'update' && r.lockSha256 !== r.fromLockSha256 && (
-        <p className="field-hint">{t('Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.')}</p>
+        <p className="field-hint">{t('You keep your current packages until you agree. You also keep them if the new ones can’t be installed.')}</p>
       )}
     </>
   );
@@ -170,12 +170,12 @@ export function ProjectRequestCard({ r, busy = false, onAnswer }: { r: ProjectRe
       <div className="project-update-header">
         <strong>{r.kind === 'add' ? t('Add the project {name}', { name }) : t('Change the project {name}', { name })}</strong>
       </div>
-      {r.replaced && waits && <p className="form-error">{t('This request took the place of one that waited before: read it again before you answer.')}</p>}
+      {r.replaced && waits && <p className="form-error">{t('This request replaces an earlier one. Read it again.')}</p>}
       {r.source === 'packages' ? <OfPackages r={r} /> : <OfRepository r={r} />}
       {r.kind === 'add' && <Reach />}
       <Hosts hosts={r.hosts} before={r.kind === 'update' ? r.currentHosts : undefined} />
       {r.source === 'repository' && r.fetchSecret && <p className="field-hint">{readWith(r.fetchSecret)}</p>}
-      {r.source === 'packages' && r.take && <p className="field-hint">{t('You agreed to it when you took “{title}” from the gallery.', { title: r.take.title })}</p>}
+      {r.source === 'packages' && r.take && <p className="field-hint">{t('You agreed when you added “{title}”.', { title: r.take.title })}</p>}
       {r.purpose && <p className="field-hint">{purposeWords(r.source === 'packages' ? r.take : null, r.purpose)}</p>}
       {waits && (
         <div className="project-actions">
@@ -198,14 +198,14 @@ function Became({ r: { status, message } }: { r: ProjectRequest }) {
     case 'pending':
       return null;
     case 'applying':
-      return <p className="field-hint">{t('Being carried out…')}</p>;
+      return <p className="field-hint">{t('Working on it…')}</p>;
     case 'applied':
       return <p className="field-hint">{t('Done.')}</p>;
     case 'declined':
       return <p className="field-hint">{message ?? t('Declined.')}</p>;
     case 'expired':
-      return <p className="field-hint">{t('Nobody answered it within a week.')}</p>;
+      return <p className="field-hint">{t('Nobody answered for a week.')}</p>;
     case 'failed':
-      return <p className="form-error">{message ? t('It failed: {why}', { why: message }) : t('It failed.')}</p>;
+      return <p className="form-error">{message ? t('Failed: {why}', { why: message }) : t('It failed.')}</p>;
   }
 }

@@ -190,7 +190,7 @@ describe("the models a workspace's CLI listed", () => {
     expect((await messages('builder')).at(-1)).toMatchObject({
       role: 'notice',
       notice: 'model',
-      text: 'Google AI does not take the thinking level “low” with the model “gemini-4-neon-high”, whose name ends in another level, so this run used “gemini-4-neon” at “low”.',
+      text: 'Google AI can’t use the thinking level “low” with “gemini-4-neon-high”. This run used “gemini-4-neon” at “low”.',
     });
     // A name that is not the start of the setting's says nothing.
     const second = await send('Again', 'builder');
@@ -214,10 +214,10 @@ describe('chat commands', () => {
     it(`/model and /effort in the ${conversation} conversation change its setting, like the settings do`, async () => {
       expect((await command('/model', conversation)).text).toMatch(new RegExp(`^The ${conversation} uses “opus” \\(the default\\)\\. Choices: opus, sonnet, haiku, fable`));
       expect((await command('/model sonnet', conversation)).text).toBe(`The ${conversation} now uses “sonnet”. A larger model uses more of your allowance.`);
-      expect((await command('/model not a name!', conversation)).text).toMatch(/^“not a name!” is not a model name\. Choices: opus, sonnet, haiku, fable/);
+      expect((await command('/model not a name!', conversation)).text).toMatch(/^“not a name!” isn’t a model name\. Choices: opus, sonnet, haiku, fable/);
       expect((await command('/effort', conversation)).text).toMatch(new RegExp(`^The ${conversation} thinks at Claude's own level \\(the default\\)\\. Levels: low, medium, high, xhigh, max\\.$`));
       expect((await command('/effort HIGH', conversation)).text).toBe(`The ${conversation} now thinks at “high”. A higher level uses more of your allowance.`);
-      expect((await command('/effort ultra', conversation)).text).toBe('“ultra” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
+      expect((await command('/effort ultra', conversation)).text).toBe('“ultra” isn’t a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
       const settings = (await world.api<ModelsResponse>('GET', '/api/agents/models', { as: 'alice' })).body.settings.claude;
       expect(settings[conversation]).toEqual({ model: 'sonnet', effort: 'high' });
       // The other conversation and routines keep theirs.
@@ -238,7 +238,7 @@ describe('chat commands', () => {
       expect((await command('/stop', conversation)).text).toBe('Nothing is running in this conversation.');
       const run = await send('A long job', conversation);
       await triggerOf(run.body.run.id);
-      expect((await command('/stop', conversation)).text).toBe('Stopping the run that is going.');
+      expect((await command('/stop', conversation)).text).toBe('Stopping the run.');
       await runner.waitFor((e) => e.event === 'trigger' && (e.data as Trigger).type === 'run-cancel' && (e.data as Trigger).run === run.body.run.id);
 
       expect(await command('/new', conversation)).toMatchObject({ role: 'notice', notice: 'conversation', text: 'New conversation' });

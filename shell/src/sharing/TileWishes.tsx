@@ -38,16 +38,16 @@ export function useWishesFor({ name, title, board, info }: OwnTile): TileAdditio
 function WaitingWish({ wish, more, onList }: { wish: TileWish; more: number; onList: () => void }) {
   const action = useAction();
   return (
-    <section className="tile-ask" aria-label={t('A wish for this tile')} data-wish={wish.id} data-testid="tile-wish">
+    <section className="tile-ask" aria-label={t('A request for this tile')} data-wish={wish.id} data-testid="tile-wish">
       <p className="tile-ask-who">
-        <Facts of={[t('{name} wishes', { name: wish.with.name }), more > 0 && t('{n} more after this|{n} more after this', { n: more })]} />
+        <Facts of={[t('{name} requests', { name: wish.with.name }), more > 0 && t('{n} more after this|{n} more after this', { n: more })]} />
       </p>
       <p className="tile-ask-text">{wish.text}</p>
       <WishAnswers wish={wish} action={action} />
       <p className="tile-ask-note">
-        {canBuild(session.get()) && <>{t('You see the new version first. The others get it when you say so.')} </>}
+        {canBuild(session.get()) && <>{t('You see the new version first. The others get it when you release it.')} </>}
         <button type="button" className="link-button" aria-haspopup="dialog" onClick={onList}>
-          {t('All wishes…')}
+          {t('All requests…')}
         </button>
       </p>
       <Failed error={action.error} />
@@ -62,7 +62,7 @@ export function WishAnswers({ wish, action: { busy, run } }: { wish: TileWish; a
     <div className="ask-answers" role="group" aria-label={t('Your answer')}>
       <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => (builds ? buildWish(wish) : settleWish(wish.id, 'in')), 'yes')}>
         {busy === 'yes' && <SpinnerIcon size={12} />}
-        {builds ? t('Have it built') : t('It is in the tile')}
+        {builds ? t('Have it built') : t('It’s in the tile')}
       </button>
       {wish.state === 'open' && (
         <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => settleWish(wish.id, 'declined'), 'no')}>
@@ -80,7 +80,7 @@ function WishLine({ wishes, onOpen }: { wishes: readonly TileWish[]; onOpen: () 
   return (
     <button type="button" className="tile-ask-line" aria-haspopup="dialog" onClick={onOpen} data-testid="tile-wish-line">
       <span className="tile-ask-line-text">
-        {wishes.length === 1 && first ? t('{name} wishes: {text}', { name: first.with.name, text: first.text }) : t('{n} open wish|{n} open wishes', { n: wishes.length })}
+        {wishes.length === 1 && first ? t('{name} has a request: {text}', { name: first.with.name, text: first.text }) : t('{n} open request|{n} open requests', { n: wishes.length })}
       </span>
       <ChevronIcon size={12} />
     </button>
@@ -112,27 +112,27 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
     </button>
   );
   const said = () => {
-    if (goesBack) return { what: t('The version before is on its way back.'), buttons: null };
+    if (goesBack) return { what: t('The old version is on its way back.'), buttons: null };
     if (differs) {
       return {
         what: t('Only you have the new version'),
-        note: canGoBack ? t('The others still have the previous one.') : t('The others still have the previous one. It is in the tile’s history.'),
+        note: canGoBack ? t('The others still have the old one.') : t('The others still have the old one. It’s in the tile’s history.'),
         buttons: (
           <>
-            {give(t('Give it to everybody'))}
+            {give(t('Give it to everyone'))}
             {canGoBack && back(t('Take it back'))}
           </>
         ),
       };
     }
-    if (taken.length === 0) return { what: t('Changes to this tile are only for you until you give them to everybody.'), buttons: give(t('Everybody gets changes at once')) };
+    if (taken.length === 0) return { what: t('Only you see changes until you give them to everyone.'), buttons: give(t('Everyone gets changes at once')) };
     return {
-      what: t('Your builder has the wish'),
-      note: t('You see the new version first. The others get it when you say so.'),
+      what: t('Your builder has the request'),
+      note: t('You see the new version first. The others get it when you release it.'),
       buttons: (
         <>
           <button type="button" className="button button-small" onClick={() => toChat.open('builder')}>
-            {t('Look into the chat')}
+            {t('Open the chat')}
           </button>
           {back(t('Let it wait again'))}
         </>
@@ -145,7 +145,7 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
       <p className="tile-ask-text">{what}</p>
       {taken.map((wish) => (
         <p key={wish.id} className="tile-ask-who">
-          {t('{name} wishes: {text}', { name: wish.with.name, text: wish.text })}
+          {t('{name} has a request: {text}', { name: wish.with.name, text: wish.text })}
         </p>
       ))}
       {buttons && <div className="ask-answers">{buttons}</div>}
