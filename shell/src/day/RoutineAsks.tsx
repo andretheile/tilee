@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { LockIcon, SendIcon } from '../parts/icons.tsx';
+import { useWithoutOwnCss } from '../parts/own-css.ts';
 import { t, tx } from '../i18n/index.ts';
 import type { ChannelName, Routine, RoutineWanted } from '../server/index.ts';
 import { EVENT_GAP_MINUTES } from '../shared/index.ts';
@@ -20,6 +21,7 @@ interface AskProps {
 }
 
 function Ask({ label, testId, busy, onAllow, onDecline, children }: AskProps) {
+  useWithoutOwnCss();
   return (
     <div className="routine-ask" role="group" aria-label={label} data-testid={testId}>
       <p className="routine-ask-text">

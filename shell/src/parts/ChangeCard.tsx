@@ -6,6 +6,7 @@ import { useAction } from './action.ts';
 import { errorSentence } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { SpinnerIcon } from './icons.tsx';
+import { useWithoutOwnCss } from './own-css.ts';
 
 export interface ChangeRow {
   key: string;
@@ -31,6 +32,7 @@ interface Props {
 
 export function ChangeCard({ name, head, rows, blocked = null, onChange, onRefuse, sentence = errorSentence, data }: Props) {
   const { busy, error, run } = useAction(sentence);
+  useWithoutOwnCss();
   return (
     <div className="routine-proposal change-card" data-state="waiting" role="group" aria-label={name} {...data}>
       {head && (

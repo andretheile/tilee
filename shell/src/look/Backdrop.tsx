@@ -3,7 +3,7 @@
 // `dim` lays the page colour over it, `blur` blurs it. Nothing of this reaches a widget.
 
 import { useLayoutEffect, useState } from 'react';
-import { DEFAULT_THEME, STYLE_LOOKS, type ThemeBackground, type ThemeTokens } from '../shared/index.ts';
+import { DEFAULT_THEME, pageFill, STYLE_LOOKS, type ThemeBackground, type ThemeTokens } from '../shared/index.ts';
 import { showPageEdge, useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { lite } from '../parts/lite.ts';
 import { GRADIENT_EDGES, GRADIENTS, type Scheme } from './gradients.ts';
@@ -27,14 +27,16 @@ interface BackdropProps {
 
 /** The layer behind the page, never in lite nor in a look that brings its own background. It marks the root while it shows, so text on the page gets plates. */
 export function Backdrop({ background, tokens, pictureUrl, ownLook }: BackdropProps) {
-  const image = lite || STYLE_LOOKS[tokens.style].own?.includes('background') ? null : backdropImage(background, tokens.mode, pictureUrl);
+  // The person's own choice lies over what the look fills the page with.
+  const fill = background.kind === 'none' ? pageFill(tokens) : null;
+  const image = lite || STYLE_LOOKS[tokens.style].own?.includes('background') ? null : (fill?.css ?? backdropImage(background, tokens.mode, pictureUrl));
   const blur = background.kind === 'none' ? 0 : Math.min(24, Math.max(0, background.blur ?? 0));
   const dim = background.kind === 'none' ? 0 : Math.min(0.7, Math.max(0, background.dim ?? 0));
   // What is around the page goes on in the gradient's own colour, under the same dimming; beside a picture it is the page's.
-  const edge = image && background.kind === 'gradient' ? `color-mix(in srgb, var(--board-bg) ${dim * 100}%, ${GRADIENT_EDGES[background.preset][tokens.mode]})` : null;
+  const edge = image && fill ? fill.edge : image && background.kind === 'gradient' ? `color-mix(in srgb, var(--board-bg) ${dim * 100}%, ${GRADIENT_EDGES[background.preset][tokens.mode]})` : null;
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (image) root.dataset.backdrop = ownLook ? 'image' : background.kind;
+    if (image) root.dataset.backdrop = ownLook || fill ? 'image' : background.kind;
     else delete root.dataset.backdrop;
     if (edge) root.style.setProperty('--page-edge', edge);
     showPageEdge();
@@ -42,8 +44,8 @@ export function Backdrop({ background, tokens, pictureUrl, ownLook }: BackdropPr
       delete root.dataset.backdrop;
       root.style.removeProperty('--page-edge');
     };
-  }, [image, background.kind, ownLook, edge]);
-  if (!image || background.kind === 'none') return null;
+  }, [image, background.kind, ownLook, fill !== null, edge]);
+  if (!image) return null;
   const style = {
     background: image,
     filter: blur > 0 ? `blur(${blur}px)` : undefined,
@@ -52,7 +54,7 @@ export function Backdrop({ background, tokens, pictureUrl, ownLook }: BackdropPr
     '--dim': dim,
     '--out': blur > 0 ? `${blur * 2}px` : undefined,
   } as React.CSSProperties;
-  return <div className="board-backdrop" data-kind={background.kind} data-preset={background.kind === 'gradient' ? background.preset : undefined} aria-hidden="true" style={style} />;
+  return <div className="board-backdrop" data-kind={fill ? 'look' : background.kind} data-preset={background.kind === 'gradient' ? background.preset : undefined} aria-hidden="true" style={style} />;
 }
 
 /**

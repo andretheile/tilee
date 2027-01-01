@@ -44,7 +44,10 @@ const NO_SHADOW = '0 0 0 0 transparent';
  */
 export function drawnTheme(theme: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   if (!lite) return resolveTheme(theme, systemPrefersDark);
-  return { ...resolveTheme({ ...theme, tileOpacity: 1 }, systemPrefersDark), shadow: NO_SHADOW, glow: 'none' };
+  const tokens = resolveTheme({ ...theme, tileOpacity: 1 }, systemPrefersDark);
+  // Without what a look fills the page with, nothing shows through its tiles either. Its rings are marks, and stay.
+  const { page: _page, ...parts } = tokens.parts ?? {};
+  return { ...tokens, ...(tokens.parts ? { parts } : {}), tileOpacity: 1, shadow: NO_SHADOW, glow: 'none' };
 }
 
 /** Whether motion made in code (smooth scrolling, the look's reveal) is left out: lite, or the system asks. */

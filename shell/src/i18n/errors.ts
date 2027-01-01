@@ -353,6 +353,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_many_looks: () => t('Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.'),
   look_changed: () => t('You changed this look since you took it, so it was not replaced.'),
   look_taken: () => t('This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.'),
+  look_has_css: () => t('This look has CSS, which is for your own board only, so it cannot be shared.'),
   look_known: () => t('The gallery has a look with exactly these colours, corners and font already.'),
   // A tile's instructions for the assistant.
   no_playbook: () => t('This tile has no instructions for the assistant.'),

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "title": "Desktop 1993",
+  "base": "day",
+  "light": {"bg": "#c0c0c0", "surface": "#ffffff", "fg": "#000000", "muted": "#3c3c3c", "border": "#808080"},
+  "dark": {"bg": "#1b1b1b", "surface": "#000000", "fg": "#ffffff", "muted": "#c8c8c8", "border": "#6a6a6a"},
+  "accent": {"light": "#000080", "dark": "#a9b8ff"},
+  "font": "plain",
+  "radius": 0,
+  "parts": {
+    "page": {"fill": {"pixels": ["01", "10"], "colours": ["bg", {"light": "bg-10", "dark": "bg+8"}], "size": 1}},
+    "tile": {"corners": 0, "edge": [{"width": 1, "colour": "#000000"}, {"width": 3, "colour": {"light": "bg", "dark": "bg+28"}}, {"width": 1, "colour": "#000000"}]},
+    "title": {"fill": "#000080", "text": "#ffffff", "align": "center", "weight": 700, "height": 24, "menu": "left", "signs": "triangles", "line": {"width": 1, "colour": "#000000"}},
+    "titleButtons": {"fill": "#c0c0c0", "text": "#000000", "corners": 0, "edge": [{"width": 1, "lit": "#ffffff", "shade": "#808080"}]},
+    "button": {"fill": "#c0c0c0", "text": "#000000", "corners": 3, "edge": [{"width": 1, "colour": "#000000"}, {"width": 2, "lit": "#ffffff", "shade": "#808080"}]},
+    "main": {"fill": "#c0c0c0", "text": "#000000", "corners": 3, "edge": [{"width": 2, "colour": "#000000"}, {"width": 2, "lit": "#ffffff", "shade": "#808080"}]},
+    "field": {"corners": 0, "edge": [{"width": 1, "colour": "fg"}]},
+    "meter": {"corners": 0, "edge": [{"width": 1, "colour": "fg"}]},
+    "top": {"fill": {"light": "#ffffff", "dark": "#000000"}, "shadow": [{"y": 1, "colour": "#000000"}]},
+    "full": {"edge": true},
+    "gap": 12
+  }
+}
