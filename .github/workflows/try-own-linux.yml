@@ -8,67 +8,19 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: try-own-linux
   cancel-in-progress: true
 
 jobs:
-  images:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
-        with:
-          source: .
-          files: e2e/journeys/images.hcl
-          targets: hub,provisioner,server,workspace
-          load: true
-          provenance: false
-      - run: |
-          for part in hub provisioner server workspace; do docker tag "tilee-$part:journeys" "board-$part:latest"; done
-          docker save board-hub:latest board-provisioner:latest board-server:latest board-workspace:latest | gzip -1 > images.tar.gz
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: images-to-try
-          path: images.tar.gz
-          compression-level: 0
-          retention-days: 1
-
-  program:
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - run: |
-          RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
-          mkdir out
-          cp target/x86_64-pc-windows-msvc/release/tilee-server.exe out/Tilee-Server-Windows.exe
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: program
-          path: out/*
-          retention-days: 1
-
   try:
     name: ${{ matrix.test }}
-    needs: [images, program]
     strategy:
       fail-fast: false
       matrix:
-        test: [clicks alone, Docker Desktop, earlier release]
+        test: [Docker Desktop]
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -86,10 +38,14 @@ jobs:
         with:
           name: program
           path: installer
+          run-id: 53182286029
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: images-to-try
           path: images
+          run-id: 53182286029
+          github-token: ${{ github.token }}
       - run: |
           curl --fail --silent --show-error --location --create-dirs --output earlier/Tilee-Server-Windows.exe "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.17/Tilee-Server-Windows.exe"
           echo "INSTALLER_EARLIER=$(cygpath -w "$PWD/earlier/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
@@ -98,7 +54,22 @@ jobs:
           if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
           powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
           echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
-      - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep "$TEST"
+      - run: |
+          cat > look.sh <<'L'
+          while sleep 8; do
+            if wsl.exe --list --quiet | grep -q Tilee; then
+              date
+              wsl.exe -d Tilee -u root --exec sh -c 'ip -brief addr 2>/dev/null || ip addr | grep inet; ip route; docker ps --all --format "{{.Names}} {{.Status}}"; tail -n 6 /var/log/tilee-docker.log'
+              powershell -Command "Get-NetTCPConnection -State Listen -LocalPort 4400,4401 -ErrorAction SilentlyContinue | ForEach-Object { \$_.LocalAddress + ' ' + \$_.LocalPort + ' ' + (Get-Process -Id \$_.OwningProcess).ProcessName }"
+            fi
+          done
+          L
+          MSYS_NO_PATHCONV=1 WSL_UTF8=1 bash look.sh > look.log 2>&1 &
+          ended=0
+          pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep "$TEST" || ended=$?
+          cat e2e/installer/test-results/*/error-context.md || true
+          cat look.log
+          exit $ended
         env:
           TEST: ${{ matrix.test }}
           INSTALLER_IMAGES: ${{ matrix.test != 'earlier release' && 'images/images.tar.gz' || '' }}

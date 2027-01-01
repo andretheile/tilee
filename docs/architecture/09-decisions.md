@@ -321,6 +321,22 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** the whole copy every night, as an encrypted file has nothing in common with the one before it. A program such as restic sends only what changed, but its copies open only with that program, and a broken part can take several of them with it. At the size of a household's Tilee the whole copy is cheap enough.
 
+## 28. On Windows Tilee Server brings its own Linux
+
+**Question.** On a Windows computer the server ran in Docker Desktop. That only runs while somebody is signed in, opens its window when it likes, has terms of its own, and a person who knows nothing of Docker has to look after it. How does a Tilee run there without it?
+
+**Decided.** Tilee Server makes a small Linux for Tilee alone in WSL 2, the part of Windows that has a place for one: an Alpine as it is published, known by its checksum, with Docker from Alpine's packages. A scheduled task of Windows starts it with the computer, and looks every five minutes whether it is still there. All else is as it was: the same image of the server's program, the same questions, only that Docker is called through `wsl.exe`.
+
+**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd`, and brings itself up to date each time before that.
+
+**Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
+
+**One that is in Docker Desktop moves only when somebody says so.** Two Dockers at once cannot both have the ports, so Tilee stands still while the last of it is copied. Images and volumes go from one Docker into the other, as they are. The old one is deleted later, by a button, once somebody has seen that everything arrived; until then it is what brings a failed move back.
+
+**A Mac keeps Docker Desktop.** It has no such place for a Linux. We would have to bring and care for a virtual machine.
+
+**It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
+
 ## Put off
 
 | What | Why not now | Look again when |

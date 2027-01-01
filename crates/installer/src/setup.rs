@@ -639,8 +639,8 @@ async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
         "Dein Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL). Alles zieht dorthin um: Konten, Boards, Dateien, Einstellungen und die Adresse. Das Linux startet mit diesem Rechner, auch wenn niemand angemeldet ist, und zeigt kein Fenster.",
     );
     said.say(
-        "It takes some minutes, and for a part of them nobody gets in. Your computer asks once whether it is allowed. In Docker Desktop everything stays as it is, until you delete it there.",
-        "Das dauert ein paar Minuten, und einen Teil davon kommt niemand herein. Dein Rechner fragt einmal, ob es erlaubt ist. In Docker Desktop bleibt alles, wie es ist, bis du es dort löschst.",
+        "It takes some minutes, and for a part of them nobody gets in. Your computer asks whether that is allowed. In Docker Desktop everything stays as it is, until you delete it there.",
+        "Das dauert ein paar Minuten, und einen Teil davon kommt niemand herein. Dein Rechner fragt, ob das erlaubt ist. In Docker Desktop bleibt alles, wie es ist, bis du es dort löschst.",
     );
     if said.choose("Move it now?", "Jetzt umziehen?", &[("Move it", "Umziehen"), ("Not now", "Jetzt nicht")]).await != 1 {
         said.say("Nothing was changed.", "Nichts wurde geändert.");
