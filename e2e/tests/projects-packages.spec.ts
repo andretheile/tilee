@@ -58,7 +58,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await expect(card).toContainText('It and 2 other packages come from PyPI as ready-made packages, each checked against its hash before it is installed');
   await expect(card).toContainText('this code can read and change your files and the tables of your tiles');
   await expect(card).toContainText('Sites it can reach, over https only: connect.garmin.com');
-  await expect(card).toContainText('What the builder says it is for: Syncs the watch <b>now</b>');
+  await expect(card).toContainText('Purpose, says the builder: Syncs the watch <b>now</b>');
   await expect(card).not.toContainText('Repository:');
   await card.getByText('All packages it names (3)').click();
   await expect(card).toContainText('urllib3 2.2.0');
@@ -75,11 +75,11 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await ask(runner, { kind: 'update', source: 'packages', name: 'garmin_sync', package: 'garmin-sync', lock: LOCK2, fromLock: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' });
   const update = dialog.locator('.project-update-card').filter({ hasText: 'Change the project garmin-sync' });
   await expect(update).toContainText('Package: garmin-sync 1.1.0');
-  await expect(update).toContainText('What changes in what will be installed');
+  await expect(update).toContainText('Changes to the packages');
   await expect(update).toContainText('garmin-sync from 1.0.0 to 1.1.0');
   await expect(update).toContainText('fitparse 1.2.0, new');
-  await expect(update).toContainText('urllib3 2.2.0, no longer');
-  await expect(update).toContainText('Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.');
+  await expect(update).toContainText('urllib3 2.2.0 is dropped');
+  await expect(update).toContainText('You keep your current packages until you agree. You also keep them if the new ones can’t be installed.');
   await expect(update).not.toContainText('this code can read');
   await update.getByRole('button', { name: 'Decline' }).click();
   await expect(update).toContainText('Declined.');

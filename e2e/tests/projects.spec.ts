@@ -63,11 +63,11 @@ test('an add waits for the yes with what the runner fetched; an update shows the
   await expect(card).toContainText('Add the project coach');
   await expect(card).toContainText(`Repository: ${URL}`);
   await expect(card).toContainText(`Version ${C1} (tag v1.0)`);
-  await expect(card).toContainText('Licence, as the repository states it: MIT License (LICENSE)');
+  await expect(card).toContainText('Licence, according to the repository: MIT License (LICENSE)');
   await expect(card).toContainText('Sites it can reach, over https only: connect.garmin.com');
   // What the code will reach in the workspace, before the yes.
   await expect(card).toContainText('this code can read and change your files and the tables of your tiles');
-  await expect(card).toContainText('Its lock file names exact versions without hashes');
+  await expect(card).toContainText('Its lock file names versions without hashes');
   await shot(page, 'project-add-card', dialog);
   await card.getByRole('button', { name: 'Add it' }).click();
   const trigger = await runner.waitForTrigger('project-apply' as never);

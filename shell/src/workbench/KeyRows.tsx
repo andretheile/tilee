@@ -88,7 +88,7 @@ export function ValueForm({
       ) : (
         stored && (
           <p className="secret-status" role="status">
-            <CheckIcon size={12} /> {place.connector === null ? t('Stored.') : t('Stored at your connector “{name}”.', { name: place.connector })}
+            <CheckIcon size={12} /> {place.connector === null ? t('Stored.') : t('Saved at your connector “{name}”.', { name: place.connector })}
           </p>
         )
       )}
@@ -147,13 +147,13 @@ export function StoredKey({ name, updatedAt, usedBy, place, ready }: Stored & { 
         <div className="secret-replace">
           <ValueForm name={name} place={place} action="Replace" autoFocus onDone={() => setMode('idle')} />
           <button type="button" className="button button-small" onClick={() => setMode('idle')}>
-            {t('Keep the stored one')}
+            {t('Keep the saved one')}
           </button>
         </div>
       )}
       {ready && mode === 'delete' && (
         <AskFirst about={t('Delete {name}?', { name })} yes={deleting && waking ? waitingWord() : t('Delete')} busy={deleting} onYes={() => void run(remove)} onNo={() => setMode('idle')}>
-          {t('Delete {name}? Scripts that use it no longer get it.', { name })}
+          {t('Delete {name}? Scripts that use this key won’t get it any more.', { name })}
         </AskFirst>
       )}
       {error && (
@@ -195,7 +195,7 @@ export function AddKey({ place, taken }: { place: KeyPlace; taken: ReadonlySet<s
       </button>
       {added !== null && (
         <p className="secret-status" role="status">
-          <CheckIcon size={12} /> {place.connector === null ? t('{name} is stored.', { name: added }) : t('{name} is stored at your connector “{connector}”.', { name: added, connector: place.connector })}
+          <CheckIcon size={12} /> {place.connector === null ? t('{name} is saved.', { name: added }) : t('{name} is saved at your connector “{connector}”.', { name: added, connector: place.connector })}
         </p>
       )}
     </div>
@@ -223,7 +223,7 @@ function AddKeyForm({ words, place, taken, typed: { name, value }, onType, onAdd
   const waking = useWaking();
   const sending = busy !== null;
   useUnsaved(!sending && (name !== '' || value !== ''));
-  const wrong = refused === null ? null : (secretNameText(refused) ?? t('{name} is in the list above: set or replace it there.', { name: refused }));
+  const wrong = refused === null ? null : (secretNameText(refused) ?? t('{name} is already in the list above. Change it there.', { name: refused }));
   const submit = () => {
     if (secretNameText(name) !== null || taken.has(name)) {
       clear();
@@ -235,7 +235,7 @@ function AddKeyForm({ words, place, taken, typed: { name, value }, onType, onAdd
   };
   return (
     <section className="settings-section">
-      <WithHint about={words} hint={t('A script only gets the keys its tile names. Ask the builder to name this one there.')}>
+      <WithHint about={words} hint={t('A script only gets keys that its tile names. Ask the builder to name this one there.')}>
         <h3 className="settings-heading">{words}</h3>
       </WithHint>
       <form

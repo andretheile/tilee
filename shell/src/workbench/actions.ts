@@ -28,13 +28,13 @@ export async function switchActionsOff(tile: string): Promise<void> {
 
 /** Why no action works in this workspace, or null. */
 export function actionsBlocked(reason: 'not_protected' | 'needs_update' | null | undefined): string | null {
-  if (reason === 'not_protected') return t('The buttons of tiles need an update of this server first. Ask your administrator.');
-  if (reason === 'needs_update') return t('The buttons of tiles need an update of your AI first.');
+  if (reason === 'not_protected') return t('This server needs an update before buttons in tiles work. Ask your administrator.');
+  if (reason === 'needs_update') return t('Your AI needs an update before buttons in tiles work.');
   return null;
 }
 
 export function actionErrorText(error: unknown): string {
-  if (error instanceof HubError && error.code === 'actions_changed') return t('This tile asks for something else now than what you saw. Look at it again.');
-  if (error instanceof HubError && error.code === 'no_actions') return t('This tile has no such buttons any more.');
+  if (error instanceof HubError && error.code === 'actions_changed') return t('This tile now asks for something else. Look at it again.');
+  if (error instanceof HubError && error.code === 'no_actions') return t('These buttons no longer exist.');
   return errorSentence(error);
 }

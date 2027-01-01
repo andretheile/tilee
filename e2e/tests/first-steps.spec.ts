@@ -880,7 +880,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     // What it needs and where the files are, before anything is made; then the warning, with the password.
     await expect(settings.getByRole('link', { name: 'Download the files (ZIP)' })).toHaveAttribute('href', /^https:\/\/github\.com\/.+\.zip$/);
     await settings.getByRole('button', { name: 'Run it on your own computer' }).click();
-    await expect(settings.getByTestId('workspace-locks')).toContainText('nothing on your board can change until your computer has connected');
+    await expect(settings.getByTestId('workspace-locks')).toContainText('You can only change your board again once your computer is connected');
     await settings.getByLabel('Current password').fill(PASSWORD);
     await settings.getByRole('button', { name: 'Run it on your own computer' }).click();
 
@@ -892,7 +892,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await expect(made.getByLabel('Save command')).toHaveValue('umask 077; cat > workspace-token');
     await expect(made.getByLabel('Start command')).toHaveValue(/^BOARD_HUB_URL=.+ docker compose -f compose\.workspace\.yaml up -d --build$/);
     await expect(made.getByRole('link', { name: 'Every step in detail' })).toHaveAttribute('href', /docker\/README\.md#a-workspace-on-your-own-computer$/);
-    await made.getByRole('button', { name: 'I have kept it' }).click();
+    await made.getByRole('button', { name: 'I’ve saved it' }).click();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The board waits: the card says so before anything else, and offers no tile that could not be added.
@@ -911,7 +911,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     await offer(page).getByRole('button', { name: 'Keep my board here' }).click();
     await settings.getByLabel('Current password').fill(PASSWORD);
     await settings.getByRole('button', { name: 'Disconnect your computer' }).click();
-    await expect(settings.getByText('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')).toBeVisible();
+    await expect(settings.getByText('Your board also works without an AI. If you want one, choose where it runs.')).toBeVisible();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(step(page).getByRole('heading')).toHaveText('Choose your first tiles');
     await step(page).getByRole('button', { name: 'Keep these 3' }).click();
@@ -947,7 +947,7 @@ test("a server without a place left: ready-made tiles work without one, and one'
         await expect(offer(page).getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/gallery');
         await offer(page).getByRole('button', { name: 'Run it on your own computer' }).click();
         await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Your AI', exact: true })).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByRole('dialog')).toContainText('Every place is taken right now.');
+        await expect(page.getByRole('dialog')).toContainText('All places are taken right now.');
       } finally {
         await context.close();
       }

@@ -309,7 +309,7 @@ test('a message and a job started while the workspace wakes say beside themselve
   await expect(month).toHaveText('Waiting for your AI…');
   await expect(month).toHaveAttribute('data-waiting', '');
   await expect(month).toBeDisabled();
-  await expect(list.getByTestId('job-waiting-wake')).toHaveText('Started: it runs as soon as your AI is awake.');
+  await expect(list.getByTestId('job-waiting-wake')).toHaveText('The job starts as soon as your AI is awake.');
   // Both are held by the hub: nothing has reached the workspace yet.
   expect(ada.runner.received.filter((t) => t.type === 'agent-run' || t.type === 'job-start')).toEqual([]);
 
@@ -501,7 +501,7 @@ test('a restore, a secret and a connection started while the workspace wakes say
   await openMenu(page, 'Account: Ada Example', 'Keys and passwords');
   const settings = page.locator('dialog.settings-dialog');
   await expect(settings.getByTestId('secrets-notice')).toHaveText(
-    'Your AI is waking up. The list may be a moment old. What you set or delete now is saved when it is awake.',
+    'Your AI is waking up. Changes apply once it’s awake.',
   );
   await settings.getByRole('button', { name: 'Add key' }).click();
   await settings.getByLabel('Name', { exact: true }).fill('STRAVA_CLIENT_ID');

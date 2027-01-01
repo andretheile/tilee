@@ -50,17 +50,17 @@ export function mailboxErrorText(error: unknown): string {
       case 'workspace_starting':
         return t('Your AI is starting. Try again in a moment.');
       case 'workspace_not_protected':
-        return t('This server needs an update before it can keep a mailbox. Nothing was sent.');
+        return t('This server needs an update before it can store a mailbox. Nothing was sent.');
       case 'no_workspace':
-        return t('Your board has no AI of its own yet, and only your own AI reads a mailbox.');
+        return t('A mailbox needs an AI of your own, and your board doesn’t have one yet.');
       case 'mailbox_not_for_page_account':
-        return t('A mailbox is for your own account only. Switch back to your own account first.');
+        return t('A mailbox belongs to your own account. Switch to it first.');
       case 'no_mailbox':
         return t('No mailbox is connected.');
       case 'invalid_server':
-        return t('The mail server is a host name, such as imap.example.org.');
+        return t('The mail server is a name like imap.example.org.');
       case 'mailbox_too_large':
-        return t('The user name and the password may have at most 4 KB together.');
+        return t('The user name and password are too long. The limit is 4 KB together.');
       default:
         return errorSentence(error);
     }

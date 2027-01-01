@@ -131,7 +131,7 @@ describe('a sentence in each language', () => {
 
   it('says what the hub’s shared checks say, in English the same words', () => {
     setLanguage('en');
-    const form = '2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.';
+    const form = 'Use 2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.';
     const prefix = "The name can’t start with NODE_.";
     const reserved = "PATH isn’t allowed as a name.";
     expect(['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A'].map(secretNameText)).toEqual([form, form, prefix, reserved, null, form]);

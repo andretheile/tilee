@@ -56,7 +56,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
 
   await dialog.getByRole('button', { name: 'New source' }).click();
   await dialog.getByLabel('Name').fill('budget-repo');
-  await dialog.getByLabel('Tiles it may publish').fill('balance');
+  await dialog.getByLabel('Tiles').fill('balance');
   await dialog.getByRole('button', { name: 'Create source' }).click();
   const shown = dialog.getByTestId('source-token');
   const token = await shown.locator('input').inputValue();
@@ -65,7 +65,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   await expect(row).toContainText('Tiles: balance');
   await expect(row.getByTestId('source-last')).toHaveText('Nothing published yet.');
   // Shown once: gone once kept, never in the list, the browser's storage or a reload.
-  await shown.getByRole('button', { name: 'I have kept it' }).click();
+  await shown.getByRole('button', { name: 'I’ve saved it' }).click();
   await expect(dialog.getByTestId('source-token')).toHaveCount(0);
   expect(await page.content()).not.toContain(token.slice(3));
   const stored = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));

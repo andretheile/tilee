@@ -89,8 +89,8 @@ export const errors = {
     'Mehr als 6 Downloads pro Stunde gehen nicht. Versuch es später noch einmal.',
   'Your board is too large for a download (at most 1 GB).': 'Dein Board ist zu groß für einen Download (höchstens 1 GB).',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  '2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.':
-    '2 bis 64 Großbuchstaben, Ziffern und Unterstriche, etwa WEATHER_API_KEY. Am Anfang steht ein Buchstabe.',
+  'Use 2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.':
+    'Nimm 2 bis 64 Großbuchstaben, Ziffern und Unterstriche, etwa WEATHER_API_KEY. Am Anfang steht ein Buchstabe.',
   'The name can’t start with {prefix}.': 'Der Name darf nicht mit {prefix} beginnen.',
   '{name} isn’t allowed as a name.': '{name} ist als Name nicht erlaubt.',
   // --- Errors of the hub, in the page's words (i18n/errors.ts) -------------------------------------

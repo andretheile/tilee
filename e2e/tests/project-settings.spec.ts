@@ -129,14 +129,14 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   await page.goto('/settings/projects');
   const settings = part(page);
   await expect(settings.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await expect(settings.getByTestId('project-settings-state')).toHaveText('This project’s settings show once it is installed.');
+  await expect(settings.getByTestId('project-settings-state')).toHaveText('You’ll see the settings once the project is installed.');
   await expect(settings.getByRole('button', { name: 'Save' })).toHaveCount(0);
 
   await reading(runner, LOCK1, DECLARED1);
   const form = settings.getByTestId('project-settings-form');
   await expect(form).toBeVisible();
   // The package's words, marked as its own; a help sentence in quotes.
-  await expect(form.locator('.project-settings-words')).toHaveText('The names and explanations of these settings are the package’s own words, as coach-tool 1.0.0 gives them.');
+  await expect(form.locator('.project-settings-words')).toHaveText('These names and explanations come from coach-tool 1.0.0.');
   await expect(row(form, 'COACH_NAME').locator('q')).toHaveText('The name the coach uses for itself.');
   // The account's zone and language: a line, no field, and the way to where each is changed.
   await expect(row(form, 'COACH_TZ').getByTestId('project-setting-account')).toContainText('Your account’s: Europe/Berlin');
@@ -146,19 +146,19 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   // The defaults; the required one not set yet.
   await expect(form.getByLabel("Coach's name")).toHaveValue('Ondrix');
   await expect(form.getByLabel('Where you usually train')).toHaveValue('');
-  await expect(row(form, 'COACH_HOME')).toContainText('Not set yet: the project’s programs don’t start until it is.');
+  await expect(row(form, 'COACH_HOME')).toContainText('Not set yet. The project’s programs won’t start before that.');
   await expect(form.getByRole('group', { name: 'Sports' }).getByRole('checkbox', { name: 'Running' })).toBeChecked();
   await expect(form.getByLabel('Sex for training load')).toHaveValue('');
   await expect(form.getByLabel('Sex for training load').locator('option').first()).toHaveText('Not set');
   // The consent switch: a block of its own, off, with the platform's sentence under the package's.
   const consent = form.getByTestId('project-settings-consent');
   await expect(consent.getByRole('switch', { name: 'Cycle and pregnancy data' })).not.toBeChecked();
-  await expect(consent).toContainText('This lets the project fetch and keep health data, a special kind of personal data. Your assistant can read what it keeps, so it reaches your model’s provider.');
+  await expect(consent).toContainText('This lets the project fetch and store health data, which is specially protected. Your assistant can read it, so it also goes to the provider of your AI.');
   // "More settings", folded.
   await expect(form.getByLabel('Feeds per pass')).toBeHidden();
   await form.getByText('More settings').click();
   await expect(form.getByLabel('Feeds per pass')).toHaveValue('10');
-  await expect(form).toContainText('Not saved yet: saving takes the values shown, the defaults too.');
+  await expect(form).toContainText('Not saved yet. “Save” applies all values shown.');
   await shot(settings, 'settings3-card-desktop');
   await shot(consent, 'settings3-consent-desktop');
 
@@ -166,10 +166,10 @@ test('Settings, Projects: before the reading, then every kind of field set and s
   await form.getByLabel("Coach's name").fill('Kai');
   await form.getByLabel('Feeds per pass').fill('51');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.getByRole('alert').filter({ hasText: 'Nothing was saved: a value doesn’t fit its setting.' })).toBeVisible();
+  await expect(form.getByRole('alert').filter({ hasText: 'Not saved. One value doesn’t fit its setting.' })).toBeVisible();
   await expect(row(form, 'COACH_PER_PASS').locator('.project-setting-problem')).toHaveText('At most 50.');
   // The required setting without a value: its sentence too.
-  await expect(row(form, 'COACH_HOME').locator('.project-setting-problem')).toHaveText('Needs a value: the package needs it.');
+  await expect(row(form, 'COACH_HOME').locator('.project-setting-problem')).toHaveText('Enter something here.');
   await expect(row(form, 'COACH_NAME').locator('.project-setting-problem')).toHaveCount(0);
   expect(await valueOf(page, 'COACH_NAME')).toMatchObject({ value: 'Ondrix', from: 'default' });
   expect((await settingsOf(page)).savedAt).toBeNull();
@@ -229,9 +229,9 @@ test('an update that sends a value back: the line under the setting, the notice 
   await project(page, server, runner, LOCK2, 'update');
   await reading(runner, LOCK2, DECLARED2);
   const notice = part(page).getByTestId('project-settings-reset');
-  await expect(notice).toHaveText(/An update put these settings back to their defaults, because coach-tool 1\.1\.0 changed them: Feeds per pass\./);
-  await expect(row(form, 'COACH_PER_PASS').locator('.project-setting-change')).toHaveText('Back to the default: coach-tool 1.1.0 changed this setting.');
-  await expect(row(form, 'COACH_GOAL')).toContainText('Not set yet: the project’s programs don’t start until it is.');
+  await expect(notice).toHaveText(/These settings are back to the default because coach-tool 1\.1\.0 changed them: Feeds per pass\./);
+  await expect(row(form, 'COACH_PER_PASS').locator('.project-setting-change')).toHaveText('Back to the default because coach-tool 1.1.0 changed this setting.');
+  await expect(row(form, 'COACH_GOAL')).toContainText('Not set yet. The project’s programs won’t start before that.');
   await shot(part(page), 'settings3-reset-desktop');
   await notice.getByRole('button', { name: 'Got it' }).click();
   await expect(notice).toHaveCount(0);
@@ -240,7 +240,7 @@ test('an update that sends a value back: the line under the setting, the notice 
   await expect(part(page).getByTestId('project-settings-reset')).toHaveCount(0);
   // The line under the setting stays.
   await part(page).getByText('More settings').click();
-  await expect(row(part(page), 'COACH_PER_PASS').locator('.project-setting-change')).toHaveText('Back to the default: coach-tool 1.1.0 changed this setting.');
+  await expect(row(part(page), 'COACH_PER_PASS').locator('.project-setting-change')).toHaveText('Back to the default because coach-tool 1.1.0 changed this setting.');
 });
 
 test('the tile\'s menu: "Settings of the project" once the package declares some; it opens Projects at the project\'s card', async ({ world, server }) => {
@@ -269,19 +269,19 @@ test('in German: the page\'s words, the package\'s German labels, a refusal in G
   const settings = part(page);
   await expect(settings.getByRole('heading', { name: G('Settings') })).toBeVisible();
   const form = settings.getByTestId('project-settings-form');
-  await expect(form.locator('.project-settings-words')).toHaveText(G('The names and explanations of these settings are the package’s own words, as {package} gives them.', { package: 'coach-tool 1.0.0' }));
+  await expect(form.locator('.project-settings-words')).toHaveText(G('These names and explanations come from {package}.', { package: 'coach-tool 1.0.0' }));
   await expect(form.getByLabel('Name des Coachs')).toHaveValue('Ondrix');
   await expect(row(form, 'COACH_NAME').locator('q')).toHaveText('Der Name, mit dem sich der Coach nennt.');
   // A help in English only: shown in English.
   await expect(row(form, 'COACH_LANGUAGE').locator('q')).toHaveText('The language the coach speaks.');
   await expect(row(form, 'COACH_LANGUAGE').getByTestId('project-setting-account')).toContainText(G('Your account’s: {value}', { value: 'Deutsch' }));
-  await expect(row(form, 'COACH_HOME')).toContainText(G('Not set yet: the project’s programs don’t start until it is.'));
+  await expect(row(form, 'COACH_HOME')).toContainText(G('Not set yet. The project’s programs won’t start before that.'));
   await expect(form.getByLabel('Geschlecht für die Trainingslast').locator('option').first()).toHaveText(G('Not set'));
-  await expect(form.getByTestId('project-settings-consent')).toContainText(G('This lets the project fetch and keep health data, a special kind of personal data. Your assistant can read what it keeps, so it reaches your model’s provider.'));
+  await expect(form.getByTestId('project-settings-consent')).toContainText(G('This lets the project fetch and store health data, which is specially protected. Your assistant can read it, so it also goes to the provider of your AI.'));
   await form.getByText(G('More settings')).click();
   await form.getByLabel('Feeds pro Durchgang').fill('51');
   await form.getByRole('button', { name: G('Save') }).click();
-  await expect(form.getByRole('alert').filter({ hasText: G('Nothing was saved: a value doesn’t fit its setting.') })).toBeVisible();
+  await expect(form.getByRole('alert').filter({ hasText: G('Not saved. One value doesn’t fit its setting.') })).toBeVisible();
   await expect(row(form, 'COACH_PER_PASS').locator('.project-setting-problem')).toHaveText(G('At most {n}.', { n: '50' }));
   await shot(settings, 'settings3-card-german');
 });

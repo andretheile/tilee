@@ -610,7 +610,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await (await tileMenuEntry(tile, 'Connect Linkup')).click();
       const dialog = page.getByRole('dialog', { name: 'Connect Linkup' });
       await expect(dialog.getByTestId('connect-host')).toHaveText('auth.linkup.example', { timeout: 60_000 });
-      await expect(dialog.locator('.connect-origin')).toHaveText(/This link comes from your own tile “Linkup”, not from the board\./);
+      await expect(dialog.locator('.connect-origin')).toHaveText(/This link comes from the tile “Linkup”\./);
       await expect(dialog.locator('.connect-note')).toHaveText('The script says: Allow access, then paste the code it shows.');
       await expect(dialog.getByRole('link', { name: 'Open auth.linkup.example' })).toHaveAttribute('rel', /noopener/);
       // The script runs as `script`, from the widget's folder.

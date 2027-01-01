@@ -143,7 +143,7 @@ impl Request {
         let mut all: Vec<Self> = own.all()?;
         for request in &mut all {
             let ends = match request.card.status {
-                Status::Pending if now - request.card.requested_at.0 > WAITS => (Status::Expired, "Nobody answered it within a week."),
+                Status::Pending if now - request.card.requested_at.0 > WAITS => (Status::Expired, "Nobody answered for a week."),
                 Status::Applying if request.due().is_some_and(|due| now > due.0) => (Status::Failed, "The workspace did not say how it ended."),
                 _ => continue,
             };

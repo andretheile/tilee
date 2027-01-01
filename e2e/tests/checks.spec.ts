@@ -264,7 +264,7 @@ test('a workspace that no longer runs with separate users: the open panels say s
   await expect(agents.getByTestId('separation-off')).toContainText('This server needs an update before this can be checked');
   await expect(agents.getByTestId('separation')).toHaveCount(0);
   await expect(agents.getByRole('button', { name: 'Check' })).toHaveCount(0);
-  await expect(secrets.getByTestId('secrets-notice')).toHaveText(/needs an update before it can keep keys/);
+  await expect(secrets.getByTestId('secrets-notice')).toHaveText(/needs an update/);
   await expect(secrets.locator('.secrets-settings')).toHaveAttribute('data-state', 'not_protected');
 
   // That runner goes away, which changes nothing about it; a later one reports that it is protected.

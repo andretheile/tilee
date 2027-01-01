@@ -120,7 +120,7 @@ test('a tile that needs a workspace says so on a board on the hub, and the Works
   expect((await post('DELETE', '/api/me/workspace/token', { password: PASSWORD })).status()).toBe(200);
   await page.goto('/');
   const tile = page.locator('.tile[data-widget="weather"]');
-  await expect(tile.getByRole('note')).toHaveText('This tile needs an AI of your own to stay current. It shows what it last had.');
+  await expect(tile.getByRole('note')).toHaveText('This tile only stays up to date with an AI of your own. It shows what it last had.');
   await expect(page.locator('.tile[data-widget="todo"] .tile-needs-workspace')).toHaveCount(0);
   await context.close();
 });
@@ -155,7 +155,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   expect((await upload(without, [{ path: 'widgets/todo/index.html', reason: 'the workspace cannot publish it: a test' }])).status()).toBe(200);
   await expect(page.getByTestId('workspace-handover')).toHaveCount(0);
   const left = page.getByTestId('workspace-handover-left');
-  await expect(left).toContainText('it didn’t take these files');
+  await expect(left).toContainText('Your computer didn’t take over these files');
   await expect(left).toContainText('widgets/todo/index.html: the workspace cannot publish it: a test');
   const href = await page.getByTestId('workspace-handover-left-download').getAttribute('href');
   const kept = (await (await context.request.get(`${url}${href}`)).json()) as { files: { path: string; text: string }[] };
@@ -180,7 +180,7 @@ test('on a board on the hub, a gallery card with a script says it needs a worksp
     await weather.getByRole('button', { name: 'Connect your AI first' }).click();
     await expect(page).toHaveURL(/\/settings\/workspace$/);
     const settings = page.getByRole('dialog', { name: 'Your AI' });
-    await expect(settings.getByText('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')).toBeVisible();
+    await expect(settings.getByText('Your board also works without an AI. If you want one, choose where it runs.')).toBeVisible();
   } finally {
     await context.close();
   }

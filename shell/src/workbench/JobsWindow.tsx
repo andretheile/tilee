@@ -82,7 +82,7 @@ function JobsPopover({ ref, at, title, tile, all, onClose, onEscape }: PopoverPr
             busy={busy}
             waiting={waiting}
             blocked={why !== null || all.running !== null}
-            title={why ?? (other ? t('Another job is running; one runs at a time') : undefined)}
+            title={why ?? (other ? t('Another job is running') : undefined)}
             onStart={(input) => void run(() => startJob(job, input).then(onClose), job.job)}
           />
         ))}
@@ -92,7 +92,7 @@ function JobsPopover({ ref, at, title, tile, all, onClose, onEscape }: PopoverPr
       )}
       {waiting && (
         <p className="jobs-popover-note" role="status" data-testid="job-waiting-wake">
-          {t('Started: it runs as soon as your AI is awake.')}
+          {t('The job starts as soon as your AI is awake.')}
         </p>
       )}
       {error && (
@@ -100,7 +100,7 @@ function JobsPopover({ ref, at, title, tile, all, onClose, onEscape }: PopoverPr
           {error}
         </p>
       )}
-      <p className="jobs-popover-foot">{t('Refresh scripts go on while a job runs. What it wrote stays when it stops.')}</p>
+      <p className="jobs-popover-foot">{t('Your tiles keep refreshing while a job runs. If you stop it, what it wrote stays.')}</p>
     </div>
   );
 }

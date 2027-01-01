@@ -83,10 +83,10 @@ export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
 }
 
 function statusText({ mode, online, lastSeen }: WorkspacePairing, now: number): string {
-  if (mode === 'hub') return t('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.');
+  if (mode === 'hub') return t('Your board also works without an AI. If you want one, choose where it runs.');
   const runs = mode === 'byo' ? t('Your AI runs on your own computer.') : t('Your AI runs on this server.');
   if (online) return runs;
-  return `${runs} ${lastSeen ? t('It is offline, last seen {when}.', { when: relativeTime(lastSeen, now) }) : t('It hasn’t connected yet.')}`;
+  return `${runs} ${lastSeen ? t('Offline, last seen {when}.', { when: relativeTime(lastSeen, now) }) : t('Not connected yet.')}`;
 }
 
 function Stands({ pairing: value }: { pairing: WorkspacePairing }) {
@@ -97,14 +97,14 @@ function Stands({ pairing: value }: { pairing: WorkspacePairing }) {
       <p data-testid="workspace-status">{statusText(value, now)}</p>
       {handover && (
         <p className="field-hint" data-testid="workspace-handover">
-          {t('Your board stays as it was until your computer connects for the first time. Until then, changes to it aren’t saved.')}
+          {t('Your board is waiting for your computer. Changes aren’t saved until it connects.')}
         </p>
       )}
       {handover && handoverNotHeld.length > 0 && <HandoverWaits notHeld={handoverNotHeld} triesLeft={handoverTriesLeft} />}
       {handoverLeft && <HandoverLeft left={handoverLeft} />}
       {mode === 'provisioned' && request && (
         <p className="field-hint">
-          {t('Your AI’s place on this server is being set up. If that doesn’t work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(request.endsAt) })}
+          {t('Your AI is getting a place on this server. If that fails by {when}, your board stays as it was. Then you can try again.', { when: fullTime(request.endsAt) })}
         </p>
       )}
     </div>
@@ -126,7 +126,7 @@ function OnThisServer({ slots, busy, asked, onRun }: { slots: number; busy: bool
           </button>
         </div>
       ) : (
-        <p className="field-hint">{t('Every place is taken right now. You can use your own computer.')}</p>
+        <p className="field-hint">{t('All places are taken right now. You can use your own computer.')}</p>
       )}
     </section>
   );

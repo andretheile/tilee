@@ -444,7 +444,7 @@ export function errorText(code: string, message: string): string | null {
 
 /** Why `name` cannot be a secret's name, in the page's words (the hub's secretNameProblem); null when it can. */
 export function secretNameText(name: string): string | null {
-  if (!SECRET_NAME_PATTERN.test(name)) return t('2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.');
+  if (!SECRET_NAME_PATTERN.test(name)) return t('Use 2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter.');
   const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
   if (prefix) return t('The name can’t start with {prefix}.', { prefix });
   if (SECRET_RESERVED_NAMES.includes(name)) return t('{name} isn’t allowed as a name.', { name });

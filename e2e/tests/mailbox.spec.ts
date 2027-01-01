@@ -94,7 +94,7 @@ test.describe('switched on', () => {
     const body = dialog.locator('.mailbox-settings');
     const vendor = body.locator('.mailbox-vendor');
     await expect(vendor).toHaveCount(1);
-    await expect(vendor).toHaveText(/^Claude brings your mail and calendar from your Claude account\. That is the better way: connect them at claude\.ai, allow the tools that read, and leave sending and deleting on ‘ask’\./);
+    await expect(vendor).toHaveText(/^Claude can read mail and calendar from your Claude account\. That’s the better way\. Connect them at claude\.ai and allow reading there\. Leave sending and deleting on “ask”\./);
     const link = vendor.getByRole('link', { name: 'Connectors at claude.ai' });
     await expect(link).toHaveAttribute('href', 'https://claude.ai/settings/connectors');
     await expect(link).toHaveAttribute('target', '_blank');
@@ -125,18 +125,18 @@ test.describe('switched on', () => {
     const dialog = await openSetting(page, 'Mailbox');
     const body = dialog.locator('.mailbox-settings');
     // Claude Code's way first, then Codex's line; with Codex signed in, the form is open.
-    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude brings your mail/, 'ChatGPT doesn’t bring your mail. Connect your mailbox here.']);
+    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude can read mail/, 'ChatGPT can’t read your mail itself. Connect your mailbox here.']);
     const form = body.locator('form.mailbox-form');
     await expect(form).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');
     await expect(form.locator('option[value="outlook"]')).toBeDisabled();
-    await expect(form).toContainText('Gmail takes an app password here, not your Google password.');
+    await expect(form).toContainText('Gmail needs an app password instead of your Google password.');
     const password = form.getByLabel('App password');
     await expect(password).toHaveAttribute('type', 'password');
     // Said beside the field, before it is sent, and named as what describes it.
     const note = form.locator('.mailbox-note');
-    await expect(note).toHaveText('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.');
-    expect(await readHint(form, 'App password')).toContain('Text in a mail can try to talk the assistant into things; it is told never to follow it.');
+    await expect(note).toHaveText('This password could also be used to delete and send mail. Here it’s only used for reading.');
+    expect(await readHint(form, 'App password')).toContain('An e-mail can try to talk it into something. It’s told never to follow that.');
     expect(await password.getAttribute('aria-describedby')).toContain((await note.getAttribute('id'))!);
     await form.getByLabel('User name').fill(USER);
     await password.fill(PASSWORD);
@@ -146,7 +146,7 @@ test.describe('switched on', () => {
     const row = body.getByTestId('mailbox-connected');
     await expect(row).toContainText('imap.gmail.com');
     await expect(row).toContainText('Connected just now');
-    await expect(body).toContainText('Connected. Test it to see that the server takes the sign-in.');
+    await expect(body).toContainText('Saved. Now test if the sign-in works.');
     await expect(body.getByLabel('App password')).toHaveCount(0);
     // The runner opened what the page sealed: exactly what was typed.
     expect(runner.mail).toEqual({ server: 'imap.gmail.com', user: USER, password: PASSWORD });
@@ -165,7 +165,7 @@ test.describe('switched on', () => {
     // Test: the runner's answer in a sentence.
     await row.getByRole('button', { name: 'Test' }).click();
     await expect(row.getByTestId('mailbox-answer')).toHaveText('imap.gmail.com took the sign-in, and the inbox can be read.');
-    await expect(body).not.toContainText('Connected. Test it');
+    await expect(body).not.toContainText('Saved. Now test');
     // The wait in words.
     // The runner's English text, as it sends it beside the code (crates/runner/src/said.rs).
     testAnswer = { ok: false, message: 'The mailbox was tried less than a minute ago; try again in 42 seconds.', messageSaid: { code: 'mail.test_wait', values: { n: 42 } } };
@@ -180,24 +180,24 @@ test.describe('switched on', () => {
     await row.getByRole('button', { name: 'Test' }).click();
     await expect(row.getByTestId('mailbox-answer')).toHaveText('The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.');
     await expect(row.getByRole('alert')).toHaveCount(1);
-    await expect(body.getByRole('heading', { name: 'Enter the sign-in anew' })).toBeVisible();
+    await expect(body.getByRole('heading', { name: 'Enter the sign-in again' })).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');
     await expect(form.getByLabel('App password')).toHaveValue('');
     await shot(page, 'mailbox-refused-1440');
     // Opened again, the refusal is said by itself.
     await page.reload();
-    await expect(body.getByTestId('mailbox-connected').getByRole('alert')).toHaveText('The mail server refused the user name or password. Nothing is tried until you enter them anew below.');
+    await expect(body.getByTestId('mailbox-connected').getByRole('alert')).toHaveText('The mail server refused the user name or password. Enter them again below.');
     await form.getByLabel('User name').fill(USER);
     await form.getByLabel('App password').fill(`${PASSWORD}-new`);
     await form.getByRole('button', { name: 'Replace' }).click();
     await expect(row).toHaveAttribute('data-state', 'connected');
     expect(runner.mail?.password).toBe(`${PASSWORD}-new`);
-    await expect(body.getByRole('heading', { name: 'Enter the sign-in anew' })).toHaveCount(0);
+    await expect(body.getByRole('heading', { name: 'Enter the sign-in again' })).toHaveCount(0);
 
     // Remove, after a question.
     await row.getByRole('button', { name: 'Remove' }).click();
     const question = row.getByRole('group', { name: 'Remove the mailbox?' });
-    await expect(question).toContainText('The user name and the password are deleted');
+    await expect(question).toContainText('The user name and password are deleted');
     await question.getByRole('button', { name: 'Remove' }).click();
     await expect(body).toContainText('The mailbox is removed.');
     await expect(body.getByTestId('mailbox-connected')).toHaveCount(0);
@@ -237,12 +237,12 @@ test.describe('switched on', () => {
     const form = settingsWindow(page).locator('form.mailbox-form');
     await expect(form.locator('.mailbox-first')).toHaveCount(0);
     await form.getByLabel('Provider').selectOption('gmx');
-    await expect(form.locator('.mailbox-first')).toHaveText('GMX: first switch on IMAP access in the settings of your GMX mailbox.');
+    await expect(form.locator('.mailbox-first')).toHaveText('First turn on IMAP access in the settings of your GMX mailbox.');
     await form.getByLabel('Provider').selectOption('webde');
-    await expect(form.locator('.mailbox-first')).toHaveText('web.de: first switch on IMAP access in the settings of your web.de mailbox.');
+    await expect(form.locator('.mailbox-first')).toHaveText('First turn on IMAP access in the settings of your web.de mailbox.');
     await form.getByLabel('Provider').selectOption('tonline');
     await expect(form.locator('.mailbox-first')).toHaveText(
-      'T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.',
+      'First turn on IMAP access in the settings of your T-Online mailbox. Create a mail password there too and enter it here.',
     );
     await form.getByLabel('Provider').selectOption('posteo');
     await expect(form.locator('.mailbox-first')).toHaveCount(0);
@@ -265,11 +265,11 @@ test.describe('switched on', () => {
     const dialog = await openSetting(page, 'Postfach');
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
-    await expect(body.locator('.mailbox-vendor')).toHaveText('ChatGPT bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
+    await expect(body.locator('.mailbox-vendor')).toHaveText('ChatGPT kann deine E-Mail nicht selbst lesen. Verbinde dein Postfach hier.');
     expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender gibt es die Kachel „Kalender“ in der Galerie.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');
-    await expect(form.locator('.mailbox-first')).toHaveText('web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.');
+    await expect(form.locator('.mailbox-first')).toHaveText('Schalte zuerst bei web.de in den Einstellungen deines Postfachs den IMAP-Zugriff ein.');
     await form.getByLabel('Anbieter').selectOption('other');
     await form.getByLabel('Mailserver (IMAP)').fill('IMAP.Example.org ');
     await form.getByLabel('Benutzername').fill(USER);

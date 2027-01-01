@@ -43,7 +43,7 @@ export function ConnectorView({ connector, maxTiles, onToken }: { connector: Con
       </p>
       {!hasToken && (
         <p className="dialog-notice" role="status" data-testid="connector-no-token">
-          {t('Its key ended when your password changed. Create a new key and give it to the connector.')}
+          {t('You changed your password, so this key has expired. Create a new one and give it to the connector.')}
         </p>
       )}
       <h4 className="settings-subheading" id={ids.tiles}>
@@ -51,7 +51,7 @@ export function ConnectorView({ connector, maxTiles, onToken }: { connector: Con
         {littleLeft(tiles.length, maxTiles) && <span className="settings-value">{t('{used} of {max}', { used: tiles.length, max: maxTiles })}</span>}
       </h4>
       {tiles.length === 0 ? (
-        <p className="field-hint">{t('None yet. Ask the builder for a tile that runs at “{name}”, and allow it on your board.', { name })}</p>
+        <p className="field-hint">{t('None yet. Ask the builder for a tile for “{name}” and allow it on your board.', { name })}</p>
       ) : (
         <ul className="secret-rows" aria-labelledby={ids.tiles}>
           {tiles.map((tile) => (
@@ -73,9 +73,9 @@ function stateWords({ state, reason }: Tile): string {
     case 'waits':
       return t('Not allowed yet');
     case 'changed':
-      return t('Changed, not allowed again yet');
+      return t('Changed, needs your OK again');
     case 'no_files':
-      return t('Its files haven’t come yet');
+      return t('Its files aren’t here yet');
     case 'refused':
       return reason ? t('Can’t run there: {reason}', { reason: reasonText(reason) }) : t('Can’t run there');
     case 'no_connector':
@@ -145,8 +145,8 @@ function TokenAndRemoval({ connector: { id }, onToken }: { connector: Connector;
       >
         <p className="field-hint">
           {removing
-            ? t('This ends its key, and none of its tiles may run at home any more. To run them again, create a new connector and allow each of them.')
-            : t('A new key ends the current one. The connector stops at once, until you give it the new one.')}
+            ? t('The key ends, and none of these tiles run at home any more. To run them again, you need a new connector and have to allow each tile.')
+            : t('The connector stops at once, until you give it the new key.')}
         </p>
         {step.field({ autoFocus: true })}
         <div className="secret-form">

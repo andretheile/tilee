@@ -467,7 +467,7 @@ test('a widget of a workspace without a database says so with a clear code, and 
   await expect(weekly(page).locator('#state')).toHaveText(/^Error no_database: this workspace has no database for widgets yet/);
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.locator('.database-reason')).toHaveText('There is no database for tiles yet: this server needs an update first. Ask your administrator.');
+  await expect(dialog.locator('.database-reason')).toHaveText('This server needs an update before tiles can have a database. Ask your administrator.');
 });
 
 test('the settings show the tables with their columns and sizes, and the allowance; over it, a calm warning', async ({ world }) => {
@@ -655,14 +655,14 @@ test('the builder asks to start a job; the request waits under its answer for "S
   await input.fill('Import all my runs from Garmin');
   await input.press('Enter');
   const card = panel.getByRole('group', { name: 'The builder asks to start “Import everything since 2020”' });
-  await expect(card).toContainText('It may run up to 6 h; refresh scripts go on meanwhile. Nothing runs until you start it.');
+  await expect(card).toContainText('It can take up to 6 h. Your tiles keep refreshing meanwhile.');
   // Asking started nothing.
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toEqual([]);
   await inBoth(page, 'job-request', panel);
   await card.getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');
   expect(started).toMatchObject({ widget: 'weekly', job: 'backfill' });
-  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('You started Import everything since 2020.');
+  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('Import everything since 2020 is running.');
   await runner.jobEvent(started.id, { done: true, ok: true, message: 'Imported 812 runs.' });
 
   // Another one: "Not now" starts nothing.

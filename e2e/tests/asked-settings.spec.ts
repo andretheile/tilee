@@ -141,7 +141,7 @@ test('a key is typed into a field of the page and is nowhere in the chat', async
   await shot(panel, 'key-desktop-light');
   await field.fill(VALUE);
   await card.getByRole('button', { name: 'Set' }).click();
-  await expect(card).toHaveText('WEATHER_API_KEY is stored.');
+  await expect(card).toHaveText('WEATHER_API_KEY is saved.');
   expect(runner.secrets.get('WEATHER_API_KEY')?.value).toBe(VALUE);
 
   // Asked for again, it is replaced, in the newest answer alone.

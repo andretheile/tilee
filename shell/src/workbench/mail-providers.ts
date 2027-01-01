@@ -21,21 +21,21 @@ export const PROVIDERS: readonly Provider[] = [
     // i18n-ignore
     label: 'Gmail',
     server: 'imap.gmail.com',
-    appPassword: () => ({ text: t('Gmail takes an app password here, not your Google password. Make one in your Google account (it needs 2-Step Verification):'), link: 'https://myaccount.google.com/apppasswords' }),
+    appPassword: () => ({ text: t('Gmail needs an app password instead of your Google password. You create it in your Google account. 2-Step Verification has to be on.'), link: 'https://myaccount.google.com/apppasswords' }),
   },
-  { id: 'gmx', label: 'GMX', server: 'imap.gmx.net', first: () => t('GMX: first switch on IMAP access in the settings of your GMX mailbox.') },
-  { id: 'webde', label: 'web.de', server: 'imap.web.de', first: () => t('web.de: first switch on IMAP access in the settings of your web.de mailbox.') },
+  { id: 'gmx', label: 'GMX', server: 'imap.gmx.net', first: () => t('First turn on IMAP access in the settings of your GMX mailbox.') },
+  { id: 'webde', label: 'web.de', server: 'imap.web.de', first: () => t('First turn on IMAP access in the settings of your web.de mailbox.') },
   {
     id: 'tonline',
     label: 'T-Online',
     server: 'secureimap.t-online.de',
-    first: () => t('T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.'),
+    first: () => t('First turn on IMAP access in the settings of your T-Online mailbox. Create a mail password there too and enter it here.'),
   },
   {
     id: 'icloud',
     label: 'iCloud',
     server: 'imap.mail.me.com',
-    appPassword: () => ({ text: t('iCloud takes an app-specific password here, not your Apple Account password. Make one at your Apple Account, under Sign-In and Security:'), link: 'https://account.apple.com' }),
+    appPassword: () => ({ text: t('iCloud needs an app-specific password instead of your Apple password. You create it in your Apple Account, under “Sign-In and Security”.'), link: 'https://account.apple.com' }),
   },
   // i18n-ignore
   { id: 'posteo', label: 'Posteo', server: 'posteo.de' },
