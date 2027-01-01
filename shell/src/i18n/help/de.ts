@@ -84,6 +84,8 @@ export const helpDe: HelpWriter = (f) => {
           h('set-up', 'Frische Daten und Einrichtung'),
           'Manche Kacheln holen sich selbst frische Daten, mit einem kleinen eigenen Programm, und zeigen, wann sie zuletzt aktualisiert wurden.',
           `Eine Kachel, die zuerst etwas von dir braucht, etwa eine Anmeldung bei einem Dienst oder einen ersten Import, zeigt an ihrer Stelle ihre ${b(t('Set-up'))}: ihre Schritte der Reihe nach, was erledigt ist, und einen Knopf für den nächsten. Nichts startet, bevor du ihn drückst. Wenn alle Schritte erledigt sind, zeigt sich die Kachel; ${b(t('Show the tile'))} zeigt sie schon vorher, und ${b(t('Set-up'))} in ihrem Menü ${b(t('More'))} bringt die Schritte zurück.`,
+          h('services', 'Knöpfe, die anderswo etwas tun'),
+          `Manche Kacheln haben Knöpfe, die außerhalb von ${name ?? 'deinem Server'} etwas tun, etwa die Musik in der Küche leiser stellen. Sie tun nichts, bevor du es erlaubst, einmal für jede Kachel: ${b(t('Look and allow'))} unter dem Titel der Kachel zeigt, was ihre Knöpfe dürfen, welche Adressen sie erreichen und welche deiner Schlüssel mitgehen, und ${b(t('Allow'))} ist dein Ja. Kommt eine Aktion, eine Adresse oder ein Schlüssel dazu, wirst du wieder gefragt. Nur du kannst sie drücken: Wer die Kachel von dir geteilt bekommt, sieht weder die Knöpfe noch ihre Antworten. ${b(t('What its buttons may do…'))} in ihrem Menü ${b(t('More'))} zeigt alles noch einmal, und ${b(t('Switch the buttons off'))} dort schaltet sie aus.`,
           h('shared', 'Kacheln, die andere mit dir teilen'),
           `Eine Kachel, die jemand anderes mit dir teilt, zeigt seinen Namen in ihrer Titelleiste. Drück sie einmal, bevor du sie benutzt (${b(t('Press to use'))}).`,
         ),
