@@ -377,7 +377,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `GIVEN_FILES_MB_PER_DAY` | How many MB of such files one account may give in a day | `1024` |
 | `PUBLISH_ARRIVING_MB` | How many MB of publishes from other repositories ([`docs/publishing.md`](../docs/publishing.md)) may be on their way into the hub at once, from all accounts together; one account's at most a quarter | `64` |
 | `PUBLISH_MB_PER_DAY` | How many MB of published tiles and sites one account takes in a day | `100` |
-| `MODEL_NAME`, `MODEL_URL`, `MODEL_CONTEXT`, `MODEL_AT_ONCE` | An open model that this server has for the AI in its workspaces: its name, where the program is that has it, how much it reads at once and how many answers it gives at once ([The server's own AI](#the-servers-own-ai)) | no such model |
+| `MODEL_NAME`, `MODEL_URL`, `MODEL_CONTEXT`, `MODEL_AT_ONCE`, `MODEL_BESIDE` | An open model that this server has for the AI in its workspaces: its name, where the program is that has it, how much it reads at once, how many answers it gives at once and how many short ones beside them ([The server's own AI](#the-servers-own-ai)) | no such model |
 | `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none, and then no idea of any gallery is shown, the build's copy's included | `product` |
 | `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
 | `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)); only for a server that cannot reach them. A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
@@ -847,6 +847,7 @@ These two files have not been tried on such a card yet. The measurements above w
 | `MODEL_NAME` | The name of the model on the page, which the hub also gives to the program at `MODEL_URL`: letters, digits and `. _ : -`, with at most two `/`. In the chat with it, a model with `muse` or `gpt-oss` in its name is asked to think little or much, as it cannot be asked not to; every other one is told whether to think | needed with a model |
 | `MODEL_CONTEXT` | How many tokens the model reads at once, a conversation with all that was read and done in it. At least 32768; more takes more of the card's memory | `65536` |
 | `MODEL_AT_ONCE` | How many answers it gives at once; the others wait. Two at once take the memory of two conversations and are each slower | `1` |
+| `MODEL_BESIDE` | How many short chat questions it answers beside those, so that nobody waits for a long answer to end. The program needs a place for each. `compose.model.yaml` sets it to 1 and gives the program that place; write it into `.env` only for a model on another machine | `0` |
 | `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: a computer may be connected on the page |
 
 These are read only with `compose.model.yaml`:
@@ -864,7 +865,13 @@ These are read only with `compose.model.yaml`:
 
 **What a model is called.** People read a model's own name, such as "Qwen4 35B". In Settings, Admin, Server AI, an administrator can give each one another name, such as "Family AI", and everybody reads that instead, wherever they choose the model or hear of it. They choose it by that name with `/model` in the chat, too. Administrators still see which model it is, and everybody where it runs, or for a paid one the company that makes it. The name stays when the computer behind it gets another model.
 
-**How it is shared.** One account gets one answer of a model at a time, and has at most 6 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns, and at a computer that was connected on the page one after the other. A paid model answers everybody at once.
+**How it is shared.** A model gives one answer after the other, or as many at once as `MODEL_AT_ONCE` says. When more is asked, this is the order:
+
+- **A short question in the plain chat does not wait for a long answer.** It is answered beside it, both a little slower for that while. Short is a conversation that takes up to a sixth of what the model reads at once: with 65536 tokens about 32,000 letters, some 15 pages.
+- **What a person waits for comes before what goes on by itself.** The plain chat and the assistant go before the next step of the builder or a routine. A step that has waited for two minutes goes before whatever came after it, so that a tile is done even on a busy evening.
+- **One account gets one answer of a model at a time**, and one to a short question beside it. It has at most 6 requests here at once. So whoever asks for much waits for themselves, and not everybody for them.
+
+Whoever waits reads how many people are before them, in both chats, and never who. A computer that was connected on the page does all of this by itself, if it runs the model with `tilee-ai` or with vLLM; in Ollama, LM Studio and a llama.cpp of one's own, where nobody can say how many places there are, one answer follows the other. A paid model answers everybody at once.
 
 #### The model on another machine that the server reaches
 

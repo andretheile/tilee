@@ -62,6 +62,10 @@ const LOADS: Duration = Duration::from_secs(10 * 60);
 /// No answer takes longer, as no run of an agent does.
 const ANSWERS: Duration = Duration::from_secs(20 * 60);
 
+/// How many short questions it answers at the same time as a long one. They share the room that one conversation has, so this
+/// takes hardly more of the card's memory; what does not fit beside the long one waits until it is done.
+pub const BESIDE: u8 = 1;
+
 /// Where a model can be: a graphics card, or the part of a Mac's memory that its own may use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -192,7 +196,10 @@ impl Engine {
         let key = URL_SAFE_NO_PAD.encode(bytes);
         let log = std::fs::File::create(start.log)?;
         let mut command = self.command();
-        command.arg("--model").arg(start.file).args(["--host", "127.0.0.1", "--parallel", "1", "--no-webui", "--no-slots"]);
+        command.arg("--model").arg(start.file).args(["--host", "127.0.0.1", "--no-webui", "--no-slots"]);
+        // While it reads a question, an answer beside it stands still for as long as one piece of that takes: seconds with the
+        // 2048 tokens that it takes by itself.
+        command.args(["--parallel", &(1 + BESIDE).to_string(), "--kv-unified", "--batch-size", "512"]);
         command.args(["--port", &port.to_string(), "--ctx-size", &start.context.to_string(), "--sleep-idle-seconds", &IDLE.as_secs().to_string()]);
         match start.card {
             Some(card) => {

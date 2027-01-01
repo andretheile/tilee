@@ -130,6 +130,7 @@ function heardProgress({ conversation, run: id, event }: Extract<ChatEvent, { ev
   const { run } = view;
   if (run?.id !== id) return;
   if (event.type === 'text') return show(conversation, { ...view, run: { ...run, text: run.text + event.text } });
+  if (event.type === 'waits') return show(conversation, { ...view, run: { ...run, before: event.before ?? undefined } });
   if (event.label === run.activity.at(-1)) return;
   // Each line keeps its code, so that it reads in the page's language.
   const said = run.activitySaid ?? run.activity.map(() => null);
