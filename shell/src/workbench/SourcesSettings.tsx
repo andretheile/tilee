@@ -4,7 +4,8 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
-import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { AskFirst } from '../parts/AskFirst.tsx';
+import { CheckIcon, CopyIcon, TrashIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
@@ -100,13 +101,11 @@ function SourceRow({ source }: { source: PublishSource }) {
     <li className="secret-row source-row" data-name={source.name} data-state={source.ended ? 'ended' : 'active'}>
       <div className="secret-head">
         <code className="secret-name">{source.name}</code>
-        {!confirm && (
-          <span className="secret-actions">
-            <button type="button" className="button button-small button-danger" aria-label={t('End {name}', { name: source.name })} onClick={() => setConfirm(true)}>
-              <TrashIcon size={12} /> {t('End')}
-            </button>
-          </span>
-        )}
+        <span className="secret-actions">
+          <button type="button" className="button button-small button-danger" aria-label={t('End {name}', { name: source.name })} aria-expanded={confirm} onClick={() => setConfirm(true)}>
+            <TrashIcon size={12} /> {t('End')}
+          </button>
+        </span>
       </div>
       {source.widgets.length > 0 && <p className="secret-meta">{t('Tiles: {names}', { names: source.widgets.join(', ') })}</p>}
       {source.sites.length > 0 && <p className="secret-meta">{t('Sites: {names}', { names: source.sites.join(', ') })}</p>}
@@ -119,15 +118,9 @@ function SourceRow({ source }: { source: PublishSource }) {
         {source.last ? `${lastText(source.last, now)} ${(OUTCOMES[source.last.outcome] ?? OUTCOMES.failed!)()}` : t('Nothing published yet.')}
       </p>
       {confirm && (
-        <div className="secret-confirm" role="group" aria-label={t('End {name}?', { name: source.name })}>
-          <span>{t('End {name}? Its key stops working at once. What it published stays.', { name: source.name })}</span>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => endSource(source.id))}>
-            {busy !== null && <SpinnerIcon size={12} />} {t('End it')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirm(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
+        <AskFirst about={t('End {name}?', { name: source.name })} yes={t('End it')} busy={busy !== null} onYes={() => void run(() => endSource(source.id))} onNo={() => setConfirm(false)}>
+          {t('End {name}? Its key stops working at once. What it published stays.', { name: source.name })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { navigate, relativeTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -66,34 +67,27 @@ export function Offered({ card, withdraw, onWithdrawn, children }: OfferedProps)
   };
   return (
     <>
-      {asking ? (
-        <div className="secret-confirm" role="group" aria-label={t('Withdraw it?')}>
-          <p>{t('Withdraw it from this server’s gallery? Copies others took stay with them.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void yes()}>
-            {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
-      ) : (
-        <p className="copy-links">
-          <button
-            type="button"
-            className="link-button"
-            onClick={(event) => {
-              event.currentTarget.closest('dialog')?.close();
-              navigate('/gallery');
-              showWhenThere(card);
-            }}
-          >
-            {t('Show its card')}
-          </button>
-          {children}
-          <button type="button" className="link-button" onClick={() => setAsking(true)}>
-            {t('Withdraw')}
-          </button>
-        </p>
+      <p className="copy-links">
+        <button
+          type="button"
+          className="link-button"
+          onClick={(event) => {
+            event.currentTarget.closest('dialog')?.close();
+            navigate('/gallery');
+            showWhenThere(card);
+          }}
+        >
+          {t('Show its card')}
+        </button>
+        {children}
+        <button type="button" className="link-button" aria-expanded={asking} onClick={() => setAsking(true)}>
+          {t('Withdraw')}
+        </button>
+      </p>
+      {asking && (
+        <AskFirst about={t('Withdraw it?')} yes={t('Withdraw')} busy={busy !== null} onYes={() => void yes()} onNo={() => setAsking(false)}>
+          {t('Withdraw it from this server’s gallery? Copies others took stay with them.')}
+        </AskFirst>
       )}
       <Failed>{error}</Failed>
     </>

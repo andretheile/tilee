@@ -43,7 +43,7 @@ It starts anew for each action and gets one line of JSON on stdin, `{ "action": 
 
 - It has 10 seconds, the start included. Give each call a time limit under that (`AbortSignal.timeout(4000)`), so that you say what was slow.
 - Actions of one tile run one after the other, in the order of the presses, at most 60 a minute. What cannot run now is refused, never done later.
-- Exit non-zero with a short line on stderr for a fault: `bin/board check` shows it to you ("Action “volume” failed: ..."), the page only learns that it failed. For what the user can mend, exit 0 with an answer the page understands: `{ "signIn": true }`, `{ "asleep": true }`.
+- Exit non-zero with a short line on stderr for a fault: `bin/board check` shows it to you ("Action “volume” failed: ..."), and the page gets the same line as the `message` of `action_failed`, with the values of its secrets taken out. For what the user can mend, exit 0 with an answer the page understands: `{ "signIn": true }`, `{ "asleep": true }`.
 - It has no database, no `/files`, no `bin/board data`, and nothing it writes stays. What must last, a refresh script or `board.update` stores.
 - Check every value before it goes into a call, and put it into a body or through `encodeURIComponent`, never into an address, a header or a command as it is.
 - Answer with the few fields the page shows, at most 20 to 50 entries of a list. Never print a secret or an answer of the service in an error.

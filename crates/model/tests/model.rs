@@ -42,7 +42,7 @@ fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) ->
 }
 
 impl Hub {
-    /// A hub with the accounts anna, ben and carl. The key of a run is made of its account's name.
+    /// A hub with the accounts anna, ben and carl. The key of a run is made of its account's name, and of its own behind a dot.
     async fn new(service: &Web, more: &[(&str, &str)]) -> Self {
         let (data, log) = (tempfile::tempdir().unwrap(), Arc::default());
         let at = format!("http://{}", service.address);
@@ -57,7 +57,10 @@ impl Hub {
         let routes = models.routes(|key| async move {
             match key.trim_start_matches("bm_") {
                 "over" => Err(Refusal::unknown("invalid_key", "its run has ended")),
-                account => Ok((Caller::new(account, By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true)), None)),
+                key => {
+                    let (account, run) = key.split_once('.').unwrap_or((key, "r"));
+                    Ok((Caller::new(account, By::Run(Run { id: run.into(), kind: RunKind::Assistant }), |_| Ok(true)), None))
+                }
             }
         });
         Self { router: routes.serve(&kit), kit, models, log, data }
@@ -167,15 +170,15 @@ async fn a_run_that_waits_is_said_to_until_its_turn_comes() {
     let hub = Hub::new(&service, &[]).await;
     let told = Arc::<Mutex<Vec<_>>>::default();
     let keeps = Arc::clone(&told);
-    hub.kit.on(move |RunWaits { account, before, .. }: &RunWaits| keeps.lock().unwrap().push((account.to_string(), *before)));
+    hub.kit.on(move |RunWaits { account, run, before }: &RunWaits| keeps.lock().unwrap().push((format!("{account}.{run}"), *before)));
     let asks = async |key: &str, after: u32| {
         sleep(MOMENT * after).await;
         assert_eq!(hub.asks(key).await.0, 200);
     };
-    tokio::join!(asks("bm_anna", 0), asks("bm_ben", 1), asks("bm_ben", 2));
+    tokio::join!(asks("bm_anna.1", 0), asks("bm_ben.1", 1), asks("bm_ben.2", 2));
+    let of = |run: &str| told.lock().unwrap().iter().filter(|(told, _)| told == run).map(|(_, before)| *before).collect::<Vec<_>>();
     // The first went at once. Ben waits for her, and then for himself.
-    let of = |before: &[Option<usize>]| before.iter().map(|before| ("ben".to_owned(), *before)).collect::<Vec<_>>();
-    assert_eq!(*told.lock().unwrap(), of(&[Some(1), Some(1), None, Some(0), None]));
+    assert_eq!([of("anna.1"), of("ben.1"), of("ben.2")], [vec![], vec![Some(1), None], vec![Some(1), Some(0), None]]);
 }
 
 #[tokio::test]

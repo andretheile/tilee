@@ -27,7 +27,9 @@ use rustix::thread::CapabilitySet;
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
 
+pub use network::{PROXY_FOR_ACTIONS, PROXY_FOR_PROJECTS};
 pub(crate) use services::Keep;
+pub use services::{ACTIONS, COMMANDS, PROJECTS};
 
 use crate::database::Supervise;
 use crate::folder::{Folder, Kind, mounted};

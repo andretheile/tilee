@@ -345,8 +345,9 @@ async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
             }
             match (name, agent) {
                 (Name::Model(kind), Some(agent)) => {
-                    shown["default"] = json!(kind.default_of(agent).model);
-                    shown["choices"] = json!(Listed::of(own, agent)?.all_called());
+                    let models = Listed::of(own, agent)?;
+                    shown["default"] = json!(models.without_choice(agent, kind).as_deref().map(|model| models.called(model)));
+                    shown["choices"] = json!(models.all_called());
                 }
                 (Name::Thinking(_), Some(agent)) => shown["choices"] = json!(efforts(agent)),
                 (Name::Language, _) => shown["choices"] = json!(Language::ALL),

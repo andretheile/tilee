@@ -75,6 +75,10 @@ checked_text! {
     Effort, check_effort, Not
 }
 
+/// The fewest tokens of a conversation with a model that an agent can work with: it is told some 15,000 before anything is asked
+/// of it, and needs as many again to work in.
+pub const CONTEXT_LEAST: u32 = 32_768;
+
 /// The model of the server, for one run of [`Agent::Server`].
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ServedModel {

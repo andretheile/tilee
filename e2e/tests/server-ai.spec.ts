@@ -265,7 +265,7 @@ test('an administrator connects a computer at home that has the AI, and sees how
         await expect(row).toContainText('It is switched off, asleep or not connected.');
 
         await row.getByRole('button', { name: 'Disconnect' }).click();
-        await row.getByRole('alertdialog', { name: 'Disconnect' }).getByRole('button', { name: 'Disconnect' }).click();
+        await row.getByRole('group', { name: 'Disconnect' }).getByRole('button', { name: 'Disconnect' }).click();
         await expect(row).toHaveCount(0);
         await expect(page.getByText('This server has no AI of its own yet.')).toBeVisible();
         expect((await home.line()).status).toBe(401);
@@ -349,7 +349,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await expect(member.locator('[data-kind="builder"]')).toContainText('Saved.');
 
         await row.getByRole('button', { name: 'Remove this model' }).click();
-        await row.getByRole('alertdialog').getByRole('button', { name: 'Remove this model' }).click();
+        await row.getByRole('group', { name: 'Remove this model' }).getByRole('button', { name: 'Remove this model' }).click();
         await expect(row).toHaveCount(0);
         await expect(builder.locator('option:checked')).toHaveText('A model that is no longer there');
       },
