@@ -204,7 +204,7 @@ describe('a new password by mail', () => {
     expect(await reset(browser)).toEqual([200, undefined]);
     expect([...browser.cookies.keys()]).toEqual(['board_session']);
     const told = (await world.mailsTo('anna@example.org')).at(-1)!;
-    expect([told.subject, told.text]).toEqual(['Dein Passwort für Example wurde geändert', expect.stringContaining('Das Passwort des Boards @anna bei Example wurde gerade geändert')]);
+    expect([told.subject, told.text]).toEqual(['Dein Passwort für Example wurde geändert', expect.stringContaining('Das Passwort des Kontos @anna bei Example wurde gerade geändert')]);
     expect(told.text).not.toMatch(/https?:/);
   });
 
