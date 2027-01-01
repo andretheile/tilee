@@ -1,5 +1,5 @@
-// Taking one's tiles along in the browser: the first part of the settings'
-// Account tab, above the deletion of the account, which points to it; its button, the state while the
+// Taking one's tiles along in the browser: a part of the settings'
+// "Your account", above the deletion of the account, which points to it; its button, the state while the
 // file is made, the download itself opened and compared file by file
 // (the fake runner gives the workspace's files, a script with its mode, a secret's file left out),
 // a workspace that is not connected, and one that cannot give its files, where the page offers
@@ -27,7 +27,7 @@ async function shot(page: Page, name: string, target?: Locator | Page) {
   await (target ?? page).screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
 }
 
-/** The whole Account tab in one picture: for the picture only, the dialog as tall as what it holds. */
+/** The whole entry in one picture: for the picture only, the dialog as tall as what it holds. */
 async function shotWhole(page: Page, name: string) {
   if (!SHOTS) return;
   const size = page.viewportSize()!;
@@ -74,16 +74,16 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   await runner.connect();
   expect((await page.request.put('/api/data/weather', { headers: { origin: server.url, 'content-type': 'application/json' }, data: JSON.stringify({ temp: 21 }) })).status()).toBe(200);
 
-  // `/settings/account` opens the entry whose first part is the download; the deletion is below it.
+  // `/settings/account` opens the account; the deletion is below the download.
   await page.goto('/settings/account');
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download and delete' })).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Your account' })).toHaveAttribute('aria-current', 'page');
   await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('heading', { name: 'Download your tiles' })).toBeVisible();
   expect(await readHint(dialog, 'Download your tiles')).toBe('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.');
   const part = dialog.getByTestId('export-settings');
   const deletion = dialog.getByTestId('delete-account');
-  await expect(deletion.getByRole('heading', { name: 'Delete your account' })).toBeAttached();
+  await expect(dialog.getByRole('heading', { name: 'Delete your account' })).toBeAttached();
   expect((await part.boundingBox())!.y).toBeLessThan((await deletion.boundingBox())!.y);
   // Before an account is deleted, "What goes" points to it: the link moves to the part above and its button.
   await deletion.getByRole('button', { name: 'Delete account' }).click();
@@ -91,7 +91,7 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   await expect(first).toHaveText('You can download your tiles first.');
   await first.getByRole('link', { name: 'download your tiles' }).click();
   await expect(dialog.getByRole('button', { name: 'Download my tiles' })).toBeFocused();
-  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Download and delete' })).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Your account' })).toHaveAttribute('aria-current', 'page');
   await shotWhole(page, 'account-tab-light');
   await shot(page, 'export-settings-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -151,7 +151,7 @@ test('a workspace that cannot give its files: the page says why and gives what t
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/settings/account');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toHaveAccessibleName(G('Download and delete'));
+  await expect(dialog).toHaveAccessibleName(G('Your account'));
   await expect(dialog.getByRole('heading', { name: G('Download your tiles') })).toBeVisible();
   // Both parts at a phone's width: nothing of either runs out of the screen.
   const deletion = dialog.getByTestId('delete-account');

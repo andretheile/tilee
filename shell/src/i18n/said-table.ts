@@ -79,8 +79,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
   'chat.server_ai_comes': () => t("Not started: the server's own AI is still being set up. Send your message again once it is there."),
   'chat.server_ai_gone': (v) => t("{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.", v),
-  'chat.server_ai_model_gone': () => t('Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.'),
-  'chat.server_ai_spent': (v) => t('Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.', v),
+  'chat.server_ai_model_gone': () => t('Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Your AI.'),
+  'chat.server_ai_spent': (v) => t('Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Your AI, or wait until next month.', v),
   'chat.no_server_ai': () => t("Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI."),
   'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.', v),
   'chat.agent_not_offered': (v) => t('{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.', v),
@@ -90,14 +90,14 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.routine_proposed': () => t('This run proposed a routine, or a change to one. It does not run until you allow it.'),
   'chat.routine_change_proposed': () => t('This run proposed a change of a routine. The routine goes on as it is until you say yes.'),
   'chat.effort_ignored.builder': (v) =>
-    t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.', v),
+    t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Your AI, or with /effort.', v),
   'chat.effort_ignored.assistant': (v) =>
-    t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.', v),
-  'chat.effort_ignored.routine': (v) => t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.', v),
+    t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Your AI, or with /effort.', v),
+  'chat.effort_ignored.routine': (v) => t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Your AI.', v),
   'chat.model_short': (v) => t('{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.', v),
-  'chat.model_refused.builder': (v) => t('{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.', v),
-  'chat.model_refused.assistant': (v) => t('{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.', v),
-  'chat.model_refused.routine': (v) => t('{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Models and internet.', v),
+  'chat.model_refused.builder': (v) => t('{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Your AI, or with /model.', v),
+  'chat.model_refused.assistant': (v) => t('{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Your AI, or with /model.', v),
+  'chat.model_refused.routine': (v) => t('{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Your AI.', v),
   'chat.reverted': (v) => t('The assistant changed files it may not change, so they were put back: {files}.', v),
   'chat.reverted_moved': (v) =>
     t('The assistant changed files it may not change, so they were put back: {files}. The new ones among them were moved to {folder}/, where nothing is deleted; the builder can look at them there.', v),
@@ -177,13 +177,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.effort.set.assistant': (v) => t('The assistant now thinks at “{effort}”. A higher level uses more of your allowance.', v),
   'chat.effort.set.builder': (v) => t('The builder now thinks at “{effort}”. A higher level uses more of your allowance.', v),
   'chat.web.builder': () =>
-    t("The builder always has the internet: its commands and its web tools. `/web` in the assistant's conversation sets how much the assistant has; routines have theirs in Settings, Models and internet."),
+    t("The builder always has the internet: its commands and its web tools. `/web` in the assistant's conversation sets how much the assistant has; routines have theirs in Settings, Your AI."),
   'chat.web.levels': () => t('Levels: off, search, sites, open.'),
   'chat.web.has': (v) => t('The assistant has “{level}”.', v),
   'chat.web.has_default': (v) => t('The assistant has “{level}” (the default).', v),
   'chat.web.set': (v) => t('The assistant now has “{level}”.', v),
   'chat.web.invalid': (v) => t('“{name}” is not a level.', v),
-  'chat.web.no_sites': () => t('Your list of sites is empty: add sites in Settings, Models and internet.'),
+  'chat.web.no_sites': () => t('Your list of sites is empty: add sites in Settings, Your AI.'),
 
   // --- The levels of internet (hub) -------------------------------------------------------------
   'internet.level.off': () => levelText('off'),
@@ -402,7 +402,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'welcome.colours': () => t('Make the colours warmer'),
   'workspace.failed': (v) => t("Your board couldn't be set up. The person who runs {app} has been told and will fix it.", v),
   'workspace.connected': () =>
-    t('A computer of your own was connected to your board with a new key. Whoever runs it sees your chats with your AI, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.'),
+    t('A computer of your own was connected to your board with a new key. Whoever runs it sees your chats with your AI, the files you attach and the codes of your AI sign-ins. If this was not you, choose “Forgot your password?” on the sign-in page: a new password ends it.'),
   'workspace.connector_connected': (v) =>
     t("Your connector \"{name}\" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.", v),
   'workspace.uploads_full': (v) =>
@@ -412,8 +412,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'workspace.handover_left': (v) =>
     t('Your computer took over your board, but not all of it: {files}. These files are kept for you until {until}: download them here, with why each was not taken.', v),
   'workspace.handover_left_lost': (v) => t('Your computer took over your board, but not all of it: {files}. These files could not be kept on the server.', v),
-  'workspace.request_failed': () => t("Your AI’s place on this server couldn't be set up, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Where your AI runs."),
-  'workspace.request_expired': () => t("Your AI’s place on this server couldn't be set up within a day, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Where your AI runs."),
+  'workspace.request_failed': () => t("Your AI’s place on this server couldn't be set up, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI."),
+  'workspace.request_expired': () => t("Your AI’s place on this server couldn't be set up within a day, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI."),
 
   // --- Runs: why a run ended (runner) -----------------------------
   'run.stopped': () => t('The run was stopped.'),
@@ -432,8 +432,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'run.server_ai.away': () => t("The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes."),
   'run.server_ai.off': () => t("The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back."),
   'run.server_ai.broke_off': () => t("The server's own AI broke off in the middle of its answer. Send your message again."),
-  'run.server_ai.not_yours': () => t('This model of the server is not there for you any longer. Choose another in Settings, Models and internet, or another AI in Settings, Your AI.'),
-  'run.server_ai.spent': () => t('What you can spend on this model this month is used up. Choose another in Settings, Models and internet, or wait until next month.'),
+  'run.server_ai.not_yours': () => t('This model of the server is not there for you any longer. Choose another model or another AI in Settings, Your AI.'),
+  'run.server_ai.spent': () => t('What you can spend on this model this month is used up. Choose another in Settings, Your AI, or wait until next month.'),
   'run.server_ai.misconfigured': () => t("The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server."),
   'run.server_ai.too_long': () => t("This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time."),
   'run.superseded': () => t('The server went on to the next run, so this one was stopped.'),
@@ -448,13 +448,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'run.settings_failed': (v) => t("The run did not start: {agent}'s settings could not be set ({error}).", v),
   'run.memory_not_kept': (v) => t("The run did not start: the folder of the assistant's notes (memory/) belongs to another user, and that could not be put right ({error}). Nothing was written into it.", v),
   'internet.impossible.off': (v) =>
-    t('{agent} cannot switch its web tools off here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.', levels(v, 'lowest')),
+    t('{agent} cannot switch its web tools off here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.', levels(v, 'lowest')),
   'internet.impossible.search': (v) =>
-    t('{agent} cannot search without also opening pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.', levels(v, 'lowest')),
+    t('{agent} cannot search without also opening pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.', levels(v, 'lowest')),
   'internet.impossible.sites': (v) =>
-    t('{agent} cannot limit pages to your sites here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.', levels(v, 'lowest')),
+    t('{agent} cannot limit pages to your sites here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.', levels(v, 'lowest')),
   'internet.impossible.open': (v) =>
-    t('{agent} cannot open pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Models and internet.', levels(v, 'lowest')),
+    t('{agent} cannot open pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.', levels(v, 'lowest')),
   'internet.reduced.search.off': (v) => t('{agent} cannot search without also opening pages; this run has no web access.', v),
   'internet.reduced.sites.off': (v) => t('{agent} cannot limit pages to your sites; this run has no web access.', v),
   'internet.reduced.sites.search': (v) => t('{agent} cannot limit pages to your sites; this run searches only.', v),

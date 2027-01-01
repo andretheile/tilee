@@ -4,7 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting, readHint } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint, useLook } from '../support/menu.ts';
 import { api, fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -117,8 +117,7 @@ test('the accent is the glaze, and the settings offer what the look leaves open'
   await expect.poll(() => ground(today(page))).not.toBe(green);
   // Another look has the day above its tiles again, and none of the pattern.
   await openSetting(page, 'Look');
-  await dialog.getByRole('radio', { name: /^Calm:/ }).click();
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await useLook(page, /^Calm:/);
   await expect(page.locator('.ornament')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--day'))).toBe('');
   const [own, echo] = await Promise.all([box(today(page)), box(cell(page, 'echo'))]);

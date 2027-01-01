@@ -1,4 +1,4 @@
-// Settings, "Time zone": the account's, which routines that run at a time of day keep.
+// Settings, Your account, "Time zone": the account's, which routines that run at a time of day keep.
 
 import { useRef, useState } from 'react';
 import { useAction } from '../../parts/action.ts';
@@ -53,21 +53,14 @@ export function TimezonePanel() {
   };
 
   return (
-    <div className="settings-body timezone-panel">
-      <label className="field">
-        <span className="field-label">{t('Time zone')}</span>
-        <select
-          className="input"
-          value={value}
-          onChange={(event) => choose(event.target.value)}
-        >
-          {zones.map((zone) => (
-            <option key={zone} value={zone}>
-              {zone.replace(/_/g, ' ')}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="settings-section timezone-panel">
+      <select className="input" aria-label={t('Time zone')} value={value} onChange={(event) => choose(event.target.value)}>
+        {zones.map((zone) => (
+          <option key={zone} value={zone}>
+            {zone.replace(/_/g, ' ')}
+          </option>
+        ))}
+      </select>
       {device && device !== value && (
         <button
           type="button"
@@ -79,9 +72,11 @@ export function TimezonePanel() {
         </button>
       )}
       <FormError message={error} />
-      <p className="field-hint" role="status">
-        {saved ? t('Saved.') : ''}
-      </p>
+      {saved && (
+        <p className="field-hint" role="status">
+          {t('Saved.')}
+        </p>
+      )}
     </div>
   );
 }

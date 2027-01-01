@@ -243,12 +243,15 @@ export const entry = {
     'Dein Board hat kein Passwort. Bestätige, dass du es bist, indem du dich nochmal bei dem Dienst anmeldest, den du dafür nutzt.',
   'Confirm with {name}': 'Mit {name} bestätigen',
   'Your board has no sign-in that works here now. Ask the person who runs this server.': 'Dein Board hat gerade keine Anmeldung, die hier funktioniert. Frag die Person, die diesen Server betreibt.',
-  'Your board has no password. To set one, use “Forgot your password?” on the sign-in page with your e-mail address. A password set that way removes your sign-ins with other services and your passkeys.':
-    'Dein Board hat kein Passwort. Um eins festzulegen, nutz „Passwort vergessen?“ auf der Anmeldeseite mit deiner E-Mail-Adresse. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
-  'Your board has no password. To set one, add an e-mail address in {place}, then use “Forgot your password?” on the sign-in page. A password set that way removes your sign-ins with other services and your passkeys.':
-    'Dein Board hat kein Passwort. Um eins festzulegen, füg unter {place} eine E-Mail-Adresse hinzu und nutz dann „Passwort vergessen?“ auf der Anmeldeseite. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
-  'Your board has no password. To set one, ask the person who runs {app} for a link. A password set that way removes your sign-ins with other services and your passkeys.':
-    'Dein Board hat kein Passwort. Um eins festzulegen, bitte die Person, die {app} betreibt, um einen Link. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
+  'One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.':
+    'Eine ZIP-Datei mit jeder deiner Kacheln, all ihren Dateien und ihren Daten, und mit Anordnung und Look deines Boards; ohne Schlüssel und Passwörter, ohne Anmeldungen, ohne Verlauf und ohne das, was andere mit dir teilen.',
+  'Add an e-mail address': 'E-Mail-Adresse hinzufügen',
+  'Change password': 'Passwort ändern',
+  'Set a password': 'Passwort festlegen',
+  'Set the password': 'Passwort festlegen',
+  'Your new password is set. Everywhere else you are signed out.': 'Dein neues Passwort gilt. Überall sonst bist du abgemeldet.',
+  'You are signed out everywhere else, and your other devices show no notifications until you switch them on there again.':
+    'Du wirst überall sonst abgemeldet, und deine anderen Geräte zeigen keine Mitteilungen, bis du sie dort wieder einschaltest.',
   'Your sign-ins': 'Deine Anmeldungen',
   'Added: {name}. You can sign in with it on this board from now on.': 'Hinzugefügt: {name}. Damit kannst du dich ab jetzt bei diesem Board anmelden.',
   'This server no longer offers it: it does not sign you in.': 'Dieser Server bietet sie nicht mehr an: Sie meldet dich nicht an.',
@@ -258,8 +261,6 @@ export const entry = {
   'Enter your password: adding a sign-in asks for it every time.': 'Gib dein Passwort ein: Wer eine Anmeldung hinzufügt, wird jedes Mal danach gefragt.',
   'Then {name} asks you to sign in there, and sends you back here.': 'Dann bittet dich {name}, dich dort anzumelden, und schickt dich hierher zurück.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
-  'One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.':
-    'Eine ZIP-Datei mit jeder deiner Kacheln, all ihren Dateien und ihren Daten, und mit Anordnung und Aussehen deines Boards; ohne Schlüssel und Passwörter, ohne Anmeldungen, ohne Verlauf und ohne das, was andere mit dir teilen.',
   'Download my tiles': 'Meine Kacheln herunterladen',
   'Making the file…': 'Datei wird erstellt …',
   'The files are being gathered. This can take up to a minute.': 'Die Dateien werden gesammelt. Das kann bis zu einer Minute dauern.',
@@ -275,7 +276,7 @@ export const entry = {
   'The server is making other downloads right now. Try again in a moment.': 'Der Server erstellt gerade andere Downloads. Versuch es gleich noch einmal.',
   'Download what the server holds': 'Herunterladen, was der Server hat',
   'That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.':
-    'Darin sind die Seite jeder Kachel, Anordnung und Aussehen und die Daten, aber nicht die Skripte und anderen Dateien, die nur dort liegen, wo deine KI läuft.',
+    'Darin sind die Seite jeder Kachel, Anordnung und Look und die Daten, aber nicht die Skripte und anderen Dateien, die nur dort liegen, wo deine KI läuft.',
   'You can {download} first.': 'Du kannst vorher {download}.',
   'download your tiles': 'deine Kacheln herunterladen',
   // --- Settings, New accounts ----------------------------------------------------------------------
@@ -565,8 +566,8 @@ export const entry = {
   'Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.':
     '1 Kachel hinzugefügt. Drück darauf und trag etwas ein.|{n} Kacheln hinzugefügt. Drück auf eine und trag etwas ein.',
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
-  'Choose your look': 'Wähle dein Aussehen',
-  'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
+  'Choose your look': 'Wähle deinen Look',
+  'Your board has the look {look} now.': 'Dein Board hat jetzt den Look {look}.',
   "Say what you'd like to see, and it builds it.": 'Sag, was du sehen möchtest, und sie baut es.',
   "Say what you'd like to see, and your own AI builds it.": 'Sag, was du sehen möchtest, und deine eigene KI baut es.',
   'Then you sign in to {agent}: the page for it opens here by itself.':

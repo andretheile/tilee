@@ -25,9 +25,8 @@ export const day = {
   // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
   '{routine} arranges your board, {schedule}.': '{routine} ordnet dein Board an, {schedule}.',
   '{routine} arranges your board, but it is switched off and does not run.': '{routine} ordnet dein Board an, ist aber ausgeschaltet und läuft nicht.',
-  'Show it in Routines': 'In Routinen zeigen',
-  '{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it in {place}.':
-    '{routine} ordnet dein Board nicht mehr an. Die Routine bleibt und schickt weiter ihre Nachricht; entfernen kannst du sie unter {place}.',
+  '{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it below.':
+    '{routine} ordnet dein Board nicht mehr an. Die Routine bleibt und schickt weiter ihre Nachricht; entfernen kannst du sie hier darunter.',
   'Which routine': 'Welche Routine',
   'A new routine “{title}”': 'Eine neue Routine „{title}“',
   'Let {title} arrange too': '{title} auch anordnen lassen',

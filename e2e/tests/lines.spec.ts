@@ -5,7 +5,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { hexToRgb, resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { adjustLook, chooseInMenu, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, readHint, tileMenuEntry, useLook } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -190,7 +190,7 @@ test('the look has other pairs of two colours, which show at once in the page an
   await expect(page.locator('body')).toHaveCSS('color', `rgb(${hexToRgb(mint.fg).map((part) => Math.round(part * 255)).join(', ')})`);
   await expect.poll(() => frame(page, 'things').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--board-fg').trim())).toBe(mint.fg);
   await expect(page.locator('.grid[data-list]')).toBeVisible();
-  await dialog.getByRole('radio', { name: /^Calm:/ }).click();
+  await useLook(page, /^Calm:/);
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
   await expect(page.locator('.grid[data-list]')).toHaveCount(0);
   await isSame(page, 'things');

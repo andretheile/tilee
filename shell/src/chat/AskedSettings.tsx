@@ -145,8 +145,8 @@ export function AskedPages({ message: { pages = [] } }: OfAnswer) {
   if (offered.length === 0) return null;
   return (
     <div className="chat-next asked-pages" data-testid="asked-pages">
-      {offered.map(({ entry, title, open }) => (
-        <button key={entry} type="button" className="button button-small" data-entry={entry} onClick={open}>
+      {offered.map(({ spot, title, open }) => (
+        <button key={spot} type="button" className="button button-small" data-entry={spot} onClick={open}>
           <SettingsIcon size={12} />
           {t('Open {title}', { title })}
         </button>

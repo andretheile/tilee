@@ -70,8 +70,8 @@ test('is refused in a sentence that the assistant can act on', async () => {
   const { token } = await running('assistant');
   for (const [name, value, code, words] of [
     ['COACH_CYCLE', 'true', [403, 'consent_setting'], 'only the person turns it on, themselves, in Settings, Projects. Never propose it'],
-    ['COACH_TZ', 'Europe/Lisbon', [409, 'account_setting'], "COACH_TZ is always the account's time zone, never set for the project: the person changes it in Settings, Time zone"],
-    ['COACH_LANGUAGE', 'de', [409, 'account_setting'], 'Settings, Language'],
+    ['COACH_TZ', 'Europe/Lisbon', [409, 'account_setting'], "COACH_TZ is always the account's time zone, never set for the project: the person changes it in Settings, Your account"],
+    ['COACH_LANGUAGE', 'de', [409, 'account_setting'], 'Settings, Your account'],
     ['COACH_MOOD', 'calm', [404, 'unknown_setting'], 'coach_tool declares no setting COACH_MOOD: bin/board project settings coach_tool lists them.'],
     ['COACH_NAME', 'K'.repeat(41), [400, 'invalid_value'], 'COACH_NAME: Must be at most 40 characters. Nothing was proposed.'],
     ['COACH_PER_PASS', '99', [400, 'invalid_value'], 'COACH_PER_PASS: Must be at most 50.'],

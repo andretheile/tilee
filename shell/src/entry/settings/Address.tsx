@@ -1,4 +1,4 @@
-// Settings, "E-mail address": the address, and adding or changing it with the password, then the code.
+// Settings, Signing in, "E-mail address": the address, and adding or changing it with the password, then the code.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckIcon, SpinnerIcon } from '../../parts/icons.tsx';
@@ -45,8 +45,7 @@ interface AddressFormProps {
   /** Why the form is there again. */
   message: string | undefined;
   autoFocus: boolean;
-  /** Back to the address there is; without one there is no way back. */
-  onCancel: (() => void) | null;
+  onCancel: () => void;
 }
 
 function AddressForm({ form, message, autoFocus, onCancel }: AddressFormProps) {
@@ -66,11 +65,9 @@ function AddressForm({ form, message, autoFocus, onCancel }: AddressFormProps) {
       {again.without ? again.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} />}
       <FormError message={failed ? mailMessage(failed, 'account', appName) : null} />
       <div className="entry-actions">
-        {onCancel && (
-          <button type="button" className="button" onClick={onCancel}>
-            {t('Cancel')}
-          </button>
-        )}
+        <button type="button" className="button" onClick={onCancel}>
+          {t('Cancel')}
+        </button>
         <button type="submit" className="button button-primary" disabled={busy || (again.without && !again.ready(''))}>
           {busy && <SpinnerIcon size={13} />}
           {t('Send a code')}
@@ -90,13 +87,14 @@ const Current = ({ address, children }: { address: string; children: ReactNode }
   </div>
 );
 
-export function AddressPanel() {
+/** `adding`: opened to add one, which an account without an address begins at once. */
+export function AddressPanel({ adding }: { adding: boolean }) {
   const { appName } = useSurroundings();
   const address = useAccount()?.address ?? null;
   // Back from confirming through another service: the form again, with the address typed before.
   const [back] = useState(() => confirmationFor<{ address: string }>('address')?.remember ?? null);
-  const [step, setStep] = useState<Step>(address && !back ? { kind: 'show' } : { kind: 'form' });
-  // The field takes the focus when the form comes after a press in the panel, not when the entry opens with it.
+  const [step, setStep] = useState<Step>(back || (adding && !address) ? { kind: 'form' } : { kind: 'show' });
+  // The field takes the focus when the form comes after a press in the panel, not when the settings open with it.
   const opening = useRef(true);
   useEffect(() => {
     opening.current = false;
@@ -124,6 +122,13 @@ export function AddressPanel() {
           </div>
         </Current>
       )}
+      {step.kind === 'show' && !address && (
+        <div className="entry-actions">
+          <button type="button" className="button" onClick={() => setStep({ kind: 'form' })}>
+            {t('Add an e-mail address')}
+          </button>
+        </div>
+      )}
       {step.kind === 'done' && (
         <Current address={step.address}>
           <p className="field-hint" role="status">
@@ -131,7 +136,7 @@ export function AddressPanel() {
           </p>
         </Current>
       )}
-      {step.kind === 'form' && <AddressForm form={form} message={step.message} autoFocus={!opening.current} onCancel={address ? () => setStep({ kind: 'show' }) : null} />}
+      {step.kind === 'form' && <AddressForm form={form} message={step.message} autoFocus={!opening.current} onCancel={() => setStep({ kind: 'show' })} />}
       {step.kind === 'code' && (
         <CodeForm
           purpose="address"

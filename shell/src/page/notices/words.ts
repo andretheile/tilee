@@ -8,7 +8,7 @@ import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.
 import type { Jobs, NoticeEntry, ProposedContents, WorkspaceSetup, BoardResponse } from '../../server/index.ts';
 import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
-import type { ShownEntry } from '../../words/settings-place.ts';
+import type { SettingsSpot } from '../../words/settings-place.ts';
 import { folderOf } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../parts/sheet.ts';
@@ -40,9 +40,9 @@ export type Notice<K extends NoticeKind> = Extract<NoticeEntry, { kind: K }>;
 
 export type WordsOf<K extends NoticeKind> = { [kind in K]: (notice: Notice<kind>, around: Around) => NoticeWords };
 
-/** Opens the settings at an entry, over the board, and shows a part of it when one is named. */
-export function openSettings(entry: ShownEntry, part?: string): void {
-  openWindow(entry);
+/** Opens the settings at an entry or a part of one, over the board, and shows what `part` selects there. */
+export function openSettings(spot: SettingsSpot, part?: string): void {
+  openWindow(spot);
   if (part) showWhenThere(part);
 }
 

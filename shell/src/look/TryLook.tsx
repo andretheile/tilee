@@ -1,6 +1,6 @@
 // Trying a look before it is taken: the card of one that the builder made, under its answer
 // (chat/OwnCards.tsx), and the line that stays in sight on every page of the board while the person tries that
-// one or one of the gallery (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use
+// one or one of the gallery (SignedIn.tsx), or one that they chose in the settings. Trying is this page's alone: nothing is sent before "Use
 // this look".
 
 import { useAction } from '../parts/action.ts';
@@ -9,8 +9,9 @@ import { revealNextLook } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnLook } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';
-import { LookSamples, ownLookTitle } from './StylePicker.tsx';
-import { keepLook, tryLook, useTriedLook, type HasLook } from './theme.ts';
+import { openSettings } from '../parts/settings-window.ts';
+import { LookSamples, lookText, ownLookTitle } from './StylePicker.tsx';
+import { keepLook, tryLook, useTriedFromSettings, useTriedLook, type HasLook } from './theme.ts';
 
 interface ChatLookProps {
   look: OwnLook;
@@ -52,16 +53,18 @@ export function ChatLook({ look, theme, trying, onTry }: ChatLookProps) {
 export function TryingLook({ board }: { board: HasLook }) {
   const look = useTriedLook(board);
   // What shows is the board's theme in this look (theme.ts).
-  return look && <Trying key={look.name} look={look} theme={board.theme} />;
+  if (!look) return null;
+  return 'style' in look ? <Trying key={look.style} title={lookText(look).name()} theme={board.theme} /> : <Trying key={look.name} title={ownLookTitle(look)} theme={board.theme} />;
 }
 
-function Trying({ look, theme }: { look: OwnLook; theme: ThemeFile }) {
+function Trying({ title, theme }: { title: string; theme: ThemeFile }) {
   const { busy, error, run } = useAction();
+  const fromSettings = useTriedFromSettings();
   return (
     <div className="view-banner trying-look" role="status">
       <EyeIcon size={15} />
       <p>
-        {t('You are trying “{title}”.', { title: ownLookTitle(look) })}
+        {t('You are trying “{title}”.', { title })}
         {error && <span className="form-error"> {error}</span>}
       </p>
       <div className="trying-look-actions">
@@ -76,6 +79,7 @@ function Trying({ look, theme }: { look: OwnLook; theme: ThemeFile }) {
           onClick={() => {
             revealNextLook();
             tryLook(null);
+            if (fromSettings) openSettings('look');
           }}
         >
           {t('Back')}

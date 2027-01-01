@@ -11,7 +11,6 @@ export { useQuestions, useWhoSees } from './OnTile.tsx';
 export { useWishesFor } from './TileWishes.tsx';
 export { buildWish, canBuild, settleWish, wishes } from './wishes.ts';
 export { PageSettingsPanel } from './PageSettings.tsx';
-export { PeopleSettings } from './PeopleSettings.tsx';
 export { PeopleStep } from './PeopleStep.tsx';
 export { PersonField } from './PersonField.tsx';
 export { PreparedAskCards } from './PreparedAsk.tsx';

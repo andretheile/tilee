@@ -186,7 +186,6 @@ test('an open sign-up with a provider that proves the address: no password, no c
     // Its one way in stays.
     await page.goto('/settings/sign-ins');
     const settings = page.getByTestId('sign-ins-settings');
-    await expect(settings.getByTestId('set-a-password')).toContainText('“Forgot your password?”');
     await picture(page, 'settings-sign-ins-no-password');
     const row = settings.getByTestId('sign-in').filter({ hasText: 'Example ID' });
     await row.getByRole('button', { name: 'Remove Example ID' }).click();
@@ -194,6 +193,22 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await row.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(row.getByRole('alert')).toHaveText('This is the last way into your board, so it stays. Add another sign-in first.');
     await expect(settings.getByTestId('sign-in')).toHaveCount(1);
+
+    // A first password is set right above it, confirmed the same way; the sign-in stays, and may go now.
+    const password = page.getByRole('region', { name: 'Password', exact: true });
+    await password.getByRole('button', { name: 'Set a password' }).click();
+    await expect(password.getByLabel('Current password')).toHaveCount(0);
+    await password.getByRole('button', { name: 'Confirm with Example ID' }).click();
+    await expect(page).toHaveURL(/\/settings\/password$/);
+    await expect(password.getByTestId('confirmed')).toBeVisible();
+    await password.getByLabel('New password').fill('another horse battery staple');
+    await password.getByRole('button', { name: 'Set the password' }).click();
+    await expect(password.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+    await expect(password.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Remove Example ID' }).click();
+    await row.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(settings.getByTestId('sign-in')).toHaveCount(0);
   } finally {
     await page.context().close();
   }

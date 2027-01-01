@@ -217,6 +217,9 @@
 }
 
 .settings-none {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
   padding: 4px 22px 16px;
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -587,7 +590,7 @@
 }
 
 .model-name {
-  font-size: var(--fs-l);
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
 }
 
@@ -614,11 +617,6 @@
 }
 
 /* How much internet the assistant and routines have. */
-.internet {
-  padding-top: 14px;
-  border-top: 1px solid var(--board-border);
-}
-
 .internet-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -640,8 +638,10 @@
   padding: 0;
 }
 
+/* Each level has room around it for the pointer, and begins where the words over it do. */
 .internet-levels {
   display: grid;
+  margin-inline: -8px;
 }
 
 .internet-level {
@@ -738,10 +738,55 @@
   flex: none;
 }
 
-/* The Account tab: the download first, then deleting the account below a line. */
-.account-tab > .account-settings {
-  padding-top: 18px;
+/* ---------------------------------------------------------------- an entry of several parts */
+
+.settings-parts {
+  display: grid;
+  gap: 26px;
+  min-width: 0;
+}
+
+.settings-part {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  scroll-margin-top: 18px;
+}
+
+/* A form opens where its button was. */
+.settings-part .auth-form {
+  margin-top: 0;
+  max-width: 420px;
+}
+
+.settings-part:focus {
+  outline: none;
+}
+
+.settings-part-name {
+  margin: 0;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+/* What cannot be undone stands apart, last and below a line. */
+.settings-part[data-part='delete-account'] {
+  padding-top: 24px;
   border-top: 1px solid var(--board-border);
+}
+
+/* A name and a time zone are short: no wider than they need, and as wide as each other. */
+.name-form .input,
+.settings-part .timezone-panel > .input {
+  flex: 0 1 300px;
+  width: min(300px, 100%);
+  min-width: 0;
+}
+
+.name-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---------------------------------------------------------------- page settings */
@@ -862,5 +907,9 @@
   .internet-level input {
     width: 20px;
     height: 20px;
+  }
+
+  .internet-level-text {
+    padding-top: 1px;
   }
 }

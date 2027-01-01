@@ -179,7 +179,7 @@ export function routineInternet({ agents, level: forAll }: Runner, routine: Rout
 
 /** Where the routine's level is changed: its own in the form, else the user's for routines in the settings. */
 export function whereToChange(own: boolean): string {
-  return own ? t('Change its internet with Edit.') : t('It follows your level for routines, in {place}.', { place: settingsPlace('agent') });
+  return own ? t('Change its internet with Edit.') : t('It follows your level for routines, in {place}.', { place: settingsPlace('internet') });
 }
 
 /** The proposal's "When": the schedule, whether it is switched on, and whether it speaks every time. */

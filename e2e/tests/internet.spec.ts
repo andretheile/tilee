@@ -56,7 +56,7 @@ async function openAgentSettings(page: Page) {
   await openSetting(page, 'Look');
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog).toBeVisible();
-  await openSetting(dialog.page(), 'Models and internet');
+  await openSetting(dialog.page(), 'Internet');
   await expect(dialog.getByTestId('internet-settings')).toBeVisible();
   return dialog;
 }
@@ -92,7 +92,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
   await expect(assistant.getByRole('radio', { name: 'Search', exact: true })).toBeChecked();
   await expect(routines.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   // What stays true at every level is behind the title's "?".
-  expect(await readHint(section, 'Internet')).toContain(
+  expect(await readHint(dialog, 'Internet')).toContain(
     'Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.',
   );
   // No level uses the list and it is empty: it is not shown.
@@ -154,7 +154,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   await send(page, 'assistant', '/web');
   await expect(notices.last()).toHaveText(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
   await send(page, 'assistant', '/web sites');
-  await expect(notices.last()).toHaveText(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty: add sites in Settings, Models and internet.`);
+  await expect(notices.last()).toHaveText(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty: add sites in Settings, Your AI.`);
   await expect.poll(() => models(page)).toMatchObject({ assistant: 'sites' });
 
   await send(page, 'assistant', 'Look it up');
@@ -411,7 +411,7 @@ test('a level the agent cannot give here is marked with what it gets instead, an
 // lists nothing as strict as the level asked does not start; the page says so before, where the
 // level is chosen and on every routine it concerns, and after, with a way to the settings.
 test('an agent that cannot be as strict as asked: its runs will not start, the page says so before, and the notice after leads to the settings', async ({ world, server }) => {
-  const message = 'Example CLI cannot be kept to searching, so this run did not start. Choose another agent, or set its internet to “open” or more in Settings, Models and internet.';
+  const message = 'Example CLI cannot be kept to searching, so this run did not start. Choose another agent, or set its internet to “open” or more in Settings, Your AI.';
   const { page, runner } = await ready(world, 'ref', {
     onRun: async (run, r) => {
       // As the real runner ends such a run.
@@ -457,7 +457,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   );
   const news = routines.locator('.routine-row').filter({ hasText: 'Morning news' });
   await expect(news.getByTestId('routine-will-not-start')).toHaveText(
-    'Will not start. Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Models and internet.',
+    'Will not start. Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Your AI, Internet.',
   );
   await expect(routines.locator('.routine-row').filter({ hasText: 'Weather' }).getByTestId('routine-will-not-start')).toHaveCount(0);
   await shot(page, 'routines-refuses-light', routines);
@@ -481,6 +481,6 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   await shot(page, 'chat-refused-light', panel);
   await notice.getByRole('button', { name: 'Internet settings' }).click();
   const settings = page.locator('dialog.settings-dialog');
-  await expect(settings.getByRole('heading', { name: 'Models and internet' })).toBeVisible();
+  await expect(settings).toHaveAccessibleName('Your AI');
   await expect(settings.getByTestId('internet-settings')).toBeInViewport();
 });

@@ -14,7 +14,7 @@ import { Adjustments } from './Adjustments.tsx';
 import { Background } from './Background.tsx';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
-import { leavesOpen, withLook, withStyle } from './theme-file.ts';
+import { leavesOpen, lookStyle, withLook, withStyle } from './theme-file.ts';
 import { useThemeOnItsWay, type HasLook } from './theme.ts';
 import { useDraftLook, type ChangeLook } from './use-draft.ts';
 
@@ -40,7 +40,7 @@ interface LookSettingsProps {
 }
 
 export function LookSettings({ board, boardName, shares, online, onBuilder }: LookSettingsProps) {
-  const { draft, change, remove } = useDraftLook(board);
+  const { draft, change, tryOut, remove } = useDraftLook(board);
   const looks = board.looks ?? [];
   const worn = looks.find(({ name }) => name === draft.look);
   return (
@@ -50,14 +50,16 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Choose a look')}</h3>
-        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => change((now) => withStyle(now, style))} />
+        <p className="field-hint">{t('You see it on your board first, and choose there whether to keep it.')}</p>
+        {/* The one that the board has goes back to how it came. */}
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (!draft.look && lookStyle(draft) === style ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
 
       {(looks.length > 0 || onBuilder) && (
         <OwnLooks
           looks={looks}
           theme={draft}
-          onPick={(look) => change((now) => withLook(now, look))}
+          onPick={(look) => (draft.look === look.name ? change((now) => withLook(now, look)) : tryOut(look.name))}
           onRemove={remove}
           shares={shares}
           onBuilder={onBuilder && (() => onBuilder(t('Make me a look for my board: ')))}

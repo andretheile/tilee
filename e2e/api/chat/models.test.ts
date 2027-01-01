@@ -132,7 +132,7 @@ describe('what the run says back', () => {
       body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'There is an issue with the selected model (fable). It may not exist or you may not have access to it.' }, commit: null }] },
     });
     const notices = (await messages('builder')).filter((m) => m.notice === 'model');
-    expect(notices.at(-1)?.text).toMatch(/refused the model “fable”, the setting for the builder\. Choose another in Settings, Models and internet, or with \/model\./);
+    expect(notices.at(-1)?.text).toMatch(/refused the model “fable”, the setting for the builder\. Choose another in Settings, Your AI, or with \/model\./);
     // An answer without a model has no model line.
     const third = await send('Thanks', 'builder');
     await triggerOf(third.body.run.id);

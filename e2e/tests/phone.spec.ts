@@ -155,7 +155,7 @@ test('every input has text of 16 pixels and every control in the settings takes 
   await expect(dialog.getByRole('searchbox')).toBeVisible();
   expect(await dialog.getByRole('searchbox').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   for (const entry of await settingsList(page).getByRole('link').all()) await expectTappable(entry, `the entry ${await entry.textContent()}`);
-  for (const tab of ['Look', 'Models and internet', 'Keys and passwords', 'Database', 'Page settings']) {
+  for (const tab of ['Look', 'Your AI', 'Routines', 'Keys and passwords', 'Database', 'Your page', 'Your account', 'Signing in']) {
     if (await dialog.getByRole('button', { name: 'Back to the settings' }).isVisible()) await dialog.getByRole('button', { name: 'Back to the settings' }).click();
     await settingsList(page).getByRole('link', { name: tab }).click();
     await expect(dialog.getByRole('heading', { name: tab, level: 2 })).toBeVisible();

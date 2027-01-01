@@ -1,4 +1,5 @@
-// The person's lists of people to share with, the lists of others that they are on, and what goes between servers.
+// The person's lists of people to share with, the lists of others that they are on, where tiles show their name, and what
+// goes between servers.
 
 import { useEffect, useState } from 'react';
 import { useAction } from '../parts/action.ts';
@@ -10,6 +11,7 @@ import { useKept, type MemberOf } from '../server/index.ts';
 import { joinAnd } from '../tile/index.ts';
 import { FarRecord } from './FarRecord.tsx';
 import { ListCard, listError } from './ListCard.tsx';
+import { NameInTiles } from './NameInTiles.tsx';
 import { createList, leaveOwner, lists as myLists, removeMember } from './shares.ts';
 import { useSurroundings } from './surroundings.ts';
 
@@ -48,6 +50,7 @@ export function Lists() {
         </section>
       )}
 
+      <NameInTiles />
       <FarRecord />
     </>
   );

@@ -1,8 +1,8 @@
 // The settings window: every entry this session is offered, always listed on the left under its
 // heading, with a search over them; the chosen entry on the right. Each entry has an address,
-// `/settings/<entry>` (settings-place.ts); the board opens the window at the entry its address
-// names, choosing an entry changes the address in place, and the browser's back closes it. At a
-// phone's width the window fills the screen: the list first, and an entry over it with a way back.
+// `/settings/<entry>` (settings-place.ts), and so has each part of one (Part.tsx), which then comes into view; the board
+// opens the window at what its address names, choosing an entry changes the address in place, and the browser's back
+// closes it. At a phone's width the window fills the screen: the list first, and an entry over it with a way back.
 //
 // What is switched or chosen is saved at once, so nothing here says "Done". Only something typed waits
 // for its own button: whatever would leave it, asks first, at the window's foot (unsaved.tsx).
@@ -13,13 +13,13 @@ import { BackIcon, CloseIcon } from '../parts/icons.tsx';
 import { SettingsShellContext } from '../parts/settings-foot.tsx';
 import { identities } from '../entry/index.ts';
 import { focusByPage } from '../parts/focus.ts';
-import { loadPage, navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
-import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../words/settings-place.ts';
-import { entryLead } from './entries.ts';
+import { entryName, entryOf, isLeaving, type SettingsFocus, type SettingsSpot, type ShownEntry } from '../words/settings-place.ts';
+import { spotLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
-import { useHereWith, type Here } from './offered.ts';
+import { isOffered, useHereWith, type Here } from './offered.ts';
+import { PartsContext } from './Part.tsx';
 import type { Frame, FrameActs } from './SettingsFrame.tsx';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
@@ -38,16 +38,6 @@ function usePhone(): boolean {
 
 /** What decides the entries and what they say, shown again with each change of it. */
 function useHere(board: BoardResponse): Here {
-  const server = board.mode === 'server';
-  // Whether "Your name in tiles" has anything to show.
-  const [answers, askStops] = [kept('GET /api/me/people'), kept('GET /api/me/ask-stops')];
-  useKept(answers);
-  useKept(askStops);
-  useEffect(() => {
-    if (!server) return;
-    void answers.load();
-    void askStops.load();
-  }, [server]);
   useKept(identities);
   // The lead of Routines names their time zone, and the one of Projects how many there may be.
   useKept(kept('GET /api/routines'));
@@ -63,22 +53,14 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(target.type);
 }
 
-/** Goes to an entry with a page of its own. */
-function goOut(entry: LeavingEntry, user: string): void {
-  if (entry === 'lists') return navigate('/lists', { replace: true });
-  // A page has a policy of its own: it opens with a full load, and the browser's back leads to the board.
-  window.history.replaceState(null, '', '/');
-  loadPage(`/${user}`);
-}
-
 interface OpenedProps {
   content: RefObject<HTMLElement | null>;
   list: EntriesListed;
-  /** The entry on the right. */
-  entry: ShownEntry | null;
-  /** It is not known yet whether there is the entry that the address names. */
+  /** What the right shows. */
+  spot: SettingsSpot | null;
+  /** It is not known yet whether there is what the address names. */
   waiting: boolean;
-  /** The list is not shown: the focus begins at the content. */
+  /** The focus begins at the content: the list is not shown, or a part was asked for. */
   atContent: boolean;
 }
 
@@ -86,23 +68,26 @@ interface OpenedProps {
  * Puts the focus where the person goes on, once: at the list's entry, or at the content where the list is
  * not shown. What this answers says where it goes after the next step.
  */
-function useOpened({ content, list, entry, waiting, atContent }: OpenedProps): (next: 'content' | SettingsEntry | null) => void {
+function useOpened({ content, list, spot, waiting, atContent }: OpenedProps): (next: 'content' | SettingsSpot | null) => void {
   const focused = useRef(false);
+  /** The part that was asked for, or else all there is. Its coming into view is its own matter (Part.tsx). */
+  const focusContent = () => (content.current?.querySelector<HTMLElement>(`[data-part="${spot}"]`) ?? content.current)?.focus({ preventScroll: true });
   useLayoutEffect(() => {
     if (focused.current || waiting) return;
     focused.current = true;
-    if (atContent) return content.current?.focus();
+    if (atContent) return focusContent();
     // The page chose it: its ring only for a person who came by a key.
-    const link = list.linkOf(list.stopWith(entry));
+    const link = list.linkOf(list.stopWith(spot));
     if (link) focusByPage(link);
   });
   // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
   // back at the list, to the entry it came from.
-  const then = useRef<'content' | SettingsEntry | null>(null);
+  const then = useRef<'content' | SettingsSpot | null>(null);
   useEffect(() => {
     const next = then.current;
     then.current = null;
-    if (next !== null) (next === 'content' ? content.current : list.linkOf(next))?.focus();
+    if (next === 'content') focusContent();
+    else list.linkOf(list.listed(next))?.focus();
   });
   return (next) => void (then.current = next);
 }
@@ -111,7 +96,7 @@ interface ContentProps {
   /** What of the entry to show first. */
   focus: SettingsFocus;
   /** Goes on to another entry. */
-  onOpen: (entry: ShownEntry) => void;
+  onOpen: (spot: SettingsSpot) => void;
   /** The title over the content, in place of the entry's own; null for that one. */
   onTitle: (title: string | null) => void;
   /** Closes the settings, over the First steps card. */
@@ -126,50 +111,60 @@ export interface SettingsWindowProps {
   frame: Frame;
   contents: SettingsContents;
   board: BoardResponse;
-  /** The entry the address names, or null for none in particular. */
-  asked: ShownEntry | null;
+  /** What the address names, or null for nothing in particular. */
+  asked: SettingsSpot | null;
   focus: SettingsFocus;
-  /** Changes the address to another entry, or to none (the list, at a phone's width). */
-  onChoose: (entry: ShownEntry | null) => void;
+  /** Changes the address to another entry, a part of one, or none (the list, at a phone's width). */
+  onChoose: (spot: SettingsSpot | null) => void;
+  /** Asks the assistant for what no setting was found for; null for a person without one. */
+  onAsk: ((text: string) => void) | null;
   onClose: () => void;
   /** Shows the First steps card, from Your AI without a workspace. */
   onFirstSteps: () => void;
 }
 
-export function SettingsWindow({ frame, contents, board, asked, focus, onChoose, onClose, onFirstSteps }: SettingsWindowProps) {
+export function SettingsWindow({ frame, contents, board, asked, focus, onChoose, onAsk, onClose, onFirstSteps }: SettingsWindowProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const phone = usePhone();
   const here = useHere(board);
-  const list = useEntryList(here, asked);
+  const list = useEntryList(here);
   const typed = useUnsavedForms();
-  const user = board.user ?? '';
 
-  // Some entries depend on what the server offers, which comes a moment after the board: until then
-  // an entry the address names waits for them, on an empty right side.
-  const offered = asked !== null && list.shown.includes(asked);
+  // Some of it depends on what the server offers, which comes a moment after the board: until then
+  // what the address names waits for that, on an empty right side.
+  const offered = asked !== null && isOffered(asked, here) && isOffered(entryOf(asked), here);
   const waiting = asked !== null && !offered && here.options === null;
-  const current = offered ? asked : null;
-  const entry = current ?? (phone || waiting ? null : (list.shown[0] ?? null));
+  const current = offered && !isLeaving(entryOf(asked)) ? asked : null;
+  const entry = current ? (entryOf(current) as ShownEntry) : phone || waiting ? null : (list.shown[0] ?? null);
+  const spot = current ?? entry;
   const view = phone && current === null ? 'list' : 'entry';
-  // An address that names an entry this session is not offered opens the window at none.
+  // An address that names what this session is not offered opens the window at the entry it would be in, or else at none; one
+  // of what has a page of its own leads there.
   useEffect(() => {
-    if (asked !== null && !offered && !waiting) onChoose(null);
+    if (asked === null || current !== null || waiting) return;
+    const at = entryOf(asked);
+    onChoose(offered ? asked : asked !== at && !isLeaving(at) && isOffered(at, here) ? at : null);
   });
 
   // Before the focus goes to a part that did not show yet.
   useLayoutEffect(() => frame.show(view, view === 'entry' && entry ? titleId : frame.side));
-  const focusThen = useOpened({ content: contentRef, list, entry, waiting, atContent: phone && view === 'entry' });
+  // Each entry begins at its top; a part that was asked for comes into view after this.
+  useLayoutEffect(() => {
+    // In braces: newer browsers answer with a promise here, which React would take for what to do at the end.
+    contentRef.current?.scrollTo(0, 0);
+  }, [entry]);
+  const focusThen = useOpened({ content: contentRef, list, spot, waiting, atContent: view === 'entry' && (phone || (current !== null && current !== entry)) });
 
   const close = () => typed.leave(onClose);
-  const open = (each: SettingsEntry, keyboard: boolean) => {
-    if (isLeaving(each)) return typed.leave(() => goOut(each, user));
+  const open = (each: SettingsSpot, keyboard: boolean) => {
+    if (isLeaving(entryOf(each))) return typed.leave(() => onChoose(each));
     const go = () => {
       list.moveTo(null);
       if (keyboard || phone) focusThen('content');
       if (each !== current) onChoose(each);
     };
-    if (each === entry) go();
+    if (entryOf(each) === entry) go();
     else typed.leave(go);
   };
   const back = () =>
@@ -207,14 +202,16 @@ export function SettingsWindow({ frame, contents, board, asked, focus, onChoose,
             <CloseIcon size={14} />
           </button>
         </header>
-        <EntryList list={list} here={here} user={user} chosen={entry} marked={view === 'entry'} onOpen={open} />
+        <EntryList list={list} here={here} chosen={spot} marked={view === 'entry'} onOpen={open} onAsk={onAsk && ((text) => typed.leave(() => onAsk(text)))} />
       </div>
       <SettingsShellContext value={typed.shell}>
-        <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={titleId} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
-          {/* A form's own buttons (parts/settings-foot.tsx); empty, it takes no room. */}
-          <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
-          {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
-        </Entry>
+        <PartsContext value={{ here, asked: current }}>
+          <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={titleId} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
+            {/* A form's own buttons (parts/settings-foot.tsx); empty, it takes no room. */}
+            <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
+            {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
+          </Entry>
+        </PartsContext>
       </SettingsShellContext>
     </div>
   );
@@ -230,7 +227,7 @@ interface EntryProps {
   /** Back to the list, at a phone's width. */
   onBack?: () => void;
   onClose: () => void;
-  onOpen: (entry: ShownEntry) => void;
+  onOpen: (spot: SettingsSpot) => void;
   onFirstSteps: () => void;
   /** The window's foot. */
   children: React.ReactNode;
@@ -250,7 +247,7 @@ function Entry({ Content, entry, here, focus, contentRef, titleId, onBack, onClo
             <BackIcon size={14} />
           </button>
         )}
-        <WithHint about={title} hint={entry && !override && entryLead(entry, here)}>
+        <WithHint about={title} hint={entry && !override && spotLead(entry, here)}>
           <h2 id={titleId}>{title}</h2>
         </WithHint>
         <button type="button" className="icon-button" aria-label={t('Close')} onClick={onClose}>

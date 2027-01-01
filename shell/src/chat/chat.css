@@ -549,13 +549,6 @@
   font-weight: var(--fw-regular);
 }
 
-.agents-foot-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 /* ---------------------------------------------------------------- agents: the sign-in dialog */
 
 .signin-link {

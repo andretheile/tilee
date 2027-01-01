@@ -1,42 +1,45 @@
-// The list of the settings' entries, each under its heading, with the search over them.
+// The list of the settings' entries, each under its heading, with the search over them and over what stands in them.
 
 import { useId, useRef, useState } from 'react';
 import { ChevronIcon, LeaveIcon, SearchIcon } from '../parts/icons.tsx';
 import { isOfInputMethod } from '../parts/shortcut.ts';
-import { useAccount } from '../entry/index.ts';
 import { searchWords } from '../rules/fold.ts';
-import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
-import { zoneLabel } from '../i18n/zones.ts';
-import { entryName, isLeaving, settingsPath, type SettingsEntry, type ShownEntry } from '../words/settings-place.ts';
-import { entryHeading, entryIcon, HEADING_NAMES, HEADING_ORDER, matchingEntries, type SettingsHeading } from './entries.ts';
-import { offeredEntries, type Here } from './offered.ts';
+import { t } from '../i18n/index.ts';
+import { entryName, entryOf, isLeaving, isPart, partsOf, settingsPath, type SettingsSpot } from '../words/settings-place.ts';
+import { entryHeading, HEADING_NAMES, HEADING_ORDER, matching, spotIcon, type SettingsHeading } from './entries.ts';
+import { isOffered, offeredEntries, type Here } from './offered.ts';
 import { StorageNote } from './StorageNote.tsx';
 
-/** What the window and its list share: what the search finds, and where the list's one tab stop is. `asked`: the entry the address names. */
-export function useEntryList(here: Here, asked: ShownEntry | null) {
+/** What the window and its list share: what the search finds, and where the list's one tab stop is. */
+export function useEntryList(here: Here) {
   const nav = useRef<HTMLElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  // The entry the tab stop is on, once the arrow keys moved it.
-  const [moved, moveTo] = useState<SettingsEntry | null>(null);
+  // What the tab stop is on, once the arrow keys moved it.
+  const [moved, moveTo] = useState<SettingsSpot | null>(null);
   const words = searchWords(query);
-  const offered = offeredEntries(here, asked, words.length > 0);
-  const found = matchingEntries(offered, words, here);
+  const searching = words.length > 0;
+  const offered = offeredEntries(here);
+  // A search finds what stands in an entry by its own name, after the entry.
+  const found: SettingsSpot[] = searching ? matching(offered.flatMap((entry) => [entry, ...partsOf(entry).filter((part) => isOffered(part, here))]), words, here) : offered;
+  /** What of the list stands for what the window shows: itself, or its entry. */
+  const listed = (spot: SettingsSpot | null): SettingsSpot | null => (spot === null || found.includes(spot) ? spot : found.includes(entryOf(spot)) ? entryOf(spot) : null);
   return {
     nav,
     box,
     query,
-    searching: words.length > 0,
+    searching,
     found,
+    listed,
     /** Every entry with something to show in the window, whatever is searched for. */
-    shown: offered.filter((entry): entry is ShownEntry => !isLeaving(entry)),
+    shown: offered.filter((entry) => !isLeaving(entry)),
     search: (text: string) => {
       setQuery(text);
       moveTo(null);
     },
     moveTo,
-    stopWith: (chosen: ShownEntry | null): SettingsEntry | null => [moved, chosen].find((entry) => entry !== null && found.includes(entry)) ?? found[0] ?? null,
-    linkOf: (entry: SettingsEntry | null) => (entry ? (nav.current?.querySelector<HTMLElement>(`[data-entry="${entry}"]`) ?? null) : null),
+    stopWith: (chosen: SettingsSpot | null): SettingsSpot | null => listed(moved) ?? listed(chosen) ?? found[0] ?? null,
+    linkOf: (spot: SettingsSpot | null) => (spot ? (nav.current?.querySelector<HTMLElement>(`[data-entry="${spot}"]`) ?? null) : null),
   };
 }
 
@@ -45,42 +48,48 @@ export type EntriesListed = ReturnType<typeof useEntryList>;
 interface EntryListProps {
   list: EntriesListed;
   here: Here;
-  /** The handle of the board shown, for "Your page". */
-  user: string;
-  /** The entry on the right, or the first of all. */
-  chosen: ShownEntry | null;
+  /** What the right shows: an entry, or the part of it that was asked for. */
+  chosen: SettingsSpot | null;
   /** The entry on the right shows, also at a phone's width. */
   marked: boolean;
-  onOpen: (entry: SettingsEntry, keyboard: boolean) => void;
+  onOpen: (spot: SettingsSpot, keyboard: boolean) => void;
+  /** Asks the assistant instead, with what was searched for; null for a person without one. */
+  onAsk: ((text: string) => void) | null;
 }
 
-export function EntryList({ list, here, user, chosen, marked, onOpen }: EntryListProps) {
+export function EntryList({ list, here, chosen, marked, onOpen, onAsk }: EntryListProps) {
   const id = useId();
   // "Advanced" opened by hand; a search and an entry in it open it too.
   const [advanced, setAdvanced] = useState(false);
-  const unfolded = advanced || list.searching || (chosen !== null && entryHeading(chosen) === 'advanced');
+  const unfolded = advanced || list.searching || (chosen !== null && entryHeading(entryOf(chosen)) === 'advanced');
   const stop = list.stopWith(chosen);
+  const current = marked ? list.listed(chosen) : null;
+  const text = list.query.trim();
   return (
     <>
       <Search list={list} controls={id} onFirst={() => list.found[0] && onOpen(list.found[0], true)} onDown={() => list.linkOf(stop)?.focus()} />
       {list.found.length === 0 && (
-        <p className="settings-none" role="status">
-          {t('No setting matches “{text}”.', { text: list.query.trim() })}
-        </p>
+        <div className="settings-none">
+          <p role="status">{t('No setting matches “{text}”.', { text })}</p>
+          {onAsk && (
+            <button type="button" className="button" onClick={() => onAsk(text)}>
+              {t('Ask the assistant')}
+            </button>
+          )}
+        </div>
       )}
       <nav className="settings-nav" id={id} aria-label={t('Settings')} ref={list.nav} onKeyDown={walk}>
         {HEADING_ORDER.map((heading) => {
-          const under = list.found.filter((each) => entryHeading(each) === heading);
+          const under = list.found.filter((each) => entryHeading(entryOf(each)) === heading);
           return (
             under.length > 0 && (
               <Group key={heading} heading={heading} id={`${id}-${heading}`} unfolded={unfolded} onUnfold={() => setAdvanced(!unfolded)} note={heading === 'data' && !list.searching && <StorageNote />}>
                 {under.map((each) => (
                   <li key={each}>
                     <EntryLink
-                      entry={each}
+                      spot={each}
                       here={here}
-                      user={user}
-                      current={each === chosen && marked}
+                      current={each === current}
                       tabStop={each === stop}
                       onFocus={() => list.moveTo(each)}
                       onOpen={(keyboard) => onOpen(each, keyboard)}
@@ -170,31 +179,24 @@ function modified(event: React.MouseEvent): boolean {
 }
 
 interface EntryLinkProps {
-  entry: SettingsEntry;
+  spot: SettingsSpot;
   here: Here;
-  user: string;
   current: boolean;
   tabStop: boolean;
   onFocus: () => void;
   onOpen: (keyboard: boolean) => void;
 }
 
-/** An entry of the list: its icon and name, a value for three of them, an arrow for one that leads out. */
-function EntryLink({ entry, here, user, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
-  const Icon = entryIcon(entry);
-  const leaving = isLeaving(entry);
-  const language = useLanguage();
-  const { address, timezone } = useAccount() ?? {};
-  const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
-  const value = entry === 'address' ? (address ?? t('Not set')) : entry === 'timezone' ? (timezone ? zoneLabel(timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
+/** An entry of the list: its icon and name, an arrow for one that leads out, and for a part that the search found the entry it is in. */
+function EntryLink({ spot, here, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
+  const Icon = spotIcon(spot);
   return (
     <a
       className="settings-entry"
-      href={href}
-      data-entry={entry}
+      href={settingsPath(spot)}
+      data-entry={spot}
       aria-current={current ? 'page' : undefined}
       tabIndex={tabStop ? 0 : -1}
-      title={entry === 'timezone' ? t('The time zone your routines run in') : undefined}
       onFocus={onFocus}
       onClick={(event) => {
         if (modified(event)) return;
@@ -204,9 +206,9 @@ function EntryLink({ entry, here, user, current, tabStop, onFocus, onOpen }: Ent
       }}
     >
       <Icon size={15} />
-      <span className="settings-entry-name">{entryName(entry, here)}</span>
-      {value !== null && <span className="settings-entry-value">{value}</span>}
-      {leaving && (
+      <span className="settings-entry-name">{entryName(spot, here)}</span>
+      {isPart(spot) && <span className="settings-entry-value">{entryName(entryOf(spot), here)}</span>}
+      {isLeaving(entryOf(spot)) && (
         <span className="settings-entry-leaves" title={t('Leaves the settings')}>
           <LeaveIcon size={13} />
           <span className="sr-only">{t('Leaves the settings')}</span>

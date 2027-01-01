@@ -352,14 +352,14 @@ test('views open while the event stream was down show what changed meanwhile onc
 
   await page.goto('/');
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-  await openSetting(page, 'Page settings');
-  const show = page.getByRole('dialog', { name: 'Page settings' }).getByRole('switch', { name: 'Show my page' });
+  await openSetting(page, 'Your page');
+  const show = page.getByRole('dialog', { name: 'Your page' }).getByRole('switch', { name: 'Show my page' });
   await expect(show).not.toBeChecked();
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.locator('.conn')).toHaveAttribute('data-connection', 'live');
   await openSetting(other, 'Look');
-  await openSetting(other, 'Models and internet');
+  await openSetting(other, 'Internet');
   const assistant = other.locator('dialog.settings-dialog').getByTestId('internet-settings').getByRole('radiogroup', { name: 'Internet for Assistant' });
   await expect(assistant.getByRole('radio', { name: 'Search', exact: true })).toBeChecked();
 

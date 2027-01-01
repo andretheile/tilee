@@ -98,6 +98,8 @@ pub enum SetWith {
     Code(Option<Ended>),
     /// A link from the administrator, of which they hear when something ended.
     Link(Ended),
+    /// In the settings, by whoever was signed in and knew the one before. Nothing but their other sessions ended.
+    TheOldOne,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,15 +249,15 @@ impl Mail<'_> {
             Mail::WorkspaceConnected { handle, time } => match language {
                 En => mail!(
                     "A computer was connected to your {app} board",
-                    "A computer of your own was connected to your board @{handle} at {time} (UTC), with a key made in Settings, Where your AI runs.",
+                    "A computer of your own was connected to your board @{handle} at {time} (UTC), with a key made in Settings, Your AI.",
                     "Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it.",
-                    "If this was not you, change your password at once: that ends the key. Then look in Settings, Where your AI runs.",
+                    "If this was not you, choose \"Forgot your password?\" on the sign-in page at once: a new password ends the key. Then look in Settings, Your AI.",
                 ),
                 De => mail!(
                     "Mit deinem Board bei {app} wurde ein Computer verbunden",
-                    "Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Computer verbunden, mit einem Schlüssel aus Einstellungen, Wo deine KI läuft.",
+                    "Mit deinem Board @{handle} wurde um {time} (UTC) ein eigener Computer verbunden, mit einem Schlüssel aus Einstellungen, Deine KI.",
                     "Wer diesen Computer betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen.",
-                    "Warst du das nicht, ändere sofort dein Passwort: Das beendet den Schlüssel. Sieh dann unter Einstellungen, Wo deine KI läuft, nach.",
+                    "Warst du das nicht, wähle sofort auf der Anmeldeseite „Passwort vergessen?“: Ein neues Passwort beendet den Schlüssel. Sieh dann unter Einstellungen, Deine KI, nach.",
                 ),
             },
 
@@ -296,6 +298,19 @@ impl Mail<'_> {
                 }
             }
 
+            Mail::PasswordSet { handle, with: SetWith::TheOldOne } => match language {
+                En => mail!(
+                    "Your {app} password was changed",
+                    "The password of the {app} board @{handle} was changed just now, in its settings.",
+                    somebody(Somebody::KnowsThePassword, app, language),
+                ),
+                De => mail!(
+                    "Dein Passwort für {app} wurde geändert",
+                    "Das Passwort des Boards @{handle} bei {app} wurde gerade geändert, in seinen Einstellungen.",
+                    somebody(Somebody::KnowsThePassword, app, language),
+                ),
+            },
+
             Mail::PasskeyAdded { handle } => match language {
                 En => mail!(
                     "A passkey was added to your {app} board",
@@ -325,12 +340,12 @@ impl Mail<'_> {
             Mail::PasskeysRemoved { handle } => match language {
                 En => mail!(
                     "The passkeys of your {app} board were removed",
-                    "The person who runs {app} removed the passkeys of the board @{handle} just now. You sign in with your password; add a passkey again in Settings, Passkeys, if you want one.",
+                    "The person who runs {app} removed the passkeys of the board @{handle} just now. You sign in with your password; add a passkey again in Settings, Signing in, if you want one.",
                     "If you didn't ask for this, ask the person who runs {app} why.",
                 ),
                 De => mail!(
                     "Die Passkeys deines Boards bei {app} wurden entfernt",
-                    "Die Person, die {app} betreibt, hat gerade die Passkeys des Boards @{handle} entfernt. Du meldest dich mit deinem Passwort an; füge unter Einstellungen, Passkeys, wieder einen hinzu, wenn du einen möchtest.",
+                    "Die Person, die {app} betreibt, hat gerade die Passkeys des Boards @{handle} entfernt. Du meldest dich mit deinem Passwort an; füge unter Einstellungen, Anmelden, wieder einen hinzu, wenn du einen möchtest.",
                     "Hast du nicht darum gebeten, dann frag die Person, die {app} betreibt, warum.",
                 ),
             },
@@ -419,7 +434,7 @@ impl Mail<'_> {
             Mail::Code { .. } | Mail::AddressTaken { .. } => "code",
             Mail::WorkspaceReady { .. } => "workspace-ready",
             Mail::WorkspaceConnected { .. } => "workspace-connected",
-            Mail::PasswordSet { with: SetWith::Code(None), .. } => "password-changed",
+            Mail::PasswordSet { with: SetWith::Code(None) | SetWith::TheOldOne, .. } => "password-changed",
             Mail::PasswordSet { with: SetWith::Code(Some(Ended::Passkeys)), .. } => "password-changed-passkeys",
             Mail::PasswordSet { with: SetWith::Code(Some(Ended::SignIns)), .. } => "password-changed-identities",
             Mail::PasswordSet { with: SetWith::Code(Some(Ended::Both)), .. } => "password-changed-passkeys-identities",
@@ -514,8 +529,8 @@ impl Ended {
     /// What it is called after "its", and the place in the settings to add it again.
     fn named(self, language: Language) -> (&'static str, &'static str) {
         match (self, language) {
-            (Self::Passkeys, En) => ("passkeys", "Settings, Passkeys,"),
-            (Self::Passkeys, De) => ("Passkeys", "Einstellungen, Passkeys,"),
+            (Self::Passkeys, En) => ("passkeys", "Settings, Signing in,"),
+            (Self::Passkeys, De) => ("Passkeys", "Einstellungen, Anmelden,"),
             (Self::SignIns, En) => ("sign-ins with other services", "Settings"),
             (Self::SignIns, De) => ("Anmeldungen über andere Dienste", "Einstellungen"),
             (Self::Both, En) => ("passkeys and its sign-ins with other services", "Settings"),
@@ -569,7 +584,7 @@ mod tests {
     use super::*;
 
     /// One of each, with the longest text it can have.
-    const MAILS: [Mail; 17] = [
+    const MAILS: [Mail; 18] = [
         Mail::Code { purpose: Purpose::NewPassword, code: "12345678" },
         Mail::AddressTaken { by_invitation: true },
         Mail::AddressTaken { by_invitation: false },
@@ -577,6 +592,7 @@ mod tests {
         Mail::WorkspaceConnected { handle: "anna", time: "2026-12-24 07:30:00" },
         Mail::PasswordSet { handle: "anna", with: SetWith::Code(Some(Ended::Both)) },
         Mail::PasswordSet { handle: "anna", with: SetWith::Link(Ended::Passkeys) },
+        Mail::PasswordSet { handle: "anna", with: SetWith::TheOldOne },
         Mail::PasskeyAdded { handle: "anna" },
         Mail::PasskeyRemoved { handle: "anna" },
         Mail::PasskeysRemoved { handle: "anna" },
@@ -642,7 +658,7 @@ mod tests {
         let text = |with| Mail::PasswordSet { handle: "anna", with }.letter("Tilee", En).text;
         assert!(
             text(SetWith::Code(Some(Ended::Passkeys)))
-                .contains("\n\nIts passkeys were removed with it, as with every new password. Add them again in Settings, Passkeys, if you want them.\n\n")
+                .contains("\n\nIts passkeys were removed with it, as with every new password. Add them again in Settings, Signing in, if you want them.\n\n")
         );
         assert!(
             text(SetWith::Link(Ended::SignIns))

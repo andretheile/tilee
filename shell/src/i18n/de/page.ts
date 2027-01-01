@@ -164,8 +164,9 @@ export const page = {
   'It shows no tiles until it is fixed.': 'Es zeigt keine Kacheln, bis das behoben ist.',
   'My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.':
     'Mein Board kann nicht gelesen werden: board.json fehlt oder ist kaputt. Repariere es, damit meine Kacheln wieder erscheinen.',
-  'Your board’s look could not be read': 'Das Aussehen deines Boards konnte nicht gelesen werden',
-  'It shows the standard look until you choose one in {place}.': 'Es zeigt das Standard-Aussehen, bis du eines in {place} wählst.',
+  'Where do I change this on my board: {text}': 'Wo ändere ich das auf meinem Board: {text}',
+  'Your board’s look could not be read': 'Der Look deines Boards konnte nicht gelesen werden',
+  'It shows the standard look until you choose one in {place}.': 'Es zeigt den Standard-Look, bis du einen in {place} wählst.',
   '{tile} stopped': '{tile} ist stehen geblieben',
   '{tile} ran into an error': 'In {tile} ist ein Fehler aufgetreten',
   'The refresh of {tile} did not run': 'Die Aktualisierung von {tile} ist nicht gelaufen',

@@ -26,13 +26,11 @@ export interface AgentsPanelProps {
   noWorkspace: boolean;
   /** Keeps the person's choice of whether the workspace sleeps. */
   onSleep: (on: boolean) => Promise<void>;
-  /** Goes to the settings' Models and internet: model and thinking level. */
-  onModels: () => void;
   /** Shows the First steps card at its offer to connect an AI, for an account without a workspace. */
   onFirstSteps: () => void;
 }
 
-export function AgentsPanel({ workspace, noWorkspace, onSleep, onModels, onFirstSteps }: AgentsPanelProps) {
+export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: AgentsPanelProps) {
   const { value: all } = useKept(agents);
   const { login } = useSignIn();
   // The time left counts down, and a pause or a limit ends by itself, also while the panel is open.
@@ -120,11 +118,6 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onModels, onFirst
       )}
 
       {all && !noWorkspace && <AgentsDetails all={all} installed={installed} signingInTo={signingInTo} now={now} reachable={reachable} waking={waking} />}
-      <div className="agents-foot-row">
-        <button type="button" className="button" onClick={onModels}>
-          {t('Model and thinking level')}
-        </button>
-      </div>
     </div>
   );
 }
