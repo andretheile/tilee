@@ -159,7 +159,7 @@ async fn a_command_shows_and_sets_what_the_settings_do() {
     let mut page = hub.page();
     let sites = commands(&hub, "assistant", "/web Sites").await;
     assert!(sites.starts_with("The assistant now has “sites”. Web search, and pages on the sites you list"), "{sites}");
-    let falls_short = "Your list of sites is empty: add sites in Settings, Your AI. Claude cannot limit pages to your sites; it will search only.";
+    let falls_short = "Your list of sites is empty: add sites in Settings, Your AI. Claude can’t limit pages to your sites; it will search only.";
     assert!(sites.ends_with(falls_short), "{sites}");
     let told = hub.told(&mut page).await;
     assert_eq!(told.iter().filter(|name| *name != "chat").collect::<Vec<_>>(), ["agents", "models"]);

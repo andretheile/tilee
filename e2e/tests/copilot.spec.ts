@@ -12,7 +12,7 @@ import { openSetting, readHint } from '../support/menu.ts';
 const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: true, version: '1.0.0', signedIn: false, method: null, expiresAt: null, detail: '', ...change });
 
 const SIGN_OUT_TEXT =
-  'Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
+  'This removes the sign-in of GitHub Copilot here, but not at GitHub. To revoke it there, go to Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
 const POLICY_TEXT =
   'The organisation that pays for your subscription has switched GitHub Copilot off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.';
 
@@ -70,7 +70,7 @@ for (const [kind, viewport, touch] of [
     await expect(dialog.getByText('Enter this code there, then come back')).toBeVisible();
     await expect(dialog.getByLabel('Code to enter')).toHaveText('WDJB-MJHT');
     await expect(dialog.getByTestId('signin-code-note')).toHaveText(
-      'Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot notices by itself when you are done, and this page says so.',
+      'Enter it on GitHub and confirm there, then come back here. GitHub Copilot goes on by itself, and this page tells you.',
     );
     // Nothing is pasted back: no field for a code.
     await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);

@@ -85,9 +85,9 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
   await window.getByLabel('What should be different?').fill(WISH);
   await expect(window.getByRole('alert')).toHaveCount(0);
   await window.getByTestId('wish-send').click();
-  await expect(window.getByRole('status')).toHaveText('Ada Example has your wish. You hear when it is in the tile.');
+  await expect(window.getByRole('status')).toHaveText('Ada Example has your wish. You’ll hear when it is in the tile.');
   await expect(window.getByLabel('What should be different?')).toHaveValue('');
-  await expect(window.locator('[data-state="open"]')).toContainText('Ada Example has not answered yet.');
+  await expect(window.locator('[data-state="open"]')).toContainText('Ada Example hasn’t answered yet.');
 
   // It stands at Ada's tile at once. Nothing is built before she presses.
   const wish = waiting(ada.page);
@@ -107,7 +107,7 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
   await theo.page.reload();
   await expect(says(theo.page, ref)).toHaveText('The keys');
   const bell = await openNotices(ada.page);
-  await expect(bell.locator('.notice', { hasText: 'The new version of Keys waits for your yes' })).toBeVisible();
+  await expect(bell.locator('.notice', { hasText: 'Give the others the new version of Keys?' })).toBeVisible();
   await ada.page.keyboard.press('Escape');
 
   // With her yes everybody has it, and Theo hears so.

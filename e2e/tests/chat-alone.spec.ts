@@ -53,7 +53,7 @@ test('whoever is invited makes an account, and is in the chat', async ({ page, h
   await page.screenshot({ path: testInfo.outputPath('invited.png') });
   await page.getByRole('button', { name: 'Create my account' }).click();
   await expect(page).toHaveURL(`${hub.url}/chat`);
-  await expect(page.getByRole('heading', { name: 'Hello Nora, what is it about?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(OF_A_BOARD);
   await page.screenshot({ path: testInfo.outputPath('chat.png') });
 

@@ -47,7 +47,7 @@ export function Everything({ pages, own, others, onGo, onTile }: { pages: Pages;
               </button>
             ))}
           </div>
-          {all.more > 0 && <p className="field-hint">{t('{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.', { n: all.more })}</p>}
+          {all.more > 0 && <p className="field-hint">{t('{n} more page isn’t in the picture. Find it by its name.|{n} more pages aren’t in the picture. Find them by their names.', { n: all.more })}</p>}
         </>
       )}
     </section>

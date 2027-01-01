@@ -15,7 +15,7 @@ import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, type Connector, type Project, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../server/index.ts';
 import { setupAction, SETUP_TITLE_MAX } from '../shared/index.ts';
-import { shownStep } from '../tile/index.ts';
+import { shownConnect, shownStep } from '../tile/index.ts';
 import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { startConnect } from './connect.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
@@ -37,7 +37,9 @@ export interface SettingUp {
   /** Its script runs at the person's connector: a key's step stores the key there. */
   runsAt?: TileRunInfo;
   /** The level of the heading above the steps. */
-  level: 3 | 4;
+  level: 2 | 3 | 4;
+  /** For the heading of a set-up of one step, which stands for the whole card. */
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
   /** A connect script was started: its own dialog follows. */
   onConnect: () => void;
 }
@@ -45,8 +47,11 @@ export interface SettingUp {
 /** A text the tile brings, as text and never longer than a step's title may be. */
 const bounded = (text: string): string => [...text].slice(0, SETUP_TITLE_MAX).join('');
 
+/** What the card of a set-up of one step is called: the step itself, without a count. Null for more steps. */
+export const onlyStep = ({ steps }: TileSetup, manifest: WidgetManifest): string | null => (steps.length === 1 ? bounded(shownStep(manifest, steps[0]!)) : null);
+
 export function SetupSteps(props: SettingUp) {
-  const { setup, tile, manifest, level, onProjects } = props;
+  const { setup, tile, manifest, level, headingRef, onProjects } = props;
   const { steps, done } = setup;
   const its = useJobsOf(tile);
   // Here the person types a key and starts what may reach a service.
@@ -62,18 +67,19 @@ export function SetupSteps(props: SettingUp) {
   const next = states.findIndex((state) => state === 'open' || state === 'going');
   return (
     <>
-      <p className="tile-setup-lead">{t('A few steps set this tile up. Each one starts only when you press its button.')}</p>
+      {steps.length > 1 && <p className="tile-setup-lead">{t('A few steps set this tile up. Each one starts only when you press its button.')}</p>}
       {manifest.project && <ProjectLine name={manifest.project} project={project} onProjects={onProjects} />}
       <ol className="first-steps-list tile-setup-list" aria-label={t('Steps')}>
         {steps.map((step, i) => (
           <Step
             key={step.id}
-            n={i + 1}
+            n={steps.length > 1 ? i + 1 : null}
             state={states[i]!}
             next={i === next}
-            level={(level + 1) as 4 | 5}
+            level={(level + 1) as 3 | 4 | 5}
+            headingRef={steps.length > 1 ? undefined : headingRef}
             title={bounded(shownStep(manifest, step))}
-            reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible once the step before is done.')) : null}
+            reason={states[i] === 'blocked' ? (i === first ? t('You can do this once the program for this tile is ready.') : t('You can do this after the step before.')) : null}
           >
             {i === next && <StepAction {...props} step={step} />}
           </Step>
@@ -93,9 +99,9 @@ function projectText({ state, source, message }: Pick<Project, 'state' | 'source
     case 'building':
       return packages ? t('The packages for this tile are being installed.') : t('The program for this tile is being set up.');
     case 'failed':
-      return message ? t('The program for this tile could not be set up: {why}', { why: message }) : t('The program for this tile could not be set up.');
+      return message ? t('The program for this tile couldn’t be set up: {why}', { why: message }) : t('The program for this tile couldn’t be set up.');
     default:
-      return t('The program for this tile is not here yet.');
+      return t('The program for this tile isn’t here yet.');
   }
 }
 
@@ -106,7 +112,7 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
   return (
     <div className="tile-setup-project" data-state={state} data-project={name} role="status">
       <p>
-        {state === 'fetching' || state === 'building' ? <SpinnerIcon size={11} /> : null} {project ? projectText(project) : t('The program for this tile is not here yet.')}
+        {state === 'fetching' || state === 'building' ? <SpinnerIcon size={11} /> : null} {project ? projectText(project) : t('The program for this tile isn’t here yet.')}
       </p>
       {(state === 'failed' || state === 'missing') && onProjects && (
         <button type="button" className="button button-small" onClick={() => onProjects()}>
@@ -120,14 +126,20 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
 /** The button of the next step: the tile's own connect script, job, key or its project's settings, and nothing else. */
 function StepAction({ step, tile, manifest, onConnect, runsAt }: SettingUp & { step: WidgetSetupStep }) {
   const action = setupAction(step.does);
-  if (action?.kind === 'connect' && manifest.connect) return <ConnectAction tile={tile} onConnect={onConnect} />;
+  if (action?.kind === 'connect' && manifest.connect) return <ConnectAction tile={tile} says={connectSays(step, manifest)} onConnect={onConnect} />;
   if (action?.kind === 'job' && manifest.jobs?.[action.job]) return <JobAction job={action.job} tile={tile} />;
   if (action?.kind === 'settings' && manifest.project) return <SettingsAction project={manifest.project} />;
   if (action?.kind === 'secret') return runsAt ? <ConnectorKeyAction name={action.name} connector={runsAt.connector} /> : <KeyAction name={action.name} />;
   return null;
 }
 
-function ConnectAction({ tile, onConnect }: Pick<SettingUp, 'tile' | 'onConnect'>) {
+/** What the tile's own connect button says in its menu too, or only "Connect" where the step above it is called the same. */
+function connectSays(step: WidgetSetupStep, manifest: WidgetManifest): string {
+  const own = shownConnect(manifest);
+  return own && own !== shownStep(manifest, step) ? bounded(own) : t('Connect');
+}
+
+function ConnectAction({ tile, says, onConnect }: Pick<SettingUp, 'tile' | 'onConnect'> & { says: string }) {
   const reachable = canReach(useWorkspace());
   return (
     <div className="first-step-actions">
@@ -142,7 +154,7 @@ function ConnectAction({ tile, onConnect }: Pick<SettingUp, 'tile' | 'onConnect'
         }}
       >
         <PlugIcon size={12} />
-        {t('Connect')}
+        {says}
       </button>
     </div>
   );
@@ -191,7 +203,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
 function SettingsAction({ project }: { project: string }) {
   const its = useProject(project);
   if (its === undefined) return <LoadingRows n={1} />;
-  if (its === null) return <p className="first-step-reason">{t('The program for this tile is not here yet.')}</p>;
+  if (its === null) return <p className="first-step-reason">{t('The program for this tile isn’t here yet.')}</p>;
   return <ProjectSettingsForm project={project} summary={its.settings} place="setup" />;
 }
 

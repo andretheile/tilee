@@ -27,11 +27,8 @@
     font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   span.name { cursor: default; }
-  .streak { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--board-muted); font-size: var(--t-s); }
-  .streak span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .streak svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--board-muted); stroke-width: 1.8; stroke-linejoin: round; }
+  .streak { min-width: 0; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .streak.hot { color: var(--board-fg); }
-  .streak.hot svg { fill: var(--board-accent); stroke: var(--board-accent); }
   .days { display: flex; gap: 3px; }
   .days > * { width: 26px; flex: none; text-align: center; }
   /* "Today" is wider than its day: it starts a little before the day's circle and reaches a little
@@ -79,7 +76,7 @@
   @media (max-width: 420px) { #list .days > :nth-child(-n + 2), .head .days > :nth-child(-n + 2) { display: none; } }
   @media (max-width: 300px) { #list .days > :nth-child(-n + 4), .head .days > :nth-child(-n + 4) { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .head, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    ul, .more, .head, body:not(.blank) .foot { display: none; }
     body:not(.blank) .open { display: block; }
   }
   @media (max-height: 100px) { body { justify-content: center; gap: 2px; } .open, .foot { display: none !important; } }
@@ -90,6 +87,8 @@
     .days { gap: 18px; }
     .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
   }
+  .t-blank .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; text-align: center; font-size: var(--t-s); }
+  .t-blank .week b { height: 30px; border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: min(8px, var(--t-radius)); }
 </style>
 </head>
 <body>
@@ -100,9 +99,13 @@
 <div class="grid head t-detail" id="head" aria-hidden="true"></div>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.habits}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="week"></div>
+    <div class="week"></div>
+  </div>
+  <span class="t-button t-cover">{{t.add}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 <div class="foot t-detail"><button class="add t-button" id="add" type="button">{{t.add}}</button></div>
@@ -141,7 +144,6 @@
     const [one, other = one] = text.split('|');
     return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
-  const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>';
 
   // ------------------------------------------------------------ dates
   // "YYYY-MM-DD", counted as whole days in UTC, so that summer time never moves a day.
@@ -269,10 +271,7 @@
     const s = streakText(h, day);
     streak.className = `streak${s.hot ? ' hot' : ''}`;
     streak.title = s.long;
-    streak.innerHTML = FLAME;
-    const words = document.createElement('span');
-    words.textContent = s.text;
-    streak.append(words);
+    streak.textContent = s.text;
     who.append(name, streak);
     li.append(who);
 
@@ -357,7 +356,12 @@
     focusPending();
     $('list').hidden = list.length === 0;
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (empty) document.querySelectorAll('.t-blank .week').forEach((week, i) => {
+      const heads = i === 0 ? days.slice(-7).map((d) => Object.assign(document.createElement('span'), { textContent: weekday(d).slice(0, 2) })) : [];
+      week.replaceChildren(...heads, ...Array.from({ length: 7 }, () => document.createElement('b')));
+    });
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
   }
 
   // ------------------------------------------------------------ the form

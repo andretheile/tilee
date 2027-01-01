@@ -36,7 +36,7 @@ export function LanguageChoice() {
       </div>
       {failed && (
         <p className="field-hint" role="alert">
-          {t('The page is in this language now, but your account could not keep it. Try again in a moment.')}
+          {t('The page is in this language now, but your account couldn’t keep it. Try again in a moment.')}
         </p>
       )}
       <LanguageTrouble />

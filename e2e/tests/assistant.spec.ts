@@ -216,7 +216,7 @@ test('the builder’s commands use its own run’s token: a shared widget’s da
   await send(page, 'builder', 'Fill the echo widget and keep it current');
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('The echo widget is filled, and a routine waits for you.');
   // The routine it made is a proposal, shown under its answer.
-  await expect(panel.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' })).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' })).toBeVisible();
   await expect(page.frameLocator('[data-zone="pinned"][data-widget="echo"] iframe').locator('#value')).toHaveText('filled by the builder');
   expect(await runner.waitForTrigger('refresh')).toMatchObject({ widget: 'weather' });
   await expect.poll(() => seen.after).toBe(401);
@@ -446,7 +446,7 @@ test('at phone width the chat has both tabs, and the routines panel fits, with t
   const row = dialog.locator('.routine-row');
   const question = row.getByRole('group', { name: 'Delete Today?' });
   await row.getByRole('button', { name: 'Delete Today' }).dblclick();
-  await expect(question).toContainText('Delete “Today”? This cannot be undone. To stop it for a while, switch it off.');
+  await expect(question).toContainText('Delete “Today”? This can’t be undone. To stop it for a while, switch it off.');
   for (const button of await question.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
   await question.getByRole('button', { name: 'Keep it' }).click();
@@ -506,7 +506,7 @@ for (const size of SIZES) {
     await send(page, 'builder', 'Tell me a lot');
     await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(1);
     await send(page, 'builder', 'Keep the echo current');
-    const card = panel.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+    const card = panel.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
     await expect(card).toBeVisible();
     // The whole card, Allow and Discard with it, stands in the conversation's view, above the composer.
     const inView = async () => {
@@ -559,7 +559,7 @@ for (const size of SIZES) {
     await expect(dot).toHaveCount(0);
     const routine = await ownRoutine(page, { arranges: true });
     await runNow(page, routine);
-    await expect(chat).toHaveAccessibleName('Chat: A routine wrote to you');
+    await expect(chat).toHaveAccessibleName('Chat: A message from a routine');
     await expect(dot).toHaveAttribute('data-report', '');
     // It waits for the person: after a reload too.
     await page.reload();

@@ -158,7 +158,7 @@ function Notices({ data, now }: { data: Routines; now: number }) {
       {!unavailable && tookOver && (
         <div className="dialog-notice routines-took-over" role="status" data-testid="routines-took-over">
           <span>
-            {t('{agent} took over the chat by itself when the AI you chose was signed out. Routines that come due are skipped until you choose the AI for them.', {
+            {t('The AI you chose was signed out, so {agent} took over the chat. Routines are skipped until you choose an AI for them.', {
               agent: AGENT_SERVICES[tookOver],
             })}
           </span>

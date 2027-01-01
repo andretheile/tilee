@@ -29,8 +29,8 @@ export function RestoreNotice({
         ? t('Restored the version from {time}.', { time })
         : t('Restored version {sha}.', { sha })
     : commit
-      ? t('Could not restore the version from {time}: {reason}', { time, reason })
-      : t('Could not restore version {sha}: {reason}', { sha, reason });
+      ? t('Couldn’t restore the version from {time}: {reason}', { time, reason })
+      : t('Couldn’t restore version {sha}: {reason}', { sha, reason });
   return (
     <div className="panel-notice" data-tone={ok ? 'success' : 'danger'} role={ok ? 'status' : 'alert'}>
       {ok ? <CheckIcon size={14} /> : <AlertIcon size={14} />}

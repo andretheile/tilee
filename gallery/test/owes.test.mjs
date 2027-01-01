@@ -62,9 +62,9 @@ describe('the owes starter: the sums', () => {
     // Two who paid and two who owe the same: two payments, not four.
     const pairs = { people: people('A', 'B', 'C', 'D'), expenses: [{ amount: 20, paidBy: 'a', split: ['c'] }, { amount: 20, paidBy: 'b', split: ['d'] }], settlements: [] };
     assert.equal((await settle(pairs)).length, 2);
-    // The German example: Jonas pays Mia 34,33, Can pays Mia 20,55 and Lena 5,10.
+    // The German example: Jonas pays Mia 34,33, Alex pays Mia 20,55 and Kim 5,10.
     const example = starterExample('owes', 'de');
-    assert.deepEqual(await settle(example), [{ from: 'jonas', to: 'mia', amount: 3433 }, { from: 'can', to: 'mia', amount: 2055 }, { from: 'can', to: 'lena', amount: 510 }]);
+    assert.deepEqual(await settle(example), [{ from: 'jonas', to: 'mia', amount: 3433 }, { from: 'alex', to: 'mia', amount: 2055 }, { from: 'alex', to: 'kim', amount: 510 }]);
   });
 });
 
@@ -76,15 +76,15 @@ describe('the owes starter on a board', () => {
       const view = await board.frame('w').evaluate(() => ({
         head: document.getElementById('head').textContent,
         sub: document.getElementById('sub').textContent,
-        transfers: [...document.querySelectorAll('.transfer')].map((li) => `${li.querySelector('.who').textContent} ${li.querySelector('.money').textContent}`),
+        transfers: [...document.querySelectorAll('#transfers .transfer')].map((li) => `${li.querySelector('.who').textContent} ${li.querySelector('.money').textContent}`),
         balances: [...document.querySelectorAll('.bal')].map((li) => li.textContent),
         first: document.querySelector('.expense').textContent,
       }));
       assert.equal(view.head, '3 Zahlungen, dann seid ihr quitt');
       assert.equal(view.sub, '273,18 € ausgegeben, 6 Ausgaben');
-      assert.deepEqual(view.transfers, ['Jonas→Mia 34,33 €', 'Can→Mia 20,55 €', 'Can→Lena 5,10 €']);
-      assert.deepEqual(view.balances, ['Lena+5,10 €', 'Jonas-34,33 €', 'Mia+54,88 €', 'Can-25,65 €']);
-      assert.equal(view.first, 'Blumen für Frau Kowalski12,99 €25. Nov., Lena hat bezahlt');
+      assert.deepEqual(view.transfers, ['Jonas→Mia 34,33 €', 'Alex→Mia 20,55 €', 'Alex→Kim 5,10 €']);
+      assert.deepEqual(view.balances, ['Kim+5,10 €', 'Jonas-34,33 €', 'Mia+54,88 €', 'Alex-25,65 €']);
+      assert.equal(view.first, 'Eis für alle12,99 €25. Nov., Kim hat bezahlt');
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();
@@ -214,7 +214,7 @@ describe('the owes starter on a board', () => {
     try {
       const shown = await board.frame('eve').evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.textContent));
       assert.deepEqual(shown, []);
-      assert.equal(await board.frame('eve').evaluate(() => document.querySelectorAll('.transfer').length), 3);
+      assert.equal(await board.frame('eve').evaluate(() => document.querySelectorAll('#transfers .transfer').length), 3);
       assert.deepEqual(await board.writes(), []);
     } finally {
       await board.close();

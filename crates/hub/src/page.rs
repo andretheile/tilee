@@ -284,7 +284,7 @@ fn chat_manifest(settings: &Settings) -> String {
 fn app(name: &str, at: &str, scope: &str, icons: &str) -> String {
     let icon = |size: u32, purpose: &str| json!({ "src": format!("{icons}-{size}.png"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose });
     // The light ground of the page, as in shell/index.html.
-    let ground = "#f4f5f7";
+    let ground = "#e4e8eb";
     json!({
         "name": name,
         "short_name": name,

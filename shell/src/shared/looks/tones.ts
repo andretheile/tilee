@@ -2,9 +2,10 @@
 // so that they follow the person's accent and light or dark, each at the contrast the look keeps. The
 // page sets them as variables on the root (shell/src/parts/hooks.ts), next to the `--board-*` ones.
 
-import { ensureContrast, hexToRgb, rgbToHex, STYLE_PRESETS, type ThemeTokens } from '../theme.ts';
+import { ensureContrast, hexToRgb, painted, rgbToHex, STYLE_PRESETS, themeCssVariables, type ThemeTokens } from '../theme.ts';
 import type { ThemeStyle } from '../theme-file.ts';
 import { GLOW, ON_GLOW } from './glaze.ts';
+import { ON_SUN, SUN } from './tilee.ts';
 
 const WHITE = '#ffffff';
 const BLACK = '#000000';
@@ -58,15 +59,30 @@ function leafTones({ mode, accent, fg, danger }: ThemeTokens): Record<string, st
   return { '--red': accent, '--binding': mode === 'light' ? accent : ensureContrast(accent, [WHITE], 5, 'darker') };
 }
 
+/**
+ * `tilee`: the yellow of today, and the page's own colours once more under names that a tile does not take for itself: a
+ * window that opens in a tile stands on the page's surface and not on the tile's colour.
+ */
+function tileeTones(tokens: ThemeTokens): Record<string, string> {
+  const { paints, mode } = tokens;
+  const page = Object.entries(themeCssVariables(tokens)).map(([name, value]) => [name.replace('--board-', '--page-'), value]);
+  const mix = paints?.mix.flatMap((_, i) => {
+    const { surface, fg } = painted(paints.mix, i + 1, mode);
+    return [[`--paint-${i + 1}`, surface], [`--on-paint-${i + 1}`, fg]];
+  }) ?? [];
+  return { ...Object.fromEntries([...page, ...mix]), '--sun': SUN, '--sun-fg': ON_SUN };
+}
+
 interface Tones {
   page: (tokens: ThemeTokens) => Record<string, string>;
   /** Left out: a folder's cover has the board's colours. */
   folder?: (tokens: ThemeTokens) => ThemeTokens;
-  /** The tokens inside a tile that says something due today; the page marks the tile itself. */
-  due: (tokens: ThemeTokens) => ThemeTokens;
+  /** The tokens inside a tile that says something due today; the page marks the tile itself. Left out: the look marks none. */
+  due?: (tokens: ThemeTokens) => ThemeTokens;
 }
 
 const TONES: Partial<Record<ThemeStyle, Tones>> = {
+  tilee: { page: tileeTones },
   glaze: { page: glazeTones, folder: (tokens) => readable(tokens, glazeTones(tokens)['--pale']!), due: glazeDue },
   // The rule over the tile and its title turn red; what it says stays in the ink.
   leaf: { page: leafTones, due: (tokens) => tokens },
@@ -92,5 +108,5 @@ export function folderTokens(tokens: ThemeTokens): ThemeTokens {
 
 /** The tokens of a tile coloured whole because it says something due today; null in a look that colours none. */
 export function dueTokens(tokens: ThemeTokens): ThemeTokens | null {
-  return TONES[tokens.style]?.due(tokens) ?? null;
+  return TONES[tokens.style]?.due?.(tokens) ?? null;
 }

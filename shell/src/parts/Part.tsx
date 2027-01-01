@@ -71,7 +71,7 @@ function Stopped() {
     <div className="page">
       <div className="status-screen" role="alert">
         <p className="status-title">{t('Something went wrong')}</p>
-        <p className="status-text">{t('This page had to stop. Whatever was saved is still there.')}</p>
+        <p className="status-text">{t('This page had to stop. Everything you saved is still there.')}</p>
         <button type="button" className="button" onClick={() => window.location.reload()}>
           {t('Reload')}
         </button>

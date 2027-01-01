@@ -21,7 +21,7 @@ import { boardFiles, expect, test, type UserOptions, type World } from '../suppo
 const SHOTS = process.env.SHOTS_DIR;
 const WIDE = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
-const PROMPT = 'Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.';
+const PROMPT = 'Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -135,9 +135,6 @@ test('switched on, the setting makes the routine Morning at the chosen time, mar
   // No routine yet: nothing to choose between.
   await expect(dialog.getByText('Which routine')).toHaveCount(0);
   await expect(dialog.getByLabel('Time of day')).toHaveValue('07:00');
-  await expect(await openHint(dialog, 'Time of day')).toHaveText('Every day, in Europe/Berlin.');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.hint')).toHaveCount(0);
   // Nothing paired: where to pair one.
   await expect(dialog.getByTestId('arrange-morning-no-channel')).toHaveText(
     'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in Settings, Notifications.',
@@ -236,7 +233,7 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order; today’s order ends.');
+  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order, so today’s order ends.');
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -282,7 +279,7 @@ test('with routines already there it marks one of them instead; the panel moves 
   await window.getByRole('button', { name: 'Edit Evening' }).click();
   const mark = window.getByRole('switch', { name: 'Arranges your board' });
   await expect(mark).not.toBeChecked();
-  await expect(await openHint(window, 'Arranges your board')).toHaveText('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.');
+  await expect(await openHint(window, 'Arranges your board')).toHaveText('It also puts your tiles in the order of what matters today. Only one routine can arrange your board, so this switches it off in the other one.');
   await page.keyboard.press('Escape');
   await mark.click({ force: true });
   await window.getByRole('button', { name: 'Save' }).click();
@@ -295,7 +292,7 @@ test('with routines already there it marks one of them instead; the panel moves 
   await switchOf(page).click({ force: true });
   await expect(switchOf(page)).not.toBeChecked();
   await expect(entryOf(page).getByTestId('arrange-morning-left')).toContainText(
-    'Evening no longer arranges your board. It stays and still sends its message; to remove it, delete it below.',
+    'Evening no longer arranges your board, but it still sends its message. To remove it, delete it below.',
   );
   routines = await routinesOf(page, origin);
   expect(routines.map((r) => [r.title, r.arranges, r.enabled])).toEqual([
@@ -326,8 +323,6 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await expect(switchOf(page, 'Jeden Morgen anordnen')).toHaveAccessibleDescription('Aus');
   await shot(page, 'entry-off-de');
   await switchOf(page, 'Jeden Morgen anordnen').click({ force: true });
-  const dialog = page.getByTestId('arrange-morning-form');
-  await expect(await openHint(dialog, G('Time of day'), G)).toHaveText(G('Every day, in {zone}.', { zone: 'Europe/Berlin' }));
   await settingsWindow(page).getByRole('button', { name: 'Einschalten' }).click();
   // The routine is "Morgenroutine", which cannot be read as "tomorrow".
   await expect(entryOf(page).getByTestId('arrange-morning-routine')).toHaveText('Morgenroutine ordnet dein Board an, jeden Tag um 07:00.');

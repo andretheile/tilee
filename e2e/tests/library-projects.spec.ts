@@ -55,7 +55,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   const offer = owner.page.getByRole('dialog', { name: 'Share “Echo”' });
   await moreWays(offer);
   const part = offer.getByTestId('offer-project');
-  await expect(part).toContainText('It goes with your project garmin_sync, as you have it now');
+  await expect(part).toContainText('It comes with your project garmin_sync, as you have it now');
   await expect(part).toContainText('Package: garmin-sync 1.0.0');
   await expect(part).toContainText('It may reach, over https only: connect.garmin.com');
   await expect(part).toContainText(`What it is for, as others will read it: ${PURPOSE}`);

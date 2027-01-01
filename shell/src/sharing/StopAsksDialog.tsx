@@ -23,7 +23,7 @@ export function StopAsksDialog({ ask, onClose }: { ask: Ask; onClose: () => void
         <Head
           id={titleId}
           title={t('No more questions?')}
-          lead={t('Questions from there no longer reach you, and what waits from there goes. Whoever asks sees only that you cannot be asked. You can allow it again in {place}.', { place: settingsPlace('people') })}
+          lead={t('Questions from there no longer reach you, and open ones disappear. People who ask only see that you can’t be asked. You can allow it again in {place}.', { place: settingsPlace('people') })}
           onClose={onClose}
         />
         <ul className="folder-choices">

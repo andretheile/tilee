@@ -54,7 +54,7 @@ test('on a phone it says to open the page on the computer, in German in German, 
     const page = await context.newPage();
     await page.goto('/selfhost');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(G('A Tilee of your own'));
-    await expect(page.getByText(G('Open this page on the computer that is to run it.'))).toBeVisible();
+    await expect(page.getByText(G('Open this page on the computer that Tilee should run on.'))).toBeVisible();
     await fitsWidth(page);
   } finally {
     await context.close();

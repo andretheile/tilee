@@ -155,7 +155,7 @@ function WillNotStart({ routine }: { routine: Routine }) {
     <p className="routine-will-not-start" role="status" data-testid="routine-will-not-start">
       <WarningIcon size={12} />
       <span>
-        <strong>{t('Will not start.')}</strong> {internet.text} {whereToChange(internet.own)}
+        <strong>{t('Won’t start.')}</strong> {internet.text} {whereToChange(internet.own)}
       </span>
     </p>
   );
@@ -172,7 +172,7 @@ function TileKept({ routine, now, titleOf, busy, act }: { routine: Routine; now:
         <p className="routine-widget routine-waits" data-testid="routine-waits" role="status">
           <ClockIcon size={11} />
           <span>
-            {t('Waits for its turn since {when}: another routine is running. It is skipped if it cannot start by {until}.', {
+            {t('Waiting since {when}, because another routine is running. It is skipped if it can’t start by {until}.', {
               when: clockTime(Date.parse(waitingSince)),
               until: clockTime(Date.parse(waitingSince) + ROUTINE_WAIT_MINUTES * 60_000),
             })}
@@ -193,7 +193,7 @@ function TileKept({ routine, now, titleOf, busy, act }: { routine: Routine; now:
             </button>
           </p>
           {/* A run may switch the routine on again; this it cannot give back. */}
-          <Hint about={t('Take that away')}>{t('Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.')}</Hint>
+          <Hint about={t('Take that away')}>{t('If you switch this off, no run can switch it back on. A run can only switch the routine itself on again.')}</Hint>
         </div>
       )}
       {(routine.onEvent || routine.recentRuns.some((run) => run.by === 'refresh' || run.by === 'job')) && <RecentRuns routine={routine} now={now} />}
@@ -283,7 +283,7 @@ function Foot({ routine, online, limited, onEdit, busy, act }: { routine: Routin
       )}
       {confirming && (
         <AskFirst about={t('Delete {title}?', { title })} yes={t('Delete')} busy={busy === `${routine.id}:delete`} waits={busy !== null} onYes={() => act('delete', () => deleteRoutine(routine.id))} onNo={() => setConfirming(false)}>
-          {t('Delete “{title}”? This cannot be undone. To stop it for a while, switch it off.', { title })}
+          {t('Delete “{title}”? This can’t be undone. To stop it for a while, switch it off.', { title })}
         </AskFirst>
       )}
     </div>
@@ -294,7 +294,7 @@ function switchTitle(routine: Routine): string {
   if (!routine.approved) return t('Off until you allow it');
   if (!routine.enabled) return t('Off: runs only when you run it now');
   if (!routine.onEvent) return t('On: runs on its schedule');
-  return t('On: runs on its schedule and when its tile asks. Taking “Also runs when its tile asks” away is the stop that no run can undo.');
+  return t('On: runs on its schedule and when its tile asks. If you switch “Also runs when its tile asks” off, no run can switch it back on.');
 }
 
 /** Off while it waits for the person's yes: it runs on its schedule only once it is allowed. */

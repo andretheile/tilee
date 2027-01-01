@@ -21,7 +21,7 @@ export const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: strin
       return t('Enter this code there, then come back');
     },
     get codeNote() {
-      return t('Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot notices by itself when you are done, and this page says so.');
+      return t('Enter it on GitHub and confirm there, then come back here. GitHub Copilot goes on by itself, and this page tells you.');
     },
   },
   grok: {
@@ -36,9 +36,9 @@ export const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: strin
  * CLI's login stays valid at GitHub, where it is revoked.
  */
 const SIGN_OUT_TEXT: Partial<Record<AgentName, () => string>> = {
-  opencode: () => t('Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.'),
+  opencode: () => t('This removes every key of OpenCode here. A key stays valid at its provider. You can delete it there.'),
   copilot: () =>
-    t("Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
+    t("This removes the sign-in of GitHub Copilot here, but not at GitHub. To revoke it there, go to Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
 };
 
 /** What the sign-in says in its own way; how a link and its code go, only where there is one. */
@@ -60,16 +60,16 @@ export const SIGN_IN_TEXT: Partial<Record<AgentName, OwnSignIn>> = {
   // Getters: each text is read in the page's language when it is shown.
   opencode: {
     get lead() {
-      return t('OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.');
+      return t('OpenCode works with a key from a provider such as OpenRouter. The provider bills you for what it uses.');
     },
     get codeTitle() {
       return t('Choose the provider and paste your key');
     },
     get codeNote() {
-      return t('Most providers show a new key only once: copy it there right away.');
+      return t('Most providers show a new key only once, so copy it right away.');
     },
     get failedNote() {
-      return t('Check that you copied the whole key, and that it is of the provider you chose.');
+      return t('Check that you copied the whole key and that it belongs to the provider you chose.');
     },
   },
   antigravity: {
@@ -87,7 +87,7 @@ export const SIGN_IN_TEXT: Partial<Record<AgentName, OwnSignIn>> = {
     },
     codeFrom: 'antigravity.google',
     get codeNote() {
-      return t('Each link takes one code. If the code is not accepted, start again for a new link.');
+      return t('Each link takes one code. If the code isn’t accepted, start again for a new link.');
     },
     get failedNote() {
       return t('Each link takes one code: start again for a new link and a new code.');
@@ -141,7 +141,7 @@ export function stateText(agent: AgentInfo, now: number, state: Availability): s
 export function signedOutText(name: SignInAgent): string {
   return (
     SIGN_OUT_TEXT[name]?.() ??
-    t("Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.", {
+    t("This removes the sign-in of {agent} here. You stay signed in at {vendor}. Sign out there too if you want to.", {
       agent: AGENT_SERVICES[name],
       vendor: AGENT_VENDORS[name],
     })
@@ -157,8 +157,8 @@ export function accessText(state: Availability, now: number, label: string): str
         : t('{left} left: {agent} is signed out {when}.', { left: leftText(state.until - now), agent: label, when: atText(state.until, now) });
     case 'paused':
       return state.until === null
-        ? t('Paused until you resume it. The chat and routines wait; refresh scripts keep running.')
-        : t('Paused until {until}. The chat and routines wait; refresh scripts keep running.', { until: untilText(state.until, now) });
+        ? t('Paused until you resume it. The chat and routines wait. Refresh scripts keep running.')
+        : t('Paused until {until}. The chat and routines wait. Refresh scripts keep running.', { until: untilText(state.until, now) });
     case 'time-up':
       return t('{agent} is signed out as soon as possible. Nothing that needs {agent} runs until you sign in again.', { agent: label });
     case 'ended':

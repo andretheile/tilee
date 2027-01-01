@@ -9,7 +9,7 @@ export function DrawingChoice() {
     <section className="settings-section" data-testid="drawing-choice">
       <WithHint
         about={t('Drawing')}
-        hint={t('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.')}
+        hint={t('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view. It is for slow devices. This browser remembers it.')}
       >
         <h3 className="settings-heading">{t('Drawing')}</h3>
       </WithHint>

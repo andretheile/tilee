@@ -234,8 +234,8 @@ describe('the shopping starter on a board', () => {
 describe('the shopping starter fresh and emptied', () => {
   it('fresh it invites on its cover and stays open; used and emptied it says "The list is empty" and is empty (both languages)', async (t) => {
     for (const [lang, locale, words] of [
-      ['en', 'en-GB', { cover: 'Nothing on the list yet Open it and type what you need; it sorts itself by aisle.', opened: 'Nothing on the list yet Type what you need; it sorts itself by aisle.', emptied: 'The list is empty Type what you need; it sorts itself by aisle.', add: 'New item', del: 'Delete Milk' }],
-      ['de', 'de-DE', { cover: 'Noch nichts auf der Liste Öffne sie und schreib auf, was fehlt; sie sortiert sich nach Regalen.', opened: 'Noch nichts auf der Liste Schreib auf, was fehlt; sie sortiert sich nach Regalen.', emptied: 'Die Liste ist leer Schreib auf, was fehlt; sie sortiert sich nach Regalen.', add: 'Neuer Eintrag', del: 'Milk löschen' }],
+      ['en', 'en-GB', { cover: 'What’s run out at home? Write the list', opened: 'What’s run out at home? Type what you need. It sorts itself by aisle.', emptied: 'The list is empty Write the list', add: 'New item', del: 'Delete Milk' }],
+      ['de', 'de-DE', { cover: 'Was fehlt zu Hause? Liste schreiben', opened: 'Was fehlt zu Hause? Schreib auf, was fehlt. Die Liste sortiert sich nach Regalen.', emptied: 'Die Liste ist leer Liste schreiben', add: 'Neuer Eintrag', del: 'Milk löschen' }],
     ]) {
       const html = starterPage('shopping', lang);
       const board = await openBoard({
@@ -245,7 +245,7 @@ describe('the shopping starter fresh and emptied', () => {
       }, { locale });
       if (!board) return t.skip('no Chromium');
       try {
-        const shown = (name) => board.frame(name).evaluate(() => document.getElementById('empty').innerText.replace(/\s+/g, ' ').trim());
+        const shown = (name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#empty > :not(.t-blank)')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join(' ').replace(/\s+/g, ' ').trim());
         const empty = async (name) => (await board.log()).empty.filter((e) => e.frame === name).at(-1)?.empty;
         await until(async () => (await empty('emptied')) === true, { message: 'the emptied tile says it is empty' });
         assert.equal(await empty('fresh'), false, 'a fresh tile is not empty: it invites');

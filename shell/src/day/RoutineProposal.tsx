@@ -62,12 +62,12 @@ export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
   useWithoutOwnCss(!routine.approved);
   if (routine.approved) return <Allowed routine={routine} />;
   return (
-    <div className="routine-proposal" data-state="waiting" data-routine={routine.id} role="group" aria-label={t('Routine “{title}”: waiting for you', { title: routine.title })}>
+    <div className="routine-proposal" data-state="waiting" data-routine={routine.id} role="group" aria-label={t('Routine “{title}”: needs your answer', { title: routine.title })}>
       <p className="routine-proposal-head">
         <WarningIcon size={13} />
         <span>
           {proposedText(routine, place)}{' '}
-          {t('It does not run until you allow it. Its runs can read what your assistant reads, such as mail and web pages.')}
+          {t('It won’t run until you allow it. It can read what your assistant reads, such as mail and web pages.')}
         </span>
       </p>
       {routine.internet !== null && routine.internet !== 'off' && (
@@ -82,7 +82,7 @@ export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
         <p className="routine-proposal-internet routine-internet-fit" data-testid="routine-internet-fit" data-fit={internet.fit.kind}>
           {internet.fit.kind === 'refuses' ? <WarningIcon size={13} /> : <GlobeIcon size={13} />}
           <span>
-            {internet.fit.kind === 'refuses' ? <strong>{t('As it is, it will not start.')} </strong> : null}
+            {internet.fit.kind === 'refuses' ? <strong>{t('It won’t start the way it is now.')} </strong> : null}
             {internet.text} {internet.fit.kind === 'refuses' ? whereToChange(internet.own) : ''}
           </span>
         </p>

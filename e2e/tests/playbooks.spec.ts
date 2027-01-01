@@ -70,7 +70,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
   await expect(dialog.getByTestId('playbook')).toHaveAttribute('data-state', 'off');
   await expect(toggle).not.toBeChecked();
   await expect(dialog.locator('.page-switch-name')).toHaveText('Off');
-  expect(await readHint(dialog, 'Off')).toMatch(/^Off since .+\. Your assistant does not read them; the text stays here, so you can switch them on again\.$/);
+  expect(await readHint(dialog, 'Off')).toMatch(/^Off since .+\. Your assistant doesn’t read them\. The text stays here, so you can switch them on again\.$/);
   expect(await dialog.getByTestId('playbook-text').textContent()).toBe(TEXT);
   expect(runner.received.filter((t) => t.type === 'playbook-set')).toEqual([{ id: expect.any(String), type: 'playbook-set', widget: 'echo', on: false }]);
   expect(runner.head!.message).toBe("Switch off the assistant's instructions for widgets/echo/");

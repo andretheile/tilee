@@ -173,7 +173,7 @@ function AppPassword({ provider, disabled, value, onChange }: { provider: Provid
         hint={
           <>
             <p>{t('Your assistant and its routines read your mail with it. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}</p>
-            <p>{t('It goes encrypted from this page to the place your AI runs; the server passes it on and cannot read it, and nobody can see it here again.')}</p>
+            <p>{t('It is encrypted on this page and goes to the place where your AI runs. The server can’t read it, and nobody can see it here again.')}</p>
           </>
         }
       >

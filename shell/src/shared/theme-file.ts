@@ -12,7 +12,7 @@ export const THEME_PATTERNS = ['arches', 'leaves', 'diamonds', 'checks', 'none']
 export type ThemePattern = (typeof THEME_PATTERNS)[number];
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['tilee', 'day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /**
  * Ready-made variants of a look: its colours, accent, corners, font and shadow in another way, each of
@@ -62,7 +62,17 @@ interface OwnLookValues {
 }
 
 /**
- * theme.json, as validated. `variant`, `palette`, `accent`, `radius`, `font`, `parts` and `css`
+ * The colours of the tiles, in a look that gives each tile one of its own (looks.ts, `paints`). `mix`: another seven than
+ * the look's. `of`: which of them a tile (`todo`, `@sam/chores`) or a folder (`folder:trip`) has, from 1, where the person
+ * chose it.
+ */
+export interface ThemePaints {
+  mix?: string[];
+  of?: Record<string, number>;
+}
+
+/**
+ * theme.json, as validated. `variant`, `palette`, `accent`, `paints`, `radius`, `font`, `parts` and `css`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
  * one wins over it. So are `today` and `chat`, which only some looks let the person choose (looks.ts,
  * `adjusts`); in the others they say nothing.
@@ -81,6 +91,7 @@ export interface ThemeFile {
   pattern?: ThemePattern;
   palette?: ThemePalette;
   accent?: string;
+  paints?: ThemePaints;
   radius?: number;
   font?: ThemeFont;
   /** How parts of the look are drawn, over what the look itself says of them. */

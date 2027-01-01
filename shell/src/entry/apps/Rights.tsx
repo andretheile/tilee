@@ -62,7 +62,7 @@ export function RightsField({ rights: { offered, ticked, tick }, warning, disabl
           <span>
             {SCOPE_TEXT[scope]()}
             {scope === 'board:read' && <span className="authorize-right-note">{t('Always, for every app')}</span>}
-            {scope === 'board:assistant' && <span className="authorize-right-note">{t('Your assistant takes a message from the app as yours, and can do more than the app itself.')}</span>}
+            {scope === 'board:assistant' && <span className="authorize-right-note">{t('Your assistant treats a message from the app as yours, and can do more than the app itself.')}</span>}
           </span>
         </label>
       ))}

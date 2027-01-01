@@ -47,12 +47,12 @@ export function StandingLine(props: Props) {
       {checking && (
         // A run would interrupt the check; messages wait meanwhile.
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-checking">
-          {t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_SERVICES[checking] })}
+          {t('{agent} is being checked, which usually takes a minute or two. Messages you send now are answered after that.', { agent: AGENT_SERVICES[checking] })}
         </Line>
       )}
       {comes && status === 'ready' && (
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-model-comes">
-          {t('{agent} is still fetching its model, which can take an hour. It answers after that.', { agent: label })}
+          {t('{agent} is still downloading its model, which can take an hour. You can chat after that.', { agent: label })}
         </Line>
       )}
       <Why {...props} />
@@ -77,14 +77,14 @@ function Why({ standing: { status, active, label: agent, available, now }, resum
       return available.kind !== 'paused' ? null : (
         <Line icon={<ClockIcon size={14} />} tone="calm" testId="chat-paused" action={{ label: t('Resume'), disabled: resume.busy, busy: resume.busy, run: resume.run }}>
           {available.until === null
-            ? t('{agent} is paused until you resume it. The chat and routines wait; refresh scripts keep running.', { agent })
-            : t('{agent} is paused until {until}. The chat and routines wait; refresh scripts keep running.', { agent, until: untilText(available.until, now) })}
+            ? t('You paused {agent}. The chat and routines wait until you resume it. Refresh scripts keep running.', { agent })
+            : t('{agent} is paused until {until}. The chat and routines wait. Refresh scripts keep running.', { agent, until: untilText(available.until, now) })}
         </Line>
       );
     case 'time-up':
       return available.kind !== 'time-up' ? null : (
         <Line icon={<KeyIcon size={14} />} tone="calm" testId="chat-time-up" action={again}>
-          {t('The time you chose for {agent} was up {when}, so it is being signed out. Sign in again to go on.', { agent, when: atText(available.at, now) })}
+          {t('The time you chose for {agent} was up {when}, so it is being signed out. To continue, sign in again.', { agent, when: atText(available.at, now) })}
         </Line>
       );
     case 'expired':

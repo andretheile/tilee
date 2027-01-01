@@ -58,7 +58,7 @@
   @media (max-height: 260px) { .boxes { display: none; } }
   @media (max-height: 120px) { .rest .line { display: none; } }
   @media (max-height: 170px) {
-    body:not(.blank) .foot, .empty span, .empty svg, .top .link { display: none; }
+    body:not(.blank) .foot, .top .link { display: none; }
     .rest { gap: 8px; }
     .card { padding: 4px; }
   }
@@ -66,6 +66,7 @@
     body { justify-content: center; padding-top: 4px; padding-bottom: 4px; }
     .rest .btn, .foot, .top, .answers, .back { display: none !important; }
   }
+  .t-blank .paper { height: 100%; max-height: 110px; display: grid; place-content: center stretch; justify-items: center; border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: calc(var(--board-radius, 14px) * 0.8); }
 </style>
 </head>
 <body>
@@ -98,9 +99,12 @@
 </section>
 
 <div class="empty t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="paper"><i style="width: 45%"></i></div>
+  </div>
+  <span class="t-button t-cover">{{t.add}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 <div class="foot t-detail"><button class="btn t-button" id="add" type="button">{{t.add}}</button></div>
@@ -279,7 +283,8 @@
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
     const current = session && !session.finished ? list.find((c) => c.id === session.current) : null;
     if (session && !session.finished && !current) return next();   // deleted meanwhile: on to the next
     $('rest').hidden = empty || Boolean(session);

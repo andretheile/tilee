@@ -69,6 +69,17 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
+### Font: Rubik Tilee, from Rubik
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
+  carries them too, under hashed names.
+- **Origin:** changed copies of files of the npm package `@fontsource-variable/rubik`, version 6.0.1,
+  with fewer signs and weights. `tilee_fonts.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

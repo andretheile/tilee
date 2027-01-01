@@ -205,7 +205,7 @@ function AddPasskey() {
       }}
     >
       <h4 className="settings-heading">{t('Add a passkey')}</h4>
-      <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
+      <Field label={t('Name of the passkey')}>
         {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>
       {asked.without ? (

@@ -21,7 +21,7 @@ function subscribeHover(onChange: () => void): () => void {
 const useNoHover = (): boolean => useSyncExternalStore(subscribeHover, () => window.matchMedia(NO_HOVER).matches);
 
 /** What "Tomorrow" does and what it does not: the tile keeps its day. */
-const tomorrowHint = () => t('Hides this line until tomorrow. Nothing changes in the tile.');
+const tomorrowHint = () => t('Hides this line until tomorrow. The tile stays as it is.');
 
 /**
  * A line of Today: a round tick where the tile says how the line is done and the person may change

@@ -15,7 +15,7 @@ function outcomeOf({ state, title }: Notice<'proposal'>): string {
     case 'closed':
       return t('Your proposal of “{title}” was closed', { title });
     case 'refused':
-      return t('Your proposal of “{title}” could not be sent', { title });
+      return t('Your proposal of “{title}” couldn’t be sent', { title });
   }
 }
 
@@ -26,7 +26,7 @@ export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' |
     action: { label: t('Show'), run: () => showProposal(notice.proposal) },
   }),
   'proposal-failed': ({ proposal, title, has, tile }) => ({
-    title: t('“{title}” could not go to the gallery for everyone', { title }),
+    title: t('“{title}” couldn’t go to the gallery for everyone', { title }),
     sentence: t('The gallery has version {version} of it already. Propose it again as the next version.', { version: formatNumber(has) }),
     // It is proposed again where its tile is shared.
     action: { label: t('Look at it'), run: () => (tile ? showCopies(tile.widget) : showProposal(proposal)) },
@@ -44,12 +44,12 @@ export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' |
   },
   given: (notice, { board }) => ({
     title: t('New on your board: {title}', { title: tileTitle(board, notice.tile) }),
-    sentence: t('For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.'),
+    sentence: t('For your own notes, which you can link to each other. It is the last one on the board. If you don’t need it, take it off. It won’t come back by itself.'),
     action: { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
   }),
   'copy-ready': (notice, { board }) => ({
     title: t('Your copy of “{title}” is ready', { title: tileTitle(board, notice.tile) }),
-    sentence: t('With made-up data in place of yours. Look at it, then say who may take it.'),
+    sentence: t('With made-up data instead of yours. Look at it, then decide who may take it.'),
     action: { label: t('Look at it'), run: () => showCopies(notice.tile.widget) },
   }),
 };

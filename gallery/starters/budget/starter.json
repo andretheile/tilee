@@ -5,10 +5,10 @@
   "tags": ["budget", "money", "spending", "expenses", "month"],
   "en": {
     "title": "Budget",
-    "description": "What is left of this month's budget. How much that is a day, whether spending keeps pace, and a bar for each category. Expenses are typed in as they happen."
+    "description": "How much money is left this month, and how much that is a day. A bar for each category shows where it goes. You type an expense in when it happens."
   },
   "de": {
     "title": "Budget",
-    "description": "Was vom Budget dieses Monats übrig ist. Wie viel das pro Tag ist, ob die Ausgaben im Plan liegen, und ein Balken je Kategorie. Ausgaben trägst du ein, wenn sie anfallen."
+    "description": "Wie viel Geld diesen Monat noch da ist und wie viel das pro Tag ist. Ein Balken je Kategorie zeigt, wohin es geht. Eine Ausgabe trägst du ein, wenn sie anfällt."
   }
 }

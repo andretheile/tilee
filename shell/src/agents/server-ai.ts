@@ -23,11 +23,11 @@ export function whoReads(ai: ServerAi): string {
   const model = calledHere(ai);
   switch (on.is) {
     case 'server':
-      return t('{model} answers, on a computer of whoever runs this server. They could read along.', { model });
+      return t('{model} runs on the server owner’s computer. They could read this chat.', { model });
     case 'computer':
-      return t('{model} answers, on {name}. Whoever has that computer could read along.', { model, name: on.name });
+      return t('{model} runs on {name}. Anyone who uses that computer could read this chat.', { model, name: on.name });
     case 'provider':
-      return t('{model} answers. What you write goes to OpenRouter and to {maker}.', { model, maker: on.maker });
+      return t('This is {model}. What you write goes to OpenRouter and to {maker}.', { model, maker: on.maker });
   }
 }
 
@@ -43,9 +43,9 @@ export function whyAway(ai: ServerAi): string | null {
     case 'there':
       return null;
     case 'away':
-      return t('The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.');
+      return t('The computer that answers is off or asleep. Ask again when it’s back on.');
     case 'comes':
-      return t('The computer that answers is still fetching its model, which can take an hour. Ask your question after that.');
+      return t('The computer that answers is still downloading its model, which can take an hour. Ask your question after that.');
     case 'spent': {
       const now = new Date();
       return t('You have used up your {money} for {month}. {model} answers again from {date}.', {

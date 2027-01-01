@@ -29,6 +29,7 @@ interface LookText {
 type Look = Exclude<ThemeStyle, ThemeVariant>;
 
 const LOOK_TEXT: Record<Look, LookText> = {
+  tilee: { name: () => t('Coloured tiles'), text: () => t('Each tile in a colour of its own, in calm shades') },
   day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines'), own: () => t('Calm') },
   glaze: {
     name: () => t('Glazed tiles'),

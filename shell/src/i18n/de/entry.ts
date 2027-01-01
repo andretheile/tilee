@@ -23,7 +23,7 @@ export const entry = {
   'At least {n} characters.': 'Mindestens {n} Zeichen.',
   'Checking your invitation…': 'Deine Einladung wird geprüft …',
   "This invitation doesn't work": 'Diese Einladung funktioniert nicht',
-  'It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.':
+  'It may have been used already, withdrawn, or expired. Ask the person who sent it for a new one.':
     'Vielleicht wurde sie schon benutzt oder zurückgezogen, oder sie ist abgelaufen. Bitte die Person, die sie dir geschickt hat, um eine neue.',
   "You're invited": 'Du bist eingeladen',
   'Choose your name, your handle and a password. Your board is yours alone until you share something.':
@@ -79,9 +79,9 @@ export const entry = {
   'Can you collect Emil on Thursday at 16:00?': 'Kannst du Emil am Donnerstag um 16:00 holen?',
   'Gallery on GitHub': 'Galerie auf GitHub',
   // --- Errors of signing in and of an invitation (entry/forms.tsx) -------------------------------------
-  'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
-  'Too many attempts from here. Wait 15 minutes, then try again.': 'Zu viele Versuche von hier. Warte 15 Minuten und versuch es dann nochmal.',
-  'The server is busy checking other sign-ins. Try again in a moment.': 'Der Server prüft gerade andere Anmeldungen. Versuch es gleich nochmal.',
+  'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich noch einmal.',
+  'Too many attempts from here. Wait 15 minutes, then try again.': 'Zu viele Versuche von hier. Warte 15 Minuten und versuch es dann noch einmal.',
+  'The server is busy checking other sign-ins. Try again in a moment.': 'Der Server prüft gerade andere Anmeldungen. Versuch es gleich noch einmal.',
   'This invite is for a different handle.': 'Diese Einladung gilt für einen anderen Benutzernamen.',
   "New accounts can't be made on this server right now. Ask the person who sent you the link.":
     'Auf diesem Server können gerade keine neuen Konten angelegt werden. Frag die Person, die dir den Link geschickt hat.',
@@ -91,7 +91,7 @@ export const entry = {
   'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
   'Account: {name}, a page account (you are {actor})': 'Konto: {name}, ein Seitenkonto (du bist {actor})',
-  'This account’s name on other servers. It is not an e-mail address.': 'So heißt dieses Konto auf anderen Servern. Es ist keine E-Mail-Adresse.',
+  'This account’s name on other servers. It isn’t an e-mail address.': 'So heißt dieses Konto auf anderen Servern. Es ist keine E-Mail-Adresse.',
   'You are {name} {handle}': 'Du bist {name} {handle}',
   // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
   'E-mail address or handle': 'E-Mail-Adresse oder Benutzername',
@@ -116,15 +116,15 @@ export const entry = {
   '8 digits. It works for 10 minutes, and only on this page.': '8 Ziffern. Er gilt 10 Minuten und nur auf dieser Seite.',
   'We sent it to {address}. It works for 10 minutes.': 'Wir haben ihn an {address} geschickt. Er gilt 10 Minuten.',
   Confirm: 'Bestätigen',
-  'Send the code again in {n} second|Send the code again in {n} seconds': 'Code in {n} Sekunde nochmal schicken|Code in {n} Sekunden nochmal schicken',
-  'Send the code again': 'Code nochmal schicken',
-  'We sent the same code again.': 'Wir haben denselben Code nochmal geschickt.',
+  'Send the code again in {n} second|Send the code again in {n} seconds': 'Code in {n} Sekunde noch einmal schicken|Code in {n} Sekunden noch einmal schicken',
+  'Send the code again': 'Code noch einmal schicken',
+  'We sent the same code again.': 'Wir haben denselben Code noch einmal geschickt.',
   'Send a new code': 'Neuen Code schicken',
   'We sent a new code.': 'Wir haben einen neuen Code geschickt.',
   'Use a different address': 'Andere Adresse nehmen',
   'No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already belongs to an account, sign in instead.':
     'Noch keine E-Mail? Schau in deinen Spam-Ordner und prüf die Adresse auf Tippfehler. Steht in der E-Mail, dass es zu dieser Adresse schon ein Konto gibt, melde dich stattdessen an.',
-  'The mail can take a minute. If it is not there, look in your spam folder.': 'Die Mail kann eine Minute brauchen. Wenn sie nicht ankommt, schau im Spam-Ordner nach.',
+  'The mail can take a minute. If it isn’t there, look in your spam folder.': 'Die Mail kann eine Minute brauchen. Wenn sie nicht ankommt, schau im Spam-Ordner nach.',
   'No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to an account here.':
     'Noch keine E-Mail? Schau in deinen Spam-Ordner. Codes gehen nur an Adressen, die hier zu einem Konto gehören.',
   'Create your board': 'Leg dein Board an',
@@ -155,28 +155,28 @@ export const entry = {
   'I accept the {terms}.': 'Ich akzeptiere die {terms}.',
   Accept: 'Akzeptieren',
   'Everyone has accepted the current terms of use.': 'Alle haben die aktuellen Nutzungsbedingungen akzeptiert.',
-  '{n} person has not accepted the current terms of use.|{n} people have not accepted the current terms of use.':
+  '{n} person hasn’t accepted the current terms of use.|{n} people haven’t accepted the current terms of use.':
     '{n} Person hat die aktuellen Nutzungsbedingungen nicht akzeptiert.|{n} Personen haben die aktuellen Nutzungsbedingungen nicht akzeptiert.',
   'and {n} other person|and {n} other people': 'und {n} weitere Person|und {n} weitere Personen',
   'Your password': 'Dein Passwort',
   'Send a code': 'Code schicken',
   'Confirmed. You can sign in with it, and get a new password by e-mail.': 'Bestätigt. Du kannst dich mit ihr anmelden und ein neues Passwort per E-Mail bekommen.',
-  'Enter your password again for a new code.': 'Gib für einen neuen Code dein Passwort nochmal ein.',
-  'Confirm again for a new code.': 'Bestätige für einen neuen Code nochmal.',
+  'Enter your password again for a new code.': 'Gib für einen neuen Code dein Passwort noch einmal ein.',
+  'Confirm again for a new code.': 'Bestätige für einen neuen Code noch einmal.',
   // What the answers about addresses and codes say (mailMessage).
   'This invitation has sent as many codes as it may for now. Try again tomorrow, or ask the person who sent it for a new one.':
-    'Mit dieser Einladung wurden schon so viele Codes verschickt, wie erlaubt sind. Versuch es morgen nochmal, oder bitte die Person, die sie dir geschickt hat, um eine neue.',
-  "You've asked for several codes for your address today. Try again tomorrow.": 'Für deine Adresse wurden heute schon mehrere Codes angefordert. Versuch es morgen nochmal.',
+    'Mit dieser Einladung wurden schon so viele Codes verschickt, wie erlaubt sind. Versuch es morgen noch einmal, oder bitte die Person, die sie dir geschickt hat, um eine neue.',
+  "You've asked for several codes for your address today. Try again tomorrow.": 'Für deine Adresse wurden heute schon mehrere Codes angefordert. Versuch es morgen noch einmal.',
   'The code was sent as often as it can be. Use the newest e-mail, or ask for a new code.': 'Der Code wurde so oft verschickt, wie es geht. Nimm die neueste E-Mail, oder fordere einen neuen Code an.',
-  'Too many codes were asked for from here. Wait an hour, then try again.': 'Von hier wurden zu viele Codes angefordert. Warte eine Stunde und versuch es dann nochmal.',
+  'Too many codes were asked for from here. Wait an hour, then try again.': 'Von hier wurden zu viele Codes angefordert. Warte eine Stunde und versuch es dann noch einmal.',
   'Many people are asking for a code right now, more than this server can send. Try again in {n} minute.|Many people are asking for a code right now, more than this server can send. Try again in {n} minutes.':
-    'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minute nochmal.|Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minuten nochmal.',
-  'Too many codes are waiting to be used right now. Try again in a few minutes.': 'Gerade warten zu viele Codes darauf, eingegeben zu werden. Versuch es in ein paar Minuten nochmal.',
+    'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minute noch einmal.|Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minuten noch einmal.',
+  'Too many codes are waiting to be used right now. Try again in a few minutes.': 'Gerade warten zu viele Codes darauf, eingegeben zu werden. Versuch es in ein paar Minuten noch einmal.',
   'That code no longer works, because it was typed wrong too often. Ask for a new code.': 'Dieser Code gilt nicht mehr, weil er zu oft falsch eingegeben wurde. Fordere einen neuen an.',
   "That code isn't right. You have {n} more try.|That code isn't right. You have {n} more tries.": 'Der Code stimmt nicht. Du hast noch {n} Versuch.|Der Code stimmt nicht. Du hast noch {n} Versuche.',
   'This address already belongs to another account on {app}.': 'Diese Adresse gehört schon zu einem anderen Konto bei {app}.',
   "That password isn't right.": 'Das Passwort stimmt nicht.',
-  'That name cannot be used: up to 40 characters, without “@” or brackets.': 'Diesen Namen kannst du nicht nehmen: bis zu 40 Zeichen, ohne „@“ und Klammern.',
+  'That name can’t be used: up to 40 characters, without “@” or brackets.': 'Diesen Namen kannst du nicht nehmen: bis zu 40 Zeichen, ohne „@“ und Klammern.',
   // --- The time zone (Timezone.tsx) -----------------------------------------------------------------
   "Use this device's: {zone}": 'Zeitzone dieses Geräts: {zone}',
   // --- Agents: signing in --------------------------------------------------------------------------
@@ -195,7 +195,7 @@ export const entry = {
   'Your device sent more about itself than this server asks for. Try another device.':
     'Dein Gerät hat mehr über sich geschickt, als dieser Server wissen will. Versuch es mit einem anderen Gerät.',
   "The passkey couldn't be added. Try again.": 'Der Passkey konnte nicht hinzugefügt werden. Versuch es noch einmal.',
-  'The passkey was not used: it was cancelled, or the device took too long.': 'Der Passkey wurde nicht benutzt: Es wurde abgebrochen, oder das Gerät hat zu lange gebraucht.',
+  'The passkey wasn’t used: it was cancelled, or the device took too long.': 'Der Passkey wurde nicht benutzt: Es wurde abgebrochen, oder das Gerät hat zu lange gebraucht.',
   'This device holds a passkey for your account already.': 'Dieses Gerät hat schon einen Passkey für dein Konto.',
   "This device can't check that it's you (with a fingerprint, a face or a PIN), which a passkey here needs.":
     'Dieses Gerät kann nicht prüfen, ob du es bist (mit Fingerabdruck, Gesicht oder PIN), und das braucht ein Passkey hier.',
@@ -226,7 +226,6 @@ export const entry = {
   'Added: {name}. It signs you in here from now on.': 'Hinzugefügt: {name}. Er meldet dich ab jetzt hier an.',
   'Add a passkey': 'Passkey hinzufügen',
   'Enter your password: adding a passkey asks for it every time.': 'Gib dein Passwort ein: Wer einen Passkey hinzufügt, wird jedes Mal danach gefragt.',
-  'So that you know it again, such as the device it is on.': 'Damit du ihn wiedererkennst, etwa das Gerät, auf dem er liegt.',
   'A passkey of yours no longer works here': 'Ein Passkey von dir funktioniert hier nicht mehr',
   'Passkeys of yours no longer work here': 'Passkeys von dir funktionieren hier nicht mehr',
   'You signed in with your password, which works as before. In {place}, you can add a new passkey and remove the old one.':
@@ -235,22 +234,22 @@ export const entry = {
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
   'Continue with {name}': 'Weiter mit {name}',
   'The sign-in with the other service was cancelled there. Nothing changed.': 'Die Anmeldung beim anderen Dienst wurde dort abgebrochen. Nichts hat sich geändert.',
-  "The sign-in with the other service didn't work. Try again.": 'Die Anmeldung beim anderen Dienst hat nicht geklappt. Versuch es nochmal.',
-  'The sign-in with the other service took more than 10 minutes. Start again.': 'Die Anmeldung beim anderen Dienst hat länger als 10 Minuten gedauert. Fang nochmal an.',
-  'Too many sign-ins right now. Try again in a few minutes.': 'Gerade gibt es zu viele Anmeldungen. Versuch es in ein paar Minuten nochmal.',
+  "The sign-in with the other service didn't work. Try again.": 'Die Anmeldung beim anderen Dienst hat nicht geklappt. Versuch es noch einmal.',
+  'The sign-in with the other service took more than 10 minutes. Start again.': 'Die Anmeldung beim anderen Dienst hat länger als 10 Minuten gedauert. Fang noch einmal an.',
+  'Too many sign-ins right now. Try again in a few minutes.': 'Gerade gibt es zu viele Anmeldungen. Versuch es in ein paar Minuten noch einmal.',
   'No account uses this sign-in yet. A new account starts with an invitation: open its link and continue with the service there. If you have an account here, sign in with your password and add the sign-in in {place}.':
     'Noch kein Konto nutzt diese Anmeldung. Ein neues Konto beginnt mit einer Einladung: Öffne ihren Link und mach dort mit dem Dienst weiter. Wenn du hier schon ein Konto hast, melde dich mit deinem Passwort an und füg die Anmeldung unter {place} hinzu.',
   'No account uses this sign-in yet. Sign in with your password and add it in {place}.': 'Noch kein Konto nutzt diese Anmeldung. Melde dich mit deinem Passwort an und füg sie unter {place} hinzu.',
-  'Another account uses this sign-in already, so it was not added.': 'Ein anderes Konto nutzt diese Anmeldung schon, deshalb wurde sie nicht hinzugefügt.',
+  'Another account uses this sign-in already, so it wasn’t added.': 'Ein anderes Konto nutzt diese Anmeldung schon, deshalb wurde sie nicht hinzugefügt.',
   'Your account has a sign-in with this service already.': 'Dein Konto hat schon eine Anmeldung bei diesem Dienst.',
   "No account uses this sign-in yet, and new accounts can't be made on this server right now.": 'Noch kein Konto nutzt diese Anmeldung, und auf diesem Server können gerade keine neuen Konten angelegt werden.',
   "No account uses this sign-in yet, and there's no room for a new account on this server right now.": 'Noch kein Konto nutzt diese Anmeldung, und auf diesem Server ist gerade kein Platz für ein neues Konto.',
-  'The other service did not ask you to sign in again. Sign out there, then confirm again.': 'Der andere Dienst hat dich nicht nochmal anmelden lassen. Melde dich dort ab und bestätige dann nochmal.',
+  'The other service didn’t ask you to sign in again. Sign out there, then confirm again.': 'Der andere Dienst hat dich nicht noch einmal anmelden lassen. Melde dich dort ab und bestätige dann noch einmal.',
   "You'll sign in with {provider}, as {address}. No password needed.": 'Du meldest dich mit {provider} an, als {address}. Kein Passwort nötig.',
   "You'll sign in with {provider}. No password needed.": 'Du meldest dich mit {provider} an. Kein Passwort nötig.',
   'Confirmed with {name}. Go on within five minutes.': 'Mit {name} bestätigt. Mach innerhalb von fünf Minuten weiter.',
   "Your account has no password. Confirm that it's you by signing in again with the service you use for it.":
-    'Dein Konto hat kein Passwort. Bestätige, dass du es bist, indem du dich nochmal bei dem Dienst anmeldest, den du dafür nutzt.',
+    'Dein Konto hat kein Passwort. Bestätige, dass du es bist, indem du dich noch einmal bei dem Dienst anmeldest, den du dafür nutzt.',
   'Confirm with {name}': 'Mit {name} bestätigen',
   'Your account has no sign-in that works here now. Ask the person who runs this server.': 'Dein Konto hat gerade keine Anmeldung, die hier funktioniert. Frag die Person, die diesen Server betreibt.',
   'One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.':
@@ -264,7 +263,7 @@ export const entry = {
     'Du wirst überall sonst abgemeldet, und deine anderen Geräte zeigen keine Mitteilungen, bis du sie dort wieder einschaltest.',
   'Your sign-ins': 'Deine Anmeldungen',
   'Added: {name}. You can sign in with it here from now on.': 'Hinzugefügt: {name}. Damit kannst du dich ab jetzt hier anmelden.',
-  'This server no longer offers it: it does not sign you in.': 'Dieser Server bietet sie nicht mehr an: Sie meldet dich nicht an.',
+  'This server no longer offers it: it doesn’t sign you in.': 'Dieser Server bietet sie nicht mehr an: Sie meldet dich nicht an.',
   'Remove the sign-in with {name}? It no longer signs you in.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an.',
   'Remove the sign-in with {name}? It no longer signs you in. Your password stays.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an. Dein Passwort bleibt.',
   'Add a sign-in with {name}': 'Anmeldung mit {name} hinzufügen',
@@ -281,8 +280,8 @@ export const entry = {
   '{n} file was left out; README.txt in the file says which and why.|{n} files were left out; README.txt in the file says which and why.':
     '{n} Datei wurde weggelassen; README.txt in der Datei sagt, welche und warum.|{n} Dateien wurden weggelassen; README.txt in der Datei sagt, welche und warum.',
   'Your AI is offline, so not all files can be gathered now.': 'Deine KI ist offline, darum lassen sich gerade nicht alle Dateien sammeln.',
-  'The files did not come in time.': 'Die Dateien kamen nicht rechtzeitig.',
-  'The files could not be read.': 'Die Dateien ließen sich nicht lesen.',
+  'The files didn’t come in time.': 'Die Dateien kamen nicht rechtzeitig.',
+  'The files couldn’t be read.': 'Die Dateien ließen sich nicht lesen.',
   'The server is making other downloads right now. Try again in a moment.': 'Der Server erstellt gerade andere Downloads. Versuch es gleich noch einmal.',
   'Download what the server holds': 'Herunterladen, was der Server hat',
   'That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.':
@@ -309,8 +308,8 @@ export const entry = {
   'New invitation': 'Neue Einladung',
   'Who is it for?': 'Für wen ist sie?',
   'For example: Anna, climbing club': 'Zum Beispiel: Anna, Kletterclub',
-  'Only you see this note. It helps you remember whom you sent the link to.':
-    'Nur du siehst diese Notiz. Sie hilft dir, dich zu erinnern, wem du den Link geschickt hast.',
+  'Only you see this note. It reminds you who the link is for.':
+    'Nur du siehst diese Notiz. Sie erinnert dich, für wen der Link ist.',
   'All {total} places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.':
     'Alle {total} Plätze sind belegt. Ein Platz wird frei, wenn eine wartende Einladung zurückgezogen wird oder abläuft oder wenn der Arbeitsbereich eines gelöschten Kontos entfernt ist.',
   Waiting: 'Wartend',
@@ -346,7 +345,7 @@ export const entry = {
   'Starting the workspace…': 'Arbeitsbereich wird gestartet …',
   'AI connected': 'KI verbunden',
   'no AI connected yet': 'noch keine KI verbunden',
-  'Try again to make the workspace of {handle}': 'Den Arbeitsbereich von {handle} nochmal einrichten',
+  'Try again to make the workspace of {handle}': 'Den Arbeitsbereich von {handle} noch einmal einrichten',
   "The workspace couldn't be made": 'Der Arbeitsbereich konnte nicht erstellt werden',
   'Account deleted': 'Konto gelöscht',
   // Arbeitsbereiche gelöschter Konten, die auf den Admin warten
@@ -358,7 +357,7 @@ export const entry = {
   'Deleted on {date}. {reason} Its person was told it is removed by {until}.': 'Gelöscht am {date}. {reason} Der Person wurde gesagt, dass er bis zum {until} entfernt wird.',
   "The provisioner's removals are off (PROVISION_REMOVE).": 'Beim Provisioner ist das Entfernen ausgeschaltet (PROVISION_REMOVE).',
   'No provisioner removed it.': 'Kein Provisioner hat ihn entfernt.',
-  'The provisioner could not remove it ({code}).': 'Der Provisioner konnte ihn nicht entfernen ({code}).',
+  'The provisioner couldn’t remove it ({code}).': 'Der Provisioner konnte ihn nicht entfernen ({code}).',
   'The command that removes the workspace of {handle}': 'Der Befehl, der den Arbeitsbereich von {handle} entfernt',
   'The workspace of {handle} is removed': 'Der Arbeitsbereich von {handle} ist entfernt',
   'Is the workspace of {handle} removed on the server? The entry goes for good.': 'Ist der Arbeitsbereich von {handle} auf dem Server entfernt? Der Eintrag verschwindet dann endgültig.',
@@ -379,7 +378,7 @@ export const entry = {
   'Board on the server': 'Board auf dem Server',
   'last heard from {when}': 'zuletzt gemeldet {when}',
   'never heard from': 'hat sich nie gemeldet',
-  'The handle did not match: nothing was deleted.': 'Der Benutzername passt nicht: Es wurde nichts gelöscht.',
+  'The handle didn’t match: nothing was deleted.': 'Der Benutzername passt nicht: Es wurde nichts gelöscht.',
   'There is no account {handle} any more.': 'Es gibt kein Konto {handle} mehr.',
   '{handle} is being deleted already.': '{handle} wird schon gelöscht.',
   'Refused: {handle} is the last manager of the page accounts {pages}, which would be deleted with it. Choose to delete them too, or give them another manager first.':
@@ -399,9 +398,9 @@ export const entry = {
   'Its model': 'Sein Modell',
   'Tilee picks one': 'Tilee wählt eins aus',
   'It has one already': 'Er hat schon eins',
-  'For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+  'For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.':
     'Für einen Computer mit Windows oder Linux, dessen Grafikkarte 8 GB oder mehr hat, oder einen Mac mit M-Chip und 16 GB. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
-  'For a computer where Ollama, LM Studio, vLLM or llama.cpp runs already. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+  'For a computer that already runs Ollama, LM Studio, vLLM or llama.cpp. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.':
     'Für einen Computer, auf dem schon Ollama, LM Studio, vLLM oder llama.cpp läuft. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
   'Connect a computer': 'Computer verbinden',
   'What the computer runs': 'Was auf dem Computer läuft',
@@ -412,12 +411,12 @@ export const entry = {
   'Paste this line and press Enter': 'Füg diese Zeile ein und drück die Eingabetaste',
   'The line for that computer': 'Die Zeile für diesen Computer',
   'Copy line': 'Zeile kopieren',
-  'It works once, until {time}. It is only for you: whoever has it can put their own computer there.':
+  'It works once, until {time}. Keep it to yourself. Anyone who has it can connect their own computer in its place.':
     'Sie gilt einmal, bis {time}. Sie ist nur für dich: Wer sie hat, kann den eigenen Computer an diese Stelle setzen.',
   'Let it work': 'Lass es arbeiten',
-  'It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.':
+  'It picks a model that fits, downloads it (3 to 16 GB) and connects. You can watch the progress here. The AI is available while the program runs and the computer is awake.':
     'Es sucht ein passendes Modell aus, lädt es herunter, 3 bis 16 GB, und verbindet sich. Du siehst hier, wie weit es ist. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
-  'It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.':
+  'It finds the models you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one to use, and connects. The AI is available while the program runs and the computer is awake.':
     'Es findet die Modelle, die du dort in Ollama, LM Studio, vLLM oder llama.cpp hast, fragt dich, welches es sein soll, und verbindet sich. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
   'Key from OpenRouter': 'Schlüssel von OpenRouter',
   'You make one at {site}. The server keeps it encrypted, and nobody can see it here again.':
@@ -430,7 +429,7 @@ export const entry = {
   '{maker}. {reads} read, {writes} written.': '{maker}. {reads} gelesen, {writes} geschrieben.',
   'Limit for each person a month': 'Grenze für jede Person im Monat',
   'Whole dollars, from {least} to {most}.': 'Ganze Dollar, von {least} bis {most}.',
-  'You pay for everyone who uses it. At the limit it stops for that person until the next month.':
+  'You pay for everyone who uses it. When someone reaches the limit, it stops for them until the next month.':
     'Du zahlst für alle, die es nutzen. An der Grenze ist für die Person Schluss bis zum nächsten Monat.',
   'Paid, through OpenRouter': 'Bezahlt, über OpenRouter',
   '{money} in {month}': '{money} im {month}',
@@ -445,25 +444,25 @@ export const entry = {
   'Nobody here has that name or handle.': 'Hier hat niemand diesen Namen oder Benutzernamen.',
   'More than one person here has that name. Type the handle, which starts with @.': 'Hier haben mehrere diesen Namen. Gib den Benutzernamen ein, der mit @ beginnt.',
   'It was set up with the server itself, and is changed there.': 'Es wurde mit dem Server selbst eingerichtet und wird dort geändert.',
-  'Whoever has this computer can read what people write to its AI.': 'Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'Anyone who uses this computer can read what people write to its AI.': 'Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
   'What people write goes to OpenRouter and to {maker}. OpenRouter allows adults only.':
     'Was die Leute schreiben, geht an OpenRouter und an {maker}. OpenRouter erlaubt nur Erwachsene.',
   'Remove this model': 'Dieses Modell entfernen',
-  'Whoever uses this model has to choose another one from now on.': 'Wer dieses Modell nutzt, muss ab dann ein anderes wählen.',
-  'Whoever uses this model has to choose another one from now on. A new line connects the computer again.':
-    'Wer dieses Modell nutzt, muss ab dann ein anderes wählen. Eine neue Zeile verbindet den Computer wieder.',
-  'It cannot fetch the model at the moment and tries again in a few minutes. Is it online?':
+  'Anyone using this model will have to choose another one.': 'Wer dieses Modell benutzt, muss ein anderes wählen.',
+  'Anyone using this model will have to choose another one. A new line connects the computer again.':
+    'Wer dieses Modell benutzt, muss ein anderes wählen. Eine neue Zeile verbindet den Computer wieder.',
+  'It can’t download the model at the moment and tries again in a few minutes. Is it online?':
     'Er kann das Modell gerade nicht herunterladen und versucht es in ein paar Minuten wieder. Ist er online?',
-  'It has no room for the model on its disk. Make some, and start the program there again.':
+  'Its disk has no room for the model. Free some space and start the program there again.':
     'Auf seiner Festplatte ist kein Platz für das Modell. Schaff welchen und starte das Programm dort noch einmal.',
-  'The model does not start there. The window of the program on that computer says more.':
+  'The model doesn’t start there. The program’s window on that computer says more.':
     'Das Modell startet dort nicht. Mehr steht im Fenster des Programms auf diesem Computer.',
-  'It is switched off, asleep or not connected. The AI is there again as soon as it is.':
+  'It is switched off, asleep or not connected. The AI is back as soon as it is.':
     'Er ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Sobald er wieder da ist, ist es auch die KI.',
-  'It has connected and gets ready. When this takes longer than a few minutes, the window of the program there says why.':
+  'It is connected and getting ready. If this takes longer than a few minutes, the program’s window there says why.':
     'Er ist verbunden und macht sich bereit. Dauert das länger als ein paar Minuten, steht im Fenster des Programms dort, warum.',
-  'It fetches the model {model}: {percent} %.': 'Er lädt das Modell {model} herunter: {percent} %.',
-  'It loads the model {model}.': 'Er lädt das Modell {model} in den Speicher.',
+  'It is downloading the model {model}: {percent} %.': 'Er lädt das Modell {model} herunter: {percent} %.',
+  'It is loading the model {model}.': 'Er lädt das Modell {model} in den Speicher.',
   'Away#computer': 'Nicht da',
   'Getting ready': 'Macht sich bereit',
   Disconnect: 'Trennen',
@@ -471,7 +470,7 @@ export const entry = {
   'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
     'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',
   'Handle, name or e-mail address': 'Benutzername, Name oder E-Mail-Adresse',
-  '{handle} is being deleted. The server carries it out now.': '{handle} wird gelöscht. Der Server erledigt das jetzt.',
+  '{handle} is being deleted now.': '{handle} wird gelöscht. Der Server erledigt das jetzt.',
   'No account matches.': 'Kein Konto passt.',
   'Show {n} more': '{n} weitere zeigen',
   'No e-mail address': 'Keine E-Mail-Adresse',
@@ -485,11 +484,11 @@ export const entry = {
   Suspended: 'Gesperrt',
   'Being deleted': 'Wird gelöscht',
   'Delete the account {handle}': 'Das Konto {handle} löschen',
-  'Deleting the page account {handle} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.':
+  'Deleting the page account {handle} can’t be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.':
     'Das Löschen des Seitenkontos {handle} lässt sich nicht rückgängig machen: Sein Board, seine Kacheln und ihre Daten, seine Seite, Sites und Freigaben verschwinden. Wer es verwaltet, bleibt. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
-  'Deleting {handle} cannot be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
+  'Deleting {handle} can’t be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
     'Das Löschen von {handle} lässt sich nicht rückgängig machen: Das Board, seine Kacheln und ihre Daten, die Chats, Routinen, Freigaben und Listen, die Seite und Sites, die E-Mail-Adresse und Passkeys verschwinden. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
-  'Deleting {handle} cannot be undone: the conversations, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
+  'Deleting {handle} can’t be undone: the conversations, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
     'Das Löschen von {handle} lässt sich nicht rückgängig machen: Die Unterhaltungen, die E-Mail-Adresse und Passkeys verschwinden. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
   'The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.':
     'Den Arbeitsbereich von {handles} auf dem Server entfernt der Provisioner, oder er wartet unter „Zu entfernende Arbeitsbereiche“ in {place}.',
@@ -525,13 +524,13 @@ export const entry = {
   'Add manager': 'Verwalter hinzufügen',
   // --- Deleting an account: Settings, Account, and a page account (entry/Confirm.tsx) ---
   'Delete your account': 'Dein Konto löschen',
-  'You are an administrator of this server, so your account is not deleted from here.': 'Du bist Admin dieses Servers, deshalb wird dein Konto nicht hier gelöscht.',
-  'An administrator’s account is not deleted here. The administrator’s guide says how.':
+  'You are an administrator of this server, so your account isn’t deleted from here.': 'Du bist Admin dieses Servers, deshalb wird dein Konto nicht hier gelöscht.',
+  'An administrator’s account isn’t deleted here. The administrator’s guide says how.':
     'Das Konto eines Admins wird nicht hier gelöscht. Wie es geht, steht in der Anleitung für Admins.',
-  'Deleting your account cannot be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.':
+  'Deleting your account can’t be undone. Nobody, you included, can take the handle {handle} for 12 months. You may come back with the same e-mail address.':
     'Das Löschen deines Kontos lässt sich nicht rückgängig machen. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen, auch du nicht. Mit derselben E-Mail-Adresse kannst du wiederkommen.',
   'What goes': 'Was gelöscht wird',
-  'What does not go': 'Was nicht gelöscht wird',
+  'What doesn’t go': 'Was nicht gelöscht wird',
   'Your board, its tiles and their data': 'Dein Board, seine Kacheln und ihre Daten',
   'Your chats and routines': 'Deine Chats und Routinen',
   'Your conversations': 'Deine Unterhaltungen',
@@ -566,14 +565,13 @@ export const entry = {
     'Der Provisioner der Maschine {machine} führt diesen Arbeitsbereich noch (sein letzter Bericht: {when}). Er lässt sich als entfernt markieren, sobald sein Bericht ihn nicht mehr nennt.',
   'The provisioner of the machine {machine} still lists this workspace. It can be marked removed once its report no longer names it.':
     'Der Provisioner der Maschine {machine} führt diesen Arbeitsbereich noch. Er lässt sich als entfernt markieren, sobald sein Bericht ihn nicht mehr nennt.',
-  'That provisioner is not connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.':
+  'That provisioner isn’t connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.':
     'Dieser Provisioner ist nicht verbunden. Ist seine Maschine endgültig weg und der Arbeitsbereich mit ihr, vergiss seinen Bericht auf dem Server mit dem Admin-Befehl {command} und wähle dann noch einmal „Entfernt“.',
-  'Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Nobody can take the handle {handle} for 12 months.':
+  'Deleting {name} can’t be undone: its board, its tiles and their data, its page, sites and shares go. Nobody can take the handle {handle} for 12 months.':
     'Das Löschen von {name} lässt sich nicht rückgängig machen: Sein Board, seine Kacheln und ihre Daten, seine Seite, Websites und was es teilt werden gelöscht. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'First steps': 'Erste Schritte',
   'First steps, in the account menu, brings it back.': '„Erste Schritte“ im Kontomenü holt es zurück.',
-  'Step {n} of {total}': 'Schritt {n} von {total}',
   'Everything is set up. Add another tile any time with +.': 'Alles ist eingerichtet. Eine weitere Kachel kommt jederzeit über + dazu.',
   'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
   'Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.':
@@ -586,8 +584,8 @@ export const entry = {
   'Then you sign in to {agent}: the page for it opens here by itself.':
     'Danach meldest du dich bei {agent} an: Die Seite dafür öffnet sich hier von selbst.',
   'Everything is ready for your sign-in.': 'Alles ist bereit für deine Anmeldung.',
-  'Setting it up did not work last time. You can try again.': 'Das Einrichten hat beim letzten Mal nicht geklappt. Du kannst es noch einmal versuchen.',
-  '{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.':
+  'Setting it up didn’t work last time. You can try again.': 'Das Einrichten hat beim letzten Mal nicht geklappt. Du kannst es noch einmal versuchen.',
+  '{app} has no room for your own AI on this account at the moment. Ask the person who runs it. You can still use ready-made tiles.':
     '{app} bietet diesem Konto gerade keinen Platz für eine eigene KI an. Frag die Person, die den Server betreibt. Fertige Kacheln funktionieren auch ohne.',
   'Your board waits for your computer': 'Dein Board wartet auf deinen Computer',
   'Nothing on your board can change until your own computer has connected.':
@@ -597,18 +595,18 @@ export const entry = {
   'Keep my board here': 'Mein Board hier behalten',
   "Your board isn't ready yet": 'Dein Board ist noch nicht bereit',
   'Open the settings': 'Einstellungen öffnen',
-  '{app} has no place left for your own AI right now. Ready-made tiles work without one.':
+  '{app} has no room for your own AI right now. You can still use ready-made tiles.':
     '{app} hat gerade keinen Platz mehr für deine eigene KI. Fertige Kacheln funktionieren auch ohne.',
-  'On {app}, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.':
+  'With {app}, your AI runs on your own computer, and it needs Docker there. You can use ready-made tiles without it.':
     'Auf {app} arbeitet deine KI auf deinem eigenen Computer, der dafür Docker braucht. Fertige Kacheln funktionieren auch ohne.',
   'Show me the steps': 'Zeig mir die Schritte',
   'Your AI is connected': 'Deine KI ist verbunden',
-  'The builder builds what you describe in your own words and puts it on your board.':
-    'Der Builder baut, was du in deinen eigenen Worten beschreibst, und legt es auf dein Board.',
+  'Tell the builder what you’d like on your board.':
+    'Sag dem Builder, was du auf dem Board haben willst.',
   'Write to the builder': 'Dem Builder schreiben',
   'Write to the assistant': 'Dem Assistenten schreiben',
-  'The assistant answers about your data and your day, and can change your data and what is in Today.':
-    'Der Assistent beantwortet Fragen zu deinen Daten und deinem Tag und kann deine Daten und das, was unter „Heute“ steht, ändern.',
+  'Ask the assistant about your day and your data. It can also change them for you.':
+    'Frag den Assistenten nach deinem Tag und deinen Daten. Er kann sie auch für dich ändern.',
   'How it works': 'So funktioniert es',
   // --- /welcome, the first visit -------------------------------------------------------------------
   'Claude Pro or Max': 'Claude Pro oder Max',
@@ -634,13 +632,13 @@ export const entry = {
   'With your own key from OpenRouter, Mistral or another provider.': 'Mit deinem eigenen Schlüssel von OpenRouter, Mistral oder einem anderen Anbieter.',
   'a key from a provider such as OpenRouter': 'ein Schlüssel eines Anbieters wie OpenRouter',
   '{agent} is ready': '{agent} ist bereit',
-  '{agent} is {model} here. It needs no subscription and no sign-in.': '{agent} ist hier {model}. Das braucht kein Abo und keine Anmeldung.',
-  '{model}. It needs no subscription and no sign-in.': '{model}. Das braucht kein Abo und keine Anmeldung.',
+  '{agent} is {model} here. You don’t need a subscription or a sign-in.': '{agent} ist hier {model}. Das braucht kein Abo und keine Anmeldung.',
+  '{model}. You don’t need a subscription or a sign-in.': '{model}. Das braucht kein Abo und keine Anmeldung.',
   'Use {agent}': '{agent} nutzen',
   '{agent} is almost ready': '{agent} ist fast bereit',
-  'It is {model} and needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.':
+  'It is {model}, and you don’t need a subscription or a sign-in. Wait here a moment, or go to your board now. It answers there as soon as it is ready.':
     'Das ist {model} und braucht kein Abo und keine Anmeldung. Warte hier kurz oder geh schon zu deinem Board: Im Chat kommen Antworten, sobald alles bereit ist.',
-  'It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.':
+  'You don’t need a subscription or a sign-in. Its model, {model}, is still downloading, which can take an hour. You can use your board before that.':
     'Sie braucht kein Abo und keine Anmeldung. Ihr Modell, {model}, wird noch geholt, das kann eine Stunde dauern. Dein Board ist vorher da.',
   'You can connect another AI at any time, in {place}.': 'Eine andere KI kannst du jederzeit verbinden, unter {place}.',
   '{agent} needs no sign-in: you can write to it as soon as its place is ready.': '{agent} braucht keine Anmeldung: Du kannst schreiben, sobald alles eingerichtet ist.',
@@ -667,8 +665,8 @@ export const entry = {
   'Choose another': 'Andere wählen',
   'Your board is ready. Next, you choose your first tiles.': 'Dein Board ist bereit. Als Nächstes suchst du dir deine ersten Kacheln aus.',
   // --- Language ------------------------------------------------------------------------------------
-  'The page is in this language now, but your account could not keep it. Try again in a moment.':
-    'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich nochmal.',
+  'The page is in this language now, but your account couldn’t keep it. Try again in a moment.':
+    'Die Seite ist jetzt in dieser Sprache, aber dein Konto konnte die Wahl nicht speichern. Versuch es gleich noch einmal.',
   // --- Errors of the hub, in the page's words (i18n/errors.ts) -------------------------------------
   "That handle and password don't match.": 'Benutzername und Passwort passen nicht zusammen.',
   'The sources {name} made for this account were ended too: {sources}.': 'Die Quellen, die {name} für dieses Konto angelegt hat, wurden dabei beendet: {sources}.',
@@ -676,9 +674,9 @@ export const entry = {
     'Die Push-Adressen von {widgets} funktionieren weiter, und {name} kann sie gesehen haben: Leg sie im Menü jeder Kachel neu an.',
   Owner: 'Inhaber',
   // --- Open registration & Workspace settings ---
-  'New here? Your board starts with ready-made tiles, which need no AI.': 'Neu hier? Dein Board startet mit fertigen Kacheln, die keine KI brauchen.',
+  'New here? Your board starts with ready-made tiles. You don’t need an AI for them.': 'Neu hier? Dein Board startet mit fertigen Kacheln, die keine KI brauchen.',
   'Create a board': 'Board erstellen',
-  'Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.':
+  'Open sign-up isn’t enabled on this server. Ask the person who runs {app} for an invite.':
     'Die offene Registrierung ist auf diesem Server nicht eingeschaltet. Bitte die Person, die {app} betreibt, um eine Einladung.',
   'Start with your e-mail address to create your board on {app}.':
     'Starte mit deiner E-Mail-Adresse, um dein Board bei {app} zu erstellen.',
@@ -700,21 +698,21 @@ export const entry = {
   'Change the data of your tiles and Today, and propose routines': 'Die Daten deiner Kacheln und Heute ändern und Routinen vorschlagen',
   'Send messages to your assistant and read its answers': 'Deinem Assistenten Nachrichten schicken und seine Antworten lesen',
   'Always, for every app': 'Immer, für jede App',
-  'Your assistant takes a message from the app as yours, and can do more than the app itself.': 'Dein Assistent nimmt eine Nachricht der App als deine und kann mehr als die App selbst.',
-  'Go on only if you started this yourself, just now, in this app. It keeps what you allow here until you remove it in {place}, and what it reads, the tiles others share with you too, goes to the company behind the app.':
+  'Your assistant treats a message from the app as yours, and can do more than the app itself.': 'Dein Assistent nimmt eine Nachricht der App als deine und kann mehr als die App selbst.',
+  'Go on only if you just started this yourself in this app. It keeps what you allow here until you remove it in {place}. What it reads goes to the company behind the app, including tiles others share with you.':
     'Mach nur weiter, wenn du das gerade eben selbst in dieser App angestoßen hast. Sie behält, was du hier erlaubst, bis du es in {place} entfernst, und was sie liest, auch die Kacheln, die andere mit dir teilen, geht an die Firma hinter der App.',
   'Enter your password: letting an app in asks for it every time.': 'Gib dein Passwort ein: Wer eine App hereinlässt, wird jedes Mal danach gefragt.',
   'Don’t allow': 'Nicht erlauben',
   'Don’t allow tells the app that you said no. Not now tells it nothing and leads to your board.': '„Nicht erlauben“ sagt der App, dass du Nein gesagt hast. „Nicht jetzt“ sagt ihr nichts und führt zu deinem Board.',
-  'No app is asking for access to your board here right now. Start again in the app.': 'Gerade bittet hier keine App um Zugriff auf dein Board. Fang in der App neu an.',
-  'This app cannot get access': 'Diese App kann keinen Zugriff bekommen',
+  'No app is asking for access to your board right now. Start again in the app.': 'Gerade bittet hier keine App um Zugriff auf dein Board. Fang in der App neu an.',
+  'This app can’t get access': 'Diese App kann keinen Zugriff bekommen',
   'Back to the app': 'Zurück zur App',
-  'The app’s request is not one this server can answer. Go back to the app and start again there.': 'Auf diese Anfrage der App kann dieser Server nicht antworten. Geh zurück zur App und fang dort neu an.',
-  'This server answered with an address the page does not go to, so it stays here. Start again in the app.': 'Der Server hat mit einer Adresse geantwortet, zu der die Seite nicht geht, deshalb bleibt sie hier. Fang in der App neu an.',
+  'This server can’t answer the app’s request. Go back to the app and start again there.': 'Auf diese Anfrage der App kann dieser Server nicht antworten. Geh zurück zur App und fang dort neu an.',
+  'This server answered with an address the page doesn’t go to, so it stays here. Start again in the app.': 'Der Server hat mit einer Adresse geantwortet, zu der die Seite nicht geht, deshalb bleibt sie hier. Fang in der App neu an.',
   'Your board’s address for apps': 'Die Adresse deines Boards für Apps',
   'In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.':
     'Füge diese Adresse in deiner KI-App als entfernten MCP-Server hinzu. Die App öffnet dann eine Seite dieses Boards, auf der du dich anmeldest und wählst, was sie darf.',
-  'An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.':
+  'An app can do on your board what your assistant can, and no more. It never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.':
     'Eine App erreicht dein Board so, wie dein Assistent es würde, nie weiter: Sie teilt nie eine Kachel, erlaubt keine Routine, sieht keinen Schlüssel und kein Passwort und ändert nie, wie eine Kachel funktioniert. Was sie liest, geht an die Firma hinter ihr.',
   'Apps that have access': 'Apps, die Zugriff haben',
   'Returns to {host}': 'Kehrt zurück zu {host}',
@@ -724,5 +722,5 @@ export const entry = {
   'Last used {when}': 'Zuletzt benutzt {when}',
   'Message your assistant': 'Deinem Assistenten schreiben',
   'Remove the access of {app}?': 'Den Zugriff von {app} entfernen?',
-  '{app} can then do nothing more on your board, at once. To use it again, let it in again from the app.': '{app} kann dann sofort nichts mehr auf deinem Board tun. Um sie wieder zu nutzen, lass sie aus der App heraus wieder herein.',
+  '{app} loses access to your board at once. To use it again, let it in again from the app.': '{app} kann dann sofort nichts mehr auf deinem Board tun. Um sie wieder zu nutzen, lass sie aus der App heraus wieder herein.',
 } as const satisfies Record<string, string>;

@@ -161,7 +161,7 @@ function changesOf(update: TileUpdate, changes: OfFiles): string[] {
   if (update.playbook?.change === 'changed') lines.push(t('Its instructions for your assistant change.'));
   if (update.playbook?.change === 'removed') lines.push(t('It no longer brings instructions for your assistant.'));
   if (update.project) lines.push(update.project.change === 'added' ? t('It sets up the project {name}.', { name: update.project.view.name }) : t('It changes the project {name}.', { name: update.project.view.name }));
-  if (lines.length === 0) lines.push(t('Its page and its scripts stay as they are; only its settings change.'));
+  if (lines.length === 0) lines.push(t('Its page and its scripts stay as they are. Only its settings change.'));
   return lines;
 }
 

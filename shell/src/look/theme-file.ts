@@ -5,7 +5,7 @@ import { DEFAULT_THEME, lookOf, STYLE_LOOKS, type LookSetting, type ThemeBackgro
 
 /**
  * A theme as it is written: the style always, also the default's (a chosen style
- * survives a later change of the default); variant, today, chat, pattern, palette, accent, radius,
+ * survives a later change of the default); variant, today, chat, pattern, palette, accent, paints, radius,
  * font, parts, CSS and a look of one's own only when chosen, the last with what it is drawn from; the background
  * without empty fields.
  */
@@ -25,6 +25,7 @@ export function tidyTheme(theme: ThemeFile): ThemeFile {
   if (theme.pattern !== undefined) out.pattern = theme.pattern;
   if (theme.palette !== undefined) out.palette = theme.palette;
   if (theme.accent !== undefined) out.accent = theme.accent;
+  if (theme.paints !== undefined) out.paints = theme.paints;
   if (theme.radius !== undefined) out.radius = theme.radius;
   if (theme.font !== undefined) out.font = theme.font;
   if (theme.parts !== undefined) out.parts = theme.parts;
@@ -40,9 +41,12 @@ export const sentTheme = (theme: ThemeFile): ThemeFile => tidyTheme({ ...theme, 
 const NO_LOOK = { look: undefined, wears: undefined };
 const OWN = { palette: undefined, accent: undefined, radius: undefined, font: undefined, parts: undefined, css: undefined, ...NO_LOOK };
 
-/** The theme with another style, which brings its own colours, layout, accent, corners and font: choosing one starts from them. */
+/**
+ * The theme with another style, which brings its own colours, layout, accent, corners and font: choosing one starts from them.
+ * The tiles' own colours wait for the look that shows them, and go when that one is chosen again.
+ */
 export function withStyle(theme: ThemeFile, style: ThemeStyle): ThemeFile {
-  return tidyTheme({ ...theme, ...OWN, style, variant: undefined, today: undefined, chat: undefined, pattern: undefined });
+  return tidyTheme({ ...theme, ...OWN, style, variant: undefined, today: undefined, chat: undefined, pattern: undefined, paints: style === theme.style && STYLE_LOOKS[style].paints ? undefined : theme.paints });
 }
 
 /** The look whose card is chosen in the settings: for a style from before the looks, the one it is a variant of now. */
@@ -131,11 +135,11 @@ export const leavesOpen = ({ style }: ThemeFile, setting: LookSetting): boolean 
 
 /** The board looks as a new one does: nobody has chosen a style, a colour or a background. Light or dark, the text's size and the spacing say nothing about that. */
 export function isStandardLook(theme: ThemeFile): boolean {
-  const { variant, look, today, chat, pattern, palette, accent, radius, font, parts, css, background, tileOpacity, style } = theme;
+  const { variant, look, today, chat, pattern, palette, accent, paints, radius, font, parts, css, background, tileOpacity, style } = theme;
   const gradient = (of: ThemeBackground) => (of.kind === 'gradient' ? of.preset : of.kind);
   return (
     style === DEFAULT_THEME.style &&
-    [variant, look, today, chat, pattern, palette, accent, radius, font, parts, css].every((value) => value === undefined) &&
+    [variant, look, today, chat, pattern, palette, accent, paints, radius, font, parts, css].every((value) => value === undefined) &&
     tileOpacity === DEFAULT_THEME.tileOpacity &&
     gradient(background) === gradient(DEFAULT_THEME.background)
   );

@@ -71,13 +71,13 @@ function stateWords({ state, reason }: Tile): string {
     case 'approved':
       return t('Allowed');
     case 'waits':
-      return t('Waits for your yes');
+      return t('Not allowed yet');
     case 'changed':
-      return t('Changed: waits for your yes');
+      return t('Changed, not allowed again yet');
     case 'no_files':
-      return t('Its files have not come yet');
+      return t('Its files haven’t come yet');
     case 'refused':
-      return reason ? t('Cannot run there: {reason}', { reason: reasonText(reason) }) : t('Cannot run there');
+      return reason ? t('Can’t run there: {reason}', { reason: reasonText(reason) }) : t('Can’t run there');
     case 'no_connector':
       return t('No connector of this name');
   }
@@ -145,8 +145,8 @@ function TokenAndRemoval({ connector: { id }, onToken }: { connector: Connector;
       >
         <p className="field-hint">
           {removing
-            ? t('Removing it ends its key, and your yes to each of its tiles goes with it: they run nowhere until you create a connector again and allow them.')
-            : t('A new key ends the one it has now: the connector stops at once, until you give it the new one.')}
+            ? t('This ends its key, and none of its tiles may run at home any more. To run them again, create a new connector and allow each of them.')
+            : t('A new key ends the current one. The connector stops at once, until you give it the new one.')}
         </p>
         {step.field({ autoFocus: true })}
         <div className="secret-form">

@@ -11,13 +11,13 @@
 // shown writes nothing at all.
 //
 // Playwright comes from the repository root. Without its Chromium these tests are skipped.
-// `GALLERY_LOOK=terminal` before the command shows every starter in that look, with its fonts, where a
-// test names no style of its own: for whoever builds a look (shell/src/shared/looks.ts).
+// They show every starter in the standard look, with its fonts, where a test names no style of its own. `GALLERY_LOOK=terminal`
+// before the command takes that look in its place: for whoever builds one (shell/src/shared/looks.ts).
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { STYLE_LOOKS, tileLook } from '../../shell/src/shared/looks.ts';
-import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
 import { itemChangeOf } from '../../shell/src/rules/item-change.ts';
 import { starters, tileeGallery } from '../starters.mjs';
 
@@ -46,18 +46,19 @@ export const starterManifest = (name) => JSON.parse(STARTERS[name].files.find((f
 
 // ---------------------------------------------------------------- tile sizes
 
-// The shell's grid (shell/src/tile/tile.css): 12 columns and rows of 88 px, a gap of 16 px, a title
-// bar of 36 px (44 px on a touch screen) and a border of 1 px. A board 1,200 px wide is a window
+// The grid of the standard look (shell/src/looks/tilee.css): 12 columns and rows of 88 px, a gap of 6 px, a title
+// bar of 40 px (44 px on a touch screen) and no border. A board 1,200 px wide is a window
 // of 1,280 px; a phone of 360 px shows one column of 328 px.
 const ROW = 88;
-const GAP = 16;
+const GAP = 6;
+const BAR = 40;
 const BOARD_WIDTH = 1200;
 const PHONE_WIDTH = 328;
 
 /** The frame of a tile w by h on a wide board. */
 export function tileFrame({ w, h }) {
   const column = (BOARD_WIDTH - 11 * GAP) / 12;
-  return { width: Math.floor(w * column + (w - 1) * GAP) - 2, height: h * ROW + (h - 1) * GAP - 36 - 2 };
+  return { width: Math.floor(w * column + (w - 1) * GAP), height: h * ROW + (h - 1) * GAP - BAR };
 }
 
 /**
@@ -72,7 +73,7 @@ export function sizesFor(size) {
     smallest: { ...tileFrame({ w: 2, h: 1 }), view: 'cover' },
     'one line': { width: tileFrame({ w: 3, h: 1 }).width, height: 100, view: 'cover' },
     'one low line': { width: tileFrame({ w: 2, h: 1 }).width, height: 36, view: 'cover' },
-    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2, view: 'cover' },
+    phone: { width: PHONE_WIDTH, height: size.h * ROW + (size.h - 1) * GAP - 44, view: 'cover' },
     opened: { width: 758, height: 840 - 52 - 2, view: 'open' },
     'opened on a phone': { width: PHONE_WIDTH + 32, height: 640 - 52, view: 'open' },
   };
@@ -80,15 +81,15 @@ export function sizesFor(size) {
 
 // ---------------------------------------------------------------- themes
 
-const LOOK = process.env.GALLERY_LOOK;
-const LOOK_FONTS = (LOOK ? (STYLE_LOOKS[LOOK].fonts ?? []) : []).map(({ family, file, weight }) => ({
+const LOOK = process.env.GALLERY_LOOK ?? DEFAULT_THEME.style;
+const LOOK_FONTS = (STYLE_LOOKS[LOOK].fonts ?? []).map(({ family, file, weight }) => ({
   family,
   weight,
   bytes: readFileSync(new URL(`../../shell/src/looks/fonts/${file}`, import.meta.url)).toString('base64'),
 }));
 
 /** The size of a tile's text: the SDK's base, or the look's own step. */
-export const BASE_SIZE = (LOOK && /--t-m: (\d+px)/.exec(STYLE_LOOKS[LOOK].tile ?? '')?.[1]) || '13px';
+export const BASE_SIZE = /--t-m: (\d+px)/.exec(STYLE_LOOKS[LOOK].tile ?? '')?.[1] ?? '13px';
 
 export function themeSet(mode, theme = {}) {
   // The theme's fields over what its style, or the standard look, gives (as validateTheme lays them).

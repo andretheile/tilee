@@ -6,10 +6,10 @@
   "tags": ["contracts", "cancel", "notice-period", "deadlines", "money", "insurance"],
   "en": {
     "title": "Contracts",
-    "description": "Your contracts, what they cost a month and the last day to cancel. Worked out from the end of term and the notice period you enter. The next 30 days are marked."
+    "description": "What you pay for every month, and the last day to cancel each one. You enter when a contract ends and its notice period, and the tile does the sums. The ones you have to decide about in the next 30 days stand out."
   },
   "de": {
     "title": "Verträge",
-    "description": "Deine Verträge, ihre Kosten im Monat und der letzte Tag zum Kündigen. Berechnet aus Laufzeitende und Kündigungsfrist, die du einträgst. Die nächsten 30 Tage sind markiert."
+    "description": "Wofür du jeden Monat zahlst und bis wann du jeweils kündigen kannst. Du trägst Laufzeit und Kündigungsfrist ein, und die Kachel rechnet. Was du in den nächsten 30 Tagen entscheiden musst, fällt auf."
   }
 }

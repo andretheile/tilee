@@ -212,7 +212,7 @@ describe('the meters starter on a board', () => {
       const stored = await board.stored();
       assert.equal(stored.note, 'kept');
       assert.deepEqual({ ...stored.meters[0], id: undefined }, { id: undefined, name: 'Gas Keller', kind: 'gas', unit: 'm³', planned: 850, readings: [] });
-      await until(async () => (await board.frame('w').evaluate(() => document.getElementById('empty-title').textContent)) === 'Noch keine Ablesungen', { message: 'asks for a reading' });
+      await until(async () => (await board.frame('w').evaluate(() => document.getElementById('empty-add').textContent)) === 'Ablesung eintragen', { message: 'asks for a reading' });
     } finally {
       await board.close();
     }

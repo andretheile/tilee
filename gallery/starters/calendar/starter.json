@@ -8,13 +8,13 @@
   "setup": [{ "id": "add", "does": "connect" }],
   "en": {
     "title": "Calendar",
-    "description": "Today and the coming days of up to five calendars. Read from their private iCal addresses (Google Calendar, Outlook.com, Nextcloud and other CalDAV servers; iCloud only by a public link), every 30 minutes and without AI. The addresses are kept as keys and shown to nobody.",
+    "description": "Today and the next days from up to five calendars. It works with Google Calendar, Outlook.com, Nextcloud and other calendars that have a private address, and with iCloud if you make a calendar public there. It looks for changes every 30 minutes and needs no AI. Nobody gets to see the addresses.",
     "connect": "Add a calendar",
     "steps": { "add": "Add your calendar: its private iCal address and a name" }
   },
   "de": {
     "title": "Kalender",
-    "description": "Heute und die nächsten Tage aus bis zu fünf Kalendern. Gelesen von ihren privaten iCal-Adressen (Google Kalender, Outlook.com, Nextcloud und andere CalDAV-Server; iCloud nur über einen öffentlichen Link), alle 30 Minuten und ohne KI. Die Adressen werden als Schlüssel aufbewahrt und niemandem gezeigt.",
+    "description": "Heute und die nächsten Tage aus bis zu fünf Kalendern. Das geht mit Google Kalender, Outlook.com, Nextcloud und anderen Kalendern, die eine private Adresse haben, und mit iCloud, wenn du einen Kalender dort öffentlich machst. Die Kachel sieht alle 30 Minuten nach und braucht keine KI. Die Adressen bekommt niemand zu sehen.",
     "connect": "Kalender hinzufügen",
     "steps": { "add": "Deinen Kalender hinzufügen: seine private iCal-Adresse und einen Namen" }
   }

@@ -16,7 +16,7 @@ import { ScriptDialog } from './windows.tsx';
 export function ScriptBody({ status }: { status: RefreshStatus | undefined }) {
   const failure = status?.ok === false ? saidText(status.message.trim(), status.messageSaid) : '';
   const output = status?.output ?? '';
-  const quiet = !status || status.ok === null ? t('It has not run yet. What it prints shows here.') : output === '' && failure === '' ? t('It ran and printed nothing.') : null;
+  const quiet = !status || status.ok === null ? t('It hasn’t run yet. What it prints appears here.') : output === '' && failure === '' ? t('It ran and printed nothing.') : null;
   return (
     // Focusable, so that the keyboard scrolls a long output.
     <div className="script-body" tabIndex={0} role="group" aria-label={t('What the script printed')} data-testid="script-output">

@@ -86,7 +86,7 @@ const WHAT: Record<TokenAction, { hint: () => string; button: () => string }> = 
   create: { hint: () => t('With this key your computer can act for your board. Enter your password to create one.'), button: () => t('Run it on your own computer') },
   rotate: { hint: () => t('Replacing the key disconnects your computer at once.'), button: () => t('Replace key') },
   revoke: {
-    hint: () => t('This ends the key of that computer. Your board is kept on this server again and can change at once; to go on with your AI, connect a computer again or run it on this server.'),
+    hint: () => t('This ends the key of that computer. Your board is kept on this server again and can change at once. To use your AI, connect a computer again or run it on this server.'),
     button: () => t('Disconnect your computer'),
   },
 };
@@ -102,7 +102,7 @@ function TokenForm({ action, busy, step, onGo, onCancel }: { action: TokenAction
     >
       {action === 'create' && (
         <p className="dialog-notice" role="note" data-testid="workspace-locks">
-          {t('From then on your board waits for your computer: nothing on it can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends the wait at any time.')}
+          {t('From then on, nothing on your board can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends this at any time.')}
         </p>
       )}
       <p className="field-hint">{WHAT[action].hint()}</p>

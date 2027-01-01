@@ -126,10 +126,12 @@ describe('the code that answers previews stays apart from the code that answers 
   it('the preview\'s frame uses preview.ts and a listener of its own, never what the board reads its data with, frames.ts or WidgetFrame', () => {
     const used = imports('tile/Preview.tsx');
     expect(used).toContain('./preview.ts');
-    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../i18n/index.ts', '../parts/focus-guard.ts', '../parts/fonts.ts', '../parts/icons.tsx', '../shared/index.ts', './coming.ts', './frame-address.ts', './frame-messages.ts', './preview.ts']);
+    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../i18n/index.ts', '../parts/focus-guard.ts', '../parts/fonts.ts', '../parts/icons.tsx', '../parts/paint.ts', '../shared/index.ts', './coming.ts', './frame-address.ts', './frame-messages.ts', './preview.ts']);
     // The fonts of the look the page shows: files of the page itself, the same for everyone, and nothing told to anyone.
     expect(imports('parts/fonts.ts')).toEqual(['../shared/index.ts', './font-store.ts']);
     expect(imports('parts/font-store.ts')).toEqual(['../shared/index.ts']);
+    // The colour of a tile, worked out from the look alone.
+    expect(imports('parts/paint.ts').sort()).toEqual(['../shared/index.ts', 'react']);
     // The frame's address, shared with the board's frames, knows only the page's language.
     expect(imports('tile/frame-address.ts')).toEqual(['../i18n/index.ts']);
     // What a frame shows before its page is there: an attribute of the frame, and nothing told to anyone.

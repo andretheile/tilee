@@ -11,7 +11,7 @@ import { tileTitle, type WordsOf } from './words.ts';
 
 export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signin'> = {
   'settings-proposal': (notice) => ({
-    title: t('A change of your settings waits for your yes'),
+    title: t('Allow the change to your settings?'),
     sentence: joinAnd(notice.settings.map(askedLabel)),
     action: {
       label: t('Look at it'),
@@ -27,7 +27,7 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
     const made = proposed.find((one) => one.id === notice.proposed.id) ?? notice.proposed;
     const title = tileTitle(board, notice.tile);
     return {
-      title: t('A change of {tile} waits for your yes', { tile: title }),
+      title: t('Allow the change to {tile}?', { tile: title }),
       sentence: proposedLine(made),
       isWhole: true,
       action: null,
@@ -51,7 +51,7 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
       title: notice.ended ? t('Your sign-in to {agent} has ended', { agent }) : t('Your sign-in to {agent} ends soon', { agent }),
       sentence: notice.ended
         ? t('Sign in again to use the chat.')
-        : t('Sign in again before {date}, so that the chat keeps working.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
+        : t('Sign in again before {date} to keep using the chat.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
       action: { label: t('Sign in again'), disabled: signIn.get().login !== null, run: () => void (hasSignIn(notice.agent) && startLogin(notice.agent)) },
     };
   },

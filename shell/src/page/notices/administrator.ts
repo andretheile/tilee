@@ -21,22 +21,22 @@ export const administratorNotices: WordsOf<Kind> = {
     },
   }),
   'admin-workspace-failed': (notice) => ({
-    title: t('The workspace of @{handle} could not be made', { handle: notice.handle }),
+    title: t('The workspace of @{handle} couldn’t be made', { handle: notice.handle }),
     sentence: null,
     action: { label: t('Try again'), stays: true, run: () => retryWorkspace(notice.handle) },
   }),
   'admin-removal': (notice, { now }) => ({
     title: t('Remove the workspace of @{handle} by hand', { handle: notice.handle }),
-    sentence: t('The account was deleted {when}, and its workspace could not be removed.', { when: relativeTime(notice.deletedAt, now) }),
+    sentence: t('The account was deleted {when}, and its workspace couldn’t be removed.', { when: relativeTime(notice.deletedAt, now) }),
     action: { label: t('Open Accounts'), run: () => openSettings('accounts', '[data-testid="workspace-removals"]') },
   }),
   'admin-terms': (notice) => ({
-    title: t('{n} person has not accepted the terms of use|{n} people have not accepted the terms of use', { n: notice.count }),
+    title: t('{n} person hasn’t accepted the terms of use|{n} people haven’t accepted the terms of use', { n: notice.count }),
     sentence: null,
     action: { label: t('Open Accounts'), run: () => openSettings('accounts', '[data-testid="terms-missing"]') },
   }),
   'admin-gallery-account': (notice) => ({
-    title: t('The gallery account does not work'),
+    title: t('The gallery account doesn’t work'),
     sentence: hostFailure(notice.failure),
     action: { label: t('Open Proposals'), run: () => openSettings('proposals') },
   }),

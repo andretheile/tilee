@@ -149,7 +149,7 @@ function LinkStep({ url, host, note, title }: { url: string; host: string | null
           </>
         ) : (
           <p className="form-error" role="alert">
-            {t('The script showed a link that is not an https address, so it is not shown.')}
+            {t('The script showed a link that isn’t an https address, so it isn’t shown.')}
           </p>
         )}
       </div>
@@ -196,7 +196,7 @@ function PasteStep({ n, connect: { phase, label, codeError } }: { n: number; con
           </form>
         ) : (
           <p className="form-error" role="alert">
-            {t('This page cannot encrypt here: open the board over https to paste it.')}
+            {t('This page can’t encrypt here: open the board over https to paste it.')}
           </p>
         )}
         {codeError && (
@@ -205,7 +205,7 @@ function PasteStep({ n, connect: { phase, label, codeError } }: { n: number; con
           </p>
         )}
         <p className="signin-note signin-where">
-          <LockIcon size={11} /> {t('What you paste is encrypted here in your browser; the server passes it on unread, and the script gets it once.')}
+          <LockIcon size={11} /> {t('Only the script can read what you paste. It is encrypted in your browser, and the script gets it once.')}
         </p>
       </div>
     </li>
@@ -217,7 +217,7 @@ function Outcome({ connect: { ok, message, messageSaid }, title }: { connect: Co
     <div className="signin-outcome" data-ok={ok ? '' : undefined} role={ok ? 'status' : 'alert'}>
       <span className="signin-outcome-icon">{ok ? <CheckIcon size={16} /> : <AlertIcon size={16} />}</span>
       <div>
-        <p className="signin-outcome-title">{ok ? t('“{title}” is connected', { title }) : t('The connection did not finish')}</p>
+        <p className="signin-outcome-title">{ok ? t('“{title}” is connected', { title }) : t('The connection didn’t finish')}</p>
         {/* The script's own words as they are; the runner's sentence in the page's language. */}
         {message && <p className="signin-outcome-text">{saidText(message, messageSaid)}</p>}
         {ok && <p className="signin-outcome-text">{t('What the script stored is listed in {place}.', { place: settingsPlace('secrets') })}</p>}

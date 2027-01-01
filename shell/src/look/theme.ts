@@ -19,7 +19,7 @@ const onItsWay = edits<ThemeFile>({
   name: 'theme',
   put: (theme) => askOnce('PUT /api/theme', { body: sentTheme(theme) }),
   of: (board) => board.theme,
-  notMade: (reason) => t('The new look was not saved. {reason}', { reason }),
+  notMade: (reason) => t('The new look wasn’t saved. {reason}', { reason }),
 });
 const previewed = store<ThemeFile | null>(null);
 /** What the settings let the person try: one of their own looks by its name, one of those that every board has, or CSS over the look they have. */
@@ -95,7 +95,7 @@ export async function removeLook(name: string): Promise<void> {
   const { trigger, outcome: done } = await askOnce('DELETE /api/looks/{name}', { name });
   const outcome = done ?? (await outcomeOf(trigger));
   // i18n-ignore: the workspace's sentence is shown as it says it
-  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('It could not be removed.'), (outcome?.message && outcome.messageSaid) || null);
+  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('It couldn’t be removed.'), (outcome?.message && outcome.messageSaid) || null);
   await boardAgain();
 }
 

@@ -54,9 +54,9 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   const boards: string[] = [];
   page.on('request', (request) => boards.push(new URL(request.url()).pathname));
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: 'Hello Nora, what is it about?' })).toBeVisible();
-  await expect(page.getByText('it sees nothing of your board')).toBeVisible();
-  await expect(page.getByText('Glimmer 30B answers')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
+  await expect(page.getByText('It doesn’t see your board')).toBeVisible();
+  await expect(page.getByText('Glimmer 30B runs on')).toBeVisible();
   // There is one, and nothing to choose.
   await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
@@ -166,7 +166,7 @@ test('a new account learns of both links, and the board leads to the chat while 
   await fitsWidth(phone);
   const opened = phone.waitForEvent('popup');
   await links.getByRole('link').last().click();
-  await expect((await opened).getByRole('heading', { name: 'Hello Rosa, what is it about?' })).toBeVisible();
+  await expect((await opened).getByRole('heading', { name: 'What do you need, Rosa?' })).toBeVisible();
 
   const { page } = await world.user('sina', { name: 'Sina Example' });
   await page.goto('/');
@@ -185,7 +185,7 @@ test('a new account learns of both links, and the board leads to the chat while 
     await expect(entry).toHaveCount(0, { timeout: 500 });
   }).toPass();
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: 'There is no AI for you here' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'There is no AI for you here yet' })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
   await who.getByText('Everyone here').click();
   await expect(field(page)).toBeVisible();
@@ -210,7 +210,7 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         const picker = page.getByRole('button', { name: /^Model:/ });
         await expect(picker).toHaveText('Glimmer 30B');
-        await expect(page.getByText('Glimmer 30B answers, on a computer of whoever runs this server.')).toBeVisible();
+        await expect(page.getByText('Glimmer 30B runs on the server owner’s computer.')).toBeVisible();
         await picker.click();
         const [own, paid] = [page.getByRole('menuitemradio', { name: /^Glimmer 30B/ }), page.getByRole('menuitemradio', { name: /^Large 5/ })];
         await expect(own).toBeChecked();
@@ -258,7 +258,7 @@ test('it is an app of its own for a home screen, and speaks German', async ({ br
   await signIn(context, server, 'tim');
   const page = await context.newPage();
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: G('Hello {name}, what is it about?', { name: 'Tim' }) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: G('What do you need, {name}?', { name: 'Tim' }) })).toBeVisible();
   const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href)).json() as Promise<{ name: string; start_url: string; icons: { src: string }[] }>);
   expect(manifest).toMatchObject({ name: 'Tilee Chat', start_url: '/chat' });
   for (const { src } of manifest.icons) expect((await page.request.get(src)).headers()['content-type']).toBe('image/png');

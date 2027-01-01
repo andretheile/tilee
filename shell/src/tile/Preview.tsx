@@ -17,6 +17,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { usePaint } from '../parts/paint.ts';
 import type { ThemeStyle, ThemeTokens } from '../shared/index.ts';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../parts/focus-guard.ts';
 import { dataDrawn, PAGE_COMING, pageCame } from './coming.ts';
@@ -236,7 +237,8 @@ function TryButton({ title, trying, small, onPress }: { title: string; trying: b
   );
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, live = false, onEscape }: Props) {
+function PreviewDocument({ url, name, example, title, tokens: board, onStale, tryIn, small = false, live = false, onEscape }: Props) {
+  const { paint, tokens } = usePaint(board, name);
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
@@ -288,7 +290,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     }, READY_WITHIN_MS);
   };
   return (
-    <div ref={box} className="preview" data-trying={trying && !live ? '' : undefined} data-open={live ? '' : undefined}>
+    <div ref={box} className="preview" style={paint} data-trying={trying && !live ? '' : undefined} data-open={live ? '' : undefined}>
       {tryIn && createPortal(<TryButton title={title} trying={trying} small={small} onPress={() => setTried(trying ? null : key)} />, tryIn)}
       <iframe
         key={shown}

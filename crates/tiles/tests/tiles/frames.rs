@@ -91,7 +91,7 @@ async fn somebody_elses_tile_looks_like_the_board_it_is_on_until_the_share_ends(
     // What is published, in the light or dark of the one who looks, and with nothing of theirs that others do not have.
     assert!(shown.text().ends_with("<p>plan</p>"));
     let theme = &shown.settings()["theme"];
-    assert_eq!((&theme["mode"], &theme["dark"]["accent"], &theme["dark"]["radius"]), (&json!("light"), &json!("#26303d"), &json!(16.0)));
+    assert_eq!((&theme["mode"], &theme["dark"]["accent"], &theme["dark"]["radius"]), (&json!("light"), &json!("#171d26"), &json!(8.0)));
     // The address alone is no right.
     assert_eq!(hub.gets(&shared("someone"), &[]).await.refused(), 404);
     hub.sql("DELETE FROM person_shares").await;
@@ -126,7 +126,7 @@ async fn a_tile_on_another_server_is_shown_as_the_page_that_came_from_there() {
     assert!(first.text().ends_with("<p>first</p>"));
     // As with everybody else's tile, it learns light or dark and nothing that is the viewer's own.
     let theme = &first.settings()["theme"];
-    assert_eq!((&theme["mode"], &theme["dark"]["accent"]), (&json!("light"), &json!("#26303d")));
+    assert_eq!((&theme["mode"], &theme["dark"]["accent"]), (&json!("light"), &json!("#171d26")));
     assert_eq!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.status, 304);
     *page.lock().unwrap() = Some(("<p>second</p>", "2"));
     assert!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.text().ends_with("<p>second</p>"));

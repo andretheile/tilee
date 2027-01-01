@@ -10,7 +10,7 @@ import type { BoardResponse } from '../support/types.ts';
 import { closeWorlds, type World } from '../support/world.ts';
 
 /** The look of a board that says nothing of it. */
-const DAY = { version: 1, mode: 'light', style: 'day', fontSize: 'medium', density: 'comfortable', background: { kind: 'gradient', preset: 'mist' }, tileOpacity: 1 };
+const STANDARD = { version: 1, mode: 'light', style: 'tilee', fontSize: 'medium', density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
 
 let world: World;
 let folder: string;
@@ -36,7 +36,7 @@ test('an empty folder is an empty board', async () => {
   for (const name of await fs.readdir(folder)) await fs.rm(path.join(folder, name), { recursive: true });
   const { board, theme, problems } = await shown();
   expect(board).toEqual({ version: 1, title: 'My board', now: [], pinned: [] });
-  expect(theme).toEqual(DAY);
+  expect(theme).toEqual(STANDARD);
   expect(problems).toEqual([
     { level: 'error', file: 'board.json', message: 'file not found', messageSaid: { code: 'problem.file_missing' } },
     { level: 'warning', file: 'theme.json', message: 'file not found; using the default theme', messageSaid: { code: 'problem.theme_missing' } },
@@ -46,7 +46,7 @@ test('an empty folder is an empty board', async () => {
 test('what is no JSON, or no object, counts as nothing, and the tiles are there', async () => {
   await writes({ 'board.json': '{ "title": ', 'theme.json': 'nope' });
   const first = await shown();
-  expect([first.board.pinned, first.theme, first.tiles]).toEqual([[], DAY, ['notes', 'todo']]);
+  expect([first.board.pinned, first.theme, first.tiles]).toEqual([[], STANDARD, ['notes', 'todo']]);
   for (const file of ['board.json', 'theme.json']) expect(first.of(file)).toEqual([expect.stringMatching(/^is not valid JSON/)]);
   await writes({ 'board.json': [] });
   expect((await shown()).of('board.json')).toEqual(['must be a JSON object']);
@@ -57,7 +57,7 @@ test('what is no JSON, or no object, counts as nothing, and the tiles are there'
 test('a look that is wrong in one thing keeps the others', async () => {
   await writes({ 'theme.json': { version: 1, mode: 'dark', accent: 'blue', radius: 40, font: 'mono', density: 'compact' } });
   const { theme, of } = await shown();
-  expect(theme).toEqual({ ...DAY, mode: 'dark', font: 'mono', density: 'compact' });
+  expect(theme).toEqual({ ...STANDARD, mode: 'dark', font: 'mono', density: 'compact' });
   expect(of('theme.json').sort()).toEqual([expect.stringMatching(/^accent must be a hex colour .* using the style's own/), expect.stringMatching(/^radius must be from 0 to 24; using the style's own/)]);
   await writes({ 'theme.json': { version: 1, accent: '#F80' } });
   expect((await shown()).theme.accent).toBe('#ff8800');

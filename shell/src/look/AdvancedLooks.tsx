@@ -172,7 +172,7 @@ function OwnCssFields({ theme, change, onTry }: { theme: ThemeFile; change: Chan
     <section className="settings-section look-css">
       <h4 className="settings-heading">{t('Your own CSS')}</h4>
       <p className="field-hint">
-        {t('With CSS you can draw your board in any way. It can also hide what you need, and an update of Tilee may break it. Only you see it, and a look with CSS cannot be shared.')}
+        {t('With CSS you can change how everything on your board is drawn. It can also hide things you need, and an update of Tilee may break it. Only you see it, and a look with CSS can’t be shared.')}
       </p>
       <p className="field-hint">{t('Your board shows without it while something asks for your permission, and while the settings are open. So {address} always gets you back here.', { address: `${window.location.origin}/settings/look` })}</p>
       {PARTS_OF_CSS.map((part) => (

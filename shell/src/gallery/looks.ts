@@ -37,7 +37,7 @@ export const withdrawLookProposal = (id: string) => askOnce('DELETE /api/gallery
 async function take({ id, version }: GalleryLook, body: Omit<TakeLookRequest, 'version'>): Promise<void> {
   const answer = await askOnce('POST /api/gallery/looks/{id}/take', { id, body: { version, ...body } });
   const outcome = answer.outcome ?? (await outcomeOf(answer.trigger));
-  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look could not be put on your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
+  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look couldn’t be put on your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
   await boardAgain();
 }
 

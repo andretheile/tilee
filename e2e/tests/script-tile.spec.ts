@@ -78,7 +78,7 @@ test('without an AI a person writes a script in the gallery, and its tile shows 
   expect(runner.draft['widgets/free-space/refresh.py']).toBe('#!/usr/bin/env python3\nimport os\nprint(os.environ["DISK_TOKEN"])\n');
 
   await card.getByRole('link', { name: 'Open my board' }).click();
-  await expect(output(page, 'free-space')).toHaveText('It has not run yet. What it prints shows here.');
+  await expect(output(page, 'free-space')).toHaveText('It hasn’t run yet. What it prints appears here.');
   // Text, whatever it looks like.
   await ran(runner, 'free-space', { ok: true, output: '61 % used\n<img src=x onerror="document.title=1"> <b>bold</b>' });
   await expect(output(page, 'free-space').locator('pre')).toHaveText('61 % used\n<img src=x onerror="document.title=1"> <b>bold</b>');
@@ -114,7 +114,7 @@ test('it is changed in the same form, and only while it is the one the person sa
 
   // Escape asks before it throws away what was written.
   await page.keyboard.press('Escape');
-  await expect(form(page).getByText('What you wrote is not saved.')).toBeVisible();
+  await expect(form(page).getByText('What you wrote isn’t saved.')).toBeVisible();
   await form(page).getByRole('button', { name: 'Go on writing' }).click();
   await expect(code(page)).toHaveValue('df -h /tmp');
   await page.keyboard.press('Escape');

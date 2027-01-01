@@ -12,4 +12,6 @@ export { loadPicture } from './picture.ts';
 export { LookSamples, ownLookTitle } from './StylePicker.tsx';
 export { isStandardLook, sentTheme, withLook, type OfferedLook } from './theme-file.ts';
 export { chosenTheme, saveTheme, shownTheme, themeSeen, triedLook, tryLook, useChosenTheme, useThemeOnItsWay, useTriedLook } from './theme.ts';
+export { TileColourDialog, useTileColours } from './TileColours.tsx';
+export type { PaintedPlace } from './mix.ts';
 export { ChatLook, TryingLook } from './TryLook.tsx';

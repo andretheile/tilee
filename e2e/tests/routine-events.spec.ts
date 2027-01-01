@@ -42,7 +42,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'early' })).body.error.code).toBe('not_allowed');
   await openSetting(page, 'Routines');
   const dialog = page.locator('dialog.settings-dialog');
-  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
   await expect(proposal).toContainText('When its tile asks');
   await expect(proposal).toContainText('Asks to run then too (you answer that separately)');
   await proposal.getByRole('button', { name: 'Allow' }).click();
@@ -108,7 +108,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
   await expect(germanRuns.locator('.routine-run-note')).toHaveText(note);
 
   // Beside it, that taking it away is the stop no run can undo; the person takes it away.
-  expect(await readHint(german, de['Take that away'], G)).toBe(de['Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.']);
+  expect(await readHint(german, de['Take that away'], G)).toBe(de['If you switch this off, no run can switch it back on. A run can only switch the routine itself on again.']);
   await german.getByRole('button', { name: de['Take that away'], exact: true }).click();
   await expect(german.getByTestId('routine-on-event')).toHaveCount(0);
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'after' })).body.error.code).toBe('not_allowed');

@@ -7,7 +7,7 @@ import { isOfInputMethod } from '../parts/shortcut.ts';
 import { searchWords } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, entryOf, isLeaving, isPart, partsOf, settingsPath, type SettingsSpot } from '../words/settings-place.ts';
-import { entryHeading, HEADING_NAMES, HEADING_ORDER, matching, spotIcon, type SettingsHeading } from './entries.ts';
+import { entryHeading, HEADING_NAMES, HEADING_ORDER, matching, type SettingsHeading } from './entries.ts';
 import { isOffered, offeredEntries, type Here } from './offered.ts';
 import { StorageNote } from './StorageNote.tsx';
 
@@ -180,9 +180,8 @@ interface EntryLinkProps {
   onOpen: (keyboard: boolean) => void;
 }
 
-/** An entry of the list: its icon and name, an arrow for one that leads out, and for a part that the search found the entry it is in. */
+/** An entry of the list: its name, an arrow for one that leads out, and for a part that the search found the entry it is in. */
 function EntryLink({ spot, here, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
-  const Icon = spotIcon(spot);
   return (
     <a
       className="settings-entry"
@@ -198,7 +197,6 @@ function EntryLink({ spot, here, current, tabStop, onFocus, onOpen }: EntryLinkP
         onOpen(event.detail === 0);
       }}
     >
-      <Icon size={15} />
       <span className="settings-entry-name">{entryName(spot, here)}</span>
       {isPart(spot) && <span className="settings-entry-value">{entryName(entryOf(spot), here)}</span>}
       {isLeaving(entryOf(spot)) && (

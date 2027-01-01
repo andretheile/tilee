@@ -131,10 +131,10 @@ describe('the greeting', () => {
         text: "Claude is connected and builds your board here. Tell it what you'd like to see, in your own words.",
         at: expect.any(String),
         run: null,
-        suggestions: ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'],
+        suggestions: ['A list of what’s in the freezer', 'Whose turn it is to bring cake', 'Make the colours warmer'],
         // By these the page says it in its own language.
         textSaid: { code: 'welcome.greeting', values: { agent: 'Claude' } },
-        suggestionsSaid: [{ code: 'welcome.weather' }, { code: 'welcome.todo' }, { code: 'welcome.colours' }],
+        suggestionsSaid: [{ code: 'welcome.freezer' }, { code: 'welcome.cake' }, { code: 'welcome.colours' }],
       },
     ]);
     await page.waitFor(({ event, data }) => event === 'chat' && (data as { message?: { notice?: string } }).message?.notice === 'welcome');

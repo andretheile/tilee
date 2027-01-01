@@ -5,7 +5,7 @@
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
@@ -110,7 +110,7 @@ test('a look is tried on the board, on this page only, and kept or given back; a
   // Keeping it: the board's look from now on, for every page.
   await strip.getByRole('button', { name: 'Use this look' }).click();
   const chosen = await runner.waitForTrigger('board-edit', (t) => t.theme?.look === 'cookbook');
-  expect(chosen.theme).toEqual({ ...DEFAULT_THEME, mode: 'light', look: 'cookbook', background: { kind: 'none' } });
+  expect(chosen.theme).toEqual({ ...themeBase('day'), mode: 'light', look: 'cookbook', background: { kind: 'none' } });
   await expect(strip).toHaveCount(0);
   await expect(card).toContainText('Your board has this look.');
   await expect(card.getByRole('button')).toHaveCount(0);
@@ -143,7 +143,7 @@ test('three looks to choose from are three cards, one after another on the board
   await page.evaluate(() => document.querySelector<HTMLAnchorElement>('a[href="/shared"]')?.click());
   const dialog = await openSetting(page, 'Look');
   await expect(strip).toHaveCount(0);
-  await expect(dialog.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /^Coloured tiles:/ })).toBeChecked();
 
   await page.goto('/?chat=builder');
   const answered = page.waitForResponse(async (response) => response.url().endsWith('/api/board') && (await response.text()).includes('looks/night.json'));

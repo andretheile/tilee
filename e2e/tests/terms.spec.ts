@@ -283,7 +283,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       await page.goto('/');
       // Nothing of the board waits for it; the bell says that one thing waits.
       await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
-      await expect(page.getByTestId('notices-button')).toHaveAccessibleName('Notifications: 1 thing waits for you');
+      await expect(page.getByTestId('notices-button')).toHaveAccessibleName('Notifications: 1 thing needs your answer');
       const panel = await openNotices(page);
       const notice = noticeOf(panel, 'terms');
       await expect(notice.locator('.notice-title')).toHaveText('This server has terms of use');
@@ -308,7 +308,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         const boss = await admin.newPage();
         await boss.goto('/');
         const told = noticeOf(await openNotices(boss), 'admin-terms');
-        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
+        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person hasn’t|people haven’t) accepted the terms of use$/);
         // Its button opens Accounts, where the list is, under every account.
         await told.getByRole('button', { name: 'Open Accounts' }).click();
         const list = boss.getByRole('dialog', { name: 'Accounts' }).getByTestId('terms-missing');

@@ -73,7 +73,7 @@ export function PlaybookBody({ playbook }: { playbook: PlaybookInfo }) {
       )}
       {playbook.rewritten && (
         <p className="dialog-notice" role="note">
-          {t('Your builder wrote these instructions again while they were off. They stay off; this is the new text.')}
+          {t('Your builder rewrote these instructions while they were off. They stay off. This is the new text.')}
         </p>
       )}
       {blocked && <p className="field-hint">{blocked}</p>}

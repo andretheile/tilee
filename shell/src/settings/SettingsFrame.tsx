@@ -77,7 +77,7 @@ export function SettingsWaits({ frame, failed, onRetry, onClose }: { frame: Fram
         <div className="settings-waits" role={failed ? 'alert' : undefined}>
           {failed ? (
             <>
-              <p>{t('The settings could not be loaded. Check your connection, or reload the page.')}</p>
+              <p>{t('The settings couldn’t be loaded. Check your connection, or reload the page.')}</p>
               <button type="button" className="button" onClick={onRetry}>
                 {t('Try again')}
               </button>

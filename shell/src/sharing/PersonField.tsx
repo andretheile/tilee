@@ -158,7 +158,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
           }}
         />
       )}
-      {far && <p className="share-hint">{t('That is somebody on another server. They can only look, and you see everything once more before it is shared.')}</p>}
+      {far && <p className="share-hint">{t('This person is on another server. They can only look, and you check everything once more before it is shared.')}</p>}
       <div className="share-person-do">
         {!only && <AccessChoice id={id} access={far ? 'view' : access} onlyLook={far} disabled={disabled} onChange={setAccess} />}
         {/* Not switched off while it works: the focus stays, and a second press does nothing (onSubmit). */}

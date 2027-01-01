@@ -8,8 +8,8 @@ import { ask, outcomeOf, RefusedError, type OwnScript, type ShownScript, type Tr
 async function written({ trigger }: Trigger): Promise<string> {
   const outcome = await outcomeOf(trigger);
   if (outcome?.ok && outcome.widget) return outcome.widget;
-  const message = outcome ? outcome.message : t('There was no answer. Copy what you wrote, and look at the board: the script may be there in a moment.');
-  throw new RefusedError(message || t('The script could not be saved.'), message ? (outcome?.messageSaid ?? null) : null);
+  const message = outcome ? outcome.message : t('There was no answer. Copy what you wrote, then look at the board. The script may appear there in a moment.');
+  throw new RefusedError(message || t('The script couldn’t be saved.'), message ? (outcome?.messageSaid ?? null) : null);
 }
 
 /** Puts a script on the board, as a tile of its own. */

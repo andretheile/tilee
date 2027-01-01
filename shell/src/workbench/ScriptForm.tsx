@@ -96,7 +96,7 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
         <input type="checkbox" name="whileAsleep" checked={draft.whileAsleep} onChange={(event) => set({ whileAsleep: event.target.checked })} />
         <span className="share-option-text">
           <span className="share-option-name">{t('Also while nobody looks at the board')}</span>
-          <span className="share-option-meta">{t('Otherwise it rests while your AI sleeps, and runs when you open the board. A sleeping AI wakes for it only as often as this server allows.')}</span>
+          <span className="share-option-meta">{t('Otherwise it rests while your AI sleeps and runs when you open the board. It wakes a sleeping AI only as often as this server allows.')}</span>
         </span>
       </label>
       <label className="field">

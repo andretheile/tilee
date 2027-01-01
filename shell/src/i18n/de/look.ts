@@ -6,8 +6,8 @@ export const look = {
   'Share the look “{title}”…': 'Den Look „{title}“ teilen …',
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
-  'Your AI is offline, so the look cannot be changed now. Try again once it is back.':
-    'Deine KI ist offline, deshalb lässt sich der Look gerade nicht ändern. Versuch es nochmal, sobald sie wieder da ist.',
+  'Your AI is offline, so the look can’t be changed now. Try again once it is back.':
+    'Deine KI ist offline, deshalb lässt sich der Look gerade nicht ändern. Versuch es noch einmal, sobald sie wieder da ist.',
   'Light or dark': 'Hell oder dunkel',
   Automatic: 'Automatisch',
   Light: 'Hell',
@@ -20,6 +20,22 @@ export const look = {
   Paper: 'Papier',
   Calm: 'Ruhig',
   'Your day first, quiet lines': 'Der Tag zuerst, leise Linien',
+  'Coloured tiles': 'Farbige Kacheln',
+  'Each tile in a colour of its own, in calm shades': 'Jede Kachel in ihrer eigenen Farbe, in ruhigen Tönen',
+  'Colours of the tiles': 'Farben der Kacheln',
+  'Colour mix': 'Farbmischung',
+  'Dove blue': 'Taubenblau',
+  'Old rose': 'Altrosa',
+  Stone: 'Stein',
+  Bright: 'Kräftig',
+  'The seven colours': 'Die sieben Farben',
+  'Colour {n}': 'Farbe {n}',
+  'Press a colour to change it. The first is the page’s too, the third is for buttons.': 'Drück auf eine Farbe, um sie zu ändern. Die erste färbt auch die Seite, die dritte die Knöpfe.',
+  'The colour of each tile': 'Die Farbe jeder Kachel',
+  'Colour of “{title}”': 'Farbe von „{title}“',
+  'Mix them anew': 'Neu mischen',
+  'As they were at first': 'Wie am Anfang',
+  'Other mixes and colours are in Settings, under Look.': 'Andere Mischungen und Farben gibt es in den Einstellungen unter Look.',
   'Glazed tiles': 'Glasierte Fliesen',
   'Square tiles, a pattern from your board’s name': 'Quadratische Fliesen, ein Muster aus dem Namen deines Boards',
   // With a place to break, for a card that is narrower than the word.
@@ -35,7 +51,7 @@ export const look = {
   'Adjust “{look}”': '„{look}“ anpassen',
   Version: 'Version',
   'Your looks': 'Deine Looks',
-  'You see it on your board first, and choose there whether to keep it.': 'Du siehst ihn zuerst auf deinem Board und entscheidest dort, ob du ihn behältst.',
+  'You try it on your board first, then decide whether to keep it.': 'Du siehst ihn zuerst auf deinem Board und entscheidest dort, ob du ihn behältst.',
   'Say what your board should feel like, and the builder makes a look from it.': 'Sag, wie sich dein Board anfühlen soll, und der Builder macht daraus einen Look.',
   'Make a look with the builder': 'Look vom Builder machen lassen',
   'Make me a look for my board: ': 'Mach mir einen Look für mein Board: ',
@@ -62,8 +78,6 @@ export const look = {
   'It colours the day, the folders and the pattern.': 'Sie färbt den Tag, die Ordner und das Muster.',
   'Second colour of the print': 'Zweite Farbe des Drucks',
   'It marks what is about today, and the binding of the block.': 'Sie zeigt, was heute ansteht, und färbt die Bindung des Blocks.',
-  'On a phone it is at the foot of the screen either way.': 'Auf dem Handy ist er in jedem Fall unten.',
-  'First version': 'Erste Fassung',
   'Pink and ink': 'Rosa und Tinte',
   'Mint and forest': 'Minze und Tanne',
   'Butter and plum': 'Butter und Pflaume',
@@ -162,7 +176,7 @@ export const look = {
   'Colour {number}': 'Farbe {number}',
   'Plain#font': 'Schlicht',
   'Your own CSS': 'Eigenes CSS',
-  'With CSS you can draw your board in any way. It can also hide what you need, and an update of Tilee may break it. Only you see it, and a look with CSS cannot be shared.':
+  'With CSS you can change how everything on your board is drawn. It can also hide things you need, and an update of Tilee may break it. Only you see it, and a look with CSS can’t be shared.':
     'Mit CSS kannst du dein Board zeichnen, wie du willst. Es kann auch verstecken, was du brauchst, und ein Update von Tilee kann es kaputt machen. Nur du siehst es, und ein Look mit CSS lässt sich nicht teilen.',
   'Your board shows without it while something asks for your permission, and while the settings are open. So {address} always gets you back here.':
     'Solange etwas deine Erlaubnis braucht oder die Einstellungen offen sind, zeigt sich dein Board ohne dein CSS. Über {address} kommst du also immer hierher zurück.',
@@ -178,8 +192,8 @@ export const look = {
   Drawing: 'Darstellung',
   Full: 'Voll',
   Lite: 'Einfach',
-  'Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.':
+  'Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view. It is for slow devices. This browser remembers it.':
     '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg und lädt eine Kachel erst, wenn sie ins Bild kommt, für langsame Geräte. Gilt in diesem Browser.',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The new look was not saved. {reason}': 'Der neue Look wurde nicht gespeichert. {reason}',
+  'The new look wasn’t saved. {reason}': 'Der neue Look wurde nicht gespeichert. {reason}',
 } as const satisfies Record<string, string>;

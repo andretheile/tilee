@@ -49,7 +49,7 @@ export function WorkspaceMark({ workspace, missing, making, makingSaid, onConnec
   // Its words stay on narrow screens too: they are all the page says while it wakes, and only for a
   // few seconds.
   return (
-    <span className="ws-offline" data-sleep="waking" role="status" title={t('Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.')}>
+    <span className="ws-offline" data-sleep="waking" role="status" title={t('Your AI was asleep and is waking up. You can use the board meanwhile. Anything that needs your AI happens in a moment.')}>
       <SpinnerIcon size={13} />
       <span className="ws-waking-label">{t('Waking your AI…')}</span>
     </span>

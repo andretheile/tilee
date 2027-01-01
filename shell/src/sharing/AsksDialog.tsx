@@ -74,11 +74,11 @@ function AskItem({ ask, onAskAnew }: { ask: Ask; onAskAnew?: (ask: Ask) => void 
         <>
           <AskAnswers ask={ask} chosen={ask.mine.answer} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => answerAsk(ask.id, answer), `answer:${answer}`)} />
           <p className="share-hint">
-            {askedNote(ask)} {ask.mine.answer !== null && t('You can change it until the question is settled.')}
+            {askedNote(ask)} {ask.mine.answer !== null && t('You can change it until the question is decided.')}
           </p>
         </>
       )}
-      {open && waits && someLeft && <p className="share-hint">{t('You can ask again from {time} on.', { time: formatDate(ask.againFrom!, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>}
+      {open && waits && someLeft && <p className="share-hint">{t('You can ask again from {time}.', { time: formatDate(ask.againFrom!, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>}
       {ask.people && <Actions ask={ask} canRemind={someLeft && !waits} action={action} onAgain={setAgain} onAskAnew={onAskAnew} />}
       {error && (
         <p className="form-error" role="alert">
@@ -94,7 +94,7 @@ function stateText(ask: Ask): string {
   if (ask.ending === 'closed') return t('Closed: {tally}.', { tally: tallyText(ask) });
   if (ask.ending !== null) return endedText(ask);
   const until = formatDate(ask.until, { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  return `${t('{n} of {asked} answered.', { n: answeredOf(ask), asked: ask.asked })} ${t('Settled when: {need}. Ends {until}.', { need: needText(ask.need, ask.answers[0]!), until })}`;
+  return `${t('{n} of {asked} answered.', { n: answeredOf(ask), asked: ask.asked })} ${t('When is it decided? {need}. Ends {until}.', { need: needText(ask.need, ask.answers[0]!), until })}`;
 }
 
 /** The people with their answers, for whoever may know them; for anyone else the answers with their numbers. */
@@ -118,10 +118,10 @@ function WhoSaidWhat({ ask }: { ask: Ask }) {
     <ul className="ask-names">
       {ask.people.map((person) => (
         <li key={person.id}>
-          <span>{person.name}</span> <span className="ask-name-answer">{person.answer === null ? t('has not answered') : t('“{text}”', { text: ask.answers[person.answer] ?? '' })}</span>
+          <span>{person.name}</span> <span className="ask-name-answer">{person.answer === null ? t('hasn’t answered') : t('“{text}”', { text: ask.answers[person.answer] ?? '' })}</span>
         </li>
       ))}
-      {ask.gone ? <li className="ask-name-answer">{t('{n} cannot be asked|{n} cannot be asked', { n: ask.gone })}</li> : null}
+      {ask.gone ? <li className="ask-name-answer">{t('{n} can’t be asked|{n} can’t be asked', { n: ask.gone })}</li> : null}
     </ul>
   );
 }
