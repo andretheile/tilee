@@ -1,6 +1,7 @@
-//! The page, on an address of this computer alone, for the window or the browser that the program opens it in. Whoever talks to it can set Docker to work, so every
-//! call but for the page's own files needs the token, which only the address that the installer opened has (after
-//! its #, where no server is told of it), and the name that a page of another site cannot have led here.
+//! The page, on an address of this computer alone, for the window or the browser that the program opens it in. Whoever
+//! talks to it can set Docker to work, so every call but for the page's own files needs the token, which only the address
+//! that the installer opened has (after its #, where no server is told of it), and the name that a page of another site
+//! cannot have led here. The other accounts of the computer do not get that far (`own_account`).
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -20,8 +21,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
-use crate::computer::{self, Computer, Docker};
+use crate::computer::{self, Computer, Docker, said};
 use crate::look::{self, Look};
+use crate::official;
 use crate::own_place::VERSION;
 use crate::setup::{self, image};
 use crate::talk::{Talk, Task};
@@ -92,16 +94,19 @@ impl Installer {
         self.home.join("Tilee Backups")
     }
 
-    /// Whether the newest image of the ready server is here. One that somebody named is taken as it is.
+    /// Whether the newest image of the ready server is here, and checked. One that somebody named is taken as it is.
     pub async fn has_newest(&self, docker: &Docker) -> bool {
-        (setup::is_own_image() || self.was_fetched.load(Ordering::Relaxed)) && docker.has_image(&image()).await
+        (setup::own_image().is_some() || self.was_fetched.load(Ordering::Relaxed)) && docker.has_image(&image()).await
     }
 
     /// Sees to it, once while this program is open.
     pub async fn fetches_newest(&self, docker: &Docker) -> anyhow::Result<()> {
         let _one_at_a_time = self.fetching.lock().await;
         if !self.has_newest(docker).await {
-            docker.fetch(&image()).await?;
+            match setup::own_image() {
+                Some(image) => said(&mut docker.command(&["pull", "--quiet", &image])).await.map(drop)?,
+                None => official::fetch(docker).await?,
+            }
             self.was_fetched.store(true, Ordering::Relaxed);
         }
         Ok(())

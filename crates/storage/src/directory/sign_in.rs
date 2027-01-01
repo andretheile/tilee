@@ -111,6 +111,12 @@ impl Everyone<'_> {
         Ok(act.execute(params![session, account])? > 0)
     }
 
+    /// Gives a session another secret, by the hash of it: whoever knew the one before has no session any more.
+    pub fn renew_session(&self, session: &str, renewed: &str) -> Result<()> {
+        self.db.execute("UPDATE sessions SET hash = ?2 WHERE hash = ?1", [session, renewed])?;
+        Ok(())
+    }
+
     pub fn end_session(&self, session: &str) -> Result<bool> {
         Ok(self.db.prepare_cached("DELETE FROM sessions WHERE hash = ?")?.execute([session])? > 0)
     }

@@ -314,7 +314,20 @@ impl Kit {
 
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
     pub async fn end_those_who_may_not(&self, only: Option<&str>) {
-        self.live.recheck(&self.directory, only).await;
+        self.live.recheck(&self.directory, only, None).await;
+    }
+
+    /// The same for a person who goes on with this session under a new secret. What their browser has open with the old one
+    /// ends a moment later: it comes back by itself, and by then it has the new one.
+    pub async fn end_those_before_renewal(self: &Arc<Self>, person: &Arc<str>, session: &str) {
+        /// The answer with the new secret is there by then.
+        const MOMENT: Duration = Duration::from_secs(2);
+        self.live.recheck(&self.directory, Some(person), Some(session)).await;
+        let (kit, person) = (Arc::clone(self), Arc::clone(person));
+        self.work.stay(async move {
+            tokio::time::sleep(MOMENT).await;
+            kit.end_those_who_may_not(Some(&person)).await;
+        });
     }
 
     /// Tells the server's monitoring that something happened (`docs/events.md`), if there is one. An account goes in by

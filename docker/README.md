@@ -34,7 +34,7 @@ In English or German it asks where the machine stands, how people get to it and 
 
 The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click, in stages from Docker to your own account. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
 
-What it shows is a page on an address of that computer alone (`127.0.0.1`), and only the window or browser that the program opened gets in. Closed in the middle, the set-up goes on: the window is only put aside, comes back when the program needs an answer, and Tilee Server opened again shows it where it is. The window has the browser engine that the system brings. A Windows 10 without [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) shows the page in the browser too.
+What it shows is a page on an address of that computer alone (`127.0.0.1`), and only the window or browser that the program opened gets in. On Linux, where every account of a computer sees which address a browser was started with, it answers nobody but your own account. Closed in the middle, the set-up goes on: the window is only put aside, comes back when the program needs an answer, and Tilee Server opened again shows it where it is. The window has the browser engine that the system brings. A Windows 10 without [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) shows the page in the browser too.
 
 **Its tabs.** Once your Tilee is set up, the same window looks after it:
 
@@ -68,7 +68,7 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **Taking it away.** "Remove Tilee completely" in the settings deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
 
-**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
+**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's, and `TILEE_SERVER_IMAGE=<image>` another image of the ready server, whose signature is not checked then.
 
 ### How people get to it
 
@@ -311,6 +311,8 @@ If you try it, an issue that says how it went (the model, the system, what worke
 
 Allow only SSH, 80 and 443 inbound on the server's firewall. That does not cover the workspaces: a workspace reaches the internet through its Docker network, and with it every address the host answers on, including the host's address on that network (its gateway, such as `172.21.0.1`). Any service on the host that listens on all addresses (`0.0.0.0`), such as a database, an admin panel or a metrics endpoint, is reachable from every workspace, and so from any agent that a web page or a mail has talked into trying.
 
+Only link-local addresses, a cloud's own services for its servers (`169.254.169.254` and the like) and `100.64.0.0/10` are closed inside every workspace ([How it holds](../docs/operator-guide.md#inside-a-workspace)).
+
 What to do, in order of preference:
 
 1. Bind host services to `127.0.0.1`: a workspace cannot reach the host's loopback address. The hub's own ports, when published at all, are published on `127.0.0.1` (`BIND_ADDRESS`).
@@ -325,7 +327,7 @@ SUBNET=$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' bo
 # The host itself: drop everything from the workspaces.
 iptables -I INPUT -s "$RANGE" -j DROP
 
-# Private networks and the metadata address, but keep each workspace's own network (the hub).
+# Private networks and, once more, the metadata address, but keep each workspace's own network (the hub).
 iptables -I DOCKER-USER -s "$RANGE" -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16 -j DROP
 iptables -I DOCKER-USER -s "$SUBNET" -d "$SUBNET" -j ACCEPT      # once per workspace
 ```
@@ -1133,7 +1135,7 @@ How it compares with a workspace on the server (`e2e/scripts/compose.test.ts` co
 | Rights, limits, stop | Three capabilities, given up at once; `no-new-privileges`; `BOARD_WS_*` limits; 30 seconds to stop | The same |
 | Token | Only in the runner's own file in the home volume | The same |
 | Ports, folders | None published; named volumes only; no Docker socket | The same |
-| Network | Its own: reaches the hub and the internet, no other workspace | Its own, apart from the computer's other containers; it reaches what the computer reaches, the home network included |
+| Network | Its own: reaches the hub and the internet, no other workspace | Its own, apart from the computer's other containers; it reaches what the computer reaches, the home network included, but no device of a private network such as Tailscale (`100.64.0.0/10`) except the hub |
 | Mark of separate users | Yours ([above](#the-mark-of-separate-users)) | The runner's own report |
 | Sleeping | When the provisioner made it and sleeping is on | Never: the page says it is offline while it does not run |
 
@@ -1474,7 +1476,7 @@ Every release has signed images. Back up first, as before every update. With `--
 
 **What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.6.17`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
 
-**What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
+**What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. [Tilee Server](#tilee-server-without-a-terminal) does the same with the image that it starts, before it starts it, and takes none that is older than itself. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
 
 ```sh
 gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.17 --repo andretheile/tilee \
@@ -1500,7 +1502,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | The Docker client of the provisioner and of the ready server, there with Compose | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` and `server.Dockerfile`, the same value; both check its version | `docker buildx imagetools inspect docker:<version>-cli`, as for the base images |
 | Tailscale's program | `image` in `compose.tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `scripts/server` uses |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
-| cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
+| cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build`, and `COSIGN` in `crates/installer/src/official.rs`, the same value | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
 | rclone, which brings copies of the backups to another place | `RCLONE_IMAGE` in `scripts/copies` | `docker buildx imagetools inspect rclone/rclone:<version>`: the first `Digest`; write the version in the comment above it |
 | Trivy, which looks for known holes | `TRIVY_IMAGE` in `.github/actions/known-holes/action.yml` | `docker buildx imagetools inspect ghcr.io/aquasecurity/trivy:<version>`: the first `Digest`; write the version in the comment above it. Take one that has been out for some weeks: its releases were replaced by harmful ones once |
 | Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1`. For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the size and checksum of the same version: `npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity` and `-linux-arm64`, and the size of each `dist.tarball` (a test compares the versions) |

@@ -37,7 +37,13 @@ test('a new name is saved with its button and stands in the page at once; an emp
 test('the password changes with the one there is: a wrong one is said, every other browser is signed out, this one stays, and only the new one signs in', async ({ world, browser, server }) => {
   const { page, handle } = await world.user('repass', { name: 'Ada Example' });
   const elsewhere = await browser.newContext({ baseURL: server.url });
+  await page.goto('/');
+  // Somebody has a copy of this browser's cookie, and the browser has a second page open.
+  const copied = await browser.newContext({ baseURL: server.url, storageState: await page.context().storageState() });
+  const beside = await page.context().newPage();
   try {
+    expect((await copied.request.get('/api/me')).status()).toBe(200);
+    await beside.goto('/');
     await signIn(elsewhere, server, handle);
     const other = await elsewhere.newPage();
     await other.goto('/');
@@ -57,8 +63,15 @@ test('the password changes with the one there is: a wrong one is said, every oth
     await change.click();
     await expect(part.getByRole('alert')).toHaveText("That password isn't right.");
     await part.getByLabel('Current password').fill(PASSWORD);
+    const comeBack = [page, beside].map((one) => one.waitForResponse((answer) => answer.url().endsWith('/api/events') && answer.status() === 200));
     await change.click();
     await expect(part.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+
+    // The copy is worth nothing now. Both pages here have the new cookie and go on with it.
+    expect((await copied.request.get('/api/me')).status()).toBe(401);
+    await Promise.all(comeBack);
+    await expect(beside.getByRole('button', { name: 'Account: Ada Example' })).toBeVisible();
+    await expect(part.getByRole('status')).toBeVisible();
 
     // Elsewhere the sign-in page; here the board goes on.
     await expect(other.getByRole('button', { name: 'Account: Ada Example' })).toHaveCount(0, { timeout: 15_000 });
@@ -69,6 +82,6 @@ test('the password changes with the one there is: a wrong one is said, every oth
     expect(await signs(PASSWORD)).toBe(401);
     expect(await signs(NEW_PASSWORD)).toBe(200);
   } finally {
-    await elsewhere.close();
+    await Promise.all([elsewhere, copied].map((one) => one.close()));
   }
 });

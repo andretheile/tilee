@@ -2,16 +2,17 @@
 //! from the administrator. Either way it ends every other way into the account, and signs the person in: no session, app
 //! or connector gets in any more, and no workspace of their own, whose board comes back to the hub.
 //!
-//! Somebody who is signed in changes it with the one they have, which signs them out everywhere else and no more.
+//! Somebody who is signed in changes it with the one they have, which signs them out everywhere else and no more. Here they go
+//! on with a new cookie: whoever had a copy of the old one is out too.
 
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, header};
 use axum::response::{AppendHeaders, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use tilee_kit::secrets::hash;
+use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::typed::{Body, Done, get, post};
 use tilee_kit::{Answer, Asks, Confirmed, Everyone, Password, Place, Refusal, Routes, Who};
 use tilee_rules::mails::{Ended, Mail, SetWith};
@@ -123,23 +124,26 @@ impl NewPasswords {
         signed_in.await
     }
 
-    async fn with_the_old_one(State(this): State<Arc<Self>>, _: FromOutside, person: Person, asks: Asks, sent: Body<Change>) -> Answer<(Confirmed, Json<Done>)> {
+    async fn with_the_old_one(State(this): State<Arc<Self>>, _: FromOutside, person: Person, asks: Asks, sent: Body<Change>) -> Answer<(Confirmed, WithCookies<Json<Done>>)> {
         let Change { password, new, device } = sent.json(BODY).await?;
         let chosen = Chosen::read(&new)?;
         let confirmed = this.entry.kit.confirm(asks, password, Place::Password).await?;
         let new = this.passwords.hash(chosen).await?;
-        let (entry, id) = (Arc::clone(&this.entry), Arc::clone(&person.id));
+        let (entry, id, session) = (Arc::clone(&this.entry), Arc::clone(&person.id), Arc::clone(&person.session));
+        let secret = random_secret();
+        let renewed = hash(&secret);
         let change = this.entry.kit.change_all(move |everyone| {
             // It may have ended while the password was checked.
             person.still(everyone)?;
-            if !ways_in::change_password(everyone, &person.id, &new, &person.session, device.as_deref())? {
+            if !ways_in::change_password(everyone, &person.id, &new, &person.session, &renewed, device.as_deref())? {
                 return Err(not_signed_in());
             }
             entry.tell(everyone, &person.id, |handle| Mail::PasswordSet { handle, with: SetWith::TheOldOne })
         });
         change.await?;
-        this.entry.kit.end_those_who_may_not(Some(&id)).await;
-        Ok((confirmed, Json(Done::IT_IS)))
+        this.entry.kit.end_those_before_renewal(&id, &session).await;
+        let cookie = this.entry.kit.session.keep(&secret);
+        Ok((confirmed, (AppendHeaders(vec![(header::SET_COOKIE, cookie)]), Json(Done::IT_IS))))
     }
 
     /// Has `set` give somebody a new password, and signs them in.

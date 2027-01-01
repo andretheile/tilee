@@ -17,6 +17,12 @@ import { inView } from './in-view.ts';
 
 /** So long after a press in the tile it may change something: one press may do several things, one after the other. */
 const PRESS_COUNTS_MS = 10_000;
+/**
+ * The press that opened the tile looks like one in it for some seconds, and the browser does not say which it was. What a tile
+ * wants to change so soon after it began comes from no press in it: nobody is that quick, and a tile that does something by
+ * itself does it then. A longer wait would keep the person's own first press from working.
+ */
+const BEGINS_MS = 600;
 /** How often a tile that waits to look something up is looked for. */
 const LOOK_MS = 1000;
 /** So many calls of the same action wait together, as of a tile that asks every few seconds; they get the same answer. */
@@ -48,6 +54,8 @@ interface Waiting {
 }
 
 export interface FrameActions {
+  /** The tile was given what it shows: from here on a person can press in it. */
+  begins: () => void;
   run: (talk: FrameTalk, message: Said<'board:run'>) => void;
   /** The frame is gone. */
   stop: () => void;
@@ -62,6 +70,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function frameActions(): FrameActions {
   const waiting = new Map<string, Waiting>();
   let pressedAt = -Infinity;
+  let begunAt = Infinity;
   let clock: number | undefined;
   const stop = () => {
     window.clearInterval(clock);
@@ -122,7 +131,7 @@ export function frameActions(): FrameActions {
     // i18n-ignore
     if (!action) return no('unknown_action', `This tile has no action "${name}" in its widget.json.`);
     if (input === null) return no('invalid_input', BAD_INPUT);
-    const pressed = pressedOn(frame);
+    const pressed = pressedOn(frame) && (performance.now() - begunAt >= BEGINS_MS || !cameInByItself(frame));
     if (pressed) pressedAt = performance.now();
     if (state === 'waiting' || state === 'off') {
       // Not at the press that opened the tile, which looks like one in it.
@@ -144,7 +153,7 @@ export function frameActions(): FrameActions {
     ask(talk, name, { input, ids: [id] });
   };
 
-  return { run, stop };
+  return { begins: () => void (begunAt = performance.now()), run, stop };
 }
 
 /** The tile's own refresh, or the page's window that starts its jobs, at a press in it. */

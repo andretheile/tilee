@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 use tilee_rules::computer::ComputerToken;
+use tilee_setup::of_windows;
 
 use crate::own::Own;
 
@@ -155,15 +156,15 @@ impl Entry {
             fs::copy(&running, &self.program).with_context(|| format!("the program cannot be copied to {}", self.program.display()))?;
         }
         if cfg!(windows) {
-            let start = format!("cmd.exe {}", self.in_small_window());
-            return run("reg.exe", ["add", RUN_KEY, "/v", NAME, "/t", "REG_SZ", "/d", &start, "/f"].map(OsString::from));
+            let start = format!("\"{}\" {}", of_windows("cmd.exe").display(), self.in_small_window());
+            return run(&of_windows("reg.exe"), ["add", RUN_KEY, "/v", NAME, "/t", "REG_SZ", "/d", &start, "/f"].map(OsString::from));
         }
         let file = self.file.as_ref().context("this computer has no folder of yours (HOME)")?;
         fs::create_dir_all(file.parent().context("it has a folder")?)?;
         fs::write(file, if cfg!(target_os = "macos") { self.launch_agent() } else { self.unit() })?;
         if cfg!(target_os = "linux") {
-            run("systemctl", ["--user", "daemon-reload"].map(OsString::from))?;
-            run("systemctl", ["--user", "enable", "tilee-ai.service"].map(OsString::from))?;
+            run("systemctl".as_ref(), ["--user", "daemon-reload"].map(OsString::from))?;
+            run("systemctl".as_ref(), ["--user", "enable", "tilee-ai.service"].map(OsString::from))?;
         }
         Ok(())
     }
@@ -173,14 +174,14 @@ impl Entry {
         #[cfg(windows)]
         {
             // Its quotes are for cmd.exe, which reads them in another way than other programs.
-            let started = std::os::windows::process::CommandExt::raw_arg(&mut Command::new("cmd.exe"), self.in_small_window()).status()?;
+            let started = std::os::windows::process::CommandExt::raw_arg(&mut Command::new(of_windows("cmd.exe")), self.in_small_window()).status()?;
             if started.success() { Ok(()) } else { bail!("cmd.exe did not start it") }
         }
         #[cfg(not(windows))]
         if cfg!(target_os = "macos") {
-            run("launchctl", [OsString::from("load"), self.file.as_ref().context("there is no entry")?.into()])
+            run("launchctl".as_ref(), [OsString::from("load"), self.file.as_ref().context("there is no entry")?.into()])
         } else {
-            run("systemctl", ["--user", "start", "tilee-ai.service"].map(OsString::from))
+            run("systemctl".as_ref(), ["--user", "start", "tilee-ai.service"].map(OsString::from))
         }
     }
 
@@ -189,9 +190,9 @@ impl Entry {
     pub fn stop(&self) {
         let Some(file) = self.file.as_ref().filter(|file| file.exists()) else { return };
         _ = if cfg!(target_os = "macos") {
-            run("launchctl", [OsString::from("unload"), file.into()])
+            run("launchctl".as_ref(), [OsString::from("unload"), file.into()])
         } else {
-            run("systemctl", ["--user", "stop", "tilee-ai.service"].map(OsString::from))
+            run("systemctl".as_ref(), ["--user", "stop", "tilee-ai.service"].map(OsString::from))
         };
     }
 
@@ -203,7 +204,7 @@ impl Entry {
                 "Get-Process tilee-ai -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{program}' -and $_.Id -ne {} }} | Stop-Process -Force",
                 std::process::id()
             );
-            _ = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", &ends].map(OsString::from));
+            _ = run(&of_windows("powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", &ends].map(OsString::from));
         }
     }
 
@@ -215,11 +216,11 @@ impl Entry {
     /// It no longer does. That it never did is no failure.
     pub fn remove(&self) {
         if cfg!(windows) {
-            _ = run("reg.exe", ["delete", RUN_KEY, "/v", NAME, "/f"].map(OsString::from));
+            _ = run(&of_windows("reg.exe"), ["delete", RUN_KEY, "/v", NAME, "/f"].map(OsString::from));
         }
         let Some(file) = self.file.as_ref().filter(|file| file.exists()) else { return };
         if cfg!(target_os = "linux") {
-            _ = run("systemctl", ["--user", "disable", "tilee-ai.service"].map(OsString::from));
+            _ = run("systemctl".as_ref(), ["--user", "disable", "tilee-ai.service"].map(OsString::from));
         }
         _ = fs::remove_file(file);
     }
@@ -251,10 +252,10 @@ impl Entry {
     }
 }
 
-fn run(program: &str, arguments: impl IntoIterator<Item = OsString>) -> Result<()> {
-    let said = Command::new(program).args(arguments).stdin(Stdio::null()).output().with_context(|| format!("{program} does not start"))?;
+fn run(program: &Path, arguments: impl IntoIterator<Item = OsString>) -> Result<()> {
+    let said = Command::new(program).args(arguments).stdin(Stdio::null()).output().with_context(|| format!("{} does not start", program.display()))?;
     if !said.status.success() {
-        bail!("{program}: {}", String::from_utf8_lossy(&said.stderr).trim());
+        bail!("{}: {}", program.display(), String::from_utf8_lossy(&said.stderr).trim());
     }
     Ok(())
 }

@@ -23,6 +23,11 @@ impl Browser {
         self.asks("POST", &format!("/api/password-resets/{LINK}"), json!({ "password": password })).await
     }
 
+    /// What its session's cookie holds.
+    fn secret(&self) -> String {
+        self.cookies.lock().unwrap()["__Host-board_session"].clone()
+    }
+
     async fn changes(&self, password: &str, new: &str) -> Answered {
         self.asks("POST", "/api/me/password", json!({ "password": password, "new": new, "device": "here" })).await
     }
@@ -203,7 +208,13 @@ async fn somebody_changes_their_password_and_is_signed_out_everywhere_else() {
     assert_eq!(world.browser().changes(PASSWORD, NEW).await.code(), "not_signed_in");
     assert!(elsewhere.who().await.is_some() && signs_in(&world, PASSWORD).await);
 
+    // Somebody has a copy of her cookie. Hers would also be kept as long again with this answer, as it was not used for hours.
+    let copied = world.browser();
+    *copied.cookies.lock().unwrap() = anna.cookies.lock().unwrap().clone();
+    assert_eq!(copied.who().await.as_deref(), Some("anna"));
+    world.does(&format!("UPDATE sessions SET last_used_at = '2026-12-24T04:00:00.000Z', acting_as = NULL WHERE hash = '{}'", hash(&anna.secret())));
     assert_eq!(anna.changes(PASSWORD, NEW).await.status, 200);
+    assert_eq!(copied.who().await, None, "only her own browser has the new one");
     assert_eq!((anna.who().await.as_deref(), elsewhere.who().await, berta.who().await.as_deref()), (Some("anna"), None, Some("berta")));
     assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
     assert_eq!(anna.chooses_with_link("another new password").await.code(), "invalid_reset");
