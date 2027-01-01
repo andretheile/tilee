@@ -1,0 +1,145 @@
+# For a while only, on a branch: what is uncertain about a small Linux of Tilee's own on Windows. Nothing here belongs to a
+# release.
+name: Try a Linux of its own
+
+on:
+  push:
+    branches: [claude/project-thread-ubpr4y]
+    paths: [.github/workflows/try-own-linux.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-own-linux
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: A small Linux that stays
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: The Linux
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled
+          & wsl.exe --status; if ($LASTEXITCODE -ne 0) { & wsl.exe --install --no-distribution }
+          & wsl.exe --version
+          $from = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64'
+          $all = (Invoke-WebRequest "$from/latest-releases.yaml").Content; if ($all -is [byte[]]) { $all = [Text.Encoding]::UTF8.GetString($all) }
+          $name = [regex]::Match($all, 'file: (alpine-minirootfs-[\d.]+-x86_64\.tar\.gz)').Groups[1].Value
+          $root = "$env:RUNNER_TEMP\root.tar.gz"
+          curl.exe --fail --silent --show-error --location --output $root "$from/$name"
+          "$name $((Get-FileHash $root -Algorithm SHA256).Hash.ToLower())"
+          New-Item -Force -ItemType Directory "$env:LOCALAPPDATA\Tilee Server" | Out-Null
+          $env:WSL_UTF8 = '1'
+          & wsl.exe --import Tilee "$env:LOCALAPPDATA\Tilee Server\linux" $root --version 2
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & wsl.exe -d Tilee -u root --exec /bin/cat /etc/apk/repositories
+          & wsl.exe -d Tilee -u root --exec /sbin/apk add --no-cache docker docker-cli-compose
+          @'
+          #!/bin/sh
+          # One at a time; whoever comes second waits for the first to end, and takes over.
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          exec 9>/run/tilee.lock
+          flock 9
+          echo "begins: $(date)" >>/var/log/tilee.log
+          timeout 300 apk upgrade --no-cache >>/var/log/tilee.log 2>&1 || echo "no upgrade: $?" >>/var/log/tilee.log
+          rm -f /run/docker.pid /run/docker/containerd/containerd.pid
+          echo "docker: $(date)" >>/var/log/tilee.log
+          exec dockerd --log-level warn >>/var/log/tilee.log 2>&1 9>&-
+          '@ | & wsl.exe -d Tilee -u root --exec /bin/sh -c 'tr -d "\r" > /usr/local/bin/starts && chmod 755 /usr/local/bin/starts && cat /usr/local/bin/starts'
+          "[interop]`nenabled=false`nappendWindowsPath=false" | & wsl.exe -d Tilee -u root --exec /bin/sh -c 'tr -d "\r" > /etc/wsl.conf; cat /etc/wsl.conf'
+          & wsl.exe --terminate Tilee
+      - name: The task, as an administrator makes it for somebody
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $person = "$env:USERDOMAIN\$env:USERNAME"
+          $does = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wsl.exe" -Argument '-d Tilee -u root --exec /usr/local/bin/starts'
+          $who = New-ScheduledTaskPrincipal -UserId $person -LogonType S4U
+          $how = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+          $when = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)))
+          Register-ScheduledTask -TaskName 'Tilee Server' -Action $does -Principal $who -Settings $how -Trigger $when | Format-List TaskName, State
+          $service = New-Object -ComObject Schedule.Service; $service.Connect()
+          $task = $service.GetFolder('\').GetTask('Tilee Server')
+          "before: $($task.GetSecurityDescriptor(4))"
+          $sid = (New-Object Security.Principal.NTAccount $person).Translate([Security.Principal.SecurityIdentifier]).Value
+          $task.SetSecurityDescriptor("D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;$sid)", 0)
+          "after: $($task.GetSecurityDescriptor(4))"
+          schtasks.exe /query /tn 'Tilee Server' /xml
+      - name: Started by somebody without an administrator's rights
+        run: |
+          $env:WSL_UTF8 = '1'
+          "UAC: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA)"
+          function Limited($line) {
+            $out = "$env:RUNNER_TEMP\out-$(Get-Random).txt"; Set-Content "$env:RUNNER_TEMP\limited.cmd" "$line > $out 2>&1`r`necho ended %ERRORLEVEL% >> $out"
+            runas.exe /trustlevel:0x20000 "$env:RUNNER_TEMP\limited.cmd" | Out-Null
+            foreach ($n in 1..60) { Start-Sleep 1; if ((Test-Path $out) -and (Select-String -Quiet 'ended' $out)) { break } }
+            Get-Content $out
+          }
+          Limited 'whoami /groups | findstr /i "Administrators Mandatory"'
+          Limited 'schtasks.exe /run /tn "Tilee Server"'
+          $begun = Get-Date
+          foreach ($n in 1..60) { & wsl.exe -d Tilee -u root --exec docker version --format '{{.Server.Version}}' 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
+          "answers after $([int]((Get-Date) - $begun).TotalSeconds) s"
+          Limited 'wsl.exe -d Tilee -u root --exec docker info --format "{{.OperatingSystem}} {{.ServerVersion}} {{.Driver}}"'
+          Limited 'schtasks.exe /query /tn "Tilee Server" /v /fo list'
+          & wsl.exe -d Tilee -u root --exec cat /var/log/tilee.log
+          Get-Process | Where-Object { $_.ProcessName -match '^wsl|vmmem|conhost' } | Format-Table ProcessName, Id, SessionId, MainWindowTitle
+          "this session: $((Get-Process -Id $PID).SessionId)"
+      - name: Its Linux is put out, and comes back
+        run: |
+          $env:WSL_UTF8 = '1'
+          & wsl.exe -d Tilee -u root --exec docker run --detach --restart unless-stopped --name web --publish 8088:80 nginx:alpine
+          Start-Sleep 3
+          & wsl.exe --shutdown
+          $begun = Get-Date
+          # Nobody asks, as that alone would start the Linux.
+          Start-Sleep 90
+          & wsl.exe --list --running
+          Get-ScheduledTask -TaskName 'Tilee Server' | Get-ScheduledTaskInfo | Format-List LastRunTime, LastTaskResult, NumberOfMissedRuns
+          & wsl.exe -d Tilee -u root --exec docker ps
+          & wsl.exe -d Tilee -u root --exec cat /var/log/tilee.log
+      - name: A port for the home network, with this one before the Linux and after it
+        run: |
+          $env:WSL_UTF8 = '1'
+          $own = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress
+          function Asks($where) { curl.exe --silent --max-time 5 --output NUL --write-out "$where %{http_code}`n" "http://${where}:8088/" }
+          'no way through'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
+          netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8088 connectaddress=127.0.0.1 connectport=8088
+          Start-Sleep 3; 'everywhere, after the Linux'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
+          Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess
+          & wsl.exe --shutdown; Start-Sleep 90
+          'everywhere, before the Linux'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
+          Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess
+          netsh interface portproxy show v4tov4
+      - name: With the network of Windows itself
+        run: |
+          $env:WSL_UTF8 = '1'
+          $own = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress
+          function Asks($where) { curl.exe --silent --max-time 5 --output NUL --write-out "$where %{http_code}`n" "http://${where}:8088/" }
+          & wsl.exe -d Tilee -u root --exec wslinfo --networking-mode
+          Set-Content "$env:USERPROFILE\.wslconfig" "[wsl2]`r`nnetworkingMode=mirrored"
+          & wsl.exe --shutdown; Start-Sleep 90
+          & wsl.exe -d Tilee -u root --exec wslinfo --networking-mode
+          'with the way through'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
+          & wsl.exe -d Tilee -u root --exec docker ps --all
+          netsh interface portproxy reset
+          & wsl.exe --shutdown; Start-Sleep 90
+          'without'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
+          & wsl.exe -d Tilee -u root --exec docker ps --all
+          Remove-Item "$env:USERPROFILE\.wslconfig"
+          & wsl.exe -d Tilee -u root --exec tail -n 30 /var/log/tilee.log
+      - name: For somebody who is no administrator, in their session and without a window
+        run: |
+          $env:WSL_UTF8 = '1'
+          Unregister-ScheduledTask -TaskName 'Tilee Server' -Confirm:$false; & wsl.exe --shutdown
+          Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless', "$env:SystemRoot\System32\wsl.exe", '-d', 'Tilee', '-u', 'root', '--exec', '/usr/local/bin/starts'
+          Start-Sleep 30
+          Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }
+          & wsl.exe -d Tilee -u root --exec docker ps
+          Get-Process | Where-Object { $_.ProcessName -match '^wsl|vmmem|conhost' } | Format-Table ProcessName, Id, SessionId, MainWindowTitle
