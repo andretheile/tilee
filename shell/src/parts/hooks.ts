@@ -3,6 +3,7 @@ import {
   DEFAULT_THEME,
   STYLE_LOOKS,
   lookTones,
+  pageParts,
   themeCssVariables,
   TILE_BACKDROP,
   withAlpha,
@@ -84,7 +85,11 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
     const nextKey = `${tokens.mode}:${tokens.style}:${tokens.variant ?? ''}:${tokens.bg}`;
     const apply = () => {
       for (const [name, value] of Object.entries(themeCssVariables(tokens))) root.style.setProperty(name, value);
-      const tones = lookTones(tokens);
+      const { gap } = STYLE_LOOKS[tokens.style];
+      const { variables, marks } = pageParts(tokens);
+      const tones = { ...(gap === undefined ? {} : { '--grid-gap': `${gap}px` }), ...lookTones(tokens), ...variables };
+      if (marks) root.dataset.parts = marks;
+      else delete root.dataset.parts;
       for (const name of tonesSet) if (!(name in tones)) root.style.removeProperty(name);
       for (const [name, value] of Object.entries(tones)) root.style.setProperty(name, value);
       tonesSet = Object.keys(tones);
@@ -101,9 +106,6 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       if (known) delete root.dataset.look;
       else root.dataset.look = 'pending';
       root.style.setProperty('--fs', String(tokens.zoom));
-      const { gap } = STYLE_LOOKS[tokens.style];
-      if (gap === undefined) root.style.removeProperty('--grid-gap');
-      else root.style.setProperty('--grid-gap', `${gap}px`);
       if (tokens.tileOpacity < 1) {
         root.dataset.translucent = '';
         root.style.setProperty('--tile-fill', withAlpha(tokens.surface, tokens.tileOpacity));

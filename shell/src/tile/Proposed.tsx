@@ -19,6 +19,7 @@ import { t, tx } from '../i18n/index.ts';
 import { ask, errorSentence, HubError, kept, useKept, type ProposedContents, type RunProposed, type Unsure } from '../server/index.ts';
 import { parseWidgetRef, tokensForAnotherAccount } from '../shared/index.ts';
 import { useWindow } from '../parts/windows.ts';
+import { useWithoutOwnCss } from '../parts/own-css.ts';
 import { useAround, useTitleOf } from './around.ts';
 import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
 import { quoted, readProposedAgain, unsureWords } from './file-reading.ts';
@@ -103,6 +104,7 @@ export function ProposedAnswers({ made, title, onLook, onDone }: AnswersProps) {
   const [busy, setBusy] = useState<'take' | 'no' | 'again' | 'undo' | null>(null);
   const [undoing, setUndoing] = useState<'changed' | 'other' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useWithoutOwnCss(waits(made));
   const act = async (what: 'take' | 'no' | 'again' | 'undo', run: () => Promise<void>) => {
     setBusy(what);
     setError(null);

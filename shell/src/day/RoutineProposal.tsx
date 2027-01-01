@@ -6,6 +6,7 @@ import { useAction } from '../parts/action.ts';
 import { models } from '../agents/index.ts';
 import { ChangeCard } from '../parts/ChangeCard.tsx';
 import { CheckIcon, GlobeIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../parts/icons.tsx';
+import { useWithoutOwnCss } from '../parts/own-css.ts';
 import { t, tx } from '../i18n/index.ts';
 import { levelText, ROUTINE_WANTS } from '../words/internet.ts';
 import { useKept, type Routine } from '../server/index.ts';
@@ -58,6 +59,7 @@ export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
   }, []);
   const internet = routineInternet(runner, routine);
   const act = (which: 'allow' | 'discard') => run(() => (which === 'allow' ? updateRoutine(routine.id, { approved: true }) : deleteRoutine(routine.id)), which);
+  useWithoutOwnCss(!routine.approved);
   if (routine.approved) return <Allowed routine={routine} />;
   return (
     <div className="routine-proposal" data-state="waiting" data-routine={routine.id} role="group" aria-label={t('Routine “{title}”: waiting for you', { title: routine.title })}>

@@ -2757,12 +2757,90 @@ export type LookAfter = {
   credit?: string;
 };
 
+export type LookCss = {
+  /** For the board's page. */
+  page?: string;
+  /** For the inside of the person's own tiles. */
+  tiles?: string;
+};
+
+export type LookFill =
+| LookPaint
+| {
+  /** Two or three. */
+  gradient: Array<LookPaint>;
+  /** Degrees; 180 is from the top down. */
+  angle?: number;
+}
+/** A small picture that is repeated, drawn dot by dot. */
+| {
+  /** Rows of digits: which of the colours a dot has. The first colour is also behind them all. */
+  pixels: Array<string>;
+  colours: Array<LookPaint>;
+  /** Pixels of one dot. */
+  size?: number;
+};
+
+/** A part that holds others, each with a colour of its own. */
+export type LookFrame = {
+  /** From outside to inside. */
+  edge?: Array<LookRing>;
+  corners?: number | Array<number>;
+  shadow?: Array<LookShadow>;
+  /** Per cent: how solid a tile is over the page's own fill. */
+  opacity?: number;
+};
+
 /** A look on the reader's board that was taken from the gallery. */
 export type LookOnBoard = {
   name: TileName;
   version: number;
   /** Whether the reader changed it since. */
   changed: boolean;
+};
+
+/** A colour that the look has anyway, a shade of one, or any other. Once for light and once for dark, if it is not the same. */
+export type LookPaint =
+| string
+/** Something there is once for light and once for dark. */
+| {
+  /** `#c0c0c0`, `accent`, or `bg-12`: twelve hundredths of the way to black; with a plus it is to white. */
+  light: string;
+  /** `#c0c0c0`, `accent`, or `bg-12`: twelve hundredths of the way to black; with a plus it is to white. */
+  dark: string;
+};
+
+export type LookParts = {
+  page?: {
+    fill?: LookFill;
+  };
+  tile?: LookFrame;
+  /** The bar over a tile. */
+  title?: LookTitle;
+  /** The small buttons in that bar. */
+  titleButtons?: LookShape;
+  button?: LookShape;
+  /** The one button of a place that stands out. Left out, it is as the others are. */
+  main?: LookShape;
+  field?: LookShape;
+  /** What is ticked. Left out, it is as a field is. */
+  tick?: LookShape;
+  meter?: LookShape;
+  /** A window over the board, a menu, the chat. Left out, it is as a tile is. */
+  window?: LookFrame;
+  /** The bar over the board. */
+  top?: LookShape;
+  /** A tile that fills the screen. */
+  full?: {
+    /** A whole number. */
+    corners?: number;
+    /** Pixels of the page that show around it. */
+    margin?: number;
+    /** It keeps the edge that a window has. */
+    edge?: boolean;
+  };
+  /** Pixels between two tiles. */
+  gap?: number;
 };
 
 /** A proposal, as its person is told of it. */
@@ -2779,13 +2857,67 @@ export type LookProposalRequest = {
   credit?: string;
 };
 
+/** A line in one colour; or a bevel, which is lit from the upper left. */
+export type LookRing = {
+  /** A whole number. */
+  width: number;
+  colour?: LookPaint;
+  lit?: LookPaint;
+  shade?: LookPaint;
+};
+
+export type LookShadow = {
+  /** A whole number. */
+  x?: number;
+  /** A whole number. */
+  y?: number;
+  /** A whole number. */
+  blur?: number;
+  /** A whole number. */
+  spread?: number;
+  colour: LookPaint;
+  /** Per cent. */
+  strength?: number;
+};
+
+/** A part with one text on it. */
+export type LookShape = {
+  fill?: LookFill;
+  text?: LookPaint;
+  /** From outside to inside. */
+  edge?: Array<LookRing>;
+  corners?: number | Array<number>;
+  shadow?: Array<LookShadow>;
+};
+
 /** Where a look was taken from. */
 export type LookTaken = {
   /** Its id in the gallery. */
   entry: string;
   version: number;
-  /** Whether it has other values by now than it was taken with. */
+  /** Whether it has other values by now than it was taken with, or CSS, which no look is taken with. */
   changed: boolean;
+};
+
+export type LookTitle = {
+  fill?: LookFill;
+  text?: LookPaint;
+  /** Between the bar and the tile's page. */
+  line?: {
+    /** A whole number. */
+    width: number;
+    colour: LookPaint;
+  };
+  align?: 'left' | 'center';
+  /** A whole number. */
+  weight?: number;
+  caps?: boolean;
+  /** Pixels. Under a finger it is never lower than a finger needs. */
+  height?: number;
+  /** On which side the tile's menu is. */
+  menu?: 'left' | 'right';
+  /** What is drawn on the buttons. */
+  signs?: 'lines' | 'triangles';
 };
 
 /** What stands behind the `?` of a request. */
@@ -4030,7 +4162,6 @@ export type OwnLook = {
   };
   /** Which of Tilee's looks it is laid over. */
   base: ThemeStyle;
-  /** What it is drawn from. */
   wears: OwnLookValues;
   from?: LookTaken;
 };
@@ -4045,12 +4176,11 @@ export type OwnLook2 = {
   };
   /** Which of Tilee's looks it is laid over. */
   base: ThemeStyle;
-  /** What it is drawn from. */
   wears: OwnLookValues;
   from?: LookTaken;
 };
 
-/** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
+/** What a look of a person's own is drawn from. */
 export type OwnLookValues = {
   light: Palette;
   dark: Palette;
@@ -4064,6 +4194,10 @@ export type OwnLookValues = {
   /** Pixels. */
   radius: number;
   font: ThemeFont;
+  /** How its parts are drawn. None of Tilee's own looks says it here: those have CSS. */
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
 };
 
 export type OwnMark = {
@@ -6108,6 +6242,9 @@ export type Theme = {
   accent?: string;
   radius?: number;
   font?: ThemeFont;
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
   /** A look of the person's own, which takes the place of a variant. Its name goes to nobody but them. */
   look?: TileName;
 };
@@ -6156,12 +6293,15 @@ export type ThemeFile = {
   accent?: string;
   radius?: number;
   font?: ThemeFont;
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
   /** A look of the person's own, which takes the place of a variant. Its name goes to nobody but them. */
   look?: TileName;
   wears?: OwnLookValues;
 };
 
-export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
+export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded' | 'plain';
 
 export type ThemeFontSize = 'small' | 'medium' | 'large' | 'xlarge';
 
