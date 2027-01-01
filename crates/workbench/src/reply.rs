@@ -28,11 +28,14 @@ impl<'de, T: DeserializeOwned, E: DeserializeOwned> Deserialize<'de> for Reply<T
 #[serde(from = "Said")]
 pub(crate) struct Failure {
     pub code: String,
-    /// On one line, and not longer than a sentence or two.
+    /// [In short](in_short).
     pub message: String,
 }
 
-const MESSAGE: usize = 400;
+/// What a workspace says of why: on one line, and not longer than a sentence or two.
+pub(crate) fn in_short(message: &str) -> String {
+    one_line(message, 400)
+}
 
 #[derive(Deserialize)]
 struct Said {
@@ -42,6 +45,6 @@ struct Said {
 
 impl From<Said> for Failure {
     fn from(Said { code, message }: Said) -> Self {
-        Self { code, message: one_line(&message, MESSAGE) }
+        Self { code, message: in_short(&message) }
     }
 }

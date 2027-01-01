@@ -163,7 +163,6 @@ export const chat = {
   'not on the board': 'nicht auf dem Board',
   'Remove the chat of {title}? Its messages here and its waiting and running answers end, and your AI forgets it.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier und seine wartenden und laufenden Antworten enden, und deine KI vergisst ihn.',
-  Keep: 'Behalten',
   'Send again': 'Nochmal senden',
   'Use another AI': 'Andere KI nehmen',
   'Sends it again to {agent}, which answers from then on': 'Sendet es nochmal an {agent}; ab dann antwortet {agent}',

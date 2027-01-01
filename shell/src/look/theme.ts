@@ -67,7 +67,7 @@ function lookTried(board: HasLook | null, tried: Tried | null): Shown | null {
 }
 
 /** Whether a board with this theme has the look already. */
-function wears(theme: ThemeFile, look: Shown): boolean {
+export function wears(theme: ThemeFile, look: Shown): boolean {
   if ('css' in look) return JSON.stringify(theme.css) === JSON.stringify(look.css);
   return 'style' in look ? !theme.look && lookStyle(theme) === look.style : theme.look === look.name;
 }

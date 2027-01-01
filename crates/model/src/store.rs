@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::paid::SealedKey;
 use rusqlite::{OptionalExtension as _, Row, params};
 use tilee_rules::agents::ServedName;
 use tilee_storage::{Everyone, Result, Text, Time};
@@ -293,12 +294,11 @@ fn month(now: Time) -> String {
     now.to_string()[..7].to_owned()
 }
 
-/// The key to the provider, sealed.
-pub(crate) fn key(everyone: &Everyone<'_>) -> Result<Option<String>> {
-    Ok(everyone.db().prepare_cached("SELECT key FROM model_key")?.query_one([], |row| row.get(0)).optional()?)
+pub(crate) fn key(everyone: &Everyone<'_>) -> Result<Option<SealedKey>> {
+    Ok(everyone.db().prepare_cached("SELECT key FROM model_key")?.query_one([], |row| row.get(0).map(SealedKey)).optional()?)
 }
 
-pub(crate) fn keeps_key(everyone: &Everyone<'_>, key: &str) -> Result<()> {
+pub(crate) fn keeps_key(everyone: &Everyone<'_>, SealedKey(key): &SealedKey) -> Result<()> {
     everyone.db().execute("INSERT INTO model_key (id, key) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET key = excluded.key", [key])?;
     Ok(())
 }

@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAction, type Action } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { CloseButton } from '../parts/CloseButton.tsx';
 import { WithHint } from '../parts/Hint.tsx';
 import { CheckIcon, CopyIcon, PushIcon, RefreshIcon, SpinnerIcon } from '../parts/icons.tsx';
@@ -134,26 +135,26 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
       </p>
       {/* i18n-ignore: a command */}
       <code className="push-example">curl -X POST -H "Content-Type: application/json" --data @data.json {t('<address>')}</code>
-      {asking ? (
-        <div className="secret-confirm" role="group" aria-label={t('Revoke the push address?')}>
-          <p>{t('Revoke it? Whatever sends to it gets an error from then on.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => revokeAddress(tile).then(() => setAsking(false)), 'revoke')}>
-            {busy === 'revoke' && <SpinnerIcon size={12} />} {t('Revoke')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
-      ) : (
-        <div className="push-actions">
-          <button type="button" className="button" disabled={busy !== null} onClick={() => void run(() => makeAddress(tile), 'replace')}>
-            {busy === 'replace' ? <SpinnerIcon size={13} /> : <RefreshIcon size={13} />}
-            {t('New address')}
-          </button>
-          <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => setAsking(true)}>
-            {t('Revoke')}
-          </button>
-        </div>
+      <div className="push-actions">
+        <button type="button" className="button" disabled={busy !== null} onClick={() => void run(() => makeAddress(tile), 'replace')}>
+          {busy === 'replace' ? <SpinnerIcon size={13} /> : <RefreshIcon size={13} />}
+          {t('New address')}
+        </button>
+        <button type="button" className="button button-danger" disabled={busy !== null} aria-expanded={asking} onClick={() => setAsking(true)}>
+          {t('Revoke')}
+        </button>
+      </div>
+      {asking && (
+        <AskFirst
+          about={t('Revoke the push address?')}
+          yes={t('Revoke')}
+          busy={busy === 'revoke'}
+          waits={busy !== null}
+          onYes={() => void run(() => revokeAddress(tile).then(() => setAsking(false)), 'revoke')}
+          onNo={() => setAsking(false)}
+        >
+          {t('Revoke it? Whatever sends to it gets an error from then on.')}
+        </AskFirst>
       )}
     </section>
   );

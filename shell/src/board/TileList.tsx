@@ -3,7 +3,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Head, useModal } from '../parts/Dialog.tsx';
-import { FolderIcon, SearchIcon } from '../parts/icons.tsx';
+import { FolderIcon } from '../parts/icons.tsx';
+import { SearchField } from '../parts/SearchField.tsx';
 import { linkTo } from '../parts/hooks.ts';
 import { openFolder, openFromTile, tileAddress } from '../parts/sheet.ts';
 import { isOfInputMethod } from '../parts/shortcut.ts';
@@ -65,22 +66,7 @@ export function TileList({ board, titleOf, onClose }: TileListProps) {
     <dialog {...modal} className="dialog tile-list" aria-labelledby={id} data-testid="tile-list">
       <div className="dialog-body" onKeyDown={onKeyDown}>
         <Head id={id} title={t('All tiles')} onClose={onClose} />
-        <label className="tile-list-search">
-          <SearchIcon size={15} />
-          <input
-            ref={field}
-            className="input"
-            type="text"
-            role="searchbox"
-            aria-label={t('Search the tiles')}
-            aria-controls={`${id}-list`}
-            placeholder={t('Search')}
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        <SearchField ref={field} className="tile-list-search" label={t('Search the tiles')} aria-controls={`${id}-list`} query={query} onSearch={setQuery} />
         <p className={found.length > 0 ? 'sr-only' : 'tile-list-none'} role="status">
           {found.length > 0 ? query.trim() && t('{n} tile|{n} tiles', { n: found.length }) : t('No tile on your board matches “{text}”.', { text: query.trim() })}
         </p>

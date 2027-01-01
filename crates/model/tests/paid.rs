@@ -207,6 +207,20 @@ async fn no_question_can_cost_more_than_what_is_left() {
 }
 
 #[tokio::test]
+async fn a_question_that_never_arrives_costs_nothing() {
+    let provider = provider().await;
+    let hub = Hub::new(&provider).await;
+    hub.adds("acme/large-5", Some(KEY), 1).await.unwrap();
+    hub.gives(2, "anna").await;
+    drop(provider);
+    // An agent asks again and again while the provider is away, and each time its whole question would count.
+    for _ in 0..2 {
+        assert_eq!(hub.asks("anna", &"x".repeat(300_000)).await.0, 503);
+    }
+    assert_eq!(hub.shown().await["models"][0]["on"]["spent"], json!(0.0));
+}
+
+#[tokio::test]
 async fn a_person_who_speaks_with_it_has_it_think_or_not() {
     let provider = provider().await;
     let hub = Hub::new(&provider).await;

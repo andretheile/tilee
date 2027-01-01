@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Turn};
 use tilee_net::{Ask, Net, StatusCode, Url};
-use tilee_rules::agents::ServedName;
+use tilee_rules::agents::{CONTEXT_LEAST, ServedName};
 
-use crate::CONTEXT_LEAST;
+use crate::BYTES_A_TOKEN;
 use crate::offer::{Offer, OfferChanged};
 use crate::store::{self, Id, Paid};
 
@@ -33,8 +33,6 @@ const DOLLAR: i64 = 1_000_000_000;
 const LITTLE: i64 = 1000;
 /// Fewer tokens than that are no answer.
 const ANSWER_LEAST: i64 = 500;
-/// A cautious guess at how much text one token is, in bytes.
-const BYTES_A_TOKEN: usize = 3;
 /// How hard a model can be told to think, the least first.
 const EFFORTS: [&str; 4] = ["none", "minimal", "low", "medium"];
 
@@ -57,11 +55,13 @@ pub struct Priced {
     paid: Paid,
 }
 
-/// The key as it is kept.
 #[derive(Serialize, Deserialize)]
 struct Sealed {
     key: String,
 }
+
+/// The key to the provider as it is kept: only this server can read it.
+pub struct SealedKey(pub(crate) String);
 
 /// The provider, for the models that were added.
 pub(crate) struct Provider {
@@ -92,10 +92,10 @@ impl Provider {
     }
 
     /// Whether the provider takes this key, and how it is kept then.
-    pub async fn takes(&self, key: &str) -> Answer<String> {
+    pub async fn takes(&self, key: &str) -> Answer<SealedKey> {
         let answer = self.gets("api/v1/key", Some(bearer(key)?)).await?;
         match answer.status {
-            StatusCode::OK => Ok(self.kit.seal_to_keep(PURPOSE, &Sealed { key: key.to_owned() })),
+            StatusCode::OK => Ok(SealedKey(self.kit.seal_to_keep(PURPOSE, &Sealed { key: key.to_owned() }))),
             StatusCode::TOO_MANY_REQUESTS => Err(self.not_there(&"too many requests")),
             status if status.is_server_error() => Err(self.not_there(&status)),
             _ => Err(Refusal::invalid("invalid_key", "OpenRouter does not take this key: copy it once more from openrouter.ai, under Keys")),
@@ -126,7 +126,7 @@ impl Provider {
         let look = self.kit.look_at_all(move |everyone| Ok((store::key(everyone)?, store::spent(everyone, id, &of)?)));
         let (key, spent) = look.await?;
         // A server that lost its own secret cannot read it any more, and an administrator types it again.
-        let Sealed { key } = key.and_then(|key| self.kit.unseal(PURPOSE, &key)).ok_or_else(no_key)?;
+        let Sealed { key } = key.and_then(|key| self.kit.unseal(PURPOSE, &key.0)).ok_or_else(no_key)?;
         let reads = tokens(body["messages"].to_string().len() + body["tools"].to_string().len()) * paid.reads;
         let most = (limit(paid) - spent - reads) / paid.writes.max(1);
         if most < ANSWER_LEAST {
@@ -192,7 +192,7 @@ pub(crate) struct Bill {
 }
 
 impl Bill {
-    /// The provider refused to answer, which costs nothing.
+    /// The provider never heard the question, or refused to answer it: neither costs anything.
     pub fn is_free(&mut self) {
         self.cost = Some(0);
     }
@@ -288,7 +288,7 @@ impl Listed {
         let has = |list: &[String], word: &str| list.iter().any(|one| one == word);
         let is_of_use = has(&self.supported_parameters, "tools") && self.architecture.output_modalities == ["text"] && self.expiration_date.is_none();
         let is_itself = !self.id.contains([':', '~']);
-        let context = self.context_length.filter(|context| *context >= CONTEXT_LEAST as u32 && is_of_use && is_itself)?.min(CONTEXT_MOST);
+        let context = self.context_length.filter(|context| *context >= CONTEXT_LEAST && is_of_use && is_itself)?.min(CONTEXT_MOST);
         let [reads, writes] = [&self.pricing.prompt, &self.pricing.completion].map(|price| price.parse::<f64>().ok().filter(|price| (0.0..1.0).contains(price)));
         let (reads, writes) = (reads?, writes.filter(|price| *price > 0.0)?);
         let (maker, title) = self.name.split_once(": ").unwrap_or((&self.name, &self.name));

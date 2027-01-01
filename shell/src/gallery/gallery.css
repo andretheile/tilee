@@ -326,7 +326,7 @@
   }
 }
 
-.gallery-confirm {
+.gallery-actions > .secret-confirm {
   flex: 1 1 100%;
 }
 
