@@ -153,7 +153,7 @@ impl Frames {
     /// The document of a page, for a request with the headers `asked`.
     pub async fn show(&self, asked: &HeaderMap, shown: Shown<'_>) -> Response {
         let Shown { account, name, page, source, theme, own_css, language, pictures, lacks_scripts, kept } = shown;
-        let tokens = theme.tokens();
+        let tokens = theme.tokens_of(name);
         let mut look = tokens.tile_css();
         if !own_css.is_empty() {
             look = look + "\n" + own_css;

@@ -510,7 +510,7 @@ test('the second step: a look shows on the board at a press and is kept only wit
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
     await expect(step(page)).toHaveAttribute('data-next', '');
     // The looks of the settings, the board's own first and chosen; the styles from before them are in the settings only.
-    await expect(looks(page).first()).toHaveAccessibleName(/^Calm: /);
+    await expect(looks(page).first()).toHaveAccessibleName(/^Coloured tiles: /);
     await expect(looks(page).first()).toBeChecked();
     await expect(step(page).getByRole('radio', { name: /^Paper/ })).toHaveCount(0);
 
@@ -519,23 +519,23 @@ test('the second step: a look shows on the board at a press and is kept only wit
     await expect.poll(() => lookShown(page)).toBe('terminal');
     await expect(step(page).getByRole('radio', { name: /^Terminal/ })).toBeChecked();
     await step(page).getByRole('radio', { name: /^Glazed tiles/ }).click();
-    await step(page).getByRole('radio', { name: /^Calm/ }).click();
+    await step(page).getByRole('radio', { name: /^Coloured tiles/ }).click();
     await expect(looks(page).first()).toBeChecked();
-    await expect.poll(() => lookShown(page)).toBe('day');
+    await expect.poll(() => lookShown(page)).toBe(DEFAULT_THEME.style);
     await step(page).getByRole('radio', { name: /^Glazed tiles/ }).click();
     await expect.poll(() => lookShown(page)).toBe('glaze');
-    expect(await lookKept(page)).toBe('day');
+    expect(await lookKept(page)).toBe(DEFAULT_THEME.style);
 
     // Hidden, and loaded anew: the board as it was, and the question still there.
     await card(page).getByRole('button', { name: 'Hide' }).click();
-    await expect.poll(() => lookShown(page)).toBe('day');
+    await expect.poll(() => lookShown(page)).toBe(DEFAULT_THEME.style);
     await chooseInMenu(page, 'First steps');
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
     await step(page).getByRole('radio', { name: /^Terminal/ }).click();
     await expect.poll(() => lookShown(page)).toBe('terminal');
     await page.reload();
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
-    expect(await lookShown(page)).toBe('day');
+    expect(await lookShown(page)).toBe(DEFAULT_THEME.style);
 
     // Taken: kept, said, and the card goes on.
     await step(page).getByRole('radio', { name: /^Terminal/ }).click();
@@ -586,10 +586,10 @@ test('the look skipped: the board keeps its own and nobody asks again, in this b
     await expect.poll(() => lookShown(page)).toBe('leaf');
     await step(page).getByRole('button', { name: 'Skip' }).click();
     await expect(offer(page)).toBeVisible();
-    await expect.poll(() => lookShown(page)).toBe('day');
+    await expect.poll(() => lookShown(page)).toBe(DEFAULT_THEME.style);
     await page.reload();
     await expect(offer(page)).toBeVisible();
-    expect(await lookKept(page)).toBe('day');
+    expect(await lookKept(page)).toBe(DEFAULT_THEME.style);
   } finally {
     await second.close();
     await context.close();
@@ -616,8 +616,7 @@ test('the look with a workspace and by keyboard; still open, it does not keep th
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
 
     await looks(page).first().focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    for (let card = 0; card < 3; card++) await page.keyboard.press('Tab');
     await expect(step(page).getByRole('radio', { name: /^Tear-off calendar/ })).toBeFocused();
     await page.keyboard.press('Space');
     await expect.poll(() => lookShown(page)).toBe('leaf');
@@ -652,11 +651,11 @@ test('the second step in German on small phones: the looks three in a row, as la
     // The one long word of the names stands whole, in the widest letters too.
     const long = german.locator('.style-name', { hasText: G('Tear-off calendar') });
     await page.setViewportSize({ width: 360, height: 844 });
-    await cards.nth(4).tap();
+    await cards.nth(5).tap();
     await expect(page.locator('html')).toHaveAttribute('data-style', 'terminal');
     await expect.poll(async () => (await long.boundingBox())!.height).toBeLessThan(20);
 
-    await cards.nth(2).tap();
+    await cards.nth(3).tap();
     await expect(page.locator('html')).toHaveAttribute('data-style', 'leaf');
     // The look's font comes a moment after the look, and `document.fonts` does not know it before; until
     // then the system's stands in, which may be wider than what is measured here.

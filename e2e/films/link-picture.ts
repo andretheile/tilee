@@ -4,11 +4,16 @@
 // phone, so it says little, and large. X cuts a strip off above and below and writes the address or the title over the lower
 // left corner, so nothing stands there that has to be read.
 
-import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import { chromium } from '@playwright/test';
+import { SUN } from '../../shell/src/shared/looks/tilee.ts';
+import { STANDARD_MIX } from '../../shell/src/shared/theme/paints.ts';
 import { STYLE_PRESETS } from '../../shell/src/shared/theme/presets.ts';
 
-const { light: colour, accent } = STYLE_PRESETS.day;
+const { light: colour } = STYLE_PRESETS.tilee;
+const [dove, white, deep, sage] = STANDARD_MIX;
+const FONT = fs.readFileSync(new URL('../../shell/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64');
+const PICTURE = new URL('../../shell/public/link-picture.png', import.meta.url);
 
 const DAYS = [
   ['Mon', 'Kim', 'kim'],
@@ -20,47 +25,43 @@ const DAYS = [
 
 const html = `<!doctype html>
 <style>
+  @font-face { font-family: 'Rubik Tilee'; font-weight: 400 700; src: url(data:font/woff2;base64,${FONT}) format('woff2'); }
   * { box-sizing: border-box; margin: 0; }
   body {
     display: grid;
-    grid-template: 236px 1fr / 1fr 320px;
-    gap: 24px;
+    grid-template: 244px 1fr / 1fr 320px;
+    gap: 12px;
     width: 1200px;
     height: 630px;
-    padding: 40px;
-    /* The gradient "mist", as behind the front page. */
-    background:
-      radial-gradient(70% 60% at 20% 0%, #dfe7f2 0%, transparent 70%),
-      radial-gradient(60% 60% at 100% 100%, #e7e2ef 0%, transparent 70%),
-      linear-gradient(180deg, #f2f4f7, #eceef2);
+    padding: 36px;
+    background: ${colour.bg};
     color: ${colour.fg};
-    font-family: Inter, system-ui, sans-serif;
-    font-feature-settings: 'kern', 'cv11';
-    font-weight: 650;
+    font-family: 'Rubik Tilee';
+    font-weight: 500;
   }
-  body > * { border-radius: 28px; box-shadow: ${colour.shadow}; }
+  body > * { border-radius: 14px; }
   h1 {
     grid-column: 1 / -1;
-    padding: 21px 40px;
-    background: ${accent};
-    color: #fff;
-    font-size: 87px;
+    padding: 27px 40px;
+    background: ${deep};
+    color: ${white};
+    font-size: 86px;
     font-weight: inherit;
-    letter-spacing: -0.032em;
-    line-height: 92px;
+    letter-spacing: -0.025em;
+    line-height: 94px;
   }
-  .tile { padding: 24px 44px; background: ${colour.surface}; }
-  .name { color: ${colour.muted}; font-size: 26px; line-height: 32px; }
-  .answer { font-size: 46px; letter-spacing: -0.02em; line-height: 56px; }
-  .days { display: grid; grid-template-columns: repeat(3, 1fr) 1.45fr 1fr; gap: 12px; margin-top: 14px; font-weight: 450; text-align: center; }
-  .days small { display: block; color: ${colour.muted}; font-size: 26px; line-height: 38px; }
-  .days b { display: block; border-radius: 14px; font-size: 30px; font-weight: inherit; line-height: 74px; }
-  .kim b { background: #e0d3f3; }
-  .alex b { background: #d3f1e1; }
-  .hard { font-weight: 700; }
+  .tile { padding: 26px 40px; background: ${white}; }
+  .name { font-size: 26px; line-height: 32px; }
+  .answer { font-size: 48px; letter-spacing: -0.02em; line-height: 60px; }
+  .days { display: grid; grid-template-columns: repeat(3, 1fr) 1.45fr 1fr; gap: 8px; margin-top: 14px; font-weight: 400; text-align: center; }
+  .days small { display: block; color: ${colour.muted}; font-size: 26px; line-height: 40px; }
+  .days b { display: block; border-radius: 10px; font-size: 30px; font-weight: inherit; line-height: 76px; }
+  .kim b { background: ${dove}; }
+  .alex b { background: ${sage}; }
+  .hard { font-weight: 600; }
   .hard small { color: inherit; }
-  .hard b { background: #f6cc96; }
-  .brand { display: grid; place-content: center; justify-items: center; gap: 14px; background: #cfd5df; font-size: 58px; letter-spacing: -0.025em; line-height: 64px; }
+  .hard b { background: ${SUN}; }
+  .brand { display: grid; place-content: center; justify-items: center; gap: 16px; background: ${dove}; font-size: 60px; letter-spacing: -0.02em; line-height: 64px; }
 </style>
 <h1>Personal apps you can<br>change until they fit.</h1>
 <div class="tile">
@@ -69,10 +70,10 @@ const html = `<!doctype html>
   <div class="days">${DAYS.map(([day, who, kind]) => `<span class="${kind}"><small>${day}</small><b>${who}</b></span>`).join('')}</div>
 </div>
 <div class="brand">
-  <svg width="112" height="112" viewBox="0 0 24 24">
-    <rect x="2.5" y="2.5" width="19" height="6.2" rx="2" fill="${accent}"/>
-    <rect x="2.5" y="11" width="11.2" height="10.5" rx="2"/>
-    <rect x="16" y="11" width="5.5" height="10.5" rx="2" opacity="0.34"/>
+  <svg width="120" height="120" viewBox="0 0 24 24">
+    <rect x="2" y="2" width="20" height="6.6" rx="1.4" fill="${deep}"/>
+    <rect x="8.7" y="10.2" width="6.6" height="11.8" rx="1.4" fill="${colour.fg}"/>
+    <rect x="16.9" y="10.2" width="5.1" height="5.1" rx="1.4" fill="${white}"/>
   </svg>
   Tilee
 </div>`;
@@ -80,5 +81,6 @@ const html = `<!doctype html>
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(html);
-await page.screenshot({ path: fileURLToPath(new URL('../../shell/public/link-picture.png', import.meta.url)) });
+await page.evaluate(() => document.fonts.ready);
+fs.writeFileSync(PICTURE, await page.screenshot());
 await browser.close();

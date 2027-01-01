@@ -39,6 +39,7 @@ export const board = {
   'Put into this folder': 'In diesen Ordner legen',
   'A tile that somebody shares with you is under {shared}.': 'Eine Kachel, die jemand mit dir teilt, findest du unter {shared}.',
   'Take off the board': 'Vom Board nehmen',
+  'Colour…': 'Farbe …',
   'Nothing in it is deleted. + brings it back.': 'Nichts darin wird gelöscht. + holt sie zurück.',
   '“{title}” is off the board. You find it under +.': '„{title}“ ist nicht mehr auf dem Board. Du findest die Kachel unter +.',
   // --- The keyboard's first stop (SkipToTiles.tsx) ---------------------------------------------------

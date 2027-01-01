@@ -389,20 +389,21 @@ export const helpEn: HelpWriter = (f) => {
       look: {
         title: 'The look and the language',
         short: list(
-          `${b(at('look'))}: six styles, light or dark, the text size, and a background picture of your own.`,
+          `${b(at('look'))}: seven looks, light or dark, the colours of your tiles, the text size, and a background picture of your own.`,
           `${b(at('language'))} switches between English and German.`,
         ),
         body: p(
           `${b(at('look'))} holds the settings of your board’s look. A look that you choose there shows on your board first; ${b(t('Use this look#own'))} keeps it, and ${b(t('Back'))} leads back. Every other change shows at once and is saved to your board.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
-            `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
+            `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are seven: ${b(t('Coloured tiles'))}, ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
+            `${b(t('Colours of the tiles'))}, in the look ${b(t('Coloured tiles'))}: take one of six mixes, or press one of its seven colours to change it. ${b(t('The colour of each tile'))} says which tile has which; ${b(t('Mix them anew'))} gives all of them others, and ${b(t('As they were at first'))} takes that back. A tile’s own menu has ${b(t('Colour…'))} too.`,
             `${b(t('Your looks'))}: looks made for you. Tell the builder what your board should feel like, for example warm like an old cookbook, or that it should look like a computer from the nineties or a comic. ${b(t('Try it'))} under its answer shows the look on your board, and only ${b(t('Use this look#own'))} keeps it. The gallery has looks to take too, and ${b(t('Share…'))} gives one of yours to others.`,
             `${b(t('Adjust “{look}”', { look: t('Calm') }))}: what you can change about the look you chose. Some looks have ready-made variants; ${b(t('Calm'))} has the styles from before as its own, and you can choose whether Today is a headline or on a card and where the chat button is; ${b(t('Glazed tiles'))} has other patterns to choose from, or none. ${b(t('Undo the adjustments'))} brings the look back as it was made.`,
             `${b(t('Advanced looks'))}, closed until you open it: how the edges, shadows, titles and buttons of your tiles are drawn, what the page is filled with, and how a tile fills the screen. You can also write CSS for your board there. It can hide what you need, and an update may break it, so your board shows without it while something asks for your permission and while a window such as the settings is open. Nobody else ever gets it, and a look with CSS can’t be shared.`,
             `${b(t('Text size'))} and ${b(t('Spacing'))} hold for every look that has them.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,
-            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Calm'))}, light, and the gradient ${b(t('Mist'))}. Your picture stays until you remove it.`,
+            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Coloured tiles'))}, light and in dove blue. Your picture stays until you remove it.`,
           ),
           by(
             f.pages,

@@ -1,14 +1,15 @@
 // What the menus of the tiles and of the folders offer about where things stand, wherever the person's board can be changed,
 // also on a phone and while nothing is arranged.
 
-import type { ReactNode } from 'react';
-import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../parts/icons.tsx';
+import { useState, type ReactNode } from 'react';
+import { TileColourDialog, useTileColours } from '../look/index.ts';
+import { ArrangeIcon, ColourIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../parts/icons.tsx';
 import { addToFolder, takeOutOfFolder, withCover, withTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import type { BoardResponse } from '../server/index.ts';
-import { folderByKey, folderName, folderOf, hasPinnedWidget, type PinnedFolder } from '../shared/index.ts';
+import { entryKey, folderByKey, folderName, folderOf, hasPinnedWidget, type PinnedFolder } from '../shared/index.ts';
 import { TileMenu } from '../tile/index.ts';
 import { wall } from '../parts/wall.ts';
 import { showTile } from './new-tiles.ts';
@@ -74,10 +75,15 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
   const { layout, on: arranging, ofPage, place } = arrangement;
   const { ask, putInto, cameInto, window } = useFolderAsks({ board, arrangement, titleOf });
   const { takeOff, notice } = useTakenOff(arrangement, titleOf);
+  const coloured = useTileColours(board);
+  const [colourOf, askColour] = useState<{ ref: string; title: string } | null>(null);
   // Unlike arranging, also on a wall, whose tiles have no menu.
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
   const canPlace = server && !published && !ofPage && online;
+
+  const colour = (ref: string, title: string): TileMenuEntry[] =>
+    coloured && canPlace ? [{ key: 'colour', label: t('Colour…'), icon: <ColourIcon size={14} />, dialog: true, run: () => askColour({ ref, title }) }] : [];
 
   const inFolders = (tile: string, key: string | null): TileMenuEntry[] => {
     if (!canPlace) return [];
@@ -131,6 +137,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
         onShare={published ? undefined : opens('share')}
         places={[
           ...(canPlace ? [{ key: 'rename-folder', label: t('Rename…'), icon: <PencilIcon size={14} />, dialog: true, run: opens('rename') }] : []),
+          ...colour(entryKey({ folder, ...rest }), name),
           ...arrange,
           ...(canPlace ? [{ key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, dialog: true, run: opens('dissolve') }] : []),
         ]}
@@ -150,12 +157,12 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
 
   return {
     arrange,
-    ofTile: (tile, folder) => [...inFolders(tile, folder), ...arrange, ...takeOffEntry(tile)],
-    ofOpened: (tile, line) => [...(line ? inFolders(tile, line.folder) : []), ...arrange, ...takeOffEntry(tile)],
+    ofTile: (tile, folder) => [...colour(tile, titleOf(tile)), ...inFolders(tile, folder), ...arrange, ...takeOffEntry(tile)],
+    ofOpened: (tile, line) => [...colour(tile, titleOf(tile)), ...(line ? inFolders(tile, line.folder) : []), ...arrange, ...takeOffEntry(tile)],
     folderMenu,
     putBack,
     putInto,
     notice,
-    window,
+    window: colourOf ? <TileColourDialog board={board} of={colourOf.ref} title={colourOf.title} onClose={() => askColour(null)} /> : window,
   };
 }

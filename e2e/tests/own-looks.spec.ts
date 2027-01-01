@@ -2,7 +2,7 @@
 // removed in the Look settings, and what a visitor of the public page sees of one.
 
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import { adjustLook, openSetting, tapArea } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
@@ -47,7 +47,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await expect(dialog.getByRole('radiogroup', { name: 'Choose a look' }).getByRole('radio', { checked: true })).toHaveCount(0);
   // The file names the look and what it is laid over, and nothing of its colours.
   const chosen = await runner.waitForTrigger('board-edit', (t) => t.theme?.look === 'cookbook');
-  expect(chosen.theme).toEqual({ ...DEFAULT_THEME, look: 'cookbook', background: { kind: 'none' } });
+  expect(chosen.theme).toEqual({ ...themeBase('day'), mode: 'light', look: 'cookbook', background: { kind: 'none' } });
 
   // What a look leaves open is open here too; there are no other versions of it.
   const adjust = await adjustLook(dialog, 'Old cookbook');
@@ -83,7 +83,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await expect(again.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
   await expect.poll(() => variable(page, '--board-bg')).not.toBe(COOKBOOK.dark);
   expect(Object.keys(runner.draft).filter((path) => path.startsWith('looks/'))).toEqual(['looks/kiosk.json']);
-  expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...DEFAULT_THEME, mode: 'dark', background: { kind: 'none' } });
+  expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...themeBase('day'), mode: 'dark', background: { kind: 'none' } });
 
   // Without any, the section says how to get one.
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();

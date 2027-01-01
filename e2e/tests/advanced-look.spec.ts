@@ -4,13 +4,13 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { BUTTONS, EDGES, FULL_SCREENS, PAGES, SHADOWS, TITLES, type Way } from '../../shell/src/look/part-choices.ts';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { themeBase } from '../../shell/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import type { Trigger } from '../support/fake-runner.ts';
 import { openSetting, tapArea } from '../support/menu.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test } from '../support/server.ts';
 
-const files = (worn: object = {}, more: Record<string, string> = {}) => ({ ...boardFiles(1), ...more, 'theme.json': JSON.stringify({ ...DEFAULT_THEME, mode: 'light', ...worn }) });
+const files = (worn: object = {}, more: Record<string, string> = {}) => ({ ...boardFiles(1), ...more, 'theme.json': JSON.stringify({ ...themeBase('day'), mode: 'light', ...worn }) });
 const themeOf = (runner: { draft: Record<string, string> }) => JSON.parse(runner.draft['theme.json'] ?? '{}') as Record<string, unknown>;
 
 const style = (of: Locator, name: string) => of.evaluate((element, key) => getComputedStyle(element).getPropertyValue(key), name);
@@ -82,8 +82,8 @@ test('the server takes every way to draw a part that the settings offer', async 
     ...all(FULL_SCREENS, (full) => ({ full })),
   ];
   // What the server does not take it refuses at once, before it asks the workspace.
-  for (const [name, parts] of offered) expect([200, 202], name).toContain(await apiCall(page, server, 'PUT', '/api/theme', { ...DEFAULT_THEME, parts }));
-  expect(await apiCall(page, server, 'PUT', '/api/theme', { ...DEFAULT_THEME, parts: { tile: { edge: 'red' } } })).toBe(400);
+  for (const [name, parts] of offered) expect([200, 202], name).toContain(await apiCall(page, server, 'PUT', '/api/theme', { ...themeBase('day'), parts }));
+  expect(await apiCall(page, server, 'PUT', '/api/theme', { ...themeBase('day'), parts: { tile: { edge: 'red' } } })).toBe(400);
 });
 
 test('a look that draws its parts is worn by the board, its windows and a tile in full screen', async ({ world }) => {

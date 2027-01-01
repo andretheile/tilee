@@ -49,6 +49,8 @@ export interface Standing {
   /** In its sheet: its size. */
   full?: SheetFull;
   folderCover?: FolderCoverOf;
+  /** The entry whose colour it has, in a look that gives each one: a folder that it is the cover of. Left out: its own. */
+  paintAs?: string;
   /**
    * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover, off the board), and
    * arranging the page it is on, wherever the board can be arranged.

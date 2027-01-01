@@ -17,6 +17,7 @@ import { LoadingRows } from '../parts/Skeleton.tsx';
 import { useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, errorSentence, HubError, kept, useKept, type ProposedContents, type RunProposed, type Unsure } from '../server/index.ts';
+import { usePaint } from '../parts/paint.ts';
 import { parseWidgetRef, tokensForAnotherAccount } from '../shared/index.ts';
 import { useWindow } from '../parts/windows.ts';
 import { useWithoutOwnCss } from '../parts/own-css.ts';
@@ -248,7 +249,8 @@ export function ProposedLook({ id, onClose }: { id: number; onClose: () => void 
     if (missing) void kept('GET /api/shared').load();
   }, [missing]);
   const own = useThemeTokens(board?.theme);
-  const tokens = useMemo(() => (ref_ ? tokensForAnotherAccount(own) : own), [own, ref_ !== null]);
+  const { paint } = usePaint(own, tile);
+  const tokens = useMemo(() => (ref_ ? tokensForAnotherAccount(own, tile) : own), [own, tile, ref_ !== null]);
   const title = titleOf(tile);
   return (
     <dialog
@@ -279,7 +281,7 @@ export function ProposedLook({ id, onClose }: { id: number; onClose: () => void 
         ) : (
           <>
             <p className="field-hint">{t('This is how the tile would look. Nothing you press here is saved.')}</p>
-            <div className="tile gallery-preview" data-live="">
+            <div className="tile gallery-preview" style={paint} data-live="">
               <PreviewFrame url={url} name={ref_?.name ?? tile} example={shown.data} title={title} tokens={tokens} tryIn={null} live onEscape={() => ref.current?.close()} />
             </div>
           </>

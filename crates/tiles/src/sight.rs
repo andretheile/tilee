@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use tilee_boards::{Address, Board, Boards, FarPage, View};
+use tilee_boards::{Address, Board, Boards, FarPage, TileId, View};
 use tilee_kit::{Answer, Kit};
 use tilee_rules::names::TileName;
 use tilee_rules::theme::Theme;
@@ -65,11 +65,16 @@ impl Sight {
             }
             Address::Shared { tile, viewer } => {
                 let Some(seen) = self.boards.seen(Visitor::User { id: viewer.to_string() }, tile).await? else { return Ok(None) };
-                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Board(Arc::clone(seen.board())) }))
+                Ok(Some(Page {
+                    account: Arc::clone(&tile.owner),
+                    name: tile.name.clone(),
+                    theme: self.theme_of(viewer, &self.shared_as(tile).await?).await?,
+                    from: Source::Board(Arc::clone(seen.board())),
+                }))
             }
             Address::Elsewhere { tile, viewer } => {
                 let Some(page) = self.boards.far_page(viewer, tile).await? else { return Ok(None) };
-                Ok(Some(Page { account: Arc::clone(viewer), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Elsewhere(page) }))
+                Ok(Some(Page { account: Arc::clone(viewer), name: tile.name.clone(), theme: self.theme_of(viewer, &tile.to_string()).await?, from: Source::Elsewhere(page) }))
             }
             Address::OnPage { tile, visitor } => {
                 let owner = Arc::clone(&tile.owner);
@@ -98,9 +103,16 @@ impl Sight {
     }
 
     /// The look of the board on which somebody has another one's tile, so that it goes with it. A tile can tell its owner what
-    /// it is given, so it is no more than that.
-    async fn theme_of(&self, viewer: &Arc<str>) -> Answer<Theme> {
-        Ok(self.boards.board(viewer, View::Draft).await?.theme.for_another_account())
+    /// it is given, so it is no more than that. `tile`: what the board calls it.
+    async fn theme_of(&self, viewer: &Arc<str>, tile: &str) -> Answer<Theme> {
+        Ok(self.boards.board(viewer, View::Draft).await?.theme.for_another_account(tile))
+    }
+
+    /// What the boards of others call a tile of this server.
+    async fn shared_as(&self, TileId { owner, name }: &TileId) -> Answer<String> {
+        let owner = Arc::clone(owner);
+        let handle = self.kit.look_at_all(move |everyone| Ok(everyone.handle(&owner)?)).await?;
+        Ok(format!("@{}/{name}", handle.unwrap_or_default()))
     }
 
     /// A suspended or a deleted account has nothing here, whatever is still kept of it.

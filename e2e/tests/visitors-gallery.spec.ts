@@ -117,7 +117,7 @@ test('the visitor\'s gallery in German, at a phone\'s width', async ({ browser }
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(todo.locator('.gallery-card-title')).toHaveText('Aufgaben');
     await todo.scrollIntoViewIfNeeded();
-    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Vermieterin wegen der Heizung anrufen' })).toBeVisible();
+    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Paket zur Post zurückbringen' })).toBeVisible();
     await expect(todo.getByRole('button', { name: G('Sign up to use it') })).toBeVisible();
     await expect(page.getByRole('link', { name: G('Sign up'), exact: true })).toBeVisible();
     await fitsWidth(page);

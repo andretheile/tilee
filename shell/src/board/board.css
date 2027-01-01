@@ -1196,6 +1196,8 @@ button.tile-collapse:disabled {
   border-radius: var(--radius-m);
   background: var(--board-accent);
   color: var(--board-accent-fg);
+  /* It stands on tiles of any colour. */
+  box-shadow: 0 0 0 1px var(--board-accent-fg);
   cursor: nwse-resize;
   touch-action: none;
 }

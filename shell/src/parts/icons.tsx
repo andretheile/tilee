@@ -183,12 +183,12 @@ export const SpinnerIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Three asymmetric ceramic tiles: the kiln-accented Now bar above two honed Pinned tiles. */
+/** Three tiles that stand as a T: the day across the top, and two of the board under it. In another look than the standard the small one is a thinned ink. */
 export const BoardMark = ({ size = 16 }: IconProps) => (
   <svg className="board-mark-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <rect x="2.5" y="2.5" width="19" height="6.2" rx="2" fill="var(--board-accent)" />
-    <rect x="2.5" y="11" width="11.2" height="10.5" rx="2" fill="currentColor" />
-    <rect x="16" y="11" width="5.5" height="10.5" rx="2" fill="currentColor" opacity="0.34" />
+    <rect x="2" y="2" width="20" height="6.6" rx="1.4" fill="var(--board-accent)" />
+    <rect x="8.7" y="10.2" width="6.6" height="11.8" rx="1.4" fill="currentColor" />
+    <rect x="16.9" y="10.2" width="5.1" height="5.1" rx="1.4" fill="var(--mark-corner, color-mix(in srgb, currentColor 34%, transparent))" />
   </svg>
 );
 
@@ -390,6 +390,13 @@ export const PageIcon = (p: IconProps) => (
 export const FlagIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M3.5 14V2.5M3.5 3h8l-1.75 2.75L11.5 8.5h-8" />
+  </Svg>
+);
+
+/** The colour of a tile: a drop of paint. */
+export const ColourIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.25c2.4 2.8 3.9 4.9 3.9 7.1a3.9 3.9 0 0 1-7.8 0c0-2.2 1.5-4.3 3.9-7.1Z" />
   </Svg>
 );
 

@@ -253,6 +253,227 @@
   }
 }
 
+/* ---------------------------------------------------------------- the colours of the tiles */
+
+/* The mixes: each its seven colours side by side, without gaps, as a card of paint shows them. */
+.mix-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mix-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mix-strip {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 1fr 1.2fr 1.2fr 1.2fr 0.7fr;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  box-shadow: 0 0 0 1px var(--board-border);
+}
+
+.mix-card:hover .mix-strip {
+  box-shadow: 0 0 0 1px var(--board-muted);
+}
+
+.mix-card[aria-checked='true'] {
+  font-weight: var(--fw-strong);
+}
+
+.mix-card[aria-checked='true'] .mix-strip {
+  box-shadow: 0 0 0 2px var(--board-surface), 0 0 0 4px var(--board-fg);
+}
+
+/* Its seven colours, each to change: as wide as the mixes above, in one row. */
+.mix-colours {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.mix-colour {
+  position: relative;
+  height: 48px;
+  border-radius: var(--radius-m);
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 18%, transparent);
+  cursor: pointer;
+}
+
+.mix-colour:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+.mix-colour input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mix-colour:focus-within {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+/* Which tile has which: its name, and the seven beside it; those in a folder a step in. */
+.paint-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paint-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--board-fg) 12%, transparent);
+}
+
+.paint-list > li:last-child {
+  border-bottom: 0;
+}
+
+.paint-list > li[data-within] {
+  padding-left: 16px;
+}
+
+.paint-name {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.paint-swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.paint-swatch {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 22%, transparent);
+  cursor: pointer;
+}
+
+.paint-swatch:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+.paint-swatch[aria-checked='true'] {
+  background: radial-gradient(circle, var(--swatch-fg) 4.5px, transparent 5px), var(--swatch);
+}
+
+.paint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.paint-actions:empty {
+  display: none;
+}
+
+/* The board stays in sight behind it: a press shows there at once. */
+.tile-colour-dialog {
+  margin-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+.tile-colour-dialog::backdrop {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.tile-colour-dialog .paint-swatches {
+  gap: 6px;
+}
+
+.tile-colour-dialog .paint-swatch {
+  flex: 1 1 0;
+  width: auto;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.tile-colour-dialog .paint-swatch[aria-checked='true'] {
+  background: radial-gradient(circle, var(--swatch-fg) 6px, transparent 6.5px), var(--swatch);
+}
+
+/* On a phone the seven take the whole width, so that each is as large as a finger. */
+@media (max-width: 720px) {
+  .mix-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mix-colours,
+  .tile-colours .paint-swatches {
+    gap: 3px;
+  }
+
+  .tile-colours .fold-body {
+    padding-inline: 0;
+  }
+
+  .tile-colours .paint-swatches {
+    flex: 1 1 100%;
+  }
+
+  .tile-colours .paint-swatch {
+    flex: 1 1 0;
+    width: auto;
+    height: 44px;
+  }
+
+  .paint-list > li[data-within] {
+    padding-left: 0;
+  }
+
+  .paint-list > li[data-within] > .paint-name {
+    padding-left: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .paint-list .paint-swatches {
+    flex: 1 1 308px;
+    gap: 0;
+  }
+
+  /* Side by side they have a finger's width; the name stands over them. */
+  .paint-list .paint-swatch {
+    flex: 1 1 44px;
+    height: 44px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background-clip: padding-box;
+  }
+}
+
 /* ---------------------------------------------------------------- trying a look */
 
 /*

@@ -10,6 +10,7 @@ import { BoardMark } from '../parts/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, askQuery, type BehindLink, type QueryAnswer, type QueryParam } from '../server/index.ts';
+import { usePaint } from '../parts/paint.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
 import type { Found } from './follow.ts';
@@ -135,12 +136,14 @@ export function PublicPage({ token }: { token: string }) {
   );
 }
 
-function LinkedTile({ info, title, tokens, source }: { info: BehindLink; title: string; tokens: ThemeTokens; source: DataSource }) {
+function LinkedTile({ info, title, tokens: board, source }: { info: BehindLink; title: string; tokens: ThemeTokens; source: DataSource }) {
   const [fault, setFault] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** The frame that said how high what it draws is (its key), and that height; its full height until then. */
   const [drawn, setDrawn] = useState<{ frame: string; height: number | null } | null>(null);
   const embed = info.manifest.kind === 'embed';
+  // The answer names no tile: its colour has the empty name.
+  const { paint, tokens } = usePaint(board, '');
   const frame = `${info.revision}:${attempt}`;
   const height = !embed && !fault && drawn?.frame === frame ? drawn.height : null;
   const onExtent = (extent: FrameExtent) => setDrawn({ frame, height: extent.more ? null : extent.bottom });
@@ -149,7 +152,7 @@ function LinkedTile({ info, title, tokens, source }: { info: BehindLink; title: 
       className="tile tile-public"
       data-state={fault ? 'error' : 'ok'}
       data-fit={height === null ? undefined : ''}
-      style={height === null ? undefined : ({ '--drawn-h': `${height}px` } as CSSProperties)}
+      style={height === null ? paint : ({ ...paint, '--drawn-h': `${height}px` } as CSSProperties)}
       aria-label={title}
     >
       <div className="tile-body">

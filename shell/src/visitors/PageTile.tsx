@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { t } from '../i18n/index.ts';
+import { usePaint } from '../parts/paint.ts';
 import type { AccountPage, PageWidget } from '../server/index.ts';
 import type { PinnedTile, ThemeTokens } from '../shared/index.ts';
 import { type DataSource, EmbedBody, EmbedNote, shownTitle, SiteBody, SiteOpenLink, WidgetFrame } from '../tile/index.ts';
@@ -18,7 +19,8 @@ interface Props {
   place: ReactNode;
 }
 
-export function PageTile({ entry, order, widget, page, tokens, source, place }: Props) {
+export function PageTile({ entry, order, widget, page, tokens: board, source, place }: Props) {
+  const { paint, tokens } = usePaint(board, entry.widget);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   if (!widget) return null;
@@ -27,7 +29,7 @@ export function PageTile({ entry, order, widget, page, tokens, source, place }: 
   const currentFault = fault?.revision === widget.revision ? fault.message : null;
   return (
     <div className="cell" style={style}>
-      <article className="tile tile-page" data-widget={entry.widget} data-zone="page" data-state={currentFault ? 'error' : 'ok'} aria-label={t('{title}, by {name}', { title, name: page.owner.name })}>
+      <article className="tile tile-page" style={paint} data-widget={entry.widget} data-zone="page" data-state={currentFault ? 'error' : 'ok'} aria-label={t('{title}, by {name}', { title, name: page.owner.name })}>
         <header className="tile-bar">
           <h3 className="tile-title">{title}</h3>
           {widget.embed && <EmbedNote embed={widget.embed} />}
