@@ -8,6 +8,12 @@ export const gallery = {
   '{n} tile found|{n} tiles found': '{n} Kachel gefunden|{n} Kacheln gefunden',
   'Tiles that fit': 'Passende Kacheln',
   'No tile here fits “{q}”.': 'Keine Kachel hier passt zu „{q}“.',
+  'Ask the builder for it': 'Den Builder darum bitten',
+  'Make me a tile for this: {q}': 'Bau mir eine Kachel dafür: {q}',
+  'Add another': 'Noch eine hinzufügen',
+  'Show it': 'Zeigen',
+  'Show it: {title}': 'Zeigen: {title}',
+  'This is example data. Nothing you change here is kept.': 'Das sind Beispieldaten. Was du hier änderst, bleibt nicht.',
   'From people here': 'Von Leuten hier',
   'Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.':
     'Hier hat noch niemand eine Kachel angeboten. Du kannst eine deiner Kacheln in ihrem Teilen-Dialog anbieten.',

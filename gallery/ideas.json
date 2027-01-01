@@ -1,8 +1,8 @@
 [
   {
     "id": "parcels",
-    "en": { "title": "Parcels on their way", "text": "Every parcel announced in your mail, with the carrier, the expected day and a tracking link.", "ask": "Show me the parcels I'm waiting for, read from the shipping emails in my inbox: what it is, the carrier, the expected day and a link to track it. Put one into Now on the day it arrives.", "needs": "Your mailbox, connected for reading" },
-    "de": { "title": "Pakete unterwegs", "text": "Jedes Paket aus deinen Versandmails, mit Paketdienst, voraussichtlichem Tag und Link zur Sendungsverfolgung.", "ask": "Zeig mir die Pakete, auf die ich warte, aus den Versandmails in meinem Postfach: was es ist, der Paketdienst, der voraussichtliche Tag und ein Link zur Sendungsverfolgung. Am Liefertag soll es in „Jetzt“ stehen.", "needs": "Dein Postfach, zum Lesen verbunden" }
+    "en": { "title": "Parcels on their way", "text": "Every parcel announced in your mail, with the carrier, the expected day and a tracking link.", "ask": "Show me the parcels I'm waiting for, read from the shipping emails in my inbox: what it is, the carrier, the expected day and a link to track it. Put one into Today on the day it arrives.", "needs": "Your mailbox, connected for reading" },
+    "de": { "title": "Pakete unterwegs", "text": "Jedes Paket aus deinen Versandmails, mit Paketdienst, voraussichtlichem Tag und Link zur Sendungsverfolgung.", "ask": "Zeig mir die Pakete, auf die ich warte, aus den Versandmails in meinem Postfach: was es ist, der Paketdienst, der voraussichtliche Tag und ein Link zur Sendungsverfolgung. Am Liefertag soll es in „Heute“ stehen.", "needs": "Dein Postfach, zum Lesen verbunden" }
   },
   {
     "id": "mail-tasks",
@@ -21,8 +21,8 @@
   },
   {
     "id": "my-day",
-    "en": { "title": "Today at a glance", "text": "Today's appointments next to what is due, so the whole day fits on one tile.", "ask": "Show today's appointments from my calendar next to the tasks and deadlines due today from my other tiles. Put the next appointment into Now an hour before it starts.", "needs": "Your calendar, connected" },
-    "de": { "title": "Mein Tag", "text": "Die Termine von heute neben dem, was heute fällig ist, damit der ganze Tag auf eine Kachel passt.", "ask": "Zeig meine Termine von heute aus dem Kalender neben den Aufgaben und Fristen, die heute auf meinen anderen Kacheln fällig sind. Den nächsten Termin eine Stunde vorher in „Jetzt“.", "needs": "Dein Kalender, verbunden" }
+    "en": { "title": "Today at a glance", "text": "Today's appointments next to what is due, so the whole day fits on one tile.", "ask": "Show today's appointments from my calendar next to the tasks and deadlines due today from my other tiles. Put the next appointment into Today an hour before it starts.", "needs": "Your calendar, connected" },
+    "de": { "title": "Mein Tag", "text": "Die Termine von heute neben dem, was heute fällig ist, damit der ganze Tag auf eine Kachel passt.", "ask": "Zeig meine Termine von heute aus dem Kalender neben den Aufgaben und Fristen, die heute auf meinen anderen Kacheln fällig sind. Den nächsten Termin eine Stunde vorher in „Heute“.", "needs": "Dein Kalender, verbunden" }
   },
   {
     "id": "running-week",
@@ -31,13 +31,13 @@
   },
   {
     "id": "portfolio-drift",
-    "en": { "title": "Portfolio drift", "text": "How far your holdings have moved from the mix you chose, and which part is past your line.", "ask": "My target is 70 % world equities, 20 % emerging markets and 10 % bonds. Show how far my portfolio is from that, with prices updated every evening, and put it into Now when a part is more than 5 points off.", "needs": "Your holdings, typed in or as an export from your bank; prices from a public source" },
-    "de": { "title": "Depot-Abweichung", "text": "Wie weit dein Depot von der Aufteilung abweicht, die du gewählt hast, und welcher Teil über deiner Grenze liegt.", "ask": "Mein Ziel sind 70 % Aktien Welt, 20 % Schwellenländer und 10 % Anleihen. Zeig, wie weit mein Depot davon weg ist, mit Kursen jeden Abend, und setz es in „Jetzt“, wenn ein Teil mehr als 5 Punkte abweicht.", "needs": "Deine Positionen, eingetippt oder als Export deiner Bank; Kurse aus einer öffentlichen Quelle" }
+    "en": { "title": "Portfolio drift", "text": "How far your holdings have moved from the mix you chose, and which part is past your line.", "ask": "My target is 70 % world equities, 20 % emerging markets and 10 % bonds. Show how far my portfolio is from that, with prices updated every evening, and put it into Today when a part is more than 5 points off.", "needs": "Your holdings, typed in or as an export from your bank; prices from a public source" },
+    "de": { "title": "Depot-Abweichung", "text": "Wie weit dein Depot von der Aufteilung abweicht, die du gewählt hast, und welcher Teil über deiner Grenze liegt.", "ask": "Mein Ziel sind 70 % Aktien Welt, 20 % Schwellenländer und 10 % Anleihen. Zeig, wie weit mein Depot davon weg ist, mit Kursen jeden Abend, und setz es in „Heute“, wenn ein Teil mehr als 5 Punkte abweicht.", "needs": "Deine Positionen, eingetippt oder als Export deiner Bank; Kurse aus einer öffentlichen Quelle" }
   },
   {
     "id": "bins",
-    "en": { "title": "Which bin goes out tomorrow", "text": "The collection days for your street, with tomorrow's bin in Now the evening before.", "ask": "Show which bin is collected next at my address, from my council's collection calendar, and put it into Now the evening before: black, brown, yellow or paper.", "needs": "Your street and the collection calendar (a calendar link or the PDF)" },
-    "de": { "title": "Welche Tonne morgen raus muss", "text": "Die Abfuhrtermine für deine Straße, und am Abend davor steht die Tonne in „Jetzt“.", "ask": "Zeig, welche Tonne als Nächstes bei mir abgeholt wird, aus dem Abfuhrkalender meiner Stadt, und setz sie am Abend vorher in „Jetzt“: Restmüll, Bio, Gelber Sack oder Papier.", "needs": "Deine Straße und der Abfuhrkalender (ein Kalender-Link oder das PDF)" }
+    "en": { "title": "Which bin goes out tomorrow", "text": "The collection days for your street, with tomorrow's bin in Today the evening before.", "ask": "Show which bin is collected next at my address, from my council's collection calendar, and put it into Today the evening before: black, brown, yellow or paper.", "needs": "Your street and the collection calendar (a calendar link or the PDF)" },
+    "de": { "title": "Welche Tonne morgen raus muss", "text": "Die Abfuhrtermine für deine Straße, und am Abend davor steht die Tonne in „Heute“.", "ask": "Zeig, welche Tonne als Nächstes bei mir abgeholt wird, aus dem Abfuhrkalender meiner Stadt, und setz sie am Abend vorher in „Heute“: Restmüll, Bio, Gelber Sack oder Papier.", "needs": "Deine Straße und der Abfuhrkalender (ein Kalender-Link oder das PDF)" }
   },
   {
     "id": "departures",
@@ -46,18 +46,18 @@
   },
   {
     "id": "pull-requests",
-    "en": { "title": "Pull requests waiting for me", "text": "Reviews you were asked for and your own open pull requests, with how long each has waited.", "ask": "Show the pull requests on GitHub that wait for my review and my own open ones with the state of their checks, oldest first. Put one into Now when it has waited more than two days.", "needs": "A GitHub token that can read your repositories" },
-    "de": { "title": "Pull Requests für mich", "text": "Reviews, um die du gebeten wurdest, und deine eigenen offenen Pull Requests, mit Wartezeit.", "ask": "Zeig die Pull Requests auf GitHub, die auf mein Review warten, und meine eigenen offenen mit dem Stand ihrer Checks, die ältesten zuerst. Wenn einer länger als zwei Tage wartet, in „Jetzt“.", "needs": "Ein GitHub-Token, das deine Repositories lesen darf" }
+    "en": { "title": "Pull requests waiting for me", "text": "Reviews you were asked for and your own open pull requests, with how long each has waited.", "ask": "Show the pull requests on GitHub that wait for my review and my own open ones with the state of their checks, oldest first. Put one into Today when it has waited more than two days.", "needs": "A GitHub token that can read your repositories" },
+    "de": { "title": "Pull Requests für mich", "text": "Reviews, um die du gebeten wurdest, und deine eigenen offenen Pull Requests, mit Wartezeit.", "ask": "Zeig die Pull Requests auf GitHub, die auf mein Review warten, und meine eigenen offenen mit dem Stand ihrer Checks, die ältesten zuerst. Wenn einer länger als zwei Tage wartet, in „Heute“.", "needs": "Ein GitHub-Token, das deine Repositories lesen darf" }
   },
   {
     "id": "servers-up",
-    "en": { "title": "Are my servers up?", "text": "A green or red light for each of your sites, checked every few minutes, with the last outage.", "ask": "Check every five minutes whether my sites answer, show each one green or red with its response time and when it was last down, and put a site into Now while it is down.", "needs": "The addresses to check" },
-    "de": { "title": "Laufen meine Server?", "text": "Grün oder Rot für jede deiner Seiten, alle paar Minuten geprüft, mit dem letzten Ausfall.", "ask": "Prüf alle fünf Minuten, ob meine Seiten antworten, zeig jede grün oder rot mit Antwortzeit und wann sie zuletzt weg war, und setz eine Seite in „Jetzt“, solange sie nicht erreichbar ist.", "needs": "Die Adressen, die geprüft werden sollen" }
+    "en": { "title": "Are my servers up?", "text": "A green or red light for each of your sites, checked every few minutes, with the last outage.", "ask": "Check every five minutes whether my sites answer, show each one green or red with its response time and when it was last down, and put a site into Today while it is down.", "needs": "The addresses to check" },
+    "de": { "title": "Laufen meine Server?", "text": "Grün oder Rot für jede deiner Seiten, alle paar Minuten geprüft, mit dem letzten Ausfall.", "ask": "Prüf alle fünf Minuten, ob meine Seiten antworten, zeig jede grün oder rot mit Antwortzeit und wann sie zuletzt weg war, und setz eine Seite in „Heute“, solange sie nicht erreichbar ist.", "needs": "Die Adressen, die geprüft werden sollen" }
   },
   {
     "id": "school-letters",
-    "en": { "title": "Dates from school and nursery", "text": "Trips, closures and things to bring, picked out of the letters from school and nursery.", "ask": "Read the emails from my children's school and nursery, and list every date in them: trips, closed days, parents' evenings and what to bring. Put tomorrow's into Now in the evening.", "needs": "Your mailbox, connected for reading" },
-    "de": { "title": "Termine aus Kita und Schule", "text": "Ausflüge, Schließtage und was mitmuss, aus den Elternbriefen von Kita und Schule.", "ask": "Lies die Mails von Kita und Schule meiner Kinder und schreib jeden Termin darin auf: Ausflüge, Schließtage, Elternabende und was mitgebracht werden muss. Was morgen ansteht, abends in „Jetzt“.", "needs": "Dein Postfach, zum Lesen verbunden" }
+    "en": { "title": "Dates from school and nursery", "text": "Trips, closures and things to bring, picked out of the letters from school and nursery.", "ask": "Read the emails from my children's school and nursery, and list every date in them: trips, closed days, parents' evenings and what to bring. Put tomorrow's into Today in the evening.", "needs": "Your mailbox, connected for reading" },
+    "de": { "title": "Termine aus Kita und Schule", "text": "Ausflüge, Schließtage und was mitmuss, aus den Elternbriefen von Kita und Schule.", "ask": "Lies die Mails von Kita und Schule meiner Kinder und schreib jeden Termin darin auf: Ausflüge, Schließtage, Elternabende und was mitgebracht werden muss. Was morgen ansteht, abends in „Heute“.", "needs": "Dein Postfach, zum Lesen verbunden" }
   },
   {
     "id": "solar",
@@ -86,8 +86,8 @@
   },
   {
     "id": "plants",
-    "en": { "title": "Plants to water", "text": "Each plant with how often it needs water, and today's round at the top.", "ask": "Track my houseplants: each with how often it needs water, a tap when I've watered it, and the ones that are due today at the top. In Now on Saturday mornings if any are overdue.", "needs": null },
-    "de": { "title": "Pflanzen gießen", "text": "Jede Pflanze mit ihrem Gießrhythmus, und oben die Runde für heute.", "ask": "Behalte meine Zimmerpflanzen im Blick: jede mit ihrem Gießrhythmus, ein Tipp, wenn ich gegossen habe, und oben die, die heute dran sind. Samstagmorgens in „Jetzt“, wenn welche überfällig sind.", "needs": null }
+    "en": { "title": "Plants to water", "text": "Each plant with how often it needs water, and today's round at the top.", "ask": "Track my houseplants: each with how often it needs water, a tap when I've watered it, and the ones that are due today at the top. In Today on Saturday mornings if any are overdue.", "needs": null },
+    "de": { "title": "Pflanzen gießen", "text": "Jede Pflanze mit ihrem Gießrhythmus, und oben die Runde für heute.", "ask": "Behalte meine Zimmerpflanzen im Blick: jede mit ihrem Gießrhythmus, ein Tipp, wenn ich gegossen habe, und oben die, die heute dran sind. Samstagmorgens in „Heute“, wenn welche überfällig sind.", "needs": null }
   },
   {
     "id": "medicine",
@@ -131,8 +131,8 @@
   },
   {
     "id": "school-holidays",
-    "en": { "title": "School holidays", "text": "The next school holidays in your federal state, and how many weeks until each.", "ask": "Show the school holidays of North Rhine-Westphalia for this school year and the next, how many weeks until the next ones, and put them into Now a week before they start.", "needs": null },
-    "de": { "title": "Schulferien", "text": "Die nächsten Schulferien in deinem Bundesland, und wie viele Wochen es noch bis dahin sind.", "ask": "Zeig die Schulferien in Nordrhein-Westfalen für dieses und das nächste Schuljahr, wie viele Wochen es noch bis zu den nächsten sind, und eine Woche vorher in „Jetzt“.", "needs": null }
+    "en": { "title": "School holidays", "text": "The next school holidays in your federal state, and how many weeks until each.", "ask": "Show the school holidays of North Rhine-Westphalia for this school year and the next, how many weeks until the next ones, and put them into Today a week before they start.", "needs": null },
+    "de": { "title": "Schulferien", "text": "Die nächsten Schulferien in deinem Bundesland, und wie viele Wochen es noch bis dahin sind.", "ask": "Zeig die Schulferien in Nordrhein-Westfalen für dieses und das nächste Schuljahr, wie viele Wochen es noch bis zu den nächsten sind, und eine Woche vorher in „Heute“.", "needs": null }
   },
   {
     "id": "family-board",

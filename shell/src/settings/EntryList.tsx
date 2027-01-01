@@ -63,6 +63,11 @@ export function EntryList({ list, here, user, chosen, marked, onOpen }: EntryLis
   return (
     <>
       <Search list={list} controls={id} onFirst={() => list.found[0] && onOpen(list.found[0], true)} onDown={() => list.linkOf(stop)?.focus()} />
+      {list.found.length === 0 && (
+        <p className="settings-none" role="status">
+          {t('No setting matches “{text}”.', { text: list.query.trim() })}
+        </p>
+      )}
       <nav className="settings-nav" id={id} aria-label={t('Settings')} ref={list.nav} onKeyDown={walk}>
         {HEADING_ORDER.map((heading) => {
           const under = list.found.filter((each) => entryHeading(each) === heading);
@@ -87,11 +92,6 @@ export function EntryList({ list, here, user, chosen, marked, onOpen }: EntryLis
           );
         })}
       </nav>
-      {list.found.length === 0 && (
-        <p className="settings-none" role="status">
-          {t('No setting matches “{text}”.', { text: list.query.trim() })}
-        </p>
-      )}
     </>
   );
 }

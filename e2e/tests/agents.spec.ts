@@ -463,6 +463,7 @@ for (const [size, viewport, touch] of [
     const signOut = row.getByRole('button', { name: 'Sign out now' });
     await expect(signOut).toHaveAttribute('title', "Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
     await signOut.click();
+    await row.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(row).toHaveAttribute('data-signed-in', 'false');
     await expect(row.getByTestId('agent-signed-out')).toHaveText("Signing out removes the sign-in of Google AI here. It does not end your session at Google: sign out there too if you want that.");
     expect(runner.received.filter((t: Trigger) => t.type === 'logout').map((t) => t.agent)).toEqual(['antigravity']);

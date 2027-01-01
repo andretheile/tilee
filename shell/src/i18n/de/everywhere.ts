@@ -297,6 +297,7 @@ export const everywhere = {
   'Choose {agent}': '{agent} wählen',
   Decline: 'Ablehnen',
   'Delete {title}': '{title} löschen',
+  'Delete {title}?': '{title} löschen?',
   Title: 'Titel',
   Withdraw: 'Zurückziehen',
   Removed: 'Entfernt',

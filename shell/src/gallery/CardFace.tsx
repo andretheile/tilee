@@ -27,8 +27,8 @@ interface OfEntry {
 
 /** What an entry's card and its window (OpenedEntry.tsx) both show it with. */
 export interface EntryShown extends OfEntry, Omit<CardsHere, 'live'> {
-  /** Its made-up example, once loaded; null before. */
-  example: { value: unknown } | null;
+  /** Its made-up example, once loaded, and whether it needs the width of a board where it stands open; null before. */
+  example: { value: unknown; wide?: boolean } | null;
 }
 
 /**

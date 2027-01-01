@@ -45,9 +45,10 @@ export function entriesFor<T extends Pick<LibraryEntry, 'starter' | 'gallery'>>(
   return [...entries];
 }
 
-export function ideasFor(filter: GalleryFilter, ideas: readonly GalleryIdea[], q: string): GalleryIdea[] {
+/** `made`: what the gallery's tiles are called. An idea that somebody made into a tile has its name, and the tile stands for both. */
+export function ideasFor(filter: GalleryFilter, ideas: readonly GalleryIdea[], q: string, made: ReadonlySet<string> = new Set()): GalleryIdea[] {
   if (filter !== 'all' && filter !== 'ideas') return [];
-  return ideas.filter((idea) => ideaMatches(idea, q));
+  return ideas.filter((idea) => !made.has(idea.id) && ideaMatches(idea, q));
 }
 
 /** By what it is called and says of itself, and who it is from. */

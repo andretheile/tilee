@@ -39,7 +39,7 @@ use tilee_rules::clock::Zone;
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
-use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
+use tilee_rules::taken::{EXAMPLE, File, MANIFEST, PLAYBOOK, Tile, is_file};
 use tilee_rules::triggers::Instructions;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -67,6 +67,8 @@ pub use shelf::Sources;
 const NOTICES: &str = "notices";
 /// So much of a hash names a state of a tile.
 const SHORT: usize = 16;
+/// A tile that takes so many of a board's twelve columns needs the same room where it stands open.
+const WIDE: u64 = 8;
 
 pub struct Library {
     kit: Arc<Kit>,
@@ -116,6 +118,9 @@ pub struct ShownWhole<'a> {
     files: Vec<&'a File>,
     /// The made-up data that it is shown with.
     example: Value,
+    /// Open, it needs the width of a board.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    wide: bool,
     /// The hash of these files. Whoever takes the tile names it.
     hash: Sha256,
     /// What it would have the reader's assistant do, for them to agree to.
@@ -135,6 +140,12 @@ struct Theirs {
 impl Whole {
     pub fn file(&self, name: &str) -> Option<&str> {
         self.files.iter().find(|file| file.path == name).map(|file| &*file.content)
+    }
+
+    /// Whether it needs the width of a board where it stands open: it says so, or takes most of one.
+    fn is_wide(&self) -> bool {
+        let tile = self.file(MANIFEST).and_then(|text| tilee_rules::json::parse(text).ok()).unwrap_or_default();
+        tile["opens"] == "wide" || tile["size"]["w"].as_u64().is_some_and(|columns| columns >= WIDE)
     }
 
     /// What it would have the assistant of whoever takes it do, if that has one. Only what the product's own gallery has was
@@ -237,6 +248,7 @@ impl Library {
             entry: self.show(entry, reader, &mut theirs),
             files: whole.taken(),
             example,
+            wide: whole.is_wide(),
             hash: Tile::of_folder(files.iter().cloned()).hash(),
             instructions: whole.instructions().filter(|_| is_read),
         })

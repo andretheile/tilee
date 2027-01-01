@@ -42,6 +42,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 **Behaviour**
 - **One window at a time.** A window opened from another takes its place and has an arrow back to it (`shell/src/parts/windows.ts`).
 - **What is switched or chosen is saved at once.** Only something typed waits for its button, which stays in view, and leaving it asks first (`shell/src/parts/settings-foot.tsx`).
+- **What cannot be undone is asked in words first,** in a row of its own under the button (`shell/src/parts/AskFirst.tsx`), so that a second press on the same spot does nothing.
 - **What a page shows is in its address:** the tile, the folder, the entry of the settings, a filter, a search, the open chat. A reload or a link shows the same.
 - A whole row is pressed, and shows that it can be before the pointer is on it. A long list shows its first entries and "Show more".
 - One drawing of what loads, in the shape of what comes, and never an empty state before the answer is there. The board's is its plain tiles, without lines in them (`shell/src/parts/Skeleton.tsx`).

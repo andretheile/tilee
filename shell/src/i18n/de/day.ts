@@ -201,6 +201,8 @@ export const day = {
   'Its tile {widget} is gone, so it is off. Delete it, or switch it on again if the tile comes back.':
     'Ihre Kachel {widget} ist weg, deshalb ist sie aus. Lösch sie, oder schalte sie wieder ein, wenn die Kachel zurückkommt.',
   'Delete it': 'Löschen',
+  'Delete “{title}”? This cannot be undone. To stop it for a while, switch it off.':
+    '„{title}“ löschen? Das lässt sich nicht rückgängig machen. Soll es nur ruhen, schalte es aus.',
   'May write {widget} while it is shared.': 'Darf in {widget} schreiben, solange es geteilt ist.',
   'Stop that': 'Nicht mehr erlauben',
   '{routine} asks to write {widget}': '{routine} möchte in {widget} schreiben',
