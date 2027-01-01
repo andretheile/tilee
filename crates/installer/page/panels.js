@@ -20,6 +20,16 @@ const RUNS = {
   no: () => t('Your Tilee does not answer', 'Dein Tilee antwortet nicht'),
 };
 
+/** Whether Docker Desktop starts by itself and keeps its window closed (Starts in crates/installer/src/computer.rs). */
+export const isInBackground = ({ byItself, withWindow }) => byItself && !withWindow;
+
+function whatDockerDoes({ byItself, withWindow }) {
+  if (byItself) return t('Docker opens its window each time it starts.', 'Docker öffnet bei jedem Start sein Fenster.');
+  return withWindow
+    ? t('Docker does not start with this computer, and opens its window each time. Your Tilee runs only once somebody has started it.', 'Docker startet nicht mit diesem Rechner und öffnet jedes Mal sein Fenster. Dein Tilee läuft erst, wenn jemand es gestartet hat.')
+    : t('Docker does not start with this computer. Your Tilee runs only once somebody has started it.', 'Docker startet nicht mit diesem Rechner. Dein Tilee läuft erst, wenn jemand es gestartet hat.');
+}
+
 /** What somebody should do something about, each with the way to do it. */
 function toDo(app) {
   const { state } = app.known;
@@ -37,7 +47,8 @@ function toDo(app) {
       outside('https://login.tailscale.com/admin/machines', t('Open Tailscale', 'Tailscale öffnen'), { class: 'button' }),
     );
   }
-  if (!app.dockerStarts) says(t('Docker does not start with this computer. In Docker Desktop, under Settings, General, switch on “Start Docker Desktop when you sign in to your computer”.', 'Docker startet nicht mit diesem Rechner. Schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein.'));
+  if (app.desktop && !isInBackground(app.desktop)) says(whatDockerDoes(app.desktop), app.button(t('Keep it in the background', 'Im Hintergrund halten'), 'docker', ['background']));
+  if (!app.desktop && !app.dockerStarts) says(t('Docker does not start with this computer. In Docker Desktop, under Settings, General, switch on “Start Docker Desktop when you sign in to your computer”.', 'Docker startet nicht mit diesem Rechner. Schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein.'));
   if (state.disk.size > 0 && state.disk.free < 10) says(t(`Docker has only ${gigabytes(state.disk.free)} of room left.`, `Docker hat nur noch ${gigabytes(state.disk.free)} Platz.`));
   const last = app.backups?.files[0];
   if (app.backups && people(state).length > 0 && (!last || Date.now() - new Date(last.at) > 30 * DAY)) {
@@ -438,7 +449,7 @@ function settings(app) {
 
 /** Each tab's name, what it draws, and which of the facts it needs: it is drawn anew when one of those is another. */
 export const PANELS = {
-  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts] },
+  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop] },
   people: { name: () => t('People', 'Personen'), draw: peopleTab, of: ({ known: { state } }) => [state.people, state.workspaces, state.settings.ADMINS, state.runs, state.url] },
   ai: { name: () => t('AI', 'KI'), draw: ai, of: ({ known: { state } }) => [state.models, state.runs, state.url] },
   backups: { name: () => t('Backups', 'Sicherungen'), draw: backupsTab, of: (app) => [app.backups, app.known.state?.runs, app.known.state?.copies] },
