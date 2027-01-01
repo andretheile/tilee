@@ -327,7 +327,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Decided.** Not at all, if their conversation is short. The program with the model has one more place for such a question and writes two answers at the same time, each somewhat slower. And where somebody does wait, those who sit there and read go before what an agent does by itself, and each is told how many people are before them.
 
-**Measured** with the script [`share.mjs`](../../eval/README.md#several-people-on-one-model), one build and three people who chat, on a card with 16 GB: @@NUMBERS@@
+**Measured** with one build and three people who chat, on a card with 16 GB ([report](../../eval/REPORT-2027-01-01.md)): the longest that one of them waited for a first word fell from 183 seconds to 22, and the tile was done no later. A second place beside the build gave most people their first word within a second or two, but the build took a fifth longer and every answer came at a third of its speed, so there is one.
 
 **Why both answers share one memory.** What a model remembers of a conversation is most of what it takes on a card beside its own size. Two places with a memory each would halve how much a build can read, for a second answer that is seldom there. llama.cpp lets all places take from one. Should it ever be full, it lets the newest wait and goes on with it afterwards, and nothing breaks off.
 

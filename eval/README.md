@@ -123,7 +123,7 @@ The builder's manual (`workspace-template/manual/library.md`) tells it to search
 
 ## Results
 
-The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. The fourth, of 30 December 2026, are in [`REPORT-2026-12-30.md`](REPORT-2026-12-30.md): a local model in three agent programs, on what one person asks for in daily use. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
+The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. The fourth, of 30 December 2026, are in [`REPORT-2026-12-30.md`](REPORT-2026-12-30.md): a local model in three agent programs, on what one person asks for in daily use. The fifth, of 1 January 2027, are in [`REPORT-2027-01-01.md`](REPORT-2027-01-01.md): several people on one local model at the same time. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
 
 Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), or `"benchmark"`, written in by hand, where the benchmark itself made it fail, the model the answer named, the number of activity lines and how many of them were a look at a tile (`looks`), the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
@@ -253,8 +253,8 @@ node eval/share.mjs --server <llama-server> --model <file.gguf> --way today --wa
 | --- | --- |
 | `today` | One answer after the other, in the order in which they were asked for: how it was up to 0.6.18 |
 | `first` | The same, but whoever chats goes before the next step of a build |
-| `aside` | And there is a second place for short questions beside the build. This is what Tilee does |
-| `aside-512` | The same, and the model reads in smaller pieces, so that an answer stands still for less long while the other question is read |
+| `aside` | And there is a second place for short questions beside the build |
+| `aside-512` | The same, and the model reads in smaller pieces, so that an answer stands still for less long while the other question is read. This is what Tilee does |
 | `aside-2` | With two such places |
 
 | Scene | What happens |

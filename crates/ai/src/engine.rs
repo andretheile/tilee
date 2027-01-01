@@ -197,7 +197,9 @@ impl Engine {
         let log = std::fs::File::create(start.log)?;
         let mut command = self.command();
         command.arg("--model").arg(start.file).args(["--host", "127.0.0.1", "--no-webui", "--no-slots"]);
-        command.args(["--parallel", &(1 + BESIDE).to_string(), "--kv-unified"]);
+        // While it reads a question, an answer beside it stands still for as long as one piece of that takes: seconds with the
+        // 2048 tokens that it takes by itself.
+        command.args(["--parallel", &(1 + BESIDE).to_string(), "--kv-unified", "--batch-size", "512"]);
         command.args(["--port", &port.to_string(), "--ctx-size", &start.context.to_string(), "--sleep-idle-seconds", &IDLE.as_secs().to_string()]);
         match start.card {
             Some(card) => {

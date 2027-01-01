@@ -35,6 +35,8 @@ services:
       MODEL_CONTEXT: ${MODEL_CONTEXT:-65536}
       LLAMA_ARG_MODEL: /models/${MODEL_FILE:?compose.model.yaml needs MODEL_FILE, the name of the model's file in MODEL_FOLDER}
       LLAMA_ARG_KV_UNIFIED: 1
+      # It reads in pieces of so many tokens, and an answer beside stands still for no longer than one takes.
+      LLAMA_ARG_BATCH: 512
       LLAMA_ARG_KV_UNIFIED_PER_SLOT: ${MODEL_CONTEXT:-65536}
       # What it remembers of the conversations before, in MB, so that it need not read them again.
       LLAMA_ARG_CACHE_RAM: 4096
