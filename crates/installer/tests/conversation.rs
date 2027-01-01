@@ -12,7 +12,7 @@ use tempfile::TempDir;
 use tilee_installer::computer::Computer;
 use tilee_installer::own_linux::Makings;
 use tilee_installer::page::{Installer, router};
-use tilee_setup::{Event, State};
+use tilee_setup::{Event, Runs, State};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -205,7 +205,7 @@ const LOOKED_AFTER: &str = r#"
 async fn with_a_tilee(files: &[&str]) -> Page {
     let docker = speaking(LOOKED_AFTER).replace("echo sha256:5", "if [ -e pulled ]; then echo sha256:6; else echo sha256:5; fi");
     let page = Page::with(&docker, None).await;
-    let state = State { runs: "yes".to_owned(), logs: vec!["board-hub".to_owned(), "server.log".to_owned()], ..State::default() };
+    let state = State { runs: Runs::Yes, logs: vec!["board-hub".to_owned(), "server.log".to_owned()], ..State::default() };
     std::fs::write(page.there().join("state"), format!("{}\n", json!(Event::State { state: Box::new(state) }))).unwrap();
     for file in files.iter().chain([&"tilee"]) {
         std::fs::write(page.there().join(file), "").unwrap();

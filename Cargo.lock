@@ -3773,6 +3773,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-ready"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rustix",
+ "semver",
+ "serde_json",
+ "tempfile",
+ "tilee-clock",
+ "tilee-setup",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-rules"
 version = "0.1.0"
 dependencies = [

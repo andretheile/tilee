@@ -1,4 +1,4 @@
-// The ready server's program (scripts/server), run for real with bash on a machine of stand-ins: what it asks,
+// The ready server's program (crates/ready), run for real on a machine of stand-ins: what it asks,
 // what it writes into .env for each way to be reached, and that it changes nothing or goes back when something
 // is not as it should be. That a Tilee really comes up from it, with real images and a browser, is a journey
 // (e2e/journeys/tests/ready.spec.ts).
@@ -16,7 +16,7 @@ const lines = (machine: Machine) => machine.calls().map(({ name, args }) => [nam
 const HOME = ['1', '1', '3', '', 'ann', ''];
 
 // It reads the machine's memory from /proc, and runs in a container, which is always Linux.
-describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
+describe.skipIf(process.platform !== 'linux')('the ready server', () => {
   describe('the container somebody starts', () => {
     it('makes the volume and starts itself again: on the machine\'s network, the volume at its own path, and the settings with it', () => {
       const machine = new Machine();
@@ -238,7 +238,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     const machine = new Machine(state);
     const { code, out } = machine.run([], HOME);
     expect(code, out).toBe(0);
-    machine.change({ accounts: ['ann'] });
+    machine.change({ accounts: ['ann'], objects: { ...machine.state.objects, container: { 'board-ws-ann': { 'board.workspace': 'ann' } } } });
     machine.calls();
     return machine;
   };
@@ -886,14 +886,14 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(machine.run([], ['1', '1', '1', 'ann', '']).code).toBe(0);
         const models = [{ name: 'Glimmer-30B', on: 'computer' }];
         machine.change({ accounts: ['ben'], models, asleep: ['board-ws-ben'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder }, 'board-ws-ben': { 'board.workspace': 'ben' } }, volume: {}, network: {}, image: {} } });
-        // Each empty line has it look anew, and the way in from outside is looked at meanwhile.
-        const { code, out } = machine.run(['watch'], ['', '', '', ''], talking);
+        // An empty line has it look anew, and the way in from outside is looked at meanwhile.
+        const { code, out } = machine.run(['watch'], ['', ''], talking, false, 3);
         expect(code, out).toBe(0);
         const all = states(out);
         expect(all[0]).toMatchObject({
           version: '0.7.0', url: 'https://tilee.example.ts.net', picture: '[a picture]', way: 'tailscale', runs: 'yes', makes: true, ends: '2027-06-26', awaits: 'ann',
           people: [{ handle: 'ben', is: 'person', state: 'active' }], workspaces: { ben: 'exited' }, models, disk: { free: expect.any(Number), size: expect.any(Number) }, memory: { free: expect.any(Number), size: expect.any(Number) },
-          settings: { ADMINS: 'ann' }, cannot: [], copies: { place: '', kept: 7 }, logs: ['board-hub', 'board-ws-ben', 'server.log'],
+          settings: { ADMINS: 'ann' }, cannot: [], copies: { place: '', kept: 7 }, logs: ['board-hub', 'board-provisioner', 'board-tailscale', 'board-ws-ben', 'server.log'],
         });
         expect(all.at(-1)).toMatchObject({ newest: '9.9.9', reached: 'yes' });
         // Nothing is said while all is as before. The machine's free memory can go and come back meanwhile, though.
@@ -901,16 +901,15 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(texts.filter((text, n) => text === texts[n - 1])).toEqual([]);
       });
 
-      it('asks Docker for no more than the pulse while nothing happens', () => {
-        const machine = new Machine();
-        expect(machine.run([], HOME).code).toBe(0);
-        machine.change({ accounts: ['ann'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
-        machine.calls();
+      it('asks only which containers there are while nothing happens', () => {
+        const machine = setUp();
         expect(states(machine.run(['watch'], [], talking, false, 12).out).at(-1)).toMatchObject({ runs: 'yes', newest: '9.9.9' });
         const calls = machine.calls().map((call) => call.args.join(' '));
-        const [pulses, looks] = [/^container ls --all --format \{\{\.ID/, /^container inspect -f \{\{\.State\.Status\}\} \{\{if/].map((what) => calls.filter((call) => what.test(call)).length);
-        // It looks at once, and again when it has heard what the newest version is.
-        expect([pulses, looks]).toEqual([3, 2]);
+        const times = (what: RegExp) => calls.filter((call) => what.test(call)).length;
+        // After each pause, and when it has heard what the newest version is and whether somebody gets in.
+        expect(times(/^container ls --all --format /)).toBeGreaterThanOrEqual(3);
+        expect(times(/^container ls --all --format /)).toBeLessThanOrEqual(5);
+        expect(times(/ tilee-hub admin users /)).toBe(1);
       });
 
       it('of one that is stopped, says what can be known, and what this way does not allow', () => {
@@ -927,7 +926,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
       it('knows the people of a server that is older than this program, and nothing before there is one', () => {
         const machine = new Machine();
-        expect(states(machine.run(['watch'], [], talking).out)).toEqual([{}]);
+        expect(states(machine.run(['watch'], [], talking).out)).toMatchObject([{ version: '', runs: '' }]);
         expect(machine.run([], HOME).code).toBe(0);
         machine.change({ accounts: ['ann'], faults: ['--json'] });
         const [state] = states(machine.run(['watch'], [], talking).out);
@@ -1084,10 +1083,10 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     const asked = (out: string, kind: string) => said(out).filter((event) => event.type === 'question' && event.kind === kind).map(({ text }) => text);
 
     it.each([
-      ['the home network', ['3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose.ipv6.yaml'],
-      ['this computer alone', ['4', 'ann', 'y'], '', 'compose.yaml'],
-      ['the tunnel', ['1', 'ann', 'y', ''], '', 'compose.yaml:compose.tailscale.yaml'],
-      ['a name', ['2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml'],
+      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose.ipv6.yaml'],
+      ['this computer alone', ['1', '4', 'ann', 'y'], '', 'compose.yaml'],
+      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose.tailscale.yaml'],
+      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml'],
     ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files) => {
       const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'], 'tilee.example.ts.net': ['203.0.113.1'] } });
       const { code, out } = machine.run([], typed, within);

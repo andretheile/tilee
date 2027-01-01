@@ -76,7 +76,7 @@ const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'OPE
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 
 /** Other programs than the hub, with an environment of their own. */
-const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|runner|trial|workspace)\//;
+const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|ready|runner|trial|workspace)\//;
 
 /** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {

@@ -1,5 +1,5 @@
 //! What the tabs show beside a conversation: how the server is, what its programs write, and the backups that are here.
-//! The ready server's program says the first (`watch` in scripts/server), for as long as the page asks for it.
+//! The ready server's program says the first (`watch.rs` in crates/ready), for as long as the page asks for it.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tilee_setup::{Event, State};
+use tilee_setup::{Event, Runs, State};
 use tokio::io::AsyncWriteExt as _;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::AbortHandle;
@@ -147,7 +147,7 @@ impl Look {
     /// starting then, for the first time: that takes all that a small computer has, and each question more of it.
     fn has_to_see(&self, is_at_work: bool) -> bool {
         let known = &self.known.borrow().1;
-        !is_at_work || known.docker.is_none() || known.state.as_ref().is_some_and(|state| !state.runs.is_empty())
+        !is_at_work || known.docker.is_none() || known.state.as_ref().is_some_and(|state| state.runs != Runs::Untold)
     }
 }
 

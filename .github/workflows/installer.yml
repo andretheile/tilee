@@ -16,11 +16,11 @@ on:
       - '.github/workflows/installer.yml'
       - 'compose.ipv6.yaml'
       - 'crates/installer/**'
+      - 'crates/ready/**'
       - 'crates/setup/**'
       - 'docker/server.Dockerfile'
       - 'e2e/installer/**'
       - 'rust-toolchain.toml'
-      - 'scripts/server'
   workflow_dispatch:
     inputs:
       published:

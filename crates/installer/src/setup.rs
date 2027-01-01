@@ -497,7 +497,7 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
     let socket = format!("{}:/var/run/docker.sock", docker.socket(installer.computer.system).await);
     let language = format!("TILEE_LANGUAGE={language}");
     let address = format!("TILEE_ADDRESS={}", computer::address_at_home().unwrap_or_default());
-    // For whoever tries images of their own: scripts/server says what it does.
+    // For whoever tries images of their own: crates/ready says what it does.
     let images = format!("TILEE_IMAGES={}", std::env::var("TILEE_IMAGES").unwrap_or_default());
     // An older image does not know this one, and never asks for it.
     let computer = &installer.computer;
@@ -697,7 +697,7 @@ async fn carries(installer: &Installer, from: &Docker, volumes: &str, said: &Sai
     runs
 }
 
-/// Copies a volume with its labels, by which scripts/server knows its own.
+/// Copies a volume with its labels, by which the ready server's program knows its own.
 async fn copies(from: &Docker, to: &Docker, volume: &str, amount: &mut Amount<'_>) -> Result<()> {
     let labels = computer::said(&mut from.command(&["volume", "inspect", "--format", "{{range $name, $value := .Labels}}{{$name}}={{$value}}{{println}}{{end}}", volume])).await?;
     let labels = labels.lines().filter(|label| !label.trim().is_empty()).flat_map(|label| ["--label", label.trim()]);

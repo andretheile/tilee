@@ -1,5 +1,5 @@
 {
-  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of scripts/server with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
+  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of the ready server's program with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
   "events": [
     {"type":"say","text":"Tilee runs."},
     {"type":"stop","text":"Tilee needs Docker 26 or later."},

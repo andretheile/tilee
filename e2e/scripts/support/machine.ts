@@ -1,12 +1,13 @@
-// A machine of the tests' for scripts/server: the release's folder with the real program, stand-ins for every
-// other program it calls (fake-machine.cjs), and the volume it keeps the server in.
+// A machine of the tests' for the ready server's program (crates/ready): the release's folder, stand-ins for every
+// other program it calls (fake-machine.cjs), and the volume it keeps the server in. The program is the real one.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, tmpDir } from './docker.ts';
 
-const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'sleep', 'ss'];
+const READY = path.join(ROOT, 'target/release/tilee-ready');
+const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'ss'];
 const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'up', 'update-workspaces', 'ws'];
 
 const FRESH = {
@@ -34,7 +35,6 @@ const FRESH = {
   stopped: false,
   asleep: [] as string[],
   caddy: false,
-  workspace: true,
   accounts: [] as string[],
   suspended: [] as string[],
   /** The models the hub says there are; null from one that cannot say it. */
@@ -49,7 +49,7 @@ const FRESH = {
   log: '',
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
-  /** What Docker has when somebody deletes a Tilee: containers, volumes, networks and images, each by its name with its labels. */
+  /** What Docker has beside the server's own containers: containers, volumes, networks and images, each by its name with its labels. */
   objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
   /** The computers that have an AI model for the server, one on each line: what it says the first time, and so on. The last stays. */
   computers: [''],
@@ -91,7 +91,6 @@ export class Machine {
     fs.mkdirSync(this.folder);
     fs.mkdirSync(path.join(this.#release, 'scripts'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'compose.ipv6.yaml'), path.join(this.#release, 'compose.ipv6.yaml'));
-    for (const script of ['server', 'lib.sh', 'subnets.sh']) fs.copyFileSync(path.join(ROOT, 'scripts', script), path.join(this.#release, 'scripts', script));
     const standIn = (file: string) =>
       fs.writeFileSync(file, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(import.meta.dirname, 'fake-machine.cjs'))})(${JSON.stringify(path.basename(file))}, ${JSON.stringify(this.#dir)});\n`, { mode: 0o755 });
     for (const program of PROGRAMS) standIn(path.join(this.#dir, 'bin', program));
@@ -135,8 +134,8 @@ export class Machine {
    * is gone after the last one, or `stays` for so many seconds.
    */
   run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false, stays = 0): { code: number | null; out: string } {
-    const typed = stays > 0 ? ['-c', `{ cat; /bin/sleep ${stays}; } | /bin/bash "$0" "$@"`] : [];
-    const r = spawnSync('/bin/bash', [...typed, path.join(this.#release, 'scripts', 'server'), ...args], {
+    const [program, typed] = stays > 0 ? ['/bin/sh', ['-c', `{ cat; sleep ${stays}; } | "$0" "$@"`, READY]] : [READY, []];
+    const r = spawnSync(program, [...typed, ...args], {
       encoding: 'utf8',
       input: answers.map((answer) => `${answer}\n`).join(''),
       timeout: 60_000,
@@ -145,6 +144,7 @@ export class Machine {
         HOME: this.#dir,
         LANG: 'C.UTF-8',
         TILEE_LANGUAGE: 'en',
+        TILEE_RELEASE: this.#release,
         ...(first ? {} : { TILEE_FOLDER: this.folder, TILEE_MOUNTED: this.folder, TILEE_IMAGE: 'sha256:5', TILEE_PATIENCE: '0', BOARD_HOST_NETWORK: '1', BOARD_DOCKER_SOCKET: '/var/run/docker.sock' }),
         ...env,
       },

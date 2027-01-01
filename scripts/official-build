@@ -10,7 +10,7 @@
 #
 # "get" pulls ghcr.io/andretheile/tilee-<part>:<version>, checks its signature, and only then names it
 # board-<part>:latest, the image that scripts/up --no-build and scripts/add-workspace start (board-server
-# is the ready server's own program, scripts/server, which updates itself so). Nothing that runs changes.
+# is the ready server's own program, crates/ready, which updates itself so). Nothing that runs changes.
 # When one check fails, no image is named.
 #
 # The check: GitHub's release workflow of that repository, running for exactly that version's tag, signed
