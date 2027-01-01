@@ -63,10 +63,10 @@ export function GalleryPage() {
         <h1 className="sub-title">{t('Gallery')}</h1>
         <p className="sub-lead">{t('All tiles here show example data.')}</p>
         {!acting && (
-          // The first step of First steps, on the board: two questions and tiles suggested from them. The gallery stays the full list.
+          // The first step of First steps, on the board: two sentences to complete and the tiles they come to. The gallery stays the full list.
           <p className="sub-lead">
             <button type="button" className="link-button gallery-arrive" onClick={() => goToFirstSteps('tiles')}>
-              {t('Not sure where to start? Answer two questions')}
+              {t('Not sure where to start? Complete two sentences')}
             </button>
           </p>
         )}

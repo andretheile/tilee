@@ -257,13 +257,13 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
     // The first load on the phone: the first step, and no chat over it.
     const card = page.getByTestId('first-steps');
     const chat = page.getByRole('complementary', { name: 'Chat' });
-    await expect(card.getByText('Step 1 of 2')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Keep these 3' })).toBeVisible();
     await page.waitForTimeout(500);
     await expect(chat).toHaveCount(0);
 
     // At their end the steps lead to the builder, with the greeting and its suggestions.
     await card.getByRole('button', { name: 'Skip' }).click();
-    await expect(card.getByText('Step 2 of 2')).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Choose your look' })).toBeVisible();
     await card.getByRole('button', { name: 'Skip' }).click();
     await expect(card.getByRole('heading', { name: 'Your AI is connected' })).toBeVisible();
     await expect(chat).toHaveCount(0);
@@ -291,7 +291,7 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
     await signIn(wide, server, handle);
     const desk = await wide.newPage();
     await desk.goto('/');
-    await expect(desk.getByTestId('first-steps').getByText('Step 1 of 2')).toBeVisible();
+    await expect(desk.getByTestId('first-steps').getByRole('button', { name: 'Keep these 3' })).toBeVisible();
     await desk.getByTestId('first-steps').getByRole('button', { name: 'Hide' }).click();
     await desk.waitForTimeout(500);
     await expect(desk.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);

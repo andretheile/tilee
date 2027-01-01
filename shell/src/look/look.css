@@ -550,15 +550,10 @@
 }
 
 .first-step-looks .style-cards {
-  grid-template-columns: repeat(auto-fit, minmax(148px, 208px));
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
 }
 
 @container first-steps (max-width: 559px) {
-  /* As wide as the card: under the step's number too. */
-  .first-step-main:has(.first-step-looks) > :not(.first-step-head) {
-    margin-left: -30px;
-  }
-
   .first-step-looks .style-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;

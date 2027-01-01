@@ -572,7 +572,6 @@ export const entry = {
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'First steps': 'Erste Schritte',
   'First steps, in the account menu, brings it back.': '„Erste Schritte“ im Kontomenü holt es zurück.',
-  'Step {n} of {total}': 'Schritt {n} von {total}',
   'Everything is set up. Add another tile any time with +.': 'Alles ist eingerichtet. Eine weitere Kachel kommt jederzeit über + dazu.',
   'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
   'Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.':

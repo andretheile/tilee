@@ -1294,7 +1294,7 @@ button.tile-collapse:disabled {
 
 /* ---------------------------------------------------------------- an empty board */
 
-/* The empty board's one main button: step 1 of the First steps card, its two questions. */
+/* The empty board's one main button: the First steps card's first step. */
 .empty-suggest {
   margin: 4px 0;
 }
