@@ -6,7 +6,7 @@ const TITLES = {
   docker: () => 'Docker',
   what: () => t('What is in it', 'Was dazugehört'),
   way: () => t('How people get to it', 'Wie alle hierher kommen'),
-  person: () => t('Your user name', 'Dein Benutzername'),
+  person: () => t('Your username', 'Dein Benutzername'),
   ai: () => t('The AI', 'Die KI'),
   tunnel: () => t('Your address at Tailscale', 'Deine Adresse bei Tailscale'),
   start: () => t('Fetch and start', 'Holen und starten'),
@@ -31,6 +31,70 @@ const about = (of, app) =>
     start: () => t('Goes by itself: some minutes, and up to 20 more for a new address.', 'Geht von selbst: ein paar Minuten, und bis zu 20 mehr für eine neue Adresse.'),
     account: () => t('You open a link and choose a password.', 'Du öffnest einen Link und wählst ein Passwort.'),
   })[of]();
+
+/** What is worth knowing about a stage while somebody is in it: a heading, and pairs of a name and its words. */
+const EXPLAINED = {
+  docker: () => [
+    t('What Docker does', 'Was Docker macht'),
+    [t('The program', 'Das Programm'), t('Docker runs programs separately from the rest of a computer. Tilee and everything people keep in it are inside Docker.', 'Docker führt Programme getrennt vom Rest eines Rechners aus. Tilee liegt ganz darin, mit allem, was ihr dort ablegt.')],
+    [t('The permission', 'Die Erlaubnis'), t('Only an administrator of this computer may install programs. That is why it asks you first.', 'Programme installieren darf nur, wer diesen Rechner verwaltet. Deshalb fragt er dich vorher.')],
+    [t('If it takes long', 'Wenn es lange dauert'), t('The first start of Docker takes several minutes. Some computers have to restart once. Tilee Server then goes on at the same place.', 'Der erste Start von Docker braucht mehrere Minuten. Manche Rechner müssen einmal neu starten. Danach macht Tilee Server an derselben Stelle weiter.')],
+  ],
+  what: () => [
+    t('Boards or only the chat', 'Boards oder nur der Chat'),
+    [t('Boards', 'Boards'), t('Everyone gets a page of their own with tiles, for example a shopping list, a calendar or a small game. People describe what they want, and the AI builds it.', 'Alle bekommen eine eigene Seite mit Kacheln, etwa Einkaufsliste, Kalender oder ein kleines Spiel. Man beschreibt, was man haben möchte, und die KI baut es.')],
+    [t('Only the chat', 'Nur der Chat'), t('One simple page where people write with an AI. It also runs well on a small computer.', 'Eine einfache Seite, auf der man mit einer KI schreibt. Sie läuft auch auf einem kleinen Rechner gut.')],
+    [t('Memory', 'Arbeitsspeicher'), t('What counts is how many people use their board at the same time. A board that nobody uses goes to sleep and needs no memory.', 'Es zählt, wie viele ihr Board gleichzeitig benutzen. Ein Board, das gerade niemand benutzt, schläft und braucht keinen Speicher.')],
+    [t('Changing it later', 'Später ändern'), t('You can add boards at any time. You can’t remove them again, because people have tiles and files there.', 'Boards kannst du jederzeit dazunehmen. Entfernen lassen sie sich nicht mehr, weil dort Kacheln und Dateien liegen.')],
+  ],
+  way: () => [
+    t('Which way is right for you', 'Welcher Weg zu dir passt'),
+    ['Tailscale', t('A company that connects this computer to the internet through a tunnel. Choose this if you are unsure. It works with every connection, and your router stays as it is.', 'Eine Firma, die diesen Rechner durch einen Tunnel mit dem Internet verbindet. Nimm das, wenn du unsicher bist. Es geht mit jedem Anschluss, und dein Router bleibt, wie er ist.')],
+    [t('Your own router', 'Dein eigener Router'), t('People come straight to your internet connection. You need the password of your router and a name for your connection. With some cable and fibre connections this is impossible.', 'Alle kommen direkt über deinen Internetanschluss. Du brauchst das Passwort deines Routers und einen Namen für den Anschluss. An manchen Kabel- und Glasfaseranschlüssen geht es nicht.')],
+    [t('Only at home', 'Nur zu Hause'), t('Good for a first look. Outside your home nobody can open Tilee.', 'Gut für einen ersten Blick. Unterwegs kann niemand Tilee öffnen.')],
+    [t('A rented server', 'Ein gemieteter Server'), t('It already has an address on the internet. A name such as tilee.example.org is easier to remember, and some features need one.', 'Er hat schon eine Adresse im Internet. Einen Namen wie tilee.example.org merkt man sich leichter, und einige Funktionen brauchen ihn.')],
+    [t('Changing it later', 'Später ändern'), t('You can choose another way here at any time. Tilee then gets a new address, and everyone signs in once more.', 'Du kannst hier jederzeit einen anderen Weg wählen. Tilee bekommt dann eine neue Adresse, und alle melden sich einmal neu an.')],
+  ],
+  person: () => [
+    t('What the username is for', 'Wofür der Benutzername ist'),
+    [t('Signing in', 'Anmelden'), t('You sign in with it, together with your password. You choose the password at the end.', 'Du meldest dich damit und mit deinem Passwort an. Das Passwort wählst du am Ende.')],
+    [t('Sharing', 'Teilen'), t('Others on your Tilee find you by it when they share a tile with you.', 'Andere auf deinem Tilee finden dich darüber, wenn sie eine Kachel mit dir teilen.')],
+    [t('You are the admin', 'Du bist Admin'), t('You invite people and change the settings. Later you can make others admins too.', 'Du lädst Leute ein und änderst die Einstellungen. Später kannst du auch andere zu Admins machen.')],
+  ],
+  ai: () => [
+    t('Which AI to choose', 'Welche KI du wählst'),
+    [t('This computer’s own', 'Die eigene dieses Rechners'), t('An open model runs on the graphics card of this computer. What people write never leaves it. It knows less than the AI of a large provider, and answers only while this computer is on.', 'Ein offenes Modell läuft auf der Grafikkarte dieses Rechners. Was ihr schreibt, bleibt hier. Es weiß weniger als die KI eines großen Anbieters und antwortet nur, solange dieser Rechner läuft.')],
+    [t('The AI of a provider', 'Die KI eines Anbieters'), t('It knows more and answers faster on most computers. It needs a subscription or a key, and the provider receives what people write.', 'Sie weiß mehr und antwortet meist schneller. Sie braucht ein Abo oder einen Schlüssel, und der Anbieter bekommt, was ihr schreibt.')],
+    [t('The download', 'Der Download'), t('A model is several gigabytes large. It is fetched once, while you already go on here.', 'Ein Modell ist mehrere Gigabyte groß. Es wird einmal geholt, und du machst hier schon weiter.')],
+    [t('Changing it later', 'Später ändern'), t('You can add another AI or remove this one at any time.', 'Du kannst jederzeit eine andere KI dazunehmen oder diese entfernen.')],
+  ],
+  tunnel: () => [
+    t('About Tailscale', 'Über Tailscale'),
+    [t('What it does', 'Was es macht'), t('Tailscale gives your Tilee a fixed address. Whoever opens it is led through the tunnel to this computer.', 'Tailscale gibt deinem Tilee eine feste Adresse. Wer sie öffnet, wird durch den Tunnel zu diesem Rechner geführt.')],
+    [t('What it can see', 'Was es sehen kann'), t('Tailscale can see when your address is opened and from which connection. It can’t see what is on the page or what people write.', 'Tailscale kann sehen, wann deine Adresse geöffnet wird und von welchem Anschluss. Was auf der Seite steht und was ihr schreibt, sieht es nicht.')],
+    [t('What it costs', 'Was es kostet'), t('The free plan is enough.', 'Der kostenlose Tarif reicht.')],
+    [t('Ending it', 'Aufhören'), t('Choose another way here, or remove this computer in your Tailscale account. The address then leads nowhere.', 'Wähle hier einen anderen Weg, oder entferne diesen Rechner in deinem Konto bei Tailscale. Die Adresse führt dann ins Leere.')],
+  ],
+  start: () => [
+    t('What happens now', 'Was jetzt passiert'),
+    [t('Downloading', 'Herunterladen'), t('Tilee’s programs are fetched from GitHub. Each one is signed, and the signature is checked before anything starts.', 'Die Programme von Tilee kommen von GitHub. Jedes trägt eine Signatur, und die wird geprüft, bevor etwas startet.')],
+    [t('How long it takes', 'Wie lange es dauert'), t('A few minutes, depending on your internet connection. A new address at Tailscale takes up to 20 minutes more.', 'Ein paar Minuten, je nach Internetanschluss. Eine neue Adresse bei Tailscale braucht bis zu 20 Minuten mehr.')],
+    [t('Where your data is', 'Wo eure Daten liegen'), t('Everything stays on this computer. Once Tilee runs, you can make backups here.', 'Alles bleibt auf diesem Rechner. Sobald Tilee läuft, kannst du hier Sicherungen machen.')],
+    [t('If it fails', 'Wenn es nicht klappt'), t('You can simply try again. What is already there is not fetched twice.', 'Du kannst es einfach noch einmal versuchen. Was schon da ist, wird nicht noch einmal geholt.')],
+  ],
+  account: () => [
+    t('Your account', 'Dein Konto'),
+    [t('The link', 'Der Link'), t('It is for you alone. Whoever has it can make your account, so don’t pass it on.', 'Er ist nur für dich. Wer ihn hat, kann dein Konto anlegen, gib ihn also nicht weiter.')],
+    [t('The password', 'Das Passwort'), t('Keep it in a password manager. If you forget it, Tilee Server makes you a link for a new one.', 'Bewahre es in einem Passwortmanager auf. Vergisst du es, macht dir Tilee Server einen Link für ein neues.')],
+    [t('The others', 'Die anderen'), t('Everyone you invite gets a link of their own and chooses a username and a password.', 'Wen du einlädst, bekommt einen eigenen Link und wählt Benutzername und Passwort selbst.')],
+    [t('This computer', 'Dieser Rechner'), t('People reach Tilee only while it is on. Switch off its sleep mode in the system’s settings.', 'Tilee ist nur erreichbar, solange er läuft. Schalte den Ruhezustand in den Einstellungen des Systems aus.')],
+  ],
+};
+/** The tile with that, beside the stage. */
+function explains(of) {
+  const [title, ...about] = EXPLAINED[of]();
+  return make('aside', { class: 'explains', 'aria-label': title }, make('h3', {}, title), make('dl', {}, about.map(([name, words]) => make('div', {}, make('dt', {}, name), make('dd', {}, words)))));
+}
 
 /** The stages of a first setting up, and where in them its conversation is. */
 export class Stages {
@@ -57,6 +121,7 @@ export class Stages {
   }
   #leaves(stage) {
     stage.className = 'stage past';
+    stage.querySelector('.explains')?.remove();
     if (stage.dataset.stage === 'docker') stage.querySelector('.about').textContent = t('Is here, and runs.', 'Ist da und läuft.');
     // No question was asked where this computer cannot be the AI.
     if (stage.dataset.stage === 'ai' && !stage.dataset.answered) stage.querySelector('.about').textContent = t('Is chosen later, on the page.', 'Wird später gewählt, auf der Seite.');
@@ -81,7 +146,10 @@ export class Stages {
     stage.className = 'stage now';
     stage.querySelector('.more').hidden = true;
     const talk = stage.querySelector('.talk');
-    if (this.#now !== stage) talk.replaceChildren();
+    if (this.#now !== stage) {
+      talk.replaceChildren();
+      talk.after(explains(of));
+    }
     this.#now = stage;
     return talk;
   }

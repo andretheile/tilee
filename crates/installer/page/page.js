@@ -137,6 +137,7 @@ const conversation = new Conversation((event, place, news) => {
   if (event.type === 'question' && 'back' in event && !conversation.events.some((one) => one.type === 'stage')) {
     const talk = make('div', { class: 'talk' }, ...place.childNodes);
     stages.element.replaceWith(talk);
+    round.element.classList.remove('staged');
     round.stages = null;
     return talk;
   }
@@ -153,7 +154,7 @@ function beginsRound({ round: number, running, does, with: words }) {
   // After a reload it goes on where it was begun.
   const tab = begunIn ?? (where?.[0] === String(number) ? where[1] : (TAB_OF[does] ?? (isFirst ? 'setup' : 'overview')));
   kept.set('begun', `${number} ${tab}`);
-  round = { number, tab, stages, element: make('section', { class: 'round' }, make('h1', {}, title), stages?.element ?? talk) };
+  round = { number, tab, stages, element: make('section', { class: stages ? 'round staged' : 'round' }, make('h1', {}, title), stages?.element ?? talk) };
   if (running && (tab === 'setup' || PANELS[tab])) wanted ??= tab;
   begunIn = null;
   return talk;
