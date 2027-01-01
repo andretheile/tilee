@@ -2,7 +2,8 @@ import { Fragment, type MouseEventHandler, type ReactNode } from 'react';
 import { AlertIcon, FolderIcon } from '../parts/icons.tsx';
 import { useNarrow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { folderTiles, GRID_GAP, GRID_ROW_HEIGHT, phoneOrder, STYLE_LOOKS, type PinnedFolder, type PinnedTile, type ThemeTokens } from '../shared/index.ts';
+import { entryKey, folderTiles, GRID_GAP, GRID_ROW_HEIGHT, phoneOrder, STYLE_LOOKS, type PinnedFolder, type PinnedTile, type ThemeTokens } from '../shared/index.ts';
+import { usePaint } from '../parts/paint.ts';
 import { openFolder } from '../parts/sheet.ts';
 import { FolderNewsLine, LineWords, Tile, TileLine, tileWrong } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
@@ -53,17 +54,21 @@ export function FolderCover({ folder, name, drawn, tokens, menu, line }: FolderC
   const narrow = useNarrow();
   const tiles = (narrow ? phoneCover(folder) : folderTiles(folder)).map(({ widget }) => widget);
   const open = () => openFolder(folder.folder);
+  const key = entryKey(folder);
+  const { paint } = usePaint(tokens, key);
   // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
   const isWrong = (tile: string) => tileWrong(board, tile, tasks, trouble[tile] !== undefined);
   const wrong = tiles.some(isWrong);
   const news = <FolderNewsLine board={board} tiles={tiles} titleOf={titleOf} title={name} onOpen={open} />;
+  // It has its cover tile's colour, until the person chose one for the folder itself.
+  const paintAs = tokens.paints?.of?.[key] === undefined ? undefined : key;
   if (folder.cover !== undefined)
-    return <Tile {...tileProps(drawn, folder.cover)} tokens={tokens} zone="pinned" folderCover={{ name, open, foot: <Foot titles={tiles.map(titleOf)} onClick={open} />, news, menu, wrong }} line={line} />;
+    return <Tile {...tileProps(drawn, folder.cover)} tokens={tokens} paintAs={paintAs} zone="pinned" folderCover={{ name, open, foot: <Foot titles={tiles.map(titleOf)} onClick={open} />, news, menu, wrong }} line={line} />;
   const count = linesAt(folder.h, STYLE_LOOKS[tokens.style].gap);
   const lines = tiles.slice(0, count);
   const rest = tiles.slice(count).map(titleOf).join(', ');
   return (
-    <article className="tile folder-cover" data-zone="pinned" data-line={line === undefined ? undefined : ''} aria-label={name}>
+    <article className="tile folder-cover" style={paint} data-zone="pinned" data-line={line === undefined ? undefined : ''} aria-label={name}>
       <header className="tile-bar">
         <button type="button" className="tile-title tile-title-button" aria-label={t('Open {title}', { title: name })} onClick={open}>
           <FolderIcon size={14} />
@@ -81,7 +86,7 @@ export function FolderCover({ folder, name, drawn, tokens, menu, line }: FolderC
               {/* A tile of the folder that has something wrong, a broken one too (whose line has nothing else): the bar's sign. */}
               {isWrong(tile) && <WrongMark title={titleOf(tile)} className="folder-line-mark" size={12} />}
             </div>
-            <TileLine name={tile} board={board} tokens={tokens} />
+            <TileLine name={tile} board={board} tokens={tokens} folder={key} />
           </div>
         ))}
         {rest && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest }) : rest}</p>}

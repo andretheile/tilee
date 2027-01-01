@@ -52,7 +52,6 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
       {/* No account menu here: the help's "?" at the corner. */}
       <HelpMark corner />
       <main className="onb-card" data-view={view}>
-        <Stepper done={view === 'connected'} />
         {view === 'connected' && connected ? (
           <Connected agent={connected} serverAi={visit.serverAi[0]} headingRef={headingRef} />
         ) : view === 'sign-in' && login ? (
@@ -70,31 +69,6 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
       {/* The server's links. */}
       <PageFoot />
     </div>
-  );
-}
-
-function Stepper({ done }: { done: boolean }) {
-  return (
-    <ol className="stepper" aria-label={t('Steps')}>
-      <li data-state="done">
-        <span className="stepper-n" aria-hidden="true">
-          <CheckIcon size={11} />
-        </span>
-        {t('Your account')}
-      </li>
-      <li data-state={done ? 'done' : 'on'} aria-current={done ? undefined : 'step'}>
-        <span className="stepper-n" aria-hidden="true">
-          {done ? <CheckIcon size={11} /> : 2}
-        </span>
-        {t('Your AI')}
-      </li>
-      <li data-state={done ? 'on' : undefined} aria-current={done ? 'step' : undefined}>
-        <span className="stepper-n" aria-hidden="true">
-          3
-        </span>
-        {t('Your board')}
-      </li>
-    </ol>
   );
 }
 

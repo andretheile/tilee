@@ -78,6 +78,8 @@ pub struct Look {
     pub tile: &'static str,
     /// Its accent is the ink until the person chooses one, which is then the second colour of the print.
     pub prints: bool,
+    /// Each tile has a colour of its own ([`super::paints`]).
+    pub paints: bool,
 }
 
 impl<T> Both<T> {
@@ -92,6 +94,7 @@ impl<T> Both<T> {
 impl Style {
     pub const fn look(self) -> &'static Look {
         match self {
+            Self::Tilee => &TILEE,
             Self::Day => &DAY,
             Self::Glaze => &GLAZE,
             Self::Leaf => &LEAF,
@@ -180,7 +183,30 @@ static CLAY: Both<Palette> = Both {
     dark: palette([0x181311, 0x221b18, 0xf5ece6, 0xb09d93, 0x382d28, 0xf58478, 0xeebc68, 0x73c898], "0 1px 0 rgb(0 0 0 / 0.48), 0 8px 20px -8px rgb(0 0 0 / 0.56)"),
 };
 
-/// The standard look: text at 7:1 with a cool ink for an accent, and tiles that stand above the page in the dark too. Its
+/// The standard look: tiles in colours of their own, without a shadow or a line around them. The page, its lines and the accent
+/// are made from the mix (`paints`); here they are those of the standard one.
+static TILEE: Look = Look {
+    preset: Preset {
+        palette: Both {
+            light: palette([0xe4e8eb, 0xffffff, 0x171d26, 0x2f3743, 0xc8cfd4, 0x8f1028, 0x5e3c00, 0x0c5233], "none"),
+            dark: palette([0x0f1418, 0x1f2429, 0xffffff, 0xd5dae1, 0x3c434a, 0xffb9b0, 0xf3cf62, 0xa5e3bf], "none"),
+        },
+        accent: accent(0x3b5570, 0xdbe4ed),
+        radius: 8.0,
+        font: Font::System,
+        contrast: Some(7.0),
+        glows: false,
+        parts: None,
+    },
+    variants: &[],
+    brings: &[Setting::Palette, Setting::Accent, Setting::Radius, Setting::Background],
+    font: Some(r#""Rubik Tilee", "Rubik Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
+    tile: include_str!("tiles/tilee.css"),
+    prints: false,
+    paints: true,
+};
+
+/// The standard before `tilee`: text at 7:1 with a cool ink for an accent, and tiles that stand above the page in the dark too. Its
 /// second text level keeps its measure on the gradient `mist`, where the page sets text without a plate.
 static DAY: Look = Look {
     preset: Preset {
@@ -213,6 +239,7 @@ static DAY: Look = Look {
     font: None,
     tile: include_str!("tiles/day.css"),
     prints: false,
+    paints: false,
 };
 
 /// White tiles with a line of grout between them. The accent is the glaze, which the page mixes the rest from, so these
@@ -235,6 +262,7 @@ static GLAZE: Look = Look {
     font: Some(r#""Familjen Grotesk", "Familjen Grotesk Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/glaze.css"),
     prints: false,
+    paints: false,
 };
 
 /// Printed in black on white, or the other way round, with one red, for today and for what is overdue.
@@ -256,6 +284,7 @@ static LEAF: Look = Look {
     font: Some(r#""Libre Franklin Tilee", "Libre Franklin Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/leaf.css"),
     prints: true,
+    paints: false,
 };
 
 /// Two colours, blotting paper and ink, which change places in the dark. No third one says a state: a word does.
@@ -277,6 +306,7 @@ static LINES: Look = Look {
     font: Some(r#""Atkinson Tilee", "Atkinson Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/lines.css"),
     prints: false,
+    paints: false,
 };
 
 /// One ink on one paper. Colour says only a state; the accent is the ink itself until the person chooses one.
@@ -298,6 +328,7 @@ static TERMINAL: Look = Look {
     font: Some(r#""Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace"#),
     tile: include_str!("tiles/terminal.css"),
     prints: false,
+    paints: false,
 };
 
 /// The standard before `day`: pure page colours, text at 7:1, quiet hairlines and one soft shadow.
@@ -319,6 +350,7 @@ static CALM: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Travertine, porcelain tiles and terracotta.
@@ -329,6 +361,7 @@ static ATELIER: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// A plainer look. Nothing here is ever changed: a board that names it keeps its look, to the pixel.
@@ -350,6 +383,7 @@ static CLEAN: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Warm paper and ink, small corners, a serif.
@@ -371,6 +405,7 @@ static PAPER: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// For reading: pure page colours, strong lines, all text at 7:1.
@@ -392,6 +427,7 @@ static CONTRAST: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Pastel and calm: a lavender page, tiles without a border that float on soft shadows.
@@ -416,6 +452,7 @@ static SOFT: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Dark first: near-black blue, thin lines, and the accent glows.
@@ -440,6 +477,7 @@ static NEON: Look = Look {
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Mint and forest.

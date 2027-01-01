@@ -9,18 +9,18 @@
 :root {
   /* What shows before the script applies a theme, and while a board loads: the standard look's
    * tokens (DEFAULT_THEME in the system's light or dark), pinned to them by shell/test/theme.test.ts. */
-  --board-bg: #f4f5f7;
+  --board-bg: #e4e8eb;
   --board-surface: #ffffff;
-  --board-fg: #000000;
-  --board-muted: #494949;
-  --board-border: #dcdfe4;
-  --board-accent: #26303d;
+  --board-fg: #171d26;
+  --board-muted: #2f3743;
+  --board-border: #c8cfd4;
+  --board-accent: #344d68;
   --board-accent-fg: #ffffff;
-  --board-radius: 16px;
-  --board-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --board-danger: #a3001b;
+  --board-radius: 8px;
+  --board-font: "Rubik Tilee", "Rubik Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --board-danger: #8f1028;
   --board-warning: #5e3c00;
-  --board-success: #00592c;
+  --board-success: #0c5233;
   /* Atelier's display serif, read only under :root[data-style='atelier']. */
   --board-display: 'Newsreader', ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -29,23 +29,23 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode]) {
-    --board-bg: #0c0d10;
-    --board-surface: #17191d;
+    --board-bg: #0f1418;
+    --board-surface: #1f2429;
     --board-fg: #ffffff;
-    --board-muted: #b9bdc4;
-    --board-border: #2c3037;
-    --board-accent: #e6e9ef;
+    --board-muted: #d5dae1;
+    --board-border: #3c434a;
+    --board-accent: #dbe4ed;
     --board-accent-fg: #0b0b10;
-    --board-danger: #ff9aa8;
-    --board-warning: #ffd27a;
-    --board-success: #6ff0ae;
+    --board-danger: #ffb9b0;
+    --board-warning: #f3cf62;
+    --board-success: #a5e3bf;
     --tile-rim: inset 0 1px 0 rgb(255 248 236 / 0.06);
   }
 }
 
 :root[data-mode='dark'] {
   /* For a board that is always dark on a light system, from the first script (early.ts) until the page has its tokens. */
-  --board-bg: #0c0d10;
+  --board-bg: #0f1418;
   --tile-rim: inset 0 1px 0 rgb(255 248 236 / 0.06);
 }
 

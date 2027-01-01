@@ -6241,6 +6241,8 @@ export type Theme = {
   palette?: ThemePalette;
   /** A colour, written `#4f7cff`. */
   accent?: string;
+  /** The colours of the tiles, in a look that gives each tile one of its own. */
+  paints?: ThemePaints;
   radius?: number;
   font?: ThemeFont;
   parts?: LookParts;
@@ -6292,6 +6294,8 @@ export type ThemeFile = {
   palette?: ThemePalette;
   /** A colour, written `#4f7cff`. */
   accent?: string;
+  /** The colours of the tiles, in a look that gives each tile one of its own. */
+  paints?: ThemePaints;
   radius?: number;
   font?: ThemeFont;
   parts?: LookParts;
@@ -6308,13 +6312,21 @@ export type ThemeFontSize = 'small' | 'medium' | 'large' | 'xlarge';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
+/** What a theme.json says of the colours of the tiles. */
+export type ThemePaints = {
+  /** Another mix than the look's. */
+  mix?: Array<string>;
+  /** Which colour of it a tile (`todo`, `@sam/chores`) or a folder (`folder:trip`) has, from 1, where the person chose it. */
+  of?: Record<string, number>;
+};
+
 /** Colours in the place of the style's: some of a fixed list, never free ones. */
 export type ThemePalette = 'travertine' | 'alabaster' | 'linen' | 'sage' | 'slate' | 'clay';
 
 /** What the free places show in a look with a pattern. */
 export type ThemePattern = 'arches' | 'leaves' | 'diamonds' | 'checks' | 'none';
 
-export type ThemeStyle = 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
+export type ThemeStyle = 'tilee' | 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
 
 /** Where the day stands on the board. */
 export type ThemeToday = 'headline' | 'card';

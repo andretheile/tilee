@@ -115,7 +115,7 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('Ideas'))}: Dinge, die der Builder für dich bauen kann. ${b(t('Ask for this'))} schreibt die Idee in den Chat des Builders, und nichts wird geschickt, bevor du es schickst.`,
           ),
           h('start', 'Womit anfangen'),
-          `Nicht sicher, womit du anfangen sollst? ${b(t('First steps'))} auf deinem Board beginnt mit zwei Fragen: wer dein Board nutzt und wobei es helfen soll. Aus deinen Antworten schlägt es ein paar Starter vor; die du ankreuzt, kommen mit einem Druck auf dein Board, jede leer und bereit für deine eigenen Einträge. Sie brauchen keine KI. Während der Server dein Board noch einrichtet, kannst du schon aussuchen; deine Kacheln kommen von selbst, sobald es bereit ist. Die Antworten bleiben auf deiner Seite und werden nicht gespeichert. ${b(t('Skip'))} blendet diesen Schritt in diesem Browser aus; auf einem leeren Board holt ihn ${b(t('Suggest tiles'))} zurück, ebenso die Zeile oben in der Galerie.`,
+          `Nicht sicher, womit du anfangen sollst? ${b(t('First steps'))} auf deinem Board beginnt mit zwei Sätzen, die du ergänzt: für wen dein Board ist und wobei es helfen soll. Darunter stehen die Starter, die dazu passen, mit ausgedachten Daten. Drück auf einen, um ihn wegzulassen. Die anderen behältst du mit einem Druck auf den Knopf, jeden leer und bereit für deine eigenen Einträge. Sie brauchen keine KI. Während der Server dein Board noch einrichtet, kannst du schon aussuchen; deine Kacheln kommen von selbst, sobald es bereit ist. Was du gewählt hast, bleibt auf deiner Seite und wird nicht gespeichert. ${b(t('Skip'))} blendet diesen Schritt in diesem Browser aus; auf einem leeren Board holt ihn ${b(t('Suggest tiles'))} zurück, ebenso die Zeile oben in der Galerie.`,
           h('script', 'Ein eigenes Skript'),
           `Ganz ohne KI kannst du dein eigenes Skript auf das Board stellen: ${b(t('Write a script'))} auf der Karte ${b(t('A script of your own'))} fragt nach einem Titel, ein paar Zeilen in Python, JavaScript oder für die Shell und danach, wie oft sie laufen. Die Kachel zeigt das Ende von dem, was der letzte Lauf ausgegeben hat, oder warum er gescheitert ist. ${b(t('Change the script…'))} in ihrem Menü ${b(t('More'))} öffnet es wieder, und nur du siehst sie. Die Karte ist da, sobald dein Board eine eigene KI hat.`,
           h('taking', 'Eine Kachel nehmen'),
@@ -391,20 +391,21 @@ export const helpDe: HelpWriter = (f) => {
       look: {
         title: 'Look und Sprache',
         short: list(
-          `${b(at('look'))}: sechs Looks, hell oder dunkel, die Textgröße und ein eigenes Hintergrundbild.`,
+          `${b(at('look'))}: sieben Looks, hell oder dunkel, die Farben deiner Kacheln, die Textgröße und ein eigenes Hintergrundbild.`,
           `${b(at('language'))} wechselt zwischen Deutsch und Englisch.`,
         ),
         body: p(
           `${b(at('look'))} enthält die Einstellungen für den Look deines Boards. Ein Look, den du dort wählst, zeigt sich erst auf deinem Board; ${b(t('Use this look#own'))} behält ihn, und ${b(t('Back'))} führt zurück. Jede andere Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
-            `${b(t('Choose a look'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Es gibt sechs: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} und ${b(t('Contrast'))}.`,
+            `${b(t('Choose a look'))}: wie das ganze Board gezeichnet wird, mit eigenen Farben, Ecken und eigener Schrift. Es gibt sieben: ${b(t('Coloured tiles'))}, ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} und ${b(t('Contrast'))}.`,
+            `${b(t('Colours of the tiles'))} im Look ${b(t('Coloured tiles'))}: Nimm eine von sechs Mischungen, oder drück auf eine ihrer sieben Farben, um sie zu ändern. ${b(t('The colour of each tile'))} sagt, welche Kachel welche hat; ${b(t('Mix them anew'))} gibt allen andere, und ${b(t('As they were at first'))} nimmt das zurück. Auch im Menü einer Kachel steht ${b(t('Colour…'))}.`,
             `${b(t('Your looks'))}: Looks, die für dich gemacht sind. Sag dem Builder, wie sich dein Board anfühlen soll, zum Beispiel warm wie ein altes Kochbuch, oder dass es aussehen soll wie ein Computer aus den Neunzigern oder ein Comic. ${b(t('Try it'))} unter seiner Antwort zeigt den Look auf deinem Board, und erst ${b(t('Use this look#own'))} behält ihn. Auch die Galerie hat Looks zum Nehmen, und ${b(t('Share…'))} gibt einen von deinen an andere.`,
             `${b(t('Adjust “{look}”', { look: t('Calm') }))}: was du an deinem Look ändern kannst. Manche haben fertige Varianten; ${b(t('Calm'))} hat die Stile von früher als seine, und du wählst, ob Heute eine Überschrift ist oder auf einer Karte steht und wo der Chat-Knopf ist; ${b(t('Glazed tiles'))} hat andere Muster zur Wahl, oder keins. ${b(t('Undo the adjustments'))} bringt den Look zurück, wie er gemacht ist.`,
             `${b(t('Advanced looks'))}, zu, bis du es öffnest: wie Kanten, Schatten, Titel und Knöpfe deiner Kacheln gezeichnet sind, womit die Seite gefüllt ist und wie eine Kachel den Bildschirm füllt. Du kannst dort auch CSS für dein Board schreiben. Es kann verstecken, was du brauchst, und ein Update kann es kaputt machen. Deshalb zeigt sich dein Board ohne es, solange etwas deine Erlaubnis braucht oder ein Fenster wie die Einstellungen offen ist. Niemand sonst bekommt es je, und ein Look mit CSS lässt sich nicht teilen.`,
             `${b(t('Text size'))} und ${b(t('Spacing'))} gelten für jeden Look, der sie hat.`,
             `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
-            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Calm'))}, hell und den Verlauf ${b(t('Mist'))}. Dein Bild bleibt, bis du es entfernst.`,
+            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Coloured tiles'))}, hell und in Taubenblau. Dein Bild bleibt, bis du es entfernst.`,
           ),
           by(
             f.pages,

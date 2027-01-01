@@ -66,10 +66,15 @@ const IN_A_FOLDER: (u32, u32) = (300, 32);
 /// The rest of the looks: one grid, but for how thick a tile's edge is and how high its bar.
 fn plain(style: &str, compact: bool) -> Grid {
     let (gap, page, phone) = if compact { (10.0, 1224.0, 336) } else { (16.0, 1200.0, 328) };
-    let edge = if style == "contrast" { 2 } else { 1 };
+    let gap = if style == "tilee" { 6.0 } else { gap };
+    let edge = match style {
+        "tilee" => 0,
+        "contrast" => 2,
+        _ => 1,
+    };
     let bar = match (style, compact) {
-        ("day", false) => 40.0,
-        ("atelier", _) | ("day", true) => 32.0,
+        ("tilee" | "day", false) => 40.0,
+        ("atelier", _) | ("tilee" | "day", true) => 32.0,
         (_, false) => 36.0,
         (_, true) => 30.0,
     };

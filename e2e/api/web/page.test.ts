@@ -118,8 +118,8 @@ describe("the page on a phone's home screen", () => {
       start_url: '/',
       scope: '/',
       display: 'standalone',
-      background_color: '#f4f5f7',
-      theme_color: '#f4f5f7',
+      background_color: '#e4e8eb',
+      theme_color: '#e4e8eb',
       icons: [192, 512].flatMap((size) => ['any', 'maskable'].map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose }))),
     });
     const plain = (headers: Headers) => ['content-type', 'cache-control', 'set-cookie'].map((name) => headers.get(name));

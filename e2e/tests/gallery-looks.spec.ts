@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { standInAccount, type GitHubStandIn } from '../api/support/github-stand-in.ts';
 import { ownLook } from '../looks/board.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
@@ -98,7 +98,7 @@ test('a look of the gallery is tried on this page alone and kept with one press;
   await expect.poll(pageColour(page)).toBe(BG.harbour);
   await strip.getByRole('button', { name: 'Use this look' }).click();
   const came = await runner.waitForTrigger('board-edit', (t) => t.look?.name === 'harbour');
-  expect(came.look!.wear).toEqual({ ...DEFAULT_THEME, mode: 'light', look: 'harbour', background: { kind: 'none' } });
+  expect(came.look!.wear).toEqual({ ...themeBase('day'), mode: 'light', look: 'harbour', background: { kind: 'none' } });
   expect(JSON.parse(came.look!.text!)).toMatchObject({ title: 'Harbour', de: { title: 'Hafen' }, from: { entry: expect.any(String), version: 1 } });
   await expect(strip).toHaveCount(0);
   await expect.poll(pageColour(page)).toBe(BG.harbour);

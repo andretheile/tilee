@@ -11,6 +11,7 @@ export { SaidOverBoard } from './OverBoard.tsx';
 export { PlaceButton, type PlaceButtonProps } from './PlaceButton.tsx';
 export { shownBoard } from './shown.ts';
 export { TileSheet, useHeldSheet } from './TileSheet.tsx';
+export { useTitleOf } from './titles.ts';
 export { inBar, TopBar, type BarPlace } from './TopBar.tsx';
 export { ToTop } from './ToTop.tsx';
 export { countVisits } from './visits.ts';

@@ -177,7 +177,41 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
-  // The updated original, "Calm" in the settings: calm's 7:1 text with a cool ink for an accent, and
+  // The standard look: tiles in colours of their own, without a shadow or a line around them. The page, its lines and the
+  // accent are made from the mix (paints.ts); here they are those of the standard one. `surface` is what the page's own
+  // cards and windows stand on.
+  tilee: {
+    light: {
+      bg: '#e4e8eb',
+      surface: '#ffffff',
+      fg: '#171d26',
+      muted: '#2f3743',
+      border: '#c8cfd4',
+      danger: '#8f1028',
+      warning: '#5e3c00',
+      success: '#0c5233',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#0f1418',
+      surface: '#1f2429',
+      fg: '#ffffff',
+      muted: '#d5dae1',
+      border: '#3c434a',
+      danger: '#ffb9b0',
+      warning: '#f3cf62',
+      success: '#a5e3bf',
+      shadow: 'none',
+    },
+    accent: '#3b5570',
+    accentDark: '#dbe4ed',
+    radius: 8,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // The standard before it, "Calm" in the settings: calm's 7:1 text with a cool ink for an accent, and
   // tiles that stand above the page in dark too. Its second text level and its lines keep their
   // measure on the mist gradient, where Today sets its text without a plate.
   day: {

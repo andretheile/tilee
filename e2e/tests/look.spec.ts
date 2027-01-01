@@ -4,7 +4,7 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { MODEL_NAME_MAX } from '../../shell/src/rules/model-names.ts';
-import { DEFAULT_THEME, hexToRgb, resolveTheme, themeBase, worstTileColour } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, hexToRgb, resolveTheme, themeBase, tileTokens, worstTileColour } from '../../shell/src/shared/theme.ts';
 import { THEME_STYLES } from '../../shell/src/shared/theme-file.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
@@ -53,6 +53,8 @@ async function openSettings(page: Page, tab: 'Look' | 'AI' = 'Look') {
   return dialog;
 }
 
+const CALM = themeBase('day');
+
 /** A CSS variable as the widget's own document sees it. */
 function widgetVariable(page: Page, widget: string, name: string): Promise<string> {
   return frame(page, widget)
@@ -95,26 +97,27 @@ test('a style and an accent show at once on the board and in a widget, and reach
   await expect(page.locator('html')).toHaveAttribute('data-style', DEFAULT_THEME.style);
   const back = await runner.waitForTrigger('board-edit', (t) => t.theme?.style === DEFAULT_THEME.style);
   expect(back.theme).toEqual(DEFAULT_THEME);
-  await expect(page.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
+  await expect(page.locator('.board-backdrop')).toHaveCount(0);
   const standard = resolveTheme(DEFAULT_THEME, false);
-  await expect.poll(() => widgetVariable(page, 'echo', '--board-accent')).toBe(standard.accent);
+  // The tile has a colour of its own in it, and what is pressed there is in its ink.
+  await expect.poll(() => widgetVariable(page, 'echo', '--board-accent')).toBe(tileTokens(standard, 'echo').accent);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--board-bg').trim())).toBe(standard.bg);
 });
 
 test('the looks are cards and what belongs to the chosen one alone waits in a fold: the keyboard chooses nothing on its way, a variant brings its own accent, and what is behind the tiles stays', async ({ world }) => {
-  const theme = { ...DEFAULT_THEME, accent: '#1d5a3b', background: { kind: 'gradient', preset: 'moss', dim: 0.2 } };
+  const theme = { ...CALM, accent: '#1d5a3b', background: { kind: 'gradient', preset: 'moss', dim: 0.2 } };
   const { page, runner } = await ready(world, 'adjust', { files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(theme) }) });
   const dialog = await openSettings(page);
   const cards = (name: string) => dialog.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
   const names = (name: string) => cards(name).evaluateAll((all) => all.map((card) => card.getAttribute('aria-label')!.split(':')[0]));
-  expect(await names('Choose a look')).toEqual(['Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
+  expect(await names('Choose a look')).toEqual(['Coloured tiles', 'Calm', 'Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']);
   await expect(cards('Choose a look').filter({ hasText: 'Calm' })).toBeChecked();
   await expect(cards('Version').first()).toBeHidden();
   const adjust = await adjustLook(dialog, 'Calm');
   expect(await names('Version')).toEqual(['Calm', 'First version', 'Atelier', 'Clean', 'Paper', 'Soft', 'Neon']);
 
   // Tab goes from card to card and chooses nothing on the way: the accent is still the person's.
-  await cards('Choose a look').first().focus();
+  await cards('Choose a look').filter({ hasText: 'Calm' }).focus();
   for (const next of ['Glazed tiles', 'Tear-off calendar', 'One line each', 'Terminal', 'Contrast']) {
     await page.keyboard.press('Tab');
     await expect(cards('Choose a look').filter({ hasText: next })).toBeFocused();
@@ -127,7 +130,7 @@ test('the looks are cards and what belongs to the chosen one alone waits in a fo
   await expect(page.locator('html')).not.toHaveAttribute('data-variant');
   await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
   // A press on the look that shows changes nothing either.
-  await cards('Choose a look').first().click();
+  await cards('Choose a look').filter({ hasText: 'Calm' }).click();
   await expect(adjust.getByRole('radio', { name: 'Accent #1d5a3b' })).toBeChecked();
 
   await cards('Version').filter({ hasText: 'Paper' }).focus();
@@ -136,7 +139,7 @@ test('the looks are cards and what belongs to the chosen one alone waits in a fo
   await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
   await expect(cards('Version').filter({ hasText: 'Paper' })).toBeChecked();
   const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.variant === 'paper');
-  expect(trigger.theme).toEqual({ ...DEFAULT_THEME, variant: 'paper', background: theme.background });
+  expect(trigger.theme).toEqual({ ...CALM, variant: 'paper', background: theme.background });
   const paper = resolveTheme(themeBase('paper'), false);
   await expect.poll(() => widgetVariable(page, 'echo', '--board-surface')).toBe(paper.surface);
   await expect.poll(() => widgetVariable(page, 'echo', '--board-accent')).toBe(paper.accent);
@@ -144,7 +147,7 @@ test('the looks are cards and what belongs to the chosen one alone waits in a fo
   // The way back to the look as it is.
   await adjust.getByRole('button', { name: 'Undo the adjustments' }).click();
   const back = await runner.waitForTrigger('board-edit', (t) => t.theme !== undefined && t.theme.variant === undefined && t.id !== trigger.id);
-  expect(back.theme).toEqual({ ...DEFAULT_THEME, background: theme.background });
+  expect(back.theme).toEqual({ ...CALM, background: theme.background });
   await expect(adjust.getByRole('button', { name: 'Undo the adjustments' })).toBeDisabled();
 });
 
@@ -189,14 +192,14 @@ test('a board with a style from before the looks stays as it was, and the settin
 });
 
 test('Calm itself takes Today on a card and a floating chat', async ({ world }) => {
-  const { page, runner } = await ready(world, 'layout', { viewport: { width: 1440, height: 900 }, files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(DEFAULT_THEME) }) });
+  const { page, runner } = await ready(world, 'layout', { viewport: { width: 1440, height: 900 }, files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify(CALM) }) });
   await expect(page.locator('section.today .today-headline')).toBeVisible();
   const dialog = await openSettings(page);
   const adjust = await adjustLook(dialog, 'Calm');
   await adjust.getByText('On a card', { exact: true }).click();
   await adjust.getByText('Floating', { exact: true }).click();
   const trigger = await runner.waitForTrigger('board-edit', (t) => t.theme?.chat === 'float');
-  expect(trigger.theme).toEqual({ ...DEFAULT_THEME, today: 'card', chat: 'float' });
+  expect(trigger.theme).toEqual({ ...CALM, today: 'card', chat: 'float' });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
   await expect(page.locator('.board-dock .chat-button')).toBeVisible();
@@ -295,7 +298,7 @@ test('the sign-in page shows the standard look whole, on a light and on a dark s
     const root = page.locator('html');
     await expect(root).toHaveAttribute('data-style', DEFAULT_THEME.style);
     await expect(root).toHaveAttribute('data-mode', 'light');
-    await expect(page.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
+    await expect(page.locator('.board-backdrop')).toHaveCount(0);
     const shown = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
       const title = getComputedStyle(document.querySelector('.auth-title')!);
@@ -320,10 +323,10 @@ test('the help and the legal texts opened directly show the standard look; the h
     await stranger.goto(address);
     await expect(stranger.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.poll(() => shown(stranger)).toEqual({ style: DEFAULT_THEME.style, mode: 'light', bg: standard.bg });
-    await expect(stranger.locator('.board-backdrop[data-kind="gradient"]')).toBeAttached();
+    await expect(stranger.locator('.board-backdrop')).toHaveCount(0);
   }
 
-  // A dark atelier board on a dark system: the help reached from its menu keeps that look, without the standard's background.
+  // A dark atelier board on a dark system: the help reached from its menu keeps that look.
   const user = await world.user('helplook', { files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, mode: 'dark', style: 'atelier' }) }) });
   await user.runner.connect();
   const { page } = user;

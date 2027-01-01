@@ -11,6 +11,7 @@ import { useWide } from '../parts/beside-chat.ts';
 import { dayOf } from '../parts/calendar.ts';
 import { CalendarLeaf } from '../parts/CalendarLeaf.tsx';
 import { CloseIcon } from '../parts/icons.tsx';
+import { paintMark } from '../parts/paint.ts';
 import { cameByKey, focusByPage } from '../parts/focus.ts';
 import { dayText, useNarrow, useNowUntil, useToday } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -188,7 +189,7 @@ export function TodayPart({ today, place }: { today: Today; place: TodayPlace })
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => today.hide({ kind: 'note', at: note.at })} />}
           {byTile(shown).map(({ key, lines }) => (
-            <li key={key} className="today-tile">
+            <li key={key} className="today-tile" {...paintMark(tokens, lines[0]!.widget)}>
               {lines.map((line) => (
                 <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
               ))}

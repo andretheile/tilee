@@ -14,6 +14,7 @@ macro_rules! fonts {
     };
 }
 
+const TILEE: &[Font] = fonts!["Rubik Tilee" "400 700" "rubik-tilee.woff2", "Rubik Tilee Ext" "400 700" "rubik-tilee-ext.woff2"];
 const GLAZE: &[Font] = fonts!["Familjen Grotesk" "400 700" "familjen-grotesk.woff2", "Familjen Grotesk Ext" "400 700" "familjen-grotesk-ext.woff2"];
 const LEAF: &[Font] = fonts![
     "Libre Franklin Tilee" "400 700" "libre-franklin-tilee.woff2",
@@ -30,6 +31,7 @@ const TERMINAL: &[Font] = fonts![
 
 fn of(style: &str) -> &'static [Font] {
     match style {
+        "tilee" => TILEE,
         "glaze" => GLAZE,
         "leaf" => LEAF,
         "lines" => LINES,
@@ -54,7 +56,8 @@ mod tests {
     #[test]
     fn they_are_the_ones_of_the_page() {
         const PAGE: &str = include_str!("../../../../shell/src/shared/looks.ts");
-        const FONTS: [(&str, &str); 4] = [
+        const FONTS: [(&str, &str); 5] = [
+            ("tilee", include_str!("../../../../shell/src/shared/looks/tilee.ts")),
             ("glaze", include_str!("../../../../shell/src/shared/looks/glaze.ts")),
             ("leaf", include_str!("../../../../shell/src/shared/looks/leaf.ts")),
             ("lines", include_str!("../../../../shell/src/shared/looks/lines.ts")),

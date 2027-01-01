@@ -6,7 +6,7 @@ import { boardFiles } from '../support/board.ts';
 import { createLocalWorld } from '../support/local-world.ts';
 import { createWorld, type World } from '../support/world.ts';
 
-const DEFAULT_THEME = { version: 1, mode: 'light', style: 'day', fontSize: 'medium', density: 'comfortable', background: { kind: 'gradient', preset: 'mist' }, tileOpacity: 1 };
+const DEFAULT_THEME = { version: 1, mode: 'light', style: 'tilee', fontSize: 'medium', density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
 
 const FILES = boardFiles({
   'board.json': JSON.stringify({ version: 1, title: 'Edit board', pinned: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }] }),

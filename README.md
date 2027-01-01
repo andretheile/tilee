@@ -64,9 +64,9 @@ Only the person who builds needs an AI. The family, club or small team a tile is
 
 ### Your look
 
-Six looks, each in light and dark: Calm, Glazed tiles, Tear-off calendar, One line each, Terminal and Contrast. The board works on a phone, by keyboard and on a wall tablet, in English and German.
+Seven looks, each in light and dark: Coloured tiles, Calm, Glazed tiles, Tear-off calendar, One line each, Terminal and Contrast. The board works on a phone, by keyboard and on a wall tablet, in English and German.
 
-![The same board in the six looks: Calm, Glazed tiles and Tear-off calendar above, One line each, Terminal and Contrast below.](docs/media/looks.png)
+![The same board in the seven looks: Coloured tiles, Calm, Glazed tiles and Tear-off calendar above, One line each, Terminal and Contrast below.](docs/media/looks.png)
 
 ## Your own AI at home
 
