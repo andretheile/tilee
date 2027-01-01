@@ -1,6 +1,6 @@
 # The program for a computer at home (crates/ai) for the system of the machine that this runs on: tested, tried with
 # llama.cpp as it was released for that system and a small model, and put into `ai/` under the name that the
-# page's line asks for (shell/src/entry/admin/ServerModel.tsx). For a Mac it is always the one for Apple's own processors;
+# page's line asks for (shell/src/entry/admin/AddModel.tsx). For a Mac it is always the one for Apple's own processors;
 # on a Mac of Intel's it is built and cannot be tried, which ai-at-home.yml does on one of Apple's.
 #
 # Nothing is read from a cache that another run could have written: what a release passes on is built from its commit alone.

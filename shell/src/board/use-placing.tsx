@@ -1,5 +1,5 @@
-// What the menus of the tiles and of the folders offer about where things stand, wherever the person's board can be changed:
-// also on a phone, where nothing is dragged.
+// What the menus of the tiles and of the folders offer about where things stand, wherever the person's board can be changed,
+// also on a phone and while nothing is arranged.
 
 import type { ReactNode } from 'react';
 import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../parts/icons.tsx';
