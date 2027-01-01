@@ -77,11 +77,11 @@ export const errors = {
   "Confirm that it's you first: sign in again with the service you use for this board.": 'Bestätige zuerst, dass du es bist: Melde dich noch einmal bei dem Dienst an, den du für dieses Board nutzt.',
   'Your board has a password: enter it instead.': 'Dein Board hat ein Passwort: Gib stattdessen das ein.',
   'Your board has no sign-in with this service.': 'Dein Board hat keine Anmeldung bei diesem Dienst.',
-  'Your board has a sign-in with this service already. Remove it first to add another.': 'Dein Board hat schon eine Anmeldung bei diesem Dienst. Entferne sie zuerst, um eine andere hinzuzufügen.',
-  'This is the last way into your board, so it stays. Add another sign-in first.': 'Das ist der letzte Weg in dein Board, deshalb bleibt er. Füg zuerst eine andere Anmeldung hinzu.',
+  'Your account has a sign-in with this service already. Remove it first to add another.': 'Dein Konto hat schon eine Anmeldung bei diesem Dienst. Entferne sie zuerst, um eine andere hinzuzufügen.',
+  'This is the last way into your account, so it stays. Add another sign-in first.': 'Das ist der letzte Weg in dein Konto, deshalb bleibt er. Füg zuerst eine andere Anmeldung hinzu.',
   'The sign-in with the other service is over: it waited more than 15 minutes, or it wasn’t started here. Start again.':
     'Die Anmeldung beim anderen Dienst ist vorbei: Sie hat länger als 15 Minuten gewartet, oder sie wurde nicht hier begonnen. Fang noch einmal an.',
-  'Another board uses this sign-in already. Sign in with it instead.': 'Ein anderes Board nutzt diese Anmeldung schon. Melde dich stattdessen damit an.',
+  'Another account uses this sign-in already. Sign in with it instead.': 'Ein anderes Konto nutzt diese Anmeldung schon. Melde dich stattdessen damit an.',
   'This sign-in was started for another invitation or sign-up. Start again.': 'Diese Anmeldung wurde für eine andere Einladung oder Registrierung begonnen. Fang noch einmal an.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
   'You can download tiles 6 times an hour, for all your accounts together; a download that didn’t come in time counts too. Try again later.':

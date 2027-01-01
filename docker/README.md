@@ -28,7 +28,7 @@ One command sets up a whole Tilee: on a computer at home that stays on, or on a 
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
+In English or German it asks whether you want boards or [just the chat](#just-the-chat), where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
 ### Tilee Server, without a terminal
 
@@ -40,7 +40,7 @@ What it shows is a page on an address of that computer alone (`127.0.0.1`), and 
 
 | Tab | What is there |
 |---|---|
-| **Set up** | The stages with what you chose, to change how people get to it or which AI it has |
+| **Set up** | The stages with what you chose, to change how people get to it or which AI it has, and to add boards to [just the chat](#just-the-chat) |
 | **Overview** | Whether it runs, its address with a picture for a phone's camera, and what is for you to do: a new version, a way in that ends, a backup that is missing, too little room. Check everything, update, restart, stop and start it |
 | **People** | Who has an account and whose workspace is awake. Invite somebody, make a link for a new password, enter an AI key for somebody, suspend them and let them in again |
 | **AI** | The [server's own AI](#the-servers-own-ai), and this computer as one |
@@ -70,6 +70,16 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's, and `TILEE_SERVER_IMAGE=<image>` another image of the ready server, whose signature is not checked then.
 
+### Just the chat
+
+The first question is whether your Tilee has boards. Without them it is [the plain chat](#the-servers-own-ai) and nothing else: people sign in and talk with an AI, in conversations that only they see, and the settings have their account, the accounts of the others, and the AI. It can go on a phone's home screen as an app.
+
+It needs much less of the computer. Nobody has a workspace, for each of which a Tilee with boards plans 1.5 GB of memory while it is awake, and the images for that are not even fetched. What it does need is an AI of the server's own: a computer with a graphics card, or a paid model of a provider with your key. Until there is one, the chat shows whoever runs the server where to choose it.
+
+**Boards later.** "Add boards" does it: in Tilee Server in the tab "Set up", and in the menu of the command, or `set BOARDS=on`. It fetches what boards need and starts the server with it. Accounts, conversations and links stay. Everybody gets a board and a workspace when they open their board for the first time; whoever goes on with the chat alone never takes a place for one. Boards cannot be taken away again like this, as people have tiles and files there.
+
+From a copy of the repository it is `BOARDS=off` in `.env`, without `PROVISIONER_SOCKET` ([The hub's settings](#the-hubs-settings)).
+
 ### How people get to it
 
 | | What you need | What it means |
@@ -94,7 +104,7 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 | `password <handle>` | A link with which this person sets a new password |
 | `suspend <handle>`, `unsuspend <handle>` | Locks this person out, and lets them in again. Nothing is deleted. Whoever runs the server cannot be suspended |
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
-| `set <NAME>=<value> …` | Changes settings and starts the server with them: `APP_NAME`, `ADMINS`, `MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and some more, which it names when you give none |
+| `set <NAME>=<value> …` | Changes settings and starts the server with them: `BOARDS` ([Just the chat](#just-the-chat)), `APP_NAME`, `ADMINS`, `MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and some more, which it names when you give none |
 | `stop`, `start`, `restart` | Stops all of it until you start it again, also over a restart of the machine; workspaces that were awake are so again afterwards |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
@@ -133,7 +143,7 @@ Start and update the hub with `scripts/up`, always. It builds and starts the hub
 
 The table is in the project's README, [What it needs](../README.md#what-it-needs). What it rests on:
 
-- **Memory.** Count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
+- **Memory.** [Just the chat](#just-the-chat) needs little beside the hub itself. With boards, count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
 - **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 240 MB, speaking to Tilee (optional) about 780 MB, a workspace about 180 MB while idle and about 660 MB after agent runs.
 - **Building the hub.** `scripts/up` builds it on the server, unless you take [a published image](#official-builds). A compiler takes up to 1 GB, and the build starts only as many at once as there are GB of memory free: with two processors it took 1.8 GB for 12 minutes. That is the first time. After an update it compiles only Tilee's own part, as long as the libraries it uses are the same and Docker still has the layer with them.
 - **Disk.** The workspace image with every agent program takes about 3.4 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller; ready-made tiles and the scripts that people write themselves run there all the same. Beside it, each workspace may fill its allowance, 8 GB by default.
@@ -352,6 +362,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | Setting | What it does | When not set |
 |---|---|---|
 | `APP_NAME` | The product's name on the pages. It is also the name under the icon when someone adds the board to a phone's home screen | `Tilee` |
+| `BOARDS` | `off`: the server is the plain chat alone ([Just the chat](#just-the-chat)). Every address of a board leads to `/chat`, new accounts get no workspace, and an invitation takes no place of `MAX_WORKSPACES`. Nothing is deleted by it: boards that were there are only out of reach until it is on again | `on` |
 | `REGISTRATION` | How new accounts come about. `invite`: by invitations. `open`: anyone can sign up with a mail address and its code; the hub starts with it only when mail and a privacy notice are set up ([Mail](#mail)) and `WORKSPACE_MODE` is not `provisioned`; such a hub also shows its gallery to visitors without an account at `/gallery` (the starters and the ideas of the galleries it follows, each with its preview and made-up data, never a tile its people offered each other), and its sign-in page links to it; without an imprint ([The imprint](#the-imprint)) or terms of use ([The terms of use](#the-terms-of-use)) it starts and says so in its log. `closed`: nobody can make or accept an invitation; existing accounts still sign in. An open server still lacks a cost for asking for a code, a fair share between accounts of the room for workspace uploads on their way, and an end for managed workspaces and accounts that nobody uses. On a server that strangers can reach, these are for its administrator to watch; `MAX_PEOPLE`, `MAX_WORKSPACES` and `MAX_SIGNUPS_PER_DAY` below bound what an open server takes on | `invite` |
 | `WORKSPACE_MODE` | How workspaces come about. `provisioned`: the server makes them, with the provisioner or by your hand. `byo`: a new account starts with a board kept by the hub, and its person may connect a workspace of their own ([A workspace on your own computer](#a-workspace-on-your-own-computer)). `hybrid`: as `byo`, and a person may also ask for a workspace on the server while `MAX_WORKSPACES` has room; invitations make accounts with a workspace on the server | `provisioned` |
 | `ADMINS` | Handles of administrators, separated by commas: they make, list and withdraw invitations in the page (Settings, Admin, New accounts); in Settings, Admin, Accounts, they see every account on the server with its e-mail address, try again to make a workspace that failed, see the workspaces of deleted accounts that wait to be removed, and delete one ([Deleting an account](#deleting-an-account)). The page cannot change this list, and does not delete an account named in it | nobody: invitations come from the admin CLI only |
@@ -859,7 +870,7 @@ These are read only with `compose.model.yaml`:
 | `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
 | `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
 
-**The plain chat.** Whoever may use a model of the server also has a page that only talks with it, at `/chat` behind the server's address: like other chat apps, with conversations, and without the board. Whoever may use several models chooses one for each conversation. There is nothing to set. New accounts are shown both addresses at their first visit, and the board has the chat in the account menu.
+**The plain chat.** Whoever may use a model of the server also has a page that only talks with it, at `/chat` behind the server's address: like other chat apps, with conversations, and without the board. Whoever may use several models chooses one for each conversation. There is nothing to set. New accounts are shown both addresses at their first visit, and the board has the chat in the account menu. A server can also be [just the chat](#just-the-chat).
 
 **Who may use which model.** An administrator (`ADMINS`) says it for each model in Settings, Admin, Server AI: "Everyone here", or "People you choose", by name or handle. A model that you set up in `.env`, or with Tilee Server, begins with everyone, one of a computer that was connected on the page with whoever connected it, and a paid one with nobody. A change counts at once, also for a run that is going. Each person sees the models that they may use, chooses one for the builder, the assistant and the routines in Settings, Your AI, and has the first of the list until then: the one on the server, then those on computers, then the paid ones. Where a model that somebody chose is taken from them, nothing else answers in its place until they choose again, so that nobody's words go where they did not send them. For the builder and the assistant an account needs a workspace, on this server or on its person's own computer; for the plain chat it needs none.
 

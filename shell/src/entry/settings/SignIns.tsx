@@ -44,7 +44,7 @@ export function SignInsSettings() {
     <div className="settings-body sign-ins-settings" data-testid="sign-ins-settings">
       {added && (
         <p className="field-hint" role="status">
-          {t('Added: {name}. You can sign in with it on this board from now on.', { name: added.name })}
+          {t('Added: {name}. You can sign in with it here from now on.', { name: added.name })}
         </p>
       )}
       {list.length > 0 && (

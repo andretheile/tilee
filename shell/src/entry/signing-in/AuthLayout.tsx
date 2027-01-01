@@ -8,6 +8,7 @@ import { useAppName } from '../../server/index.ts';
 import { FormError } from '../forms.tsx';
 import { FamilyWeek } from './FamilyWeek.tsx';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
+import { hasBoards } from '../../parts/has-boards.ts';
 import { BoardMark } from '../../parts/icons.tsx';
 
 /**
@@ -26,11 +27,11 @@ export function AuthLayout({ title, lead, children, wide = false, picture = fals
             <div className="auth-brand">
               <BoardMark size={26} />
               <span className="auth-brand-name">{app}</span>
-              <HelpMark />
+              {hasBoards && <HelpMark />}
             </div>
             {/* What this is, in one sentence; the help says more. */}
-            <p className="auth-text">{t('Personal apps you can change until they fit.')}</p>
-            {picture && <FamilyWeek />}
+            <p className="auth-text">{hasBoards ? t('Personal apps you can change until they fit.') : t('A chat with AI, for the people on this server.')}</p>
+            {picture && hasBoards && <FamilyWeek />}
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -45,7 +46,7 @@ export function AuthLayout({ title, lead, children, wide = false, picture = fals
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
       {/* On narrow screens the panel's "?" stands at the page's corner. */}
-      <HelpMark corner className="auth-help-below" />
+      {hasBoards && <HelpMark corner className="auth-help-below" />}
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
     </div>
@@ -59,9 +60,11 @@ function RepositoryLinks({ className }: { className: string }) {
       <a href={SOURCE_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
         {t('Source on GitHub')}
       </a>
-      <a href={GALLERY_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
-        {t('Gallery on GitHub')}
-      </a>
+      {hasBoards && (
+        <a href={GALLERY_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+          {t('Gallery on GitHub')}
+        </a>
+      )}
     </div>
   );
 }

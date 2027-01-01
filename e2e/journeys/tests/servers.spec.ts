@@ -27,7 +27,7 @@ test('a list for somebody on another server: taken, seen live and while a server
   await mira.closeChat();
   await mira.offer('todo', 'Todo', theo);
   await theo.takeOffered('todo', 'Todo', mira);
-  await expect(theo.inside('todo', mira).getByText('What must not be forgotten?')).toBeVisible();
+  await expect(theo.inside('todo', mira).getByText('Nothing to do')).toBeVisible();
 
   await mira.ask('assistant', 'We are out of milk', 'adds-milk.sh');
   await mira.closeChat();

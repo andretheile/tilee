@@ -47,6 +47,8 @@ services:
       # default; docker/README.md, "The hub's settings", says what each does. e2e/scripts/settings.test.ts keeps this
       # list and what the hub reads the same.
       APP_NAME: ${APP_NAME:-}
+      # off: the plain chat alone, without boards and workspaces.
+      BOARDS: ${BOARDS:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       WIDGET_ORIGIN: ${WIDGET_ORIGIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}

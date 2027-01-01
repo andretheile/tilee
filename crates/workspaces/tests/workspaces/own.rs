@@ -154,11 +154,34 @@ async fn it_is_for_a_person_who_acts_for_themselves() {
     }
     assert_eq!((hub.counts("workspace_tokens").await, hub.counts("workspace_jobs").await), (2, 0));
 
-    // Where the server makes all workspaces, nobody has the choice.
-    let hub = hub.again_with(&[("WORKSPACE_MODE", "provisioned")]).await;
-    for (method, path) in all {
-        assert_eq!(hub.person("hana", method, path, RIGHT).await, refused(404, "not_offered"), "{method} {path}");
+    // Where the server makes all workspaces, nobody has the choice, and neither where there are no boards.
+    let mut hub = hub;
+    for set in [&[("WORKSPACE_MODE", "provisioned")], &[("BOARDS", "off")]] {
+        hub = hub.again_with(set).await;
+        for (method, path) in all {
+            assert_eq!(hub.person("hana", method, path, RIGHT).await, refused(404, "not_offered"), "{set:?} {method} {path}");
+        }
     }
+}
+
+#[tokio::test]
+async fn a_board_on_the_hub_is_given_a_workspace_while_there_is_a_place() {
+    let gives = async |hub: &Hub, person: &'static str| hub.change(person, |workspaces, everyone, person| workspaces.give(everyone, person)).await.unwrap();
+    // Nobody gets one where there are no boards, or where the server makes none.
+    let mut hub = open("hybrid").await;
+    for set in [[("BOARDS", "off"), ("WORKSPACE_MODE", "hybrid")], [("BOARDS", "on"), ("WORKSPACE_MODE", "byo")]] {
+        hub = hub.again_with(&set).await;
+        assert!(!gives(&hub, "hana").await, "{set:?}");
+    }
+    let hub = hub.again_with(&[("WORKSPACE_MODE", "hybrid")]).await;
+    assert!(!gives(&hub, "anna").await && !gives(&hub, "ben").await, "they have one");
+    let mut page = hub.page("hana").await;
+    assert!(gives(&hub, "hana").await);
+    assert_eq!(told(&mut page).await, json!({ "online": false, "lastSeen": null }));
+    let job = Provisioner::at(&hub, "main").await.job().await;
+    assert_eq!((&job["type"], &job["handle"]), (&json!("create"), &json!("hana")));
+    assert!(!gives(&hub, "ivo").await, "the two places are taken");
+    assert_eq!(hub.counts("users WHERE workspace_mode = 'hub' AND handle = 'ivo'").await, 1);
 }
 
 #[tokio::test]

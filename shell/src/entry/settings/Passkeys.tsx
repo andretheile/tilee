@@ -45,7 +45,7 @@ export function PasskeysSettings() {
           ))}
         </ul>
       )}
-      {supported && (full ? <p className="field-hint">{t('A board has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
+      {supported && (full ? <p className="field-hint">{t('An account has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
     </div>
   );
 }
@@ -158,7 +158,7 @@ function AddPasskey() {
       <div className="passkey-add">
         {added && (
           <p className="field-hint" role="status">
-            {t('Added: {name}. It signs you in on this board from now on.', { name: added })}
+            {t('Added: {name}. It signs you in here from now on.', { name: added })}
           </p>
         )}
         <button type="button" className="button" onClick={() => setOpen(true)}>

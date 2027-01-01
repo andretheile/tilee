@@ -81,7 +81,7 @@ A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone o
 - Several models, with names of your own, such as "Family AI" and "Homework AI", on as many computers as you like. You say who may use which, and people choose one for each conversation. With your key from OpenRouter you can add paid ones, with a monthly limit for each person.
 - To connect a computer you paste one line into the terminal there. It fetches a model that fits the graphics card, or takes one that Ollama, LM Studio, vLLM or llama.cpp has there already. The computer calls your server, so nothing at home has to be opened.
 
-**Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)).
+**Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)). Or [just the chat](docker/README.md#just-the-chat), which needs little memory; the boards can come later with one click.
 
 **What to expect.** It is slower than the large AIs: in that benchmark a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet: [tell us](https://github.com/andretheile/tilee/issues) how yours does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docker/README.md#the-servers-own-ai) has the details.
 

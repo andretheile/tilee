@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { whereNow, whoIsBefore, whoReads, whyAway } from '../agents/index.ts';
 import { CheckIcon, ChevronIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
+import { hasBoards } from '../parts/has-boards.ts';
 import { fullTime } from '../parts/hooks.ts';
 import { Markdown } from '../parts/Markdown.tsx';
 import { MenuPopover } from '../parts/MenuPopover.tsx';
@@ -14,6 +15,7 @@ import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, type ServerAi, type TalkAnswer, type TalkLine } from '../server/index.ts';
 import { calledHere } from '../words/model-names.ts';
+import { settingsPath } from '../words/settings-place.ts';
 import { again, load, pick, say, stop, thinks, useOpen, usePicked } from './talks.ts';
 
 /** As much as the hub takes. */
@@ -124,7 +126,11 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
       <h2>{name ? t('What do you need, {name}?', { name }) : t('What do you need?')}</h2>
       {composer}
       <div className="talk-about">
-        <p>{t('This chat can only talk. It doesn’t see your board, change tiles or look things up on the internet.')}</p>
+        <p>
+          {hasBoards
+            ? t('This chat can only talk. It doesn’t see your board, change tiles or look things up on the internet.')
+            : t('This chat can only talk. It doesn’t look things up on the internet.')}
+        </p>
         <p>{whoReads(ai)}</p>
       </div>
     </div>
@@ -134,12 +140,20 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
 const whyNot = (): string => t('This chat works with the AI of this server, and your account isn’t allowed to use it. The person who runs the server can change that.');
 
 function NotForYou() {
+  // Whoever runs the server comes here first where the chat is all there is, and it has no AI yet.
+  const me = useAccount();
+  const setsUp = !hasBoards && me?.admin === true;
   return (
     <div className="talk-beginning">
-      <h2>{t('There is no AI for you here yet')}</h2>
+      <h2>{setsUp ? t('Which AI answers here?') : t('There is no AI for you here yet')}</h2>
       <div className="talk-about">
-        <p>{whyNot()}</p>
+        <p>{setsUp ? t('Connect a computer with a graphics card, or add a paid model with a key. Everyone here can talk with it then.') : whyNot()}</p>
       </div>
+      {setsUp && (
+        <a className="button button-primary talk-sets-up" href={settingsPath('server-ai')}>
+          {t('Add a model')}
+        </a>
+      )}
     </div>
   );
 }

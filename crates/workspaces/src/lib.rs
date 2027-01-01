@@ -444,6 +444,20 @@ impl Workspaces {
         self.machines.as_ref().map_or(Ok(()), |machines| machines.jobs.make(everyone, account))
     }
 
+    /// Has the server make a workspace for a person whose board is on the hub, as it does for whoever is invited, while it has
+    /// a place. Whether it does.
+    pub fn give(&self, everyone: &Everyone<'_>, person: &Profile) -> Answer<bool> {
+        if !self.making.for_the_invited() || person.workspace_mode != WorkspaceMode::Hub || self.making.places(everyone)?.left < 1 {
+            return Ok(false);
+        }
+        everyone.move_workspace(&person.id, WorkspaceMode::Provisioned)?;
+        let now = everyone.account(&person.id)?.ok_or_else(|| Refusal::impossible("an account that was moved is gone"))?;
+        self.make(everyone, &now)?;
+        let (this, account) = (self.clone(), person.id.as_str().into());
+        everyone.after(move || this.tell_pages(&account));
+        Ok(true)
+    }
+
     /// Where the workspace of an account is on its way, from nothing to one that is ready.
     pub fn setup(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Setup> {
         if let Some(setup) = self.machines.as_ref().map(|machines| machines.jobs.setup(everyone, account)).transpose()?.flatten() {

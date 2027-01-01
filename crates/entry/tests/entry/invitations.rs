@@ -148,6 +148,12 @@ async fn an_invitation_needs_a_place_and_a_server_that_takes_people() {
     let why = "Failed: no place is left: MAX_WORKSPACES is 2, 0 are used and 2 held by open invitations. Withdraw an invitation in the page, or raise MAX_WORKSPACES";
     assert_eq!((code, out, &*said), (1, vec![], why));
 
+    // Without boards there is nothing that runs out.
+    let chat = world.again(&[("BOARDS", "off"), ("MAX_WORKSPACES", "0")]).await;
+    let berta = chat.browser_of("berta");
+    assert_eq!((berta.invites(json!(null)).await.status, &berta.expects().await["places"]), (201, &json!(null)));
+    chat.invites(&["--handle", "olga"]).await;
+
     // Nobody can use one while the server takes nobody; it stays open.
     let nora = world.browser();
     nora.wants_account(Some(&first), "nora@example.org").await;
@@ -158,7 +164,7 @@ async fn an_invitation_needs_a_place_and_a_server_that_takes_people() {
         assert_eq!(closed.browser().wants_account(invite, "nora@example.org").await.code(), "registration_closed");
     }
     assert_eq!(closed.admin(&["invite"]).await.2, "Failed: invitations are switched off on this server (REGISTRATION=closed)");
-    assert_eq!(berta.expects().await["invitations"].as_array().unwrap().len(), 2);
+    assert_eq!(berta.expects().await["invitations"].as_array().unwrap().len(), 4);
 }
 
 #[tokio::test]

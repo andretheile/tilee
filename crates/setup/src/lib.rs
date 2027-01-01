@@ -67,7 +67,7 @@ pub enum Event {
     Output {
         text: String,
     },
-    /// A stage of the setting up begins: `way`, how people get to it; `person`, who sets it up; `ai`; `tunnel`, the sign-in at
+    /// A stage of the setting up begins: `what`, whether it has boards; `way`, how people get to it; `person`, who sets it up; `ai`; `tunnel`, the sign-in at
     /// Tailscale; `start`; and `account`, the person's own way in. The installer has one before them, for Docker.
     Stage {
         of: String,
@@ -121,7 +121,8 @@ pub struct State {
     /// Copies of the backups at a place of the person's; none from a program that makes no such copies.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copies: Option<Copies>,
-    /// Those that `set` changes, each with what stands in `.env`; nothing where the server's own default holds.
+    /// Those that `set` changes, each with what stands in `.env`; nothing where the server's own default holds. `BOARDS` is
+    /// `off` where it is the plain chat alone.
     pub settings: BTreeMap<String, String>,
     /// Which of them cannot be switched on with this way to it.
     pub cannot: Vec<String>,
@@ -254,8 +255,12 @@ pub enum ForAi {
     /// Has the person choose an open model that fits this computer, and answers its name.
     Choose { version: String },
     /// The same while the server is set up, where the other choice is that everybody connects an AI of their own. Nobody is
-    /// asked at a computer that no model runs on.
-    Offer { version: String },
+    /// asked at a computer that no model runs on. With `of` as `chat` there are no boards, and so no AI of one's own.
+    Offer {
+        version: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        of: String,
+    },
     /// Connects this computer with the `code` of the server, and has it fetch the model.
     Connect { version: String, model: String, code: String },
     /// Disconnects this computer and deletes the model, if it is the AI of this `server`, and answers [`ELSEWHERE`] when it is

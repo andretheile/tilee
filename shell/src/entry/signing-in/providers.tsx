@@ -91,13 +91,13 @@ const FAILURES: Record<OidcCallbackFailure, (registration: Registration | null) 
   // Where boards start with an invitation, a new one needs one; elsewhere a board adds the sign-in.
   oidc_unknown: (registration) =>
     registration === 'invite'
-      ? t('No board uses this sign-in yet. A new board starts with an invitation: open its link and continue with the service there. If you have a board here, sign in with your password and add the sign-in in {place}.', { place: settingsPlace('sign-ins') })
-      : t('No board uses this sign-in yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
+      ? t('No account uses this sign-in yet. A new account starts with an invitation: open its link and continue with the service there. If you have an account here, sign in with your password and add the sign-in in {place}.', { place: settingsPlace('sign-ins') })
+      : t('No account uses this sign-in yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
   oidc_suspended: () => t('This account is suspended by the person who runs this server.'),
-  oidc_taken: () => t('Another board uses this sign-in already, so it wasn’t added.'),
-  oidc_exists: () => t('Your board has a sign-in with this service already.'),
-  oidc_closed: () => t("No board uses this sign-in yet, and new boards can't be made on this server right now."),
-  oidc_full: () => t("No board uses this sign-in yet, and there's no room for a new board on this server right now."),
+  oidc_taken: () => t('Another account uses this sign-in already, so it wasn’t added.'),
+  oidc_exists: () => t('Your account has a sign-in with this service already.'),
+  oidc_closed: () => t("No account uses this sign-in yet, and new accounts can't be made on this server right now."),
+  oidc_full: () => t("No account uses this sign-in yet, and there's no room for a new account on this server right now."),
   oidc_stale: () => t('The other service didn’t ask you to sign in again. Sign out there, then confirm again.'),
 };
 

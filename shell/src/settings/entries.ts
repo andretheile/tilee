@@ -5,6 +5,7 @@
 import { account } from '../entry/index.ts';
 import { fold } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
+import { hasBoards } from '../parts/has-boards.ts';
 import { kept } from '../server/index.ts';
 import { entryName, peopleLead, settingsPlace, type SettingsEntry, type SettingsSpot } from '../words/settings-place.ts';
 import type { Here } from './offered.ts';
@@ -143,7 +144,10 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   // How new accounts come: registration, the places, and invitations.
   'new-accounts': {
-    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account.'),
+    lead: () =>
+      hasBoards
+        ? t('Who can make an account here, the places left, and links for people you invite. Each link makes one account.')
+        : t('Who can make an account here, and links for people you invite. Each link makes one account.'),
     words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
@@ -154,7 +158,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   // The person and what the page is for them, then taking one's tiles along, and leaving.
   account: {},
   name: {
-    lead: () => t('What other people see when you share something. Your handle stays as it is.'),
+    lead: () => (hasBoards ? t('What other people see when you share something. Your handle stays as it is.') : t('Your handle stays as it is.')),
     words: () => t('rename called display name#search'),
   },
   // Found by its name in the other language too: whoever has the wrong one looks for that.
@@ -165,7 +169,10 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
     words: () => t('clock time summer time place region#search'),
   },
   'sign-out': {
-    lead: () => t('Signs you out in this browser. Your board and your routines keep running, and your other devices stay signed in.'),
+    lead: () =>
+      hasBoards
+        ? t('Signs you out in this browser. Your board and your routines keep running, and your other devices stay signed in.')
+        : t('Signs you out in this browser. Your other devices stay signed in.'),
     words: () => t('log out logout log off sign off leave switch account#search'),
   },
   download: {
@@ -184,7 +191,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   password: {
     lead: () =>
       account.get().value?.noPassword
-        ? t('Your board has no password yet. With one, you can also sign in without the other service. Your passkeys and sign-ins stay.')
+        ? t('Your account has no password yet. With one, you can also sign in without the other service. Your passkeys and sign-ins stay.')
         : t('A new password signs you out everywhere but here. Your passkeys and your sign-ins with other services stay. They go only when you set a new password after “Forgot your password?” on the sign-in page.'),
     words: () => t('change new password security#search'),
   },
@@ -197,8 +204,8 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   'sign-ins': {
     lead: () =>
       account.get().value?.noPassword
-        ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when. This board only keeps which service it is and the ID it gives you.')
-        : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when. This board only keeps which service it is and the ID it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.'),
+        ? t('You sign in here with an account you have at another service. That service learns that you signed in here, and when. This server only keeps which service it is and the ID it gives you.')
+        : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when. This server only keeps which service it is and the ID it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
   },
   // Server mode, where the administrator let them in (MCP): AI apps of the person's own, such as

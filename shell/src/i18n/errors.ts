@@ -77,7 +77,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Passkeys; entry/passkeys.ts has its own words for the rest of their codes.
   bad_passkey: () => t("That passkey didn't sign you in. Try again, or sign in with your password."),
   passkeys_off: () => t('This server offers no passkeys now. Sign in with your password.'),
-  too_many_passkeys: () => t('A board has at most 10 passkeys. Remove one to add another.'),
+  too_many_passkeys: () => t('An account has at most 10 passkeys. Remove one to add another.'),
   // Sign-in through another service; entry/signing-in/providers.tsx has its own words where a place knows better.
   oidc_off: () => t('This server offers no sign-in through another service.'),
   unknown_provider: () => t('This server offers no sign-in through this service.'),
@@ -85,11 +85,11 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   confirmation_required: () => t("Confirm that it's you first: sign in again with the service you use for this board."),
   has_password: () => t('Your board has a password: enter it instead.'),
   no_sign_in: () => t('Your board has no sign-in with this service.'),
-  identity_exists: () => t('Your board has a sign-in with this service already. Remove it first to add another.'),
-  last_sign_in: () => t('This is the last way into your board, so it stays. Add another sign-in first.'),
+  identity_exists: () => t('Your account has a sign-in with this service already. Remove it first to add another.'),
+  last_sign_in: () => t('This is the last way into your account, so it stays. Add another sign-in first.'),
   no_identity: () => t('The sign-in with the other service is over: it waited more than 15 minutes, or it wasn’t started here. Start again.'),
   identity_expired: () => t('The sign-in with the other service is over: it waited more than 15 minutes, or it wasn’t started here. Start again.'),
-  identity_taken: () => t('Another board uses this sign-in already. Sign in with it instead.'),
+  identity_taken: () => t('Another account uses this sign-in already. Sign in with it instead.'),
   identity_mismatch: () => t('This sign-in was started for another invitation or sign-up. Start again.'),
   // Asking the people who have a tile.
   may_not_ask: () => t('Only the tile’s owner and people who may change it can ask the others.'),
@@ -172,7 +172,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_soon: () => t('Wait a moment before the code is sent again.'),
   too_many_checks: () => t('Too many handles were checked. Wait a minute.'),
   address_required: () => t('This invitation asks for your e-mail address first. Load the page again.'),
-  address_taken: () => t('This address already has a board. Sign in instead.'),
+  address_taken: () => t('This address already has an account. Sign in instead.'),
   same_address: () => t('This is your address already.'),
   invalid_password: () => t('The password must have at least {n} characters.', { n: 10 }),
   no_privacy: () => t('This server has no privacy notice.'),

@@ -434,6 +434,16 @@ async fn it_offers_the_best_model_or_none_at_all() {
     page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "yes").await;
     assert!(events.iter().all(|event| event["kind"] != "choose"));
+
+    // In the plain chat alone nobody can have an AI of their own, so the other answer is another one for everybody.
+    let chat = offers.replace(r#""text":"offer""#, r#""text":"offer","of":"chat""#);
+    let page = Page::with(&chat, Some(AI)).await;
+    page.call("begin", json!({ "german": false })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "choose").await;
+    let other = events.last().unwrap()["answers"][1].as_str().unwrap();
+    assert!(other.starts_with("Another one: you choose it later on the page"), "{other}");
 }
 
 /// Somebody closed the page and opens the program once more: there is one that goes on, and its page is the one that opens.

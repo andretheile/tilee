@@ -27,6 +27,9 @@ import { useKept, type BoardResponse } from '../server/index.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from '../parts/sheet.ts';
 import { wall } from '../parts/wall.ts';
 
+/** What is left of it on a server without boards. */
+export { ChatSettings } from './ChatSettings.tsx';
+
 const SHARED_ROUTE = /^\/shared\/?$/;
 const LISTS_ROUTE = /^\/lists\/?$/;
 
