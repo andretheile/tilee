@@ -1050,8 +1050,10 @@ a.menu-item {
 
 /* ---------------------------------------------------------------- dialogs, and parts of them that fold */
 
+/* A dialog of another width says it in `--dialog-width`, so that on a phone it is the sheet as wide as the screen all the same (small-screens.css). */
 .dialog {
-  width: min(520px, calc(100vw - 24px));
+  --dialog-width: 520px;
+  width: min(var(--dialog-width), calc(100vw - 24px));
   max-width: none;
   max-height: min(86vh, 760px);
   max-height: min(86dvh, 760px);
@@ -1247,17 +1249,15 @@ a.menu-item {
 
 /* "Put into folder…", a folder's new name, and the question before it is dissolved. */
 .dialog.folder-dialog {
-  width: min(440px, calc(100vw - 24px));
+  --dialog-width: 440px;
 }
 
 .dialog.folder-dialog .dialog-lead {
   color: var(--board-fg);
 }
 
-@media (min-width: 721px) {
-  .dialog.script-dialog {
-    width: min(680px, calc(100vw - 24px));
-  }
+.dialog.script-dialog {
+  --dialog-width: 680px;
 }
 
 /* ---------------------------------------------------------------- the "?" beside a title (Hint.tsx) */

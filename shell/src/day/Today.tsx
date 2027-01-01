@@ -2,7 +2,7 @@
 // move). It holds the entries placed in Now first, then the lines the tiles on the board say (`board.setNow`; someone
 // else's tile named with its owner) whose window is open, the soonest to end first; what a line says is overdue, and
 // then what it says is due today (`due`), comes before both. At rest one row of them, at most one per tile; "Show all
-// ({n})" shows every line of every tile in place, "Show less" goes back. With nothing to say it is a low bar, and on a
+// ({n})" shows every line of every tile at the tile's place, its name once over them, "Show less" goes back. With nothing to say it is a low bar, and on a
 // board without a tile it is not there. Above the lines, the assistant's note when it wrote one, outside the count of
 // one row. A line hidden or finished can be brought back for some seconds ("Undo", today.ts).
 
@@ -20,7 +20,7 @@ import { openFromToday } from '../parts/sheet.ts';
 import { errorSentence, type BoardResponse } from '../server/index.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, type ThemeStyle, type ThemeTokens } from '../shared/index.ts';
 import { shownTitle, tileNameOutside } from '../tile/index.ts';
-import { linesOf, timesOf, type LinesNow } from './today-lines.ts';
+import { byTile, linesOf, timesOf, type LinesNow } from './today-lines.ts';
 import { TodayLineItem } from './TodayLine.tsx';
 import { useTodayNow, type Today, type TodayHidden } from './today.ts';
 
@@ -187,8 +187,12 @@ export function TodayPart({ today, place }: { today: Today; place: TodayPlace })
       {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => today.hide({ kind: 'note', at: note.at })} />}
-          {shown.map((line) => (
-            <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
+          {byTile(shown).map(({ key, lines }) => (
+            <li key={key} className="today-tile">
+              {lines.map((line) => (
+                <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
+              ))}
+            </li>
           ))}
         </ul>
       )}

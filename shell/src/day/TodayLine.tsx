@@ -28,7 +28,7 @@ const tomorrowHint = () => t('Hides this line until tomorrow. Nothing changes in
  * the tile; the tile's name over the text, a press on which opens the tile; and at its end what puts
  * the line away, "Tomorrow" and "Hide": under the pointer or the focus, on the row of the name, so
  * that no text moves for them; on a screen without hover always there, behind one "⋯" when there are
- * two. A line finished here keeps its place, ticked and struck through, with "Undo", until
+ * two. A tile's further lines stand under its first without the name (day.css), and the two beside the text, as signs. A line finished here keeps its place, ticked and struck through, with "Undo", until
  * today.finish lets it go.
  */
 export function TodayLineItem({ line, name, today, onOpen }: { line: TodayLine; name: string; today: Today; onOpen: () => void }) {
@@ -45,7 +45,7 @@ export function TodayLineItem({ line, name, today, onOpen }: { line: TodayLine; 
     if (said) void today.unfinish(said);
   };
   return (
-    <li className="today-line" data-finished={done ? '' : undefined} data-overdue={line.rank === 0 && !done ? '' : undefined} {...(said ? { 'data-now-said': line.widget } : { 'data-now-line': line.widget })}>
+    <div className="today-line" data-finished={done ? '' : undefined} data-overdue={line.rank === 0 && !done ? '' : undefined} {...(said ? { 'data-now-said': line.widget } : { 'data-now-line': line.widget })}>
       {said && (said.tick || finished) && (
         <button
           ref={tick}
@@ -98,7 +98,8 @@ export function TodayLineItem({ line, name, today, onOpen }: { line: TodayLine; 
         <span className="today-line-away">
           {tomorrow !== null && (
             <button type="button" className="link-button today-line-later" aria-label={t('Tomorrow: {text}', { text: line.text })} title={tomorrowHint()} onClick={later}>
-              {t('Tomorrow')}
+              <ClockIcon size={14} />
+              <span>{t('Tomorrow')}</span>
             </button>
           )}
           <button
@@ -112,7 +113,7 @@ export function TodayLineItem({ line, name, today, onOpen }: { line: TodayLine; 
           </button>
         </span>
       )}
-    </li>
+    </div>
   );
 }
 

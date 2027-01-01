@@ -10,7 +10,7 @@ import type { Locator } from '@playwright/test';
 import { chooseChat } from '../support/chat.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { agentChecks, chooseInMenu, openHint, openSetting, openSettings, settingsList, tapArea } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openHint, openSetting, openSettings, settingsList, tapArea, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -495,6 +495,51 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
       }).toPass({ timeout: 5000 });
     }
   }
+});
+
+test('on the board a tile from somebody else has their initials before its buttons, on one line with the title; a folder\'s window is as wide as the screen', async ({ world }) => {
+  const other = await world.user('tess', { name: 'Tess Example' });
+  await other.runner.connect();
+  await other.page.goto('/');
+  const origin = new URL(other.page.url()).origin;
+  expect((await other.page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  const theirs = `@${other.handle}/echo`;
+  const { page, runner } = await world.user('finn', {
+    viewport: { width: 390, height: 844 },
+    touch: true,
+    files: () => ({
+      ...boardFiles(1),
+      'board.json': JSON.stringify({
+        version: 1,
+        title: 'Board',
+        pinned: [
+          { widget: theirs, x: 0, y: 0, w: 4, h: 3 },
+          { widget: 'version', x: 4, y: 0, w: 4, h: 2 },
+        ],
+      }),
+    }),
+  });
+  await runner.connect();
+  await page.goto('/');
+  const tile = page.locator(pinned(theirs));
+  await expect(tile.locator('iframe')).toBeVisible();
+  for (const width of [390, 340]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [title, owner, only, menu, arrow] = await Promise.all(['.tile-title', '.tile-owner', '.tile-view-only', '.tile-menu button', '.tile-collapse'].map((part) => box(tile.locator(part))));
+    const order = [title!, owner!, only!, menu!, arrow!];
+    for (const [i, part] of order.slice(1).entries()) {
+      expect(part.x, `${i + 1} after ${i} at ${width}`).toBeGreaterThanOrEqual(order[i]!.x + order[i]!.width - 1);
+      expect(Math.abs(part.y + part.height / 2 - (title!.y + title!.height / 2)), `${i + 1} on the title's line at ${width}`).toBeLessThan(4);
+    }
+  }
+  // Its page keeps off the line under the bar.
+  const bar = await box(tile.locator('.tile-bar'));
+  expect((await box(tile.locator('iframe'))).y - (bar.y + bar.height)).toBeGreaterThanOrEqual(6);
+
+  await (await tileMenuEntry(page.locator(pinned('version')), 'Put into folder…')).tap();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => (await box(dialog)).width).toBe(340);
 });
 
 test('on "Shared with me" a tile names its owner once, in the group\'s head, and "Put on my board" shows its words', async ({ world }) => {

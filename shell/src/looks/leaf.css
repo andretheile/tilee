@@ -289,11 +289,11 @@
   background: none;
 }
 
-:root[data-style='leaf'] .today-open .today-line:not(.today-note) {
+:root[data-style='leaf'] .today-open .today-tile {
   border-top: 1px solid var(--board-border);
 }
 
-:root[data-style='leaf'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+:root[data-style='leaf'] .today-open .today-tile:has(.today-line-open:hover) {
   border-top-color: var(--board-fg);
 }
 

@@ -4,6 +4,7 @@
 
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 import { claudeReady, expect, test } from '../support/server.ts';
 
@@ -120,6 +121,16 @@ test('the first time the chat opens on a desk, the cursor is in its field once i
   await expect(field(page)).toBeEnabled();
   await page.waitForTimeout(300);
   await expect(field(page)).not.toBeFocused();
+});
+
+test('the first time the chat opens from a tile\'s menu, the cursor is in its field too, and closed, the focus is back at the tile', async ({ world }) => {
+  const { page } = await claudeReady(world, 'cbmenu');
+  await page.goto('/');
+  const echo = page.locator('.tile[data-widget="echo"]');
+  await (await tileMenuEntry(echo, 'Chat about Echo')).click();
+  await expect(page.getByRole('textbox', { name: 'Message in the chat of Echo' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(echo.getByRole('button', { name: 'More for Echo' })).toBeFocused();
 });
 
 test('the Enter that takes a Japanese word does not send the message yet, and the next one does', async ({ world }) => {

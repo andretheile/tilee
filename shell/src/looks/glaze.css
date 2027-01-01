@@ -421,11 +421,11 @@
   background: none;
 }
 
-:root[data-style='glaze'] .today-open .today-line:not(.today-note) {
+:root[data-style='glaze'] .today-open .today-tile {
   border-top: var(--grid-gap) solid var(--day-line);
 }
 
-:root[data-style='glaze'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+:root[data-style='glaze'] .today-open .today-tile:has(.today-line-open:hover) {
   border-top-color: var(--day-second);
 }
 

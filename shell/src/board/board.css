@@ -68,17 +68,26 @@
   visibility: hidden;
 }
 
+/* Out of sight until the keyboard comes to it, then over the page's upper corner. */
+.button.skip-to-tiles {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 60;
+  box-shadow: var(--shadow-raised);
+}
+
+.button.skip-to-tiles:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
 /* The list of all tiles (TileList.tsx): as high whatever the search finds, and only its rows scroll. */
 .dialog.tile-list[open] {
+  --dialog-width: 460px;
   display: flex;
   height: min(76dvh, 600px);
   overflow: hidden;
-}
-
-@media (min-width: 721px) {
-  .dialog.tile-list[open] {
-    width: min(460px, calc(100vw - 24px));
-  }
 }
 
 .tile-list > .dialog-body {
@@ -880,12 +889,12 @@ button.tile-collapse:disabled {
 
 /* ---------------------------------------------------------------- a change of a tile, proposed */
 
-@media (min-width: 721px) {
-  /* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
-  .dialog.proposed-dialog {
-    width: min(680px, calc(100vw - 24px));
-  }
+/* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
+.dialog.proposed-dialog {
+  --dialog-width: 680px;
+}
 
+@media (min-width: 721px) {
   /* What is said above the tile can be long: the buttons stay at the lower edge, as on a phone. */
   .proposed-dialog .dialog-foot {
     position: sticky;
@@ -1513,6 +1522,11 @@ button.tile-collapse:disabled {
   background: var(--subtle);
 }
 
+/* A tile's page begins right under the bar, which elsewhere has no line: its first words keep off this one. */
+.cell > .tile-shared:not([data-collapsed], [data-line]) > .tile-bar {
+  margin-bottom: 8px;
+}
+
 /*
  * Someone else's tile: their initials at rest. On hover and on focus within the tile their name and
  * whole handle show beside them; the name gives way first, and the handle may take a second line
@@ -1877,10 +1891,8 @@ button.tile-collapse:disabled {
 }
 
 /* The list of the "+": the person's tiles that are not on the board, a row for each. */
-@media (min-width: 721px) {
-  .dialog.taken-off-dialog {
-    width: min(480px, calc(100vw - 24px));
-  }
+.dialog.taken-off-dialog {
+  --dialog-width: 480px;
 }
 
 .taken-off-list {
@@ -1941,6 +1953,18 @@ button.tile-collapse:disabled {
   .tile-shared .tile-owner,
   .tile-shared .tile-view-only {
     order: 1;
+  }
+}
+
+/* On a phone at rest the owner's initials stand where a mark does, before the buttons, and the title gives way. */
+@media (max-width: 720px) {
+  .tile-shared:not(:hover, :focus-within) > .tile-bar {
+    flex-wrap: nowrap;
+  }
+
+  .tile-shared:not(:hover, :focus-within) :is(.tile-title, .tile-owner, .tile-view-only) {
+    order: 0;
+    min-width: 0;
   }
 }
 

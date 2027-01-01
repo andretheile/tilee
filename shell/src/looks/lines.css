@@ -287,7 +287,7 @@
   background: none;
 }
 
-:root[data-style='lines'] .today-open .today-line:not(.today-note) {
+:root[data-style='lines'] .today-open .today-tile {
   border-top: var(--dots);
 }
 

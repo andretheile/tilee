@@ -21,7 +21,7 @@ async function ready(world: World, prefix: string) {
 const today = (page: Page) => page.locator('section.today');
 const texts = (page: Page) => today(page).locator('.today-line-text');
 
-test('Today shows what is overdue first, then what is due today, then the rest as before; the assistant\'s own line stays on top', async ({ world, server }) => {
+test('Today shows what is overdue first, then what is due today, then the rest as before; the assistant\'s own line stays on top; with all shown a tile\'s lines stand together under its name', async ({ world, server }) => {
   const { page } = await ready(world, 'tdorder');
   const put = async (path: string, body: unknown) => expect(await apiCall(page, server, 'PUT', path, body)).toBe(200);
   await put('/api/now', { entries: [{ widget: 'weather', reason: 'placed', until: until(1) }] });
@@ -36,9 +36,20 @@ test('Today shows what is overdue first, then what is due today, then the rest a
   });
   await page.reload();
   await expect(today(page).locator('[data-now-note]')).toBeVisible();
-  const all = today(page).getByRole('button', { name: /^Show all/ });
-  if (await all.count()) await all.click();
-  await expect(texts(page)).toHaveText(['Good morning', 'long overdue', 'overdue', 'due today', 'placed', 'soon over', 'due tomorrow']);
+  await expect(texts(page)).toHaveText(['Good morning', 'long overdue', 'overdue', 'due today', 'placed']);
+  const names = today(page).locator('.today-line-title').filter({ visible: true });
+  await expect(names).toHaveText(['From the assistant', 'Version', 'Echo', 'Linker', 'Weather']);
+  await today(page).getByRole('button', { name: 'Show all (6)' }).click();
+  // Each tile keeps its place, with its name once over all it says.
+  await expect(texts(page)).toHaveText(['Good morning', 'long overdue', 'overdue', 'soon over', 'due today', 'due tomorrow', 'placed']);
+  await expect(names).toHaveText(['From the assistant', 'Version', 'Echo', 'Linker', 'Weather']);
+  // What puts a further line away stands beside its text and covers none of it.
+  const further = today(page).locator('[data-now-said="echo"]').nth(1);
+  await further.hover();
+  const [text, later] = [await further.locator('.today-line-text').evaluate((el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight)), (await further.locator('.today-line-away').boundingBox())!];
+  expect(later.x).toBeGreaterThanOrEqual(text - 1);
+  await further.getByRole('button', { name: 'Hide this line of Echo' }).click();
+  await expect(texts(page)).toHaveText(['Good morning', 'long overdue', 'overdue', 'due today', 'due tomorrow', 'placed']);
 });
 
 test('a line hidden by mistake comes back with Undo, and the hub never heard of it; leaving the page keeps it hidden', async ({ world, server }) => {
