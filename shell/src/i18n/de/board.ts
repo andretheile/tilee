@@ -83,8 +83,8 @@ export const board = {
   'Drag to resize': 'Ziehen, um die Größe zu ändern',
   'column {x}, row {y}, {w} wide and {h} high': 'Spalte {x}, Zeile {y}, {w} breit und {h} hoch',
   'Move tiles up and down': 'Kacheln nach oben und unten verschieben',
-  'The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.':
-    'Die Pfeile schieben eine Kachel nach oben oder unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist.',
+  'Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.':
+    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für schmale Bildschirme wie ein Handy; das Board auf einem breiten Bildschirm bleibt, wie es ist.',
   'You are changing your own order; today’s order ends.': 'Du änderst deine eigene Anordnung; die Anordnung von heute endet.',
   'Folder {title}': 'Ordner {title}',
   'Move {title} up': '{title} nach oben schieben',
@@ -129,8 +129,8 @@ export const board = {
   'Back to the board: {title}': 'Zurück zum Board: {title}',
   // --- Settings: Look ------------------------------------------------------------------------------
   'In this look the day stands at the top left. What it covers moves down.': 'In diesem Aussehen steht der Tag oben links. Was er verdeckt, rückt nach unten.',
-  'The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
-    'Die Pfeile schieben eine Kachel hinauf oder hinunter. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Stile auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
+  'Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.':
+    'Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten. Diese Reihenfolge gilt für die Liste und für schmale Bildschirme wie ein Handy; die Plätze, die andere Stile auf einem breiten Bildschirm zeigen, bleiben, wie sie sind.',
   // --- /welcome, the first visit -------------------------------------------------------------------
   'The private place on the server where your AI builds your board. This usually takes less than a minute.':
     'Der private Ort auf dem Server, an dem deine KI dein Board baut. Das dauert meist weniger als eine Minute.',

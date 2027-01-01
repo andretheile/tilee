@@ -106,8 +106,8 @@ function useHeightInView(narrow: boolean) {
 /** How the tiles are arranged here, in the bar's hint. */
 function howTo({ look, listed, inColumn, folder, arrangement }: ArrangeBarProps['here']): ReactNode {
   if (arrangement.ofPage) return t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.");
-  if (listed) return t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
-  if (inColumn) return t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
+  if (listed) return t('Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
+  if (inColumn) return t('Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
   if (folder) return t('Drag a tile to move it, its corner to resize it.');
   return (
     <>

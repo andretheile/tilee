@@ -341,6 +341,13 @@ export const MoveUpIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Six points: what a row is dragged by. */
+export const GripIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" strokeWidth={2} />
+  </Svg>
+);
+
 /** An arrow down: a tile one place down in the column on a phone. */
 export const MoveDownIcon = (p: IconProps) => (
   <Svg {...p}>
