@@ -36,6 +36,18 @@ export interface LinesNow {
   passed: string;
 }
 
+/** The lines one after the other, those of one tile together at the place of its first; an entry that was placed stands for itself. */
+export function byTile(lines: readonly TodayLine[]): { key: string; lines: TodayLine[] }[] {
+  const tiles = new Map<string, TodayLine[]>();
+  for (const line of lines) {
+    const key = line.said ? `said:${line.widget}` : line.key;
+    const of = tiles.get(key);
+    if (of) of.push(line);
+    else tiles.set(key, [line]);
+  }
+  return [...tiles].map(([key, of]) => ({ key, lines: of }));
+}
+
 /** Who put an entry into Today, when it was not the person. */
 function byLabel(by: Exclude<NowActor, 'user'>): string {
   switch (by) {

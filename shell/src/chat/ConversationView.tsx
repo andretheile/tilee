@@ -43,8 +43,8 @@ export interface ConversationProps extends Pick<ChatDockOptions, 'onAgents' | 'o
   /** The tile's title when this is the chat of a tile. */
   tileTitle: string | null;
   attachments: Attachments;
-  /** The chat was open already when this part of it came. */
-  isLate: boolean;
+  /** The chat was open already when this part of it came: what had the focus as it opened. Else null. */
+  lateSince: Element | null;
   onClose: () => void;
 }
 
@@ -140,7 +140,7 @@ function Said({ conversation, view, standing: { blocked }, asking, follow, field
   });
 }
 
-export function ConversationView({ conversation, tileTitle, attachments, isLate, onAgents, onInternet, onFirstSteps, onClose }: ConversationProps) {
+export function ConversationView({ conversation, tileTitle, attachments, lateSince, onAgents, onInternet, onFirstSteps, onClose }: ConversationProps) {
   const mode = conversationMode(conversation);
   const { views, error: notLoaded } = useHeld(conversations);
   const view = views[conversation] ?? null;
@@ -150,7 +150,7 @@ export function ConversationView({ conversation, tileTitle, attachments, isLate,
   const { status, blocked, named, label } = standing;
 
   const follow = useFollow([view?.messages.length, run?.text, run?.activity.length, run?.id]);
-  const field = useField(conversation, standing, isLate);
+  const field = useField(conversation, standing, lateSince);
   const attaching = useAttaching(conversation, attachments, standing);
   const asking = useAsking(conversation, named);
   const composing = useComposing({ conversation, view, standing, attaching, asking, field, follow });

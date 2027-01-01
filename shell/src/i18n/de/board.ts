@@ -41,6 +41,8 @@ export const board = {
   'Take off the board': 'Vom Board nehmen',
   'Nothing in it is deleted; + brings it back': 'Nichts darin wird gelöscht; über + kommt sie zurück',
   '“{title}” is off the board. You find it under +.': '„{title}“ ist nicht mehr auf dem Board. Du findest die Kachel unter +.',
+  // --- The keyboard's first stop (SkipToTiles.tsx) ---------------------------------------------------
+  'Skip to the tiles': 'Zu den Kacheln springen',
   // --- All tiles in a list (TileList.tsx) -----------------------------------------------------------
   'All tiles': 'Alle Kacheln',
   'Search the tiles': 'Kacheln durchsuchen',

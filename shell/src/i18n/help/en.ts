@@ -572,6 +572,7 @@ export const helpEn: HelpWriter = (f) => {
         body: list(
           'Tab moves to the next button, link or field, and Shift and Tab back. Enter or Space presses a button. Escape closes the chat, a menu or a dialog.',
           'In the account menu and in the menu of the +, the up and down arrow keys move from entry to entry.',
+          `On the board, the first press of Tab shows ${b(t('Skip to the tiles'))}: Enter there goes past the buttons at the top and the day to your first tile.`,
           `On the board, \`/\` opens ${b(t('All tiles'))}: Enter in its search field opens the first tile found, and the arrow keys go through the list.`,
           'In the settings window, the list of settings is one stop of Tab: the up and down arrow keys, Home and End move through it, and Enter opens a setting and goes to it. `/` goes to the search field, and Enter there opens the first setting found. Escape closes the window; in the search field with text in it, it clears the text first, and on a phone it goes from a setting back to the list.',
           `While you arrange, Tab moves from tile to tile. The arrow keys move a tile, and Shift and the arrow keys change its size. Ctrl and Z, on a Mac Command and Z, take back the last change. Escape ends arranging.`,

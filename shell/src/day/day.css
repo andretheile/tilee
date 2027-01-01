@@ -315,6 +315,10 @@
   list-style: none;
 }
 
+.today-tile {
+  min-width: 0;
+}
+
 .today-line {
   position: relative;
   display: flex;
@@ -474,6 +478,63 @@
 .today-line-dismiss:hover {
   background: var(--hover);
   color: var(--board-fg);
+}
+
+/* The sign for "Tomorrow" is for the lines without a name of their own. */
+.today-line-later > svg {
+  display: none;
+}
+
+/*
+ * A tile's further lines, with all shown: under its first one, which has the name, as its own. Nothing
+ * stands over their text, so what puts one away has its room at the text's end.
+ */
+.today .today-lines > .today-tile > .today-line ~ .today-line .today-line-name {
+  display: none;
+}
+
+.today .today-lines > .today-tile > .today-line ~ .today-line > .today-line-open {
+  align-content: center;
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.today .today-lines > .today-tile > .today-line ~ .today-line > .today-tick {
+  margin-top: 0;
+}
+
+.today .today-lines > .today-tile > .today-line ~ .today-line > .today-line-away,
+.today .today-lines > .today-tile > .today-line ~ .today-line > .today-line-undo {
+  top: 2px;
+}
+
+@media (hover: none) {
+  .today .today-lines > .today-tile > .today-line ~ .today-line > .today-line-open {
+    min-height: 44px;
+  }
+}
+
+@media (hover: hover) {
+  .today .today-lines > .today-tile > .today-line ~ .today-line .today-line-text {
+    padding-right: 52px;
+  }
+
+  .today-line ~ .today-line .today-line-later {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+  }
+
+  .today-line ~ .today-line .today-line-later > svg {
+    display: block;
+  }
+
+  .today-line ~ .today-line .today-line-later > span {
+    display: none;
+  }
 }
 
 /* "Show all (n)": under the lines, where they start, as small as the names. */

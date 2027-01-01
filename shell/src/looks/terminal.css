@@ -344,6 +344,12 @@
   padding: 0 1ch;
 }
 
+:root[data-style='terminal'] .cell > .tile-shared > .tile-bar {
+  margin-bottom: 0;
+  border-bottom: 0;
+  background: none;
+}
+
 :root[data-style='terminal'] .cell > .tile > .tile-bar > :not(.tile-actions),
 :root[data-style='terminal'] .cell > .tile > .tile-bar .tile-action {
   background: linear-gradient(var(--board-surface) 0 0) center / 100% 22px no-repeat;
@@ -593,6 +599,12 @@
   padding-right: 0;
 }
 
+/* A tile's further lines stand in the column of the texts: the one of the names stays, empty. */
+:root[data-style='terminal'] .today-open .today-tile > .today-line ~ .today-line .today-line-name {
+  display: flex;
+  visibility: hidden;
+}
+
 /* What can be ticked off has its box between the name and the text. */
 :root[data-style='terminal'] .today-open .today-tick {
   position: absolute;
@@ -683,6 +695,16 @@
 :root[data-style='terminal'] .today-open .link-button:hover {
   background: var(--board-fg);
   color: var(--board-bg);
+}
+
+/* The sign for "Tomorrow" needs no brackets. */
+:root[data-style='terminal'] .today-open .today-line ~ .today-line .today-line-later {
+  min-height: 24px;
+}
+
+:root[data-style='terminal'] .today-open .today-line ~ .today-line .today-line-later::before,
+:root[data-style='terminal'] .today-open .today-line ~ .today-line .today-line-later::after {
+  content: none;
 }
 
 @media (max-width: 720px) {

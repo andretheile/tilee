@@ -541,7 +541,7 @@
 }
 
 .dialog.take-dialog {
-  width: min(680px, calc(100vw - 24px));
+  --dialog-width: 680px;
 }
 
 /* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
@@ -782,7 +782,7 @@
 
 /* Before another account's widget comes onto the board: a sentence and two buttons. */
 .dialog.place-dialog {
-  width: min(460px, calc(100vw - 24px));
+  --dialog-width: 460px;
 }
 
 .dialog.place-dialog .dialog-lead,

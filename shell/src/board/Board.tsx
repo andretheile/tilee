@@ -29,6 +29,7 @@ import { showView } from './loaded.ts';
 import { useNewTiles } from './new-tiles.ts';
 import { OpenedTile } from './OpenedTile.tsx';
 import { OverBoard } from './OverBoard.tsx';
+import { SkipToTiles } from './SkipToTiles.tsx';
 import { TileList } from './TileList.tsx';
 import { Tiles } from './Tiles.tsx';
 import { ToTop } from './ToTop.tsx';
@@ -79,6 +80,7 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
   const list = useTileList(here);
   return (
     <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-beside={beside ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
+      {!wall && !arrangement.on && (folder ? folder.subTiles : board.board.pinned).length > 0 && <SkipToTiles />}
       {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
       <TopBar
         bar={bar}

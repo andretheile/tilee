@@ -574,6 +574,7 @@ export const helpDe: HelpWriter = (f) => {
         body: list(
           'Tab geht zum nächsten Knopf, Link oder Feld, Shift und Tab zurück. Enter oder Leertaste drückt einen Knopf. Escape schließt den Chat, ein Menü oder ein Fenster.',
           'Im Kontomenü und im Menü des + gehen die Pfeiltasten nach oben und unten von Eintrag zu Eintrag.',
+          `Auf dem Board zeigt der erste Druck auf Tab ${b(t('Skip to the tiles'))}: Enter geht dort an den Knöpfen oben und am Tag vorbei zu deiner ersten Kachel.`,
           `Auf dem Board öffnet \`/\` ${b(t('All tiles'))}: Enter öffnet im Suchfeld die erste gefundene Kachel, und die Pfeiltasten gehen durch die Liste.`,
           'Im Fenster der Einstellungen ist die Liste ein Halt der Tab-Taste: Die Pfeiltasten nach oben und unten, Pos1 und Ende bewegen dich darin, und Enter öffnet eine Einstellung und geht zu ihr. `/` geht ins Suchfeld, und Enter öffnet dort die erste gefundene Einstellung. Escape schließt das Fenster; im Suchfeld mit Text leert es zuerst den Text, und auf dem Handy geht es von einer Einstellung zurück zur Liste.',
           'Beim Anordnen geht Tab von Kachel zu Kachel. Die Pfeiltasten verschieben eine Kachel, und Shift und die Pfeiltasten ändern ihre Größe. Strg und Z, auf einem Mac Befehlstaste und Z, nehmen die letzte Änderung zurück. Escape beendet das Anordnen.',
