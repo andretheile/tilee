@@ -5,13 +5,13 @@ export const workbench = {
   'Another job is running. One runs at a time.': 'Es läuft schon ein Job. Es läuft immer nur einer.',
   'Your AI couldn’t be woken. Try again in a moment.': 'Deine KI ließ sich nicht wecken. Versuch es gleich noch einmal.',
   'The job starts as soon as your AI is awake.': 'Der Job startet, sobald deine KI wach ist.',
-  'This server needs an update before it can run jobs. Ask your administrator.':
+  'This server needs an update before it can run jobs. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor er Jobs starten kann. Frag deinen Admin.',
   'This job no longer exists.': 'Diesen Job gibt es nicht mehr.',
   'This job has changed. Look at what it runs now, then start it again.':
     'Dieser Job wurde inzwischen geändert. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   // --- What the buttons of a tile do outside of it --------------------------------------------------
-  'This server needs an update before buttons in tiles work. Ask your administrator.':
+  'This server needs an update before buttons in tiles work. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor Knöpfe in Kacheln gehen. Frag deinen Admin.',
   'Your AI needs an update before buttons in tiles work.': 'Deine KI braucht erst ein Update, bevor Knöpfe in Kacheln gehen.',
   'This tile now asks for something else. Look at it again.': 'Diese Kachel verlangt jetzt etwas anderes. Sieh es dir noch einmal an.',
@@ -136,13 +136,13 @@ export const workbench = {
   'You’ll find what the script stored in {place}.': 'Was das Skript gespeichert hat, steht unter {place}.',
   'The connection is cancelled after 10 minutes.': 'Die Verbindung wird nach 10 Minuten abgebrochen.',
   // --- Settings: Secrets ---------------------------------------------------------------------------
-  'This server needs an update. It can’t keep keys away from your AI yet. Ask your administrator.':
+  'This server needs an update. It can’t keep keys away from your AI yet. Ask your admin.':
     'Dieser Server braucht erst ein Update. Noch hält er Schlüssel und Passwörter nicht von deiner KI fern. Frag deinen Admin.',
   'Your computer hasn’t reported that it keeps keys away from your AI. That only works in the container of compose.workspace.yaml. Until then you can’t save anything here.':
     'Dein Computer hat nicht gemeldet, dass er Schlüssel und Passwörter von deiner KI fernhält. Das geht nur im Container von compose.workspace.yaml. Bis dahin kannst du hier nichts speichern.',
   'Your computer hasn’t reported yet whether it can store keys. It does so when it connects.':
     'Dein Computer hat noch nicht gemeldet, ob er Schlüssel und Passwörter aufbewahren kann. Das tut er, sobald er sich verbindet.',
-  'This server needs an update before it can store keys. Ask your administrator.':
+  'This server needs an update before it can store keys. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Frag deinen Admin.',
   'Your AI is offline. You’ll see your keys when it’s back.':
     'Deine KI ist offline. Deine Schlüssel und Passwörter siehst du, sobald sie wieder da ist.',
@@ -220,7 +220,7 @@ export const workbench = {
   'A source can publish up to {n} tiles.': 'Eine Quelle darf höchstens {n} Kacheln veröffentlichen.',
   'A source can publish up to {n} sites.': 'Eine Quelle darf höchstens {n} Websites veröffentlichen.',
   // --- Settings: Database --------------------------------------------------------------------------
-  'This server needs an update before tiles can have a database. Ask your administrator.':
+  'This server needs an update before tiles can have a database. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor Kacheln eine Datenbank haben. Frag deinen Admin.',
   'Your AI is offline. You’ll see the database when it’s back.': 'Deine KI ist offline. Die Datenbank siehst du, sobald sie wieder da ist.',
   'No database yet. It comes with an AI of your own.': 'Noch keine Datenbank. Sie kommt mit deiner eigenen KI.',
@@ -251,7 +251,7 @@ export const workbench = {
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'Run it on this server': 'Auf diesem Server laufen lassen',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'This server needs an update before a tile can connect to a service. Ask your administrator.':
+  'This server needs an update before a tile can connect to a service. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor eine Kachel einen Dienst verbinden kann. Frag deinen Admin.',
   'You don’t need to paste anything right now.': 'Gerade musst du nichts einfügen.',
   'That’s too long. Only paste what the site showed.': 'Das ist zu lang. Füge nur ein, was die Website angezeigt hat.',
@@ -633,9 +633,9 @@ export const workbench = {
   '{agent} can’t read your mail itself. Connect your mailbox here.':
     '{agent} kann deine E-Mail nicht selbst lesen. Verbinde dein Postfach hier.',
   'Connect here anyway': 'Trotzdem hier verbinden',
-  'This server needs an update. It can’t keep your mailbox away from your AI yet. Ask your administrator.':
+  'This server needs an update. It can’t keep your mailbox away from your AI yet. Ask your admin.':
     'Dieser Server braucht erst ein Update. Noch hält er dein Postfach nicht von deiner KI fern. Frag deinen Admin.',
-  'This server needs an update before it can store a mailbox. Ask your administrator.':
+  'This server needs an update before it can store a mailbox. Ask your admin.':
     'Dieser Server braucht erst ein Update, bevor er ein Postfach aufbewahren kann. Frag deinen Admin.',
   'Your AI is offline. You’ll see your mailbox when it’s back.': 'Deine KI ist offline. Dein Postfach siehst du, sobald sie wieder da ist.',
   'Your AI is waking up. What you do here takes a moment.': 'Deine KI wacht auf. Was du hier tust, dauert einen Moment.',

@@ -68,7 +68,7 @@ export const dayNotices: WordsOf<Kind> = {
       title: t('The instructions for “{title}” are off', { title }),
       sentence:
         notice.why === 'hidden'
-          ? t('An administrator hid the tile they belong to. Your assistant no longer follows them.')
+          ? t('An admin hid the tile they belong to. Your assistant no longer follows them.')
           : t('The gallery removed the tile they belong to. Your assistant no longer follows them. You can switch them back on.'),
       action: { label: t('Look at them'), run: () => opens((close) => <PlaybookDialog widget={notice.tile.widget} title={title} onClose={close} />) },
     };

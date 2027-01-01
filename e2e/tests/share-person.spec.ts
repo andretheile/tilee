@@ -47,7 +47,7 @@ async function openShare(page: Page, title = 'To-do'): Promise<Locator> {
 }
 
 const row = (dialog: Locator, handle: string) => dialog.locator(`.share-person-row[data-handle="${handle}"]`);
-const field = (dialog: Locator) => dialog.getByRole('textbox', { name: 'Name or handle' });
+const field = (dialog: Locator) => dialog.getByRole('textbox', { name: 'Name or username' });
 
 test('one person, without a list: a handle, what they may do, Share, Done; they see it at once and tick in it', async ({ world }) => {
   const { mira, theo, ref } = await twoPeople(world, 'sp1');
@@ -85,7 +85,7 @@ test('a handle nobody has is told in the window and shares nothing; words that a
     if (request.url().includes('/people/')) asked.push(request.method());
   });
   const dialog = await openShare(mira.page);
-  const said = 'Nobody here has that handle. Ask them for it. It starts with @.';
+  const said = 'Nobody here has that username. Ask them for it. It starts with @.';
   // A stranger's name: she does not know them, so it is not looked up, and nothing is suggested.
   await field(dialog).fill('Theo Example');
   await expect(dialog.locator('.share-suggestion')).toHaveCount(0);
@@ -119,7 +119,7 @@ test('a name never stands for a handle: a person named like somebody else’s ha
     if (request.method() === 'PUT' && request.url().includes('/api/shares/todo/people/')) put.push(new URL(request.url()).pathname.split('/').at(-1)!);
   });
   const dialog = await openShare(mira.page);
-  const ask = 'People choose their own names. Pick someone from the list, or type their handle with @.';
+  const ask = 'People choose their own names. Pick someone from the list, or type their username with @.';
 
   // Theo's handle is Eve's name too: it asks, with Theo first, and shares with nobody yet.
   await field(dialog).fill(theo.handle);
@@ -243,7 +243,7 @@ for (const lang of ['en', 'de'] as const) {
     const dialog = page.locator('dialog.share-dialog');
     await expect(row(dialog, theo.handle)).toBeVisible();
     // The keyboard would cover the window before it was read.
-    await expect(dialog.getByRole('textbox', { name: say('Name or handle') })).not.toBeFocused();
+    await expect(dialog.getByRole('textbox', { name: say('Name or username') })).not.toBeFocused();
     await expect(dialog.getByTestId('share-copies')).toHaveCount(0);
     const small = await dialog.evaluate((el) =>
       [...el.querySelectorAll<HTMLElement>('.share-person .input, .share-person .button, .share-person .segmented span, .share-person-row select, .share-person-row button, .share-fold > summary')]

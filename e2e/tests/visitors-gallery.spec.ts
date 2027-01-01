@@ -82,7 +82,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await page.keyboard.press('Enter');
     await expect(page.getByLabel('Your name')).toBeFocused();
     await page.getByLabel('Your name').fill('Vera Visitor');
-    await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+    await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
     await expect(page.getByText(`@${handle} is free`)).toBeVisible();
     await page.getByLabel('Choose a password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create my board' }).click();
@@ -136,7 +136,7 @@ test('on a hub of invitations /gallery is the sign-in page, and the sign-in page
   // Nor is there a front page before the form, or a request for tiles to try.
   const asked = tileRequests(page);
   await page.goto('/');
-  await expect(page.getByLabel('Handle')).toBeFocused();
+  await expect(page.getByLabel('Username')).toBeFocused();
   await expect(page.getByText('You need an invitation to join.')).toBeVisible();
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(400);
@@ -205,7 +205,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     await expect(picture.getByText('Can you collect Emil on Thursday at 16:00?')).toBeVisible();
     await expect(picture.locator('button, a, input, iframe, img')).toHaveCount(0);
     // No form here, so nothing has the keyboard.
-    await expect(page.getByLabel('Handle')).toHaveCount(0);
+    await expect(page.getByLabel('Username')).toHaveCount(0);
     await fitsWidth(page);
     await page.waitForTimeout(500);
     expect(asked).toEqual([]);
@@ -270,7 +270,7 @@ test('somebody with a board signs in from the front page, by the keyboard alone,
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${mail.server.url}/login`);
     await expect(page).toHaveTitle('Sign in');
-    await expect(page.getByLabel(/^(E-mail address or handle|Handle)$/)).toBeFocused();
+    await expect(page.getByLabel(/^(E-mail address or username|Username)$/)).toBeFocused();
     await page.keyboard.type(handle);
     await page.keyboard.press('Tab');
     await page.keyboard.type(PASSWORD);
@@ -331,7 +331,7 @@ test('on a large screen the front page is there in German without its tiles\' li
     // A hub that does not say what it offers: the form, as ever.
     await page.route('**/api/signin/options', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal' } } }));
     await page.goto('/');
-    await expect(page.getByLabel(G('Handle'))).toBeFocused();
+    await expect(page.getByLabel(G('Username'))).toBeFocused();
     await page.unroute('**/api/signin/options');
 
     // Addresses that come with a task show the form alone, and ask for nothing.

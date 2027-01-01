@@ -152,16 +152,16 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   const panel = await openChat(page);
   const notices = panel.locator('.chat-notice[data-notice="command"] p');
   await send(page, 'assistant', '/web');
-  await expect(notices.last()).toHaveText(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
+  await expect(notices.last()).toHaveText(`The assistant’s internet access is “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
   await send(page, 'assistant', '/web sites');
-  await expect(notices.last()).toHaveText(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty: add sites in Settings, Your AI.`);
+  await expect(notices.last()).toHaveText(`The assistant’s internet access is now “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty. Add sites in Settings, Your AI.`);
   await expect.poll(() => models(page)).toMatchObject({ assistant: 'sites' });
 
   await send(page, 'assistant', 'Look it up');
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble').last()).toHaveText('Answered (search).');
   const internet = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(internet).toHaveCount(1);
-  await expect(internet).toHaveText('Claude cannot keep pages to a list of sites; this run searched only.');
+  await expect(internet).toHaveText('Claude cannot keep pages to a list of sites. This run only searched.');
   await expect(internet).toHaveAttribute('data-tone', 'muted');
   await shot(page, 'chat-notice-light', panel);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -203,7 +203,7 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   const given = row.getByTestId('routine-given');
   await expect(given).toHaveText('This run had more internet than allowed: Any page instead of “Off”. It was stopped at once.');
   await expect(given).toHaveAttribute('data-more', '');
-  await expect(row.locator('.routine-last')).toContainText('Stopped at once: this run had more internet than you chose.');
+  await expect(row.locator('.routine-last')).toContainText('Stopped: this run had more internet access than you chose.');
   await shot(page, 'routine-given-more-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
   await shot(page, 'routine-given-more-dark', dialog);
@@ -426,7 +426,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   const dialog = await openAgentSettings(page);
   const routinesChoice = dialog.getByRole('radiogroup', { name: 'Internet for Routines' });
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveText(
-    'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
+    'Claude can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “search” or “open”.',
   );
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveAttribute('data-fit', 'refuses');
   // "Your sites" it gives less of: a note, not a warning.

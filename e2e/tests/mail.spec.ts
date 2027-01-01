@@ -35,13 +35,11 @@ async function typeAndEnter(page: Page, text: string): Promise<void> {
 /** The invitation page, with its address typed and sent; the code it got. */
 async function invitedWithCode(page: Page, mail: MailHub, address: string): Promise<string> {
   await page.goto(mail.server.admin('invite'));
-  await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
   await expect(page.getByLabel('Your e-mail address')).toBeFocused();
   const before = mail.relay.to(address).length;
   await typeAndEnter(page, address);
   await expect(page.getByRole('heading', { name: 'Check your e-mail' })).toBeVisible();
-  // Where to look when the mail is slow or filtered, from the first screen of the code on.
-  await expect(page.getByTestId('code-mail-hint')).toHaveText('It can take a minute. Check your spam folder too.');
   return codeOf(await nthMail(mail.relay, address, before + 1));
 }
 
@@ -52,8 +50,7 @@ test('an invitation with an address: the address, the code, then name, handle an
     const address = fresh('Anna.Berg');
     const handle = uniqueHandle('anna');
     await page.goto(mail.server.admin('invite'));
-    await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
-    await expect(page.getByText('Someone made room for you on Example. Start with your e-mail address: you’ll use it to sign in.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'How we use your address' })).toBeVisible();
     await fitsWidth(page);
     await expect(page.getByLabel('Your e-mail address')).toBeFocused();
@@ -117,10 +114,10 @@ test('a handle that is taken or reserved is said at once; a wrong code says how 
     await typeAndEnter(page, second);
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     // The handle check.
-    await page.getByRole('textbox', { name: /^Your handle/ }).focus();
+    await page.getByRole('textbox', { name: /^Your username/ }).focus();
     await page.keyboard.type('help');
     await expect(page.getByText('@help is reserved. Try another one.')).toBeVisible();
-    await page.getByRole('textbox', { name: /^Your handle/ }).fill('a');
+    await page.getByRole('textbox', { name: /^Your username/ }).fill('a');
     await expect(page.getByText('At least 3 characters: lowercase letters, digits, - and _. Start with a letter or a digit.')).toBeVisible();
   } finally {
     await context.close();
@@ -136,7 +133,7 @@ test('a handle is suggested from the name: the first name, the whole name where 
     const address = fresh('berta');
     await typeAndEnter(page, await invitedWithCode(page, mail, address));
     const name = page.getByLabel('Your name');
-    const handle = page.getByRole('textbox', { name: /^Your handle/ });
+    const handle = page.getByRole('textbox', { name: /^Your username/ });
     await expect(handle).toHaveValue('');
     await name.fill(`${taken} Müller`);
     await expect(handle).toHaveValue(`${taken}-mueller`);
@@ -222,7 +219,7 @@ test('a browser that blocks all cookies is told so before an address is typed, a
       if (!takes) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'cookieEnabled', { get: () => false }));
       const page = await context.newPage();
       for (const [address, heading] of [
-        [mail.server.admin('invite'), "You're invited"],
+        [mail.server.admin('invite'), 'You’re invited'],
         ['/login', 'Sign in'],
       ] as const) {
         await page.goto(address);
@@ -259,13 +256,13 @@ test('signing in with the address, and the sentence for a wrong one', async ({ b
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.getByLabel('E-mail address or handle')).toBeFocused();
+    await expect(page.getByLabel('E-mail address or username')).toBeFocused();
     // The page's brand is this hub's APP_NAME, from the sign-in options.
     await expect(page.locator('.auth-brand-name')).toHaveText('Example');
     await page.keyboard.type(address.toUpperCase());
     await page.keyboard.press('Tab');
     await typeAndEnter(page, 'not the password');
-    await expect(page.getByRole('alert')).toHaveText('That address or handle and that password don’t match.');
+    await expect(page.getByRole('alert')).toHaveText('That address or username and that password don’t match.');
     await page.getByLabel('Password').fill('');
     await page.getByLabel('Password').focus();
     await typeAndEnter(page, PASSWORD);
@@ -295,7 +292,6 @@ test('a forgotten password to the end: the address, the code, a new password, si
     const before = mail.relay.to(address).length;
     await typeAndEnter(page, address);
     await expect(page.getByText(`If ${address} belongs to an account, a code is on its way.`)).toBeVisible();
-    await expect(page.getByTestId('code-mail-hint')).toHaveText('It can take a minute. Check your spam folder too.');
     const sent = await nthMail(mail.relay, address, before + 1);
     expect(sent.text).toContain('Here is your code to set a new password:');
     await typeAndEnter(page, codeOf(sent));
@@ -355,7 +351,6 @@ test('adding an address from the hint in the notices: the password, the code, co
     const sent = await nthMail(mail.relay, address, 1);
     expect(sent.text).toContain('Here is your code to confirm this address:');
     await expect(dialog.getByLabel('Code from the e-mail')).toBeFocused();
-    await expect(dialog.getByTestId('code-mail-hint')).toHaveText('It can take a minute. Check your spam folder too.');
     await typeAndEnter(page, codeOf(sent));
     await expect(dialog.getByRole('status')).toHaveText('Confirmed. You can now also get a new password by e-mail.');
     await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
@@ -420,13 +415,11 @@ test('the invitation in German, with the German mail', async ({ browser, mail })
     const address = fresh('lena');
     const handle = uniqueHandle('lena');
     await page.goto(mail.server.admin('invite'));
-    await expect(page.getByRole('heading', { name: G("You're invited") })).toBeVisible();
-    await expect(page.getByText(G('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app: 'Example' }))).toBeVisible();
+    await expect(page.getByRole('heading', { name: G('You’re invited') })).toBeVisible();
     await expect(page.getByRole('link', { name: G('How we use your address') })).toBeVisible();
     await typeAndEnter(page, address);
     await expect(page.getByRole('heading', { name: G('Check your e-mail') })).toBeVisible();
     await expect(page.getByLabel(G('Code from the e-mail'))).toBeFocused();
-    await expect(page.getByTestId('code-mail-hint')).toHaveText(G('It can take a minute. Check your spam folder too.'));
     await fitsWidth(page);
     const sent = await nthMail(mail.relay, address, 1);
     expect(sent.subject).toMatch(/^\d{4} \d{4} ist dein Code für Example$/);
@@ -471,7 +464,7 @@ test.describe('mail being down', () => {
       try {
         const page = await context.newPage();
         await page.goto(down.server.admin('invite'));
-        await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'How we use your address' })).toHaveCount(0);
         await typeAndEnter(page, 'someone@example.org');
         await expect(page.getByRole('alert')).toHaveText('We can’t send emails right now. Try again in a few minutes.');

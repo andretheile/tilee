@@ -58,7 +58,7 @@ async function createList(page: Page, name: string, member: string): Promise<Loc
   await page.getByRole('button', { name: 'Create list' }).click();
   const card = page.locator(`.list-card[data-list="${name}"]`);
   await expect(card).toBeVisible();
-  await card.getByLabel(`Add someone to ${name} by handle`).fill(member);
+  await card.getByLabel(`Add someone to ${name} by username`).fill(member);
   await card.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(card.locator('.member-names')).toHaveAttribute('title', `@${member}`);
   return card;

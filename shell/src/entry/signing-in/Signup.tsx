@@ -31,7 +31,7 @@ export function InviteWithAddress({ code, fixed, identity: waiting, over }: { co
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
     return (
-      <AuthLayout picture title={t("You're invited")}>
+      <AuthLayout picture title={t('You’re invited')}>
         {above}
         <AddressForm start={start} app={app} options={options} hint={t('We’ll send you a code to confirm it.')} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons providers={options?.providers} invite={code} />}

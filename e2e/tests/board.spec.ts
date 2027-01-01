@@ -113,7 +113,7 @@ test('a broken widget.json gives an error tile while the others render', async (
   await page.goto('/');
   const broken = page.locator(pinned('broken'));
   await expect(broken).toHaveAttribute('data-state', 'error');
-  await expect(broken).toContainText("This tile can't be shown");
+  await expect(broken).toContainText('This tile can’t be shown');
   await expect(broken).toContainText('title is required');
   await expect(broken.locator('iframe')).toHaveCount(0);
   await expect(frame(page, 'echo').locator('#value')).toHaveText('still fine');

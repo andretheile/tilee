@@ -66,7 +66,7 @@ export function AccountsSettings() {
               type="search"
               autoComplete="off"
               spellCheck={false}
-              placeholder={t('Handle, name or e-mail address')}
+              placeholder={t('Username, name or e-mail address')}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);

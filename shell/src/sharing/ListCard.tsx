@@ -98,8 +98,8 @@ export function ListCard({ list }: { list: OwnedList }) {
       >
         <input
           className="input"
-          aria-label={t('Add someone to {list} by handle', { list: list.name })}
-          placeholder={t('Add someone by handle')}
+          aria-label={t('Add someone to {list} by username', { list: list.name })}
+          placeholder={t('Add someone by username')}
           autoCapitalize="none"
           spellCheck={false}
           maxLength={PERSON_ADDRESS_MAX}

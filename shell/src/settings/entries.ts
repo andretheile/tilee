@@ -139,8 +139,8 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   // Every account on the hub, with deleting one.
   accounts: {
-    lead: (here) => t('Only administrators see this list. Invitations are in {place}.', { place: settingsPlace('new-accounts', here) }),
-    words: () => t('admin users people members delete mail address handle workspace terms#search'),
+    lead: (here) => t('Only admins see this list. Invitations are in {place}.', { place: settingsPlace('new-accounts', here) }),
+    words: () => t('admin users people members delete mail address username handle workspace terms#search'),
   },
   // How new accounts come: registration, the places, and invitations.
   'new-accounts': {
@@ -152,13 +152,13 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
   },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
-    lead: () => t('Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the handle is shown.'),
+    lead: () => t('Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the username is shown.'),
     words: () => t('admin GitHub gallery pull request#search'),
   },
   // The person and what the page is for them, then taking one's tiles along, and leaving.
   account: {},
   name: {
-    lead: () => (hasBoards ? t('Other people see this name when you share something.') : t('This doesn’t change your handle.')),
+    lead: () => (hasBoards ? t('Other people see this name when you share something.') : t('This doesn’t change your username.')),
     words: () => t('rename called display name#search'),
   },
   // Found by its name in the other language too: whoever has the wrong one looks for that.

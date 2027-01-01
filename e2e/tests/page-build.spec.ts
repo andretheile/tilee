@@ -209,7 +209,7 @@ test('somebody who signs in on a page from before an update, whose board\'s code
     const asked: string[] = [];
     page.on('request', (request) => /\/assets\/SignedIn-/.test(request.url()) && asked.push(request.url()));
     await page.goto('/');
-    const login = page.getByLabel(/handle/i).first();
+    const login = page.getByLabel(/username/i).first();
     await expect(login).toBeVisible();
     // The sign-in page is there, and does without the board's code.
     await page.waitForTimeout(500);

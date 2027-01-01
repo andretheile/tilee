@@ -50,7 +50,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
 
   // Then the question whether the widget may start it, as for writing a shared widget; until it is answered, still nothing.
   const question = dialog.getByRole('group', { name: 'Echo wants to start Echo keeper' });
-  await expect(question).toContainText('at most 6 a day, at least 10 minutes apart');
+  await expect(question).toContainText('At most 6 times a day, at least 10 minutes apart.');
   // The same answer as for a routine that does not exist; a script learns nothing from it.
   expect((await runner.askForRoutine('echo', 'refresh', { key: 'early' })).body.error.code).toBe('not_allowed');
   await expect(dialog.getByTestId('routine-on-event')).toHaveCount(0);

@@ -12,7 +12,7 @@ test('a page account is created, switched into, gets a board from its workspace,
   await expect(dialog.getByRole('heading', { name: 'New page account' })).toBeVisible();
   await expect(dialog.locator('.page-account')).toHaveCount(0);
   const handle = uniqueHandle('garden');
-  await dialog.getByLabel('Handle of the new page account').fill(handle);
+  await dialog.getByLabel('Username of the new page account').fill(handle);
   await dialog.getByLabel('Name of the new page account').fill('Community Garden');
   await dialog.getByRole('button', { name: 'Create page account' }).click();
   const card = dialog.locator(`.page-account[data-account="${handle}"]`);

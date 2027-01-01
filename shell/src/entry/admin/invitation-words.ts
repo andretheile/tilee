@@ -46,7 +46,7 @@ export function errorText(error: unknown): string {
       case 'invitation_ended':
         return t('This invitation was already used or has expired.');
       case 'not_admin':
-        return t('Only administrators can create invitations.');
+        return t('Only admins can create invitations.');
     }
   }
   return errorSentence(error);

@@ -106,7 +106,7 @@ test('signed out, the page signs in in place, shows the app and where it returns
   await catchTheApp(page);
 
   await page.goto(path);
-  await page.getByLabel('Handle').fill(handle);
+  await page.getByLabel('Username').fill(handle);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 

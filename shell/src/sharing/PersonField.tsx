@@ -54,7 +54,7 @@ function whyNot(error: unknown): string {
 }
 
 export function unknownSentence(): string {
-  return t('Nobody here has that handle. Ask them for it. It starts with @.');
+  return t('Nobody here has that username. Ask them for it. It starts with @.');
 }
 
 interface PersonFieldProps {
@@ -96,7 +96,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
     const meant = whoIsMeant(text, known, serverName);
     if (meant === null || 'pick' in meant) {
       setAsked(meant?.pick ?? []);
-      setFailed(meant === null ? unknownSentence() : t('People choose their own names. Pick someone from the list, or type their handle with @.'));
+      setFailed(meant === null ? unknownSentence() : t('People choose their own names. Pick someone from the list, or type their username with @.'));
       field.current?.focus();
       return;
     }
@@ -123,13 +123,13 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
       }}
     >
       <label className="share-person-label" htmlFor={`${id}-who`}>
-        {t('Name or handle')}
+        {t('Name or username')}
       </label>
       <input
         ref={field}
         id={`${id}-who`}
         className="input"
-        placeholder={t('@handle')}
+        placeholder={t('@username')}
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"

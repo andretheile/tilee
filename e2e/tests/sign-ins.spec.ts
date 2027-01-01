@@ -82,7 +82,7 @@ async function signUpWithProvider(page: Page, world: World, handle: string, addr
   await expect(page.getByLabel('Choose a password')).toHaveCount(0);
   await picture(page, 'sign-up-step');
   await page.getByLabel('Your name').fill(handle);
-  await page.getByLabel('Your handle').fill(handle);
+  await page.getByLabel('Your username').fill(handle);
   await page.getByRole('button', { name: 'Create my board' }).click();
   await expect(page).not.toHaveURL(/signup/);
 }
@@ -96,7 +96,7 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
     await page.goto('/login');
     await expect(page.getByRole('button', { name: 'Continue with Example ID' })).toBeVisible();
     await picture(page, 'sign-in-page');
-    await page.getByLabel('E-mail address or handle').fill(handle);
+    await page.getByLabel('E-mail address or username').fill(handle);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
@@ -106,7 +106,7 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
     await settings.getByRole('button', { name: 'Add a sign-in with Example ID' }).click();
     // The password is asked first, as adding a passkey asks.
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
-    await expect(settings.getByRole('alert')).toHaveText('Enter your password first, please.');
+    await expect(settings.getByRole('alert')).toHaveText('Enter your password first.');
     await settings.getByLabel('Your password').fill('not the password');
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
     await expect(settings.getByRole('alert')).toHaveText('That password isn’t right.');
@@ -233,7 +233,7 @@ test('an invitation accepted with a provider: its address and code, then name an
     await expect(page.getByTestId('signup-identity')).toBeVisible();
     await expect(page.getByLabel('Choose a password')).toHaveCount(0);
     await page.getByLabel('Your name').fill(handle);
-    await page.getByLabel('Your handle').fill(handle);
+    await page.getByLabel('Your username').fill(handle);
     await page.getByRole('button', { name: 'Create my board' }).click();
     await expect(page).not.toHaveURL(/invite/);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());

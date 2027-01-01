@@ -223,10 +223,10 @@ async fn an_account_is_deleted_once_its_handle_is_typed_again() {
     let world = World::new().await;
     world.does("UPDATE users SET workspace_mode = 'provisioned' WHERE id = '1'");
     let both = ["delete-account", "anna", "--with-page-accounts"];
-    let warns = "This deletes the account \"anna\" and its page accounts choir and everything in them, for good. Type the handle again to go on:";
+    let warns = "This deletes the account \"anna\" and its page accounts choir and everything in them, for good. Type the username again to go on:";
     for (words, answer, says) in [
         (&both[..2], "", "Refused: \"anna\" is the last manager of the page accounts choir, which would be deleted with it. Give --with-page-accounts to delete them too, or give them another manager first.".to_owned()),
-        (&both, "ana\n", format!("{warns}\nThe handle didn’t match: nothing was deleted.")),
+        (&both, "ana\n", format!("{warns}\nThe username doesn’t match. Nothing was deleted.")),
         (&["delete-account", "berta"], "", "Refused: \"berta\" is named in ADMINS. Take it out of ADMINS and restart the hub first.".to_owned()),
         (&["delete-account", "nobody"], "", "Failed: there is no account \"nobody\"".to_owned()),
     ] {
@@ -247,7 +247,7 @@ async fn an_account_is_deleted_once_its_handle_is_typed_again() {
     let deleted = "Deleted \"anna\", \"choir\". A workspace the server made is removed by the provisioner, or waits for you in the administrators' list (Settings, Accounts).";
     assert_eq!((code, &out[..], &*said), (0, &[marked.to_owned(), deleted.to_owned()][..], warns));
     let [mail] = &world.letters().await[..] else { panic!("one mail") };
-    assert!(mail.text.contains("was deleted by the person who runs Tilee."), "{}", mail.text);
+    assert!(mail.text.contains("The person who runs Tilee deleted your account"), "{}", mail.text);
     assert_eq!(world.finds::<String>("SELECT group_concat(handle, ' ') FROM users"), "berta carl");
 }
 

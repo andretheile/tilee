@@ -22,7 +22,7 @@ function outcomeOf({ state, title }: Notice<'proposal'>): string {
 export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' | 'given' | 'copy-ready'> = {
   proposal: (notice) => ({
     title: outcomeOf(notice),
-    sentence: notice.reason ? t('The administrator wrote: “{reason}”', { reason: notice.reason }) : null,
+    sentence: notice.reason ? t('The admin wrote: “{reason}”', { reason: notice.reason }) : null,
     action: { label: t('Show'), run: () => showProposal(notice.proposal) },
   }),
   'proposal-failed': ({ proposal, title, has, tile }) => ({

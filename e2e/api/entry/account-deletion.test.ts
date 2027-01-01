@@ -144,7 +144,7 @@ describe('its workspace', () => {
     await runner.ended;
     expect((await world.api('GET', '/api/workspace/triggers', { token: 'quentin' })).status).toBe(401);
     expect(world.logged('account.deleted')).toEqual([expect.stringMatching(/@quentin\b/)]);
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('Your AI's files on the server are removed within 7 days.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain("Your AI's files on the server are removed within 7 days.");
   });
 
   it('that does not answer is not waited for longer than for so long; one that is away not at all', async () => {

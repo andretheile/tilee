@@ -158,8 +158,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
   const field = dialog.getByLabel('Code from claude.ai');
   await expect(field).toBeEnabled();
-  // One sentence says where the code goes.
-  await expect(dialog.locator('.signin-where')).toHaveText(/Only your AI can read this code/);
+  await expect(dialog.locator('.signin-where')).toHaveCount(0);
 
   await field.fill('first-made-up-code#state');
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -326,7 +325,7 @@ test('after a takeover the chat says so and offers the choice; routines wait unt
   await page.getByRole('button', { name: 'Chat' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const notice = panel.locator('.chat-notice[data-notice="agent"]');
-  await expect(notice).toContainText('ChatGPT answers the chat now, because Claude was signed out. Routines do not run with ChatGPT until you choose it.');
+  await expect(notice).toContainText('ChatGPT answers the chat now because Claude was signed out. Routines don’t run with ChatGPT until you choose it.');
   await expect(notice.getByRole('button', { name: 'Choose ChatGPT' })).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Another AI…' })).toBeVisible();
   await panel.getByRole('button', { name: 'Close the chat' }).click();
@@ -590,7 +589,7 @@ test('an expired login leads from the chat to the sign-in dialog', async ({ worl
   await runner.setAgent('claude', { signedIn: true });
   await send(page, 'Hello?');
   const notice = panel.locator('.chat-notice[data-notice="auth"]');
-  await expect(notice).toContainText('You’ve been signed out of Claude. Sign in again');
+  await expect(notice).toContainText('You’ve been signed out of Claude.');
   await expect(panel.locator('.chat-state')).toContainText('Your sign-in to Claude has expired.');
   // A login that ended by itself is a failure, unlike a time the user chose: it stays red.
   await expect(panel.getByTestId('chat-signed-out')).toHaveAttribute('data-tone', 'danger');

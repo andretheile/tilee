@@ -79,7 +79,7 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await expect(project.getByRole('heading')).toHaveText('Its project: garmin_sync');
   await expect(project).toContainText('This project is set up too.');
   await expect(project).toContainText('Package: garmin-sync 1.0.0');
-  await expect(project).toContainText('It and 2 other packages come from PyPI as ready-made packages');
+  await expect(project).toContainText('It and 2 other packages come ready-made from PyPI');
   await expect(project).toContainText('Sites it can reach, over https only: connect.garmin.com');
   await expect(dialog.getByTestId('take-project-purpose')).toHaveText(`What Ottilie Owner says it is for: ${PURPOSE}`);
   await expect(dialog.locator('b')).toHaveCount(0);

@@ -42,7 +42,7 @@ export function OnYourPage({ on, steps, onChange, address, onSettings }: Props) 
       </ul>
       {page && !page.enabled && (
         <p className="share-hint">
-          {page.unavailable ? t('Your account can’t have a page with this handle.') : `${t('Your page is off. Nobody can see it there yet.')} `}
+          {page.unavailable ? t('Your account can’t have a page with this username.') : `${t('Your page is off. Nobody can see it there yet.')} `}
           {!page.unavailable && onSettings && (
             <button type="button" className="link-button" onClick={onSettings}>
               {t('Switch your page on')}

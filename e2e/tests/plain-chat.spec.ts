@@ -56,7 +56,7 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   await page.goto('/chat');
   await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
   await expect(page.getByText('It can’t see your board')).toBeVisible();
-  await expect(page.getByText('Glimmer 30B runs on')).toBeVisible();
+  await expect(page.getByText('It runs on Glimmer 30B')).toBeVisible();
   // There is one, and nothing to choose.
   await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
@@ -146,7 +146,7 @@ test('nobody opens the conversation of somebody else, and a link to it asks for 
   const page = await context.newPage();
   await page.goto(link);
   await expect(page.getByText('to your chat')).toBeVisible();
-  await page.getByLabel('Handle', { exact: true }).fill('paul');
+  await page.getByLabel('Username', { exact: true }).fill('paul');
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(link);
@@ -210,7 +210,7 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         const picker = page.getByRole('button', { name: /^Model:/ });
         await expect(picker).toHaveText('Glimmer 30B');
-        await expect(page.getByText('Glimmer 30B runs on the server owner’s computer.')).toBeVisible();
+        await expect(page.getByText('It runs on Glimmer 30B, on a computer of the person who runs this server.')).toBeVisible();
         await picker.click();
         const [own, paid] = [page.getByRole('menuitemradio', { name: /^Glimmer 30B/ }), page.getByRole('menuitemradio', { name: /^Large 5/ })];
         await expect(own).toBeChecked();

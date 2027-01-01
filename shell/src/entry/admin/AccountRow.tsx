@@ -36,7 +36,7 @@ function Summary({ account, own, now }: Pick<RowProps, 'account' | 'own' | 'now'
       </span>
       <span className="inv-sub">
         {own && <span>{t('You')}</span>}
-        {account.admin && <span>{t('Administrator')}</span>}
+        {account.admin && <span>{t('Admin')}</span>}
         {hasBoards && account.workspace.setup?.state === 'ready' && <span>{account.workspace.agentConnected ? t('AI connected') : t('no AI connected yet')}</span>}
         {account.lastSeen && <span title={fullTime(account.lastSeen)}>{t('last seen {when}', { when: relativeTime(account.lastSeen, now) })}</span>}
       </span>

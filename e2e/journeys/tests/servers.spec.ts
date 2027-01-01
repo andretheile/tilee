@@ -67,7 +67,7 @@ test('somebody else at a server’s old name gets nothing before an operator has
   const south = await journey.anotherTilee('south', SHARING);
   const eve = await journey.arrives('Eve', { at: south });
   const window = await mira.shareWith(eve.fullAddress, 'todo', 'Todo');
-  await expect(window.getByRole('alert')).toHaveText('The other server has a new key. An administrator has to check it first.');
+  await expect(window.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   await window.getByRole('button', { name: 'Close', exact: true }).click();
   // Nor does anything of theirs come through.
   await eve.ask('builder', 'I need a list for shopping', 'builds-a-list.sh');

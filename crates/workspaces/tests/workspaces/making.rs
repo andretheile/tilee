@@ -241,7 +241,7 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     assert_eq!(hub.mails().await, [not_made("anna", "timeout", "the provisioner reported no end within 10 minutes after it accepted the job")]);
     assert!(runner.ends().await, "the token that it was made with ends");
     let setup = hub.setup("anna").await;
-    let sentence = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
+    let sentence = "Your board couldn’t be set up. The person who runs Tilee knows and will fix it.";
     assert_eq!((&setup["state"], &setup["message"], &setup["messageSaid"]["code"]), (&json!("failed"), &json!(sentence), &json!("workspace.failed")), "and no more than that");
 
     // An administrator has it tried again.

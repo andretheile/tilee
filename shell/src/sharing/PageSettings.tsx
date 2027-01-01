@@ -80,7 +80,7 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
   if (settings.unavailable) {
     return (
       <p className="dialog-notice" role="status">
-        {tx('Your account can’t have a page with this handle. {address} already belongs to the board.', { address: <code>{address}</code> })}
+        {tx('Your account can’t have a page with this username. {address} already belongs to the board.', { address: <code>{address}</code> })}
       </p>
     );
   }
@@ -89,7 +89,7 @@ function Shown({ settings, row }: { settings: PageSettings; row: { checked: bool
       <SwitchRow
         label={t('Show my page')}
         hint={t('You choose what appears here under “Share” in each tile.')}
-        note={settings.enabled ? undefined : t('Your name and handle become public.')}
+        note={settings.enabled ? undefined : t('Your name and username become public.')}
         {...row}
       />
       {settings.enabled && (

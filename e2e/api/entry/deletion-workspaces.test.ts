@@ -126,7 +126,7 @@ describe('by hand', () => {
     await goes(pia, 'pia');
     await removalsAreOff('pia');
     await gone(world, 'pia');
-    expect((await deletedMails(world, 'pia@example.org'))[0]!.text).toContain('Your AI's files on the server are removed within 7 days.');
+    expect((await deletedMails(world, 'pia@example.org'))[0]!.text).toContain("Your AI's files on the server are removed within 7 days.");
     const command = 'scripts/remove-workspace pia --delete-volumes --no-dump';
     const [entry, ...more] = await waiting();
     expect([entry, more]).toEqual([{ handle: 'pia', deletedAt: expect.any(String), since: expect.any(String), until: expect.any(String), reason: 'invalid_job', command }, []]);

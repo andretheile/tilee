@@ -33,7 +33,7 @@ describe('what the runner says of a run', () => {
   it('reaches the chat with its codes, as notices and activity lines that keep them across a restart', async () => {
     const { body } = await send('What is on my list?', 'assistant');
     await triggered(body.run.id);
-    const note = 'Claude cannot search without also opening pages; this run has no web access.';
+    const note = 'Claude can’t search without opening pages. This run had no internet.';
     expect(
       (
         await events(body.run.id, [
@@ -56,7 +56,7 @@ describe('what the runner says of a run', () => {
     expect(internet).toMatchObject({
       notice: 'internet',
       // The English text stays as it is.
-      text: 'Claude cannot search without also opening pages; this run has no web access; this run had no internet.',
+      text: 'Claude cannot search without also opening pages; this run has no web access. This run had no internet.',
       textSaid: {
         code: 'chat.internet.less_note.off',
         values: { reason: { code: 'internet.reduced.search.off', values: { agent: 'Claude' } } },
@@ -83,7 +83,7 @@ describe('what the runner says of a run', () => {
     // A run the runner refuses with a sentence of its own: the notice carries the runner's code.
     const { body } = await send('Build it', 'builder');
     const trigger = (await waitFor(() => runner.events.find((e) => e.event === 'trigger' && (e.data as { run?: string }).run === body.run.id)))!.data as { id: string };
-    const refused = { ok: false, message: 'Your AI is restarting; the run did not start.', messageSaid: { code: 'run.restarting' } };
+    const refused = { ok: false, message: 'Your AI is restarting, so the run didn’t start.', messageSaid: { code: 'run.restarting' } };
     expect((await world.request('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: refused })).status).toBe(200);
     const failed = await waitFor(async () => notices((await chat('builder')).messages).find((m) => m.notice === 'failed'));
     expect(failed).toMatchObject({ text: refused.message, textSaid: { code: 'run.restarting' } });
@@ -99,7 +99,7 @@ describe('the share log', () => {
     expect(upload.status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
     const log = (await world.api('GET', '/api/shares/log', { as: 'alice' })).body;
-    expect(log[0]).toMatchObject({ change: 'Shared with everyone on this server, who can tick and add', changeSaid: { code: 'share.instance_shared_edit' } });
+    expect(log[0]).toMatchObject({ change: 'Shared with everyone on this server, including ticks and entries', changeSaid: { code: 'share.instance_shared_edit' } });
     await world.restart();
     expect((await world.api('GET', '/api/shares/log', { as: 'alice' })).body[0]).toMatchObject({ changeSaid: { code: 'share.instance_shared_edit' } });
   });

@@ -135,7 +135,7 @@ function Here({ look, entry, mine, onChanged }: HereProps) {
   if (mine.isRemoved) {
     return (
       <Stage n={1} stage="server" state="open" title={title}>
-        <p>{t('An administrator removed this look from the gallery. Withdraw it, then you can share it again.')}</p>
+        <p>{t('An admin removed this look from the gallery. Withdraw it, then you can share it again.')}</p>
         <button type="button" className="button button-small" disabled={withdrawing.busy !== null} onClick={() => void withdrawing.run(() => withdrawLook(entry.id)).then((done) => done && onChanged())}>
           {withdrawing.busy && <SpinnerIcon size={12} />} {t('Withdraw it')}
         </button>
@@ -228,7 +228,7 @@ function ProposeForm({ entry }: { entry: GalleryLook }) {
   };
   return (
     <div className="copy-everyone">
-      <p className="share-hint">{t('The look and its texts come from this server’s gallery. The administrator checks it first.')}</p>
+      <p className="share-hint">{t('The look and its texts come from this server’s gallery. The admin checks it first.')}</p>
       <label className="field">
         <span className="field-label">{t('Credit me as (optional)')}</span>
         <input className="input" value={credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={(event) => setCredit(event.target.value)} />

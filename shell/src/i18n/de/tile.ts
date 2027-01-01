@@ -16,7 +16,7 @@ export const tile = {
   'Today’s limit for your phone is reached. Anything else this tile says stays on the board.':
     'Für heute ist das Limit fürs Handy erreicht. Was diese Kachel noch sagt, steht nur auf dem Board.',
   '{name}: can’t be shown': '{name}: kann nicht angezeigt werden',
-  "This tile can't be shown": 'Diese Kachel kann nicht angezeigt werden',
+  'This tile can’t be shown': 'Diese Kachel kann nicht angezeigt werden',
   'There’s no tile called “{name}”.': 'Es gibt keine Kachel namens „{name}“.',
   'This server doesn’t show other websites in tiles': 'Dieser Server zeigt keine Einbettungen',
   'This tile would show {url}.': 'Diese Kachel würde {url} zeigen.',
@@ -195,7 +195,7 @@ export const tile = {
   '“{file}” wasn’t read. {reason}': '„{file}“ wurde nicht gelesen. {reason}',
   'Nothing in the tile has changed. You can also give the file to the assistant.':
     'In der Kachel hat sich nichts geändert. Du kannst die Datei auch dem Assistenten geben.',
-  'Tiles can’t read files here yet. This server needs an update first. Ask your administrator.':
+  'Tiles can’t read files here yet. This server needs an update first. Ask your admin.':
     'Kacheln können hier noch keine Dateien lesen. Dafür braucht der Server ein Update. Frag deinen Admin.',
   'The file couldn’t be opened.': 'Die Datei ließ sich nicht öffnen.',
   'The tile took more than a minute to read it and was stopped.': 'Die Kachel hat länger als eine Minute gelesen und wurde angehalten.',

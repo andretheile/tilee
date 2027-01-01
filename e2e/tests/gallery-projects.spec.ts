@@ -290,7 +290,7 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   const admin = await chief(browser, server);
   try {
     await admin.page.goto('/');
-    await openSetting(admin.page, 'Proposed for everyone');
+    await openSetting(admin.page, 'Suggested for everyone');
     const settings = admin.page.locator('dialog.settings-dialog');
     const row = settings.locator('.proposal-row').filter({ hasText: owner.handle });
     await row.getByRole('button', { name: 'Open' }).click();

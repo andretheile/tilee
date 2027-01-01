@@ -89,7 +89,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await again.getByRole('group', { name: 'Remove Kiosk' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(again.getByRole('list', { name: 'Your looks' })).toHaveCount(0);
-  await expect(again.getByText('Say what your board should feel like. The builder makes a look from it.')).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Make a look with the builder' })).toBeVisible();
 });
 
 test('on a phone the looks of the person\'s own fit, in German too, and text on a gradient of Tilee\'s gets a plate over one', async ({ world, server }) => {
@@ -111,7 +111,7 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
   const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
   expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
   await remove.tap();
-  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann den Look Ruhig.');
+  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board bekommt dann den Look Ruhig.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

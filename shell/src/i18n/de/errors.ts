@@ -7,7 +7,7 @@ export const errors = {
   'Too many people are asking for a code right now. Try again in an hour.':
     'Gerade fordern zu viele Leute einen Code an. Versuch es in einer Stunde noch einmal.',
   'That code isn’t right.': 'Der Code stimmt nicht.',
-  'Too many handles checked. Wait a minute.': 'Zu viele Benutzernamen geprüft. Warte eine Minute.',
+  'Too many usernames checked. Wait a minute.': 'Zu viele Benutzernamen geprüft. Warte eine Minute.',
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This only works through the board’s address.': 'Das geht nur über die Adresse des Boards.',
   // --- The server's own AI -----------------------------------------------------------------
@@ -45,13 +45,13 @@ export const errors = {
     'Nur Kacheln mit eigener Seite lassen sich mit anderen Servern teilen.',
   'There’s no Tilee at this address that can share. Check the address.':
     'Unter dieser Adresse antwortet kein Tilee, das teilen kann. Prüf die Adresse.',
-  'The other server has a new key. An administrator has to check it first.':
+  'The other server has a new key. An admin has to check it first.':
     'Der andere Server hat einen neuen Schlüssel. Ein Admin muss ihn zuerst prüfen.',
   'This server runs a modified Tilee. It can’t share with other servers.':
     'Dieser Server nutzt ein verändertes Tilee. Teilen mit anderen Servern geht damit nicht.',
   'The other server runs a modified Tilee. You can’t share with it.':
     'Der andere Server nutzt ein verändertes Tilee. Teilen geht damit nicht.',
-  'Your administrator doesn’t allow sharing with this server.': 'Dein Admin erlaubt das Teilen mit diesem Server nicht.',
+  'Your admin doesn’t allow sharing with this server.': 'Dein Admin erlaubt das Teilen mit diesem Server nicht.',
   'This tile is already shared with this person.': 'Mit dieser Person ist die Kachel schon geteilt.',
   'This tile can’t be shared with more people on other servers.':
     'Mit mehr Leuten auf anderen Servern lässt sich diese Kachel nicht teilen.',
@@ -70,7 +70,7 @@ export const errors = {
   'You changed this look, so it wasn’t replaced.': 'Du hast diesen Look geändert. Er wurde deshalb nicht ersetzt.',
   'The gallery already has exactly this look.': 'Genau diesen Look gibt es in der Galerie schon.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
-  'An administrator has switched off the builder for your account. You’ll find ready-made tiles in the gallery.':
+  'An admin has switched off the builder for your account. You’ll find ready-made tiles in the gallery.':
     'Ein Admin hat den Builder für dein Konto ausgeschaltet. Fertige Kacheln findest du in der Galerie.',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   'This is already being switched.': 'Das wird gerade schon umgeschaltet.',
@@ -97,27 +97,27 @@ export const errors = {
   'Have the builder make the copy first.': 'Lass den Builder zuerst die Kopie machen.',
   'The consent text has changed. Read it again.': 'Der Text des Einverständnisses hat sich geändert. Lies ihn noch einmal.',
   'The builder has to change the copy first.': 'Der Builder muss die Kopie zuerst ändern.',
-  'An administrator removed this entry. Withdraw it, then you can offer again.':
+  'An admin removed this entry. Withdraw it, then you can offer again.':
     'Ein Admin hat diesen Eintrag entfernt. Zieh ihn zurück, dann kannst du neu anbieten.',
   'You can’t have more entries in the gallery. Withdraw one first.': 'Mehr Einträge in der Galerie gehen nicht. Zieh zuerst einen zurück.',
   'Too many offers in one hour. Try again later.': 'Zu viele Angebote in einer Stunde. Versuch es später noch einmal.',
   'This tile contains someone else’s script. Look at it first.': 'Diese Kachel enthält ein fremdes Skript. Sieh es dir zuerst an.',
   'A tile is already being added. Try again after that.': 'Gerade wird schon eine Kachel hinzugefügt. Versuch es danach noch einmal.',
-  'The handle or the password is wrong.': 'Benutzername oder Passwort stimmt nicht.',
+  'The username or the password is wrong.': 'Benutzername oder Passwort stimmt nicht.',
   'Too many sign-in attempts. Try again in 15 minutes.': 'Zu viele Anmeldeversuche. Versuch es in 15 Minuten noch einmal.',
   'Sign in first.': 'Melde dich zuerst an.',
   'This invitation is no longer valid.': 'Diese Einladung gilt nicht mehr.',
-  'This invitation is for another handle.': 'Diese Einladung ist für einen anderen Benutzernamen.',
+  'This invitation is for another username.': 'Diese Einladung ist für einen anderen Benutzernamen.',
   'Use 1 to 40 lowercase letters, digits, “_” and “-”. Start with a letter or a digit.':
     'Nimm 1 bis 40 Kleinbuchstaben, Ziffern, „_“ und „-“. Am Anfang steht ein Buchstabe oder eine Ziffer.',
-  'This handle is reserved. Choose another one.': 'Dieser Benutzername ist reserviert. Wähle einen anderen.',
+  'This username is reserved. Choose another one.': 'Dieser Benutzername ist reserviert. Wähle einen anderen.',
   'Invitations are switched off. Nobody can create an account right now.':
     'Einladungen sind ausgeschaltet. Gerade kann niemand ein Konto anlegen.',
   'This server has no room for another AI.': 'Auf diesem Server ist kein Platz für eine weitere KI.',
   'This link is no longer valid.': 'Dieser Link gilt nicht mehr.',
   'This language isn’t available here.': 'Diese Sprache gibt es hier nicht.',
   'Choose a time zone from the list.': 'Wähle eine Zeitzone aus der Liste.',
-  'Only administrators can do this.': 'Das dürfen nur Admins.',
+  'Only admins can do this.': 'Das dürfen nur Admins.',
   'This invitation doesn’t exist.': 'Diese Einladung gibt es nicht.',
   'This account doesn’t exist.': 'Dieses Konto gibt es nicht.',
   'This note isn’t allowed.': 'Diese Notiz ist nicht erlaubt.',
@@ -133,13 +133,13 @@ export const errors = {
   'This source has already ended.': 'Diese Quelle wurde schon beendet.',
   'A page account needs a manager. Add another one first.': 'Ein Seitenkonto braucht einen Verwalter. Füg zuerst einen anderen hinzu.',
   'You can’t create more than 5 page accounts a day.': 'Mehr als 5 Seitenkonten an einem Tag gehen nicht.',
-  'You don’t manage a page account with this handle.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
+  'You don’t manage a page account with this username.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
   'This is your own tile. Share it with others.': 'Das ist deine eigene Kachel. Teile sie mit anderen.',
   'You can share with at most 50 people individually. Use a list instead.':
     'Einzeln teilen geht mit höchstens 50 Leuten. Nimm dafür eine Liste.',
-  'Too many wrong handles. Try again in an hour.': 'Zu viele falsche Benutzernamen. Versuch es in einer Stunde noch einmal.',
+  'Too many wrong usernames. Try again in an hour.': 'Zu viele falsche Benutzernamen. Versuch es in einer Stunde noch einmal.',
   'The first visit is over.': 'Der erste Besuch ist vorbei.',
-  'This server needs an update first. Ask your administrator.': 'Dieser Server braucht zuerst ein Update. Frag deinen Admin.',
+  'This server needs an update first. Ask your admin.': 'Dieser Server braucht zuerst ein Update. Frag deinen Admin.',
   'A sign-in is already running. Finish or cancel it.': 'Eine Anmeldung läuft schon. Schließ sie ab oder brich sie ab.',
   'This sign-in has ended.': 'Diese Anmeldung ist beendet.',
   'No code is needed right now.': 'Gerade wird kein Code erwartet.',
@@ -274,7 +274,7 @@ export const errors = {
   'This tile isn’t finished yet.': 'Diese Kachel ist noch nicht fertig.',
   'This connector doesn’t run this tile.': 'Dieser Connector führt diese Kachel nicht aus.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
-  'An administrator has hidden their tile. The instructions stay off.':
+  'An admin has hidden their tile. The instructions stay off.':
     'Ein Admin hat die Kachel dazu verborgen. Die Anweisungen bleiben deshalb aus.',
   'First decide whether your assistant follows this tile’s instructions.':
     'Entscheide zuerst, ob dein Assistent die Anweisungen dieser Kachel befolgt.',

@@ -113,7 +113,7 @@ test.describe('switched on', () => {
 
   test('connecting seals the sign-in for the runner; Test says its answer, a refused password asks for it anew, Remove asks first', async ({ browser }) => {
     let testAnswer: ReturnType<NonNullable<FakeRunnerOptions['onMailTest']>> | null = null;
-    const { page, runner } = await person(browser, { claude: agent(true), codex: agent(true) }, { runner: { onMailTest: () => testAnswer ?? { ok: true, message: 'imap.gmail.com took the sign-in, and the inbox can be read.', messageSaid: { code: 'mail.test_ok', values: { server: 'imap.gmail.com' } } } } });
+    const { page, runner } = await person(browser, { claude: agent(true), codex: agent(true) }, { runner: { onMailTest: () => testAnswer ?? { ok: true, message: 'The sign-in to imap.gmail.com works, and the inbox can be read.', messageSaid: { code: 'mail.test_ok', values: { server: 'imap.gmail.com' } } } } });
     const sent: string[] = [];
     const answers: string[] = [];
     page.on('request', (request) => sent.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`));
@@ -164,21 +164,21 @@ test.describe('switched on', () => {
 
     // Test: the runner's answer in a sentence.
     await row.getByRole('button', { name: 'Test' }).click();
-    await expect(row.getByTestId('mailbox-answer')).toHaveText('imap.gmail.com took the sign-in, and the inbox can be read.');
+    await expect(row.getByTestId('mailbox-answer')).toHaveText('The sign-in to imap.gmail.com works, and the inbox can be read.');
     await expect(body).not.toContainText('Saved. Now test');
     // The wait in words.
     // The runner's English text, as it sends it beside the code (crates/runner/src/said.rs).
-    testAnswer = { ok: false, message: 'The mailbox was tried less than a minute ago; try again in 42 seconds.', messageSaid: { code: 'mail.test_wait', values: { n: 42 } } };
+    testAnswer = { ok: false, message: 'The mailbox was tried a moment ago. Try again in 42 seconds.', messageSaid: { code: 'mail.test_wait', values: { n: 42 } } };
     await row.getByRole('button', { name: 'Test' }).click();
-    await expect(row.getByTestId('mailbox-answer')).toHaveText('The mailbox was tried less than a minute ago; try again in 42 seconds.');
+    await expect(row.getByTestId('mailbox-answer')).toHaveText('The mailbox was tried a moment ago. Try again in 42 seconds.');
     // A refused password: said, and asked for anew.
     testAnswer = {
       ok: false,
-      message: 'The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.',
+      message: 'The mail server refused the user name or password. Enter them again. Some providers need an app password and IMAP switched on.',
       messageSaid: { code: 'mail.failed.auth' },
     };
     await row.getByRole('button', { name: 'Test' }).click();
-    await expect(row.getByTestId('mailbox-answer')).toHaveText('The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.');
+    await expect(row.getByTestId('mailbox-answer')).toHaveText('The mail server refused the user name or password. Enter them again. Some providers need an app password and IMAP switched on.');
     await expect(row.getByRole('alert')).toHaveCount(1);
     await expect(body.getByRole('heading', { name: 'Enter the sign-in again' })).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');
@@ -260,7 +260,7 @@ test.describe('switched on', () => {
   });
 
   test('in German: Postfach, the vendor’s line, a server typed by hand, and Test’s sentence', async ({ browser }) => {
-    const { page, runner } = await person(browser, { codex: agent(true) }, { locale: 'de-DE', runner: { onMailTest: (mail) => ({ ok: true, message: `${mail.server} took the sign-in, and the inbox can be read.`, messageSaid: { code: 'mail.test_ok', values: { server: mail.server } } }) } });
+    const { page, runner } = await person(browser, { codex: agent(true) }, { locale: 'de-DE', runner: { onMailTest: (mail) => ({ ok: true, message: `The sign-in to ${mail.server} works, and the inbox can be read.`, messageSaid: { code: 'mail.test_ok', values: { server: mail.server } } }) } });
     await page.goto('/');
     const dialog = await openSetting(page, 'Postfach');
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
@@ -274,13 +274,13 @@ test.describe('switched on', () => {
     await form.getByLabel('Mailserver (IMAP)').fill('IMAP.Example.org ');
     await form.getByLabel('Benutzername').fill(USER);
     await form.getByLabel('App-Passwort').fill(PASSWORD);
-    await expect(form).toContainText('Mit diesem Passwort lassen sich auch E-Mails löschen und senden');
+    await expect(form).toContainText('Mit diesem Passwort könnte man auch E-Mails löschen und senden');
     await form.getByRole('button', { name: 'Verbinden' }).click();
     const row = body.getByTestId('mailbox-connected');
     await expect(row).toContainText('imap.example.org');
     expect(runner.mail).toEqual({ server: 'imap.example.org', user: USER, password: PASSWORD });
     await row.getByRole('button', { name: 'Testen' }).click();
-    await expect(row.getByTestId('mailbox-answer')).toHaveText('imap.example.org hat die Anmeldung angenommen, und der Posteingang lässt sich lesen.');
+    await expect(row.getByTestId('mailbox-answer')).toHaveText('Die Anmeldung bei imap.example.org klappt, und der Posteingang lässt sich lesen.');
     await shot(page, 'mailbox-german-1440');
   });
 });

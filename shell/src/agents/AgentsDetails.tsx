@@ -42,7 +42,7 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
             <LockIcon size={12} />{' '}
             {ownMachine
               ? t('Your AI runs on your computer, and its sign-in isn’t protected there. Start it with compose.workspace.yaml.')
-              : t('This server needs an update before this can be checked. Ask your administrator.')}
+              : t('This server needs an update before this can be checked. Ask your admin.')}
           </p>
         )}
         {ownMachine && (
@@ -76,7 +76,7 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
         <p className="dialog-link agents-foot">
           {ownMachine
             ? t('Prefer a terminal? On your computer, in the AI’s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI’s user> --workdir /home/<the AI’s user> workspace <its command>.')
-            : t('Prefer a terminal? Ask your administrator.')}
+            : t('Prefer a terminal? Ask your admin.')}
         </p>
       </div>
     </details>

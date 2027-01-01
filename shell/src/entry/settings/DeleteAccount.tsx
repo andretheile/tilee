@@ -126,7 +126,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       {me.admin ? (
         <WithHint about={t('Delete your account')} hint={administratorText()}>
           <p className="field-hint" role="note" data-testid="delete-account-admin">
-            {t('You’re an administrator of this server. You can’t delete your account here.')}
+            {t('You’re an admin of this server. You can’t delete your account here.')}
           </p>
         </WithHint>
       ) : !asking ? (
@@ -138,7 +138,7 @@ export function DeleteAccount({ me }: { me: Me }) {
       ) : (
         <>
           <p className="field-hint">
-            {t('This can’t be undone. Nobody can use the handle {handle} for 12 months, not even you.', { handle: `@${handle}` })}
+            {t('This can’t be undone. Nobody can use the username {handle} for 12 months, not even you.', { handle: `@${handle}` })}
           </p>
           <WhatGoes mode={me.workspaceMode} />
           <PageAccountsToo accounts={accounts} going={going} />

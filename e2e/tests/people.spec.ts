@@ -171,9 +171,9 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   await expect(step).toContainText('Alice Owner');
   await expect(step).toContainText('one other person will see your name');
   await expect(step).toContainText('“Bob Brother”');
-  await expect(step).toContainText('but not your handle');
+  await expect(step).toContainText('but not your username');
   await expect(bob.page.locator(`${SHARED(ref)} iframe`)).toHaveCount(0);
-  for (const text of [/Show your name in/, /It would show your name to Alice Owner/]) {
+  for (const text of [/Show your name in/, /will see your name/]) {
     const line = step.getByText(text).first();
     await line.scrollIntoViewIfNeeded();
     await expect(line).toBeInViewport({ ratio: 1 });

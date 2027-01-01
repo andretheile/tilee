@@ -42,7 +42,7 @@ async function openShare(page: Page, title = 'To-do'): Promise<Locator> {
 async function offer(page: Page, address: string): Promise<Locator> {
   await page.goto('/');
   const dialog = await openShare(page);
-  await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await dialog.getByRole('button', { name: 'Yes, share it' }).click();
   await expect(dialog.locator('.share-told')).toHaveText(`@${address} still has to accept the tile.`);
@@ -57,7 +57,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   const { anna, mira, address, ref } = await twoPeople(here, there, 'os1');
   await anna.page.goto('/');
   const dialog = await openShare(anna.page);
-  await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@${address}`);
   // Ticking is for people on this server; the window says so before anything is asked.
   await expect(dialog.getByRole('radio', { name: 'Can tick and add' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
@@ -69,7 +69,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   await expect(confirm).toContainText('The person who runs mira.test can read what is in this tile too.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(dialog.getByRole('textbox', { name: 'Name or handle' })).toBeFocused();
+  await expect(dialog.getByRole('textbox', { name: 'Name or username' })).toBeFocused();
   await expect(row(dialog, address)).toHaveCount(0);
 
   await anna.page.keyboard.type(`@${address}`);
@@ -153,7 +153,7 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   const { anna, mira, address } = await twoPeople(here, there, 'os3');
   await anna.page.goto('/');
   const dialog = await openShare(anna.page);
-  const field = dialog.getByRole('textbox', { name: 'Name or handle' });
+  const field = dialog.getByRole('textbox', { name: 'Name or username' });
   await field.fill('@mira@nobody.test');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('There’s no Tilee at this address that can share.');
@@ -182,7 +182,7 @@ test('at a phone’s width and in German everything of it can be read and presse
   await anna.page.goto('/');
   await (await tileMenuEntry(anna.page.locator(pinned('todo')), G('Share'))).click();
   const dialog = anna.page.getByRole('dialog', { name: '„Aufgaben“ teilen' });
-  await dialog.getByRole('textbox', { name: G('Name or handle') }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: G('Name or username') }).fill(`@${address}`);
   await dialog.getByRole('button', { name: G('Share'), exact: true }).click();
   const confirm = dialog.getByTestId('far-confirm');
   await expect(confirm.locator('dd')).toHaveText(['Aufgaben', `@${address}`, G('look only'), /^mira\.test nicht nachgewiesen/]);

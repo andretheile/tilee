@@ -644,7 +644,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await (await tileMenuEntry(bad, 'Connect Badlink')).click();
       const refused = page.getByRole('dialog', { name: 'Connect Badlink' });
       await expect(refused.getByText('The connection didn’t finish')).toBeVisible({ timeout: 60_000 });
-      await expect(refused.locator('.signin-outcome-text')).toHaveText('The connect script showed a link that is not an https address, so it is not shown.');
+      await expect(refused.locator('.signin-outcome-text')).toHaveText('The connect script showed a link that isn’t an https address, so it isn’t shown.');
       await expect(refused.getByRole('link')).toHaveCount(0);
       await expect(refused.getByTestId('connect-host')).toHaveCount(0);
       await until('the bad connect script to be stopped', () => !procs(W.container).some((p) => p.args.includes('connect.mjs')), 30_000);
@@ -764,7 +764,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
         await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'confirmed');
         await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its file tools could read its sign-in.');
-        await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server.');
+        await expect(section.locator('.separation-failed')).toContainText('Tell your admin.');
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         await expect(section.getByTestId('separation-steps').locator('tbody tr').filter({ hasText: 'Its file tool reads the sign-in' }).first()).toContainText('the file tool read it');
         await agents.getByRole('button', { name: 'Close', exact: true }).click();
@@ -1228,7 +1228,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(strip).toHaveCount(0, { timeout: 60_000 });
       const failed = noticeOf(await openNotices(page), 'job-failed');
       await expect(failed.locator('.notice-title')).toHaveText('Import everything failed', { timeout: 15_000 });
-      await expect(failed.locator('.notice-sentence')).toHaveText('The job was interrupted by a restart; what it wrote stays, and it can be started again.');
+      await expect(failed.locator('.notice-sentence')).toHaveText('A restart interrupted this job. What it has written stays. You can start it again.');
       await page.keyboard.press('Escape');
       const ended = (await jobRun(page, 'weekly', 'slow'))!;
       expect(ended).toMatchObject({ id: cut, state: 'failed' });

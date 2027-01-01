@@ -150,7 +150,7 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   const waits = page.getByTestId('workspace-handover-waits');
   await expect(waits).toContainText('widgets/todo/index.html');
   await expect(waits).toContainText('it is missing on your computer');
-  await expect(waits).toContainText('after 2 more tries');
+  await expect(waits).toContainText('If 2 more tries fail');
   // The same, saying why: the hand-over ends, and what was not taken is kept, with its download.
   expect((await upload(without, [{ path: 'widgets/todo/index.html', reason: 'the workspace cannot publish it: a test' }])).status()).toBe(200);
   await expect(page.getByTestId('workspace-handover')).toHaveCount(0);

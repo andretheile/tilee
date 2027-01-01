@@ -60,7 +60,7 @@ export const whoseSentence = ({ gallery, by }: Pick<LibraryEntry, 'gallery' | 'b
 export function proposalStateText(state: ProposalState, deciding: boolean): string {
   switch (state) {
     case 'waiting':
-      return deciding ? t('Suggested. Send it or decline it.') : t('Suggested. This server’s administrator decides next.');
+      return deciding ? t('Suggested. Send it or decline it.') : t('Suggested. This server’s admin decides next.');
     case 'sending':
       return t('Being sent to the gallery.');
     case 'sent':
@@ -70,7 +70,7 @@ export function proposalStateText(state: ProposalState, deciding: boolean): stri
     case 'closed':
       return t('Declined by the gallery.');
     case 'declined':
-      return t('Declined by this server’s administrator.');
+      return t('Declined by this server’s admin.');
     case 'refused':
       return t('Declined: it didn’t pass the gallery’s check.');
   }

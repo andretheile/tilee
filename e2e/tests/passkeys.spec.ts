@@ -65,7 +65,7 @@ async function device(browser: import('@playwright/test').Browser, mail: MailHub
 
 async function signInWithPassword(page: Page, handle: string): Promise<void> {
   await page.goto('/');
-  await page.getByLabel('E-mail address or handle').fill(handle);
+  await page.getByLabel('E-mail address or username').fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
@@ -117,7 +117,7 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
 
     await signOut(one.page);
     // Offered, with the field's autofill, where the server has passkeys on.
-    await expect(one.page.getByLabel('E-mail address or handle')).toHaveAttribute('autocomplete', 'username webauthn');
+    await expect(one.page.getByLabel('E-mail address or username')).toHaveAttribute('autocomplete', 'username webauthn');
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(one.page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
     // It was used: the list says when.
@@ -225,7 +225,7 @@ test('after a sign-in with the password, the page says why a passkey no longer w
       db.close();
     }
     await signOut(one.page);
-    await one.page.getByLabel('E-mail address or handle').fill(handle);
+    await one.page.getByLabel('E-mail address or username').fill(handle);
     await one.page.getByLabel('Password').fill(PASSWORD);
     await one.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     const notice = one.page.getByTestId('passkey-notice');
@@ -246,7 +246,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
   try {
     await one.page.goto('/');
     await expect(one.page.getByRole('button', { name: G('Sign in with a passkey') })).toBeVisible();
-    await one.page.getByLabel(G('E-mail address or handle')).fill(handle);
+    await one.page.getByLabel(G('E-mail address or username')).fill(handle);
     await one.page.getByLabel(G('Password')).fill(PASSWORD);
     await one.page.getByRole('button', { name: G('Sign in'), exact: true }).click();
     await expect(one.page.getByRole('button', { name: new RegExp(handle) })).toBeVisible();
@@ -279,7 +279,7 @@ test('a server without passkeys offers none: no button, no autofill, no challeng
   await page.goto(server.url);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  await expect(page.getByLabel(/^(Handle|E-mail address or handle)$/)).toHaveAttribute('autocomplete', 'username');
+  await expect(page.getByLabel(/^(Handle|E-mail address or username)$/)).toHaveAttribute('autocomplete', 'username');
   await expect(page.getByTestId('passkey-sign-in')).toHaveCount(0);
   expect(asked).toEqual([]);
 });

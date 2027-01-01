@@ -17,7 +17,6 @@ import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { still } from '../../parts/lite.ts';
 import { useKept } from '../../server/index.ts';
-import { calledHere } from '../../words/model-names.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
@@ -275,7 +274,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up didn’t work. Try again.')}</p>}
       {isServers ? (
         <>
-          <p>{t('It runs on {model}. {agent} needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: calledHere(serverAi) })}</p>
+          <p>{t('{agent} needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server })}</p>
           <p>{whoReads(serverAi)}</p>
         </>
       ) : (

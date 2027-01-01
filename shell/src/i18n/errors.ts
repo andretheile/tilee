@@ -35,21 +35,21 @@ import { settingsPlace } from '../words/settings-place.ts';
  * sentence, and the refusal `builder_off`.
  */
 export function noBuilderSentence(): string {
-  return t('An administrator has switched off the builder for your account. You’ll find ready-made tiles in the gallery.');
+  return t('An admin has switched off the builder for your account. You’ll find ready-made tiles in the gallery.');
 }
 
 /** A sentence for each code, in the page's language when it is called. */
 export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Signing in, invitations, links.
-  bad_credentials: () => t('The handle or the password is wrong.'),
+  bad_credentials: () => t('The username or the password is wrong.'),
   busy: () => t('The server is busy. Try again in a moment.'),
   too_many_attempts: () => t('Too many sign-in attempts. Try again in 15 minutes.'),
   not_signed_in: () => t('Sign in first.'),
   invalid_invite: () => t('This invitation is no longer valid.'),
-  handle_mismatch: () => t('This invitation is for another handle.'),
-  handle_taken: () => t('That handle is taken. Try another one.'),
+  handle_mismatch: () => t('This invitation is for another username.'),
+  handle_taken: () => t('That username is taken. Try another one.'),
   invalid_handle: () => t('Use 1 to 40 lowercase letters, digits, “_” and “-”. Start with a letter or a digit.'),
-  reserved_handle: () => t('This handle is reserved. Choose another one.'),
+  reserved_handle: () => t('This username is reserved. Choose another one.'),
   registration_closed: () => t('Invitations are switched off. Nobody can create an account right now.'),
   no_places_left: () => t('This server has no room for another AI.'),
   accounts_full: () => t('This server has no free accounts right now.'),
@@ -122,7 +122,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_withheld: () => t('Everyone already has this version.'),
   no_way_back: () => t('The others’ version is unknown. Choose it in the tile’s history.'),
   // Administrators, page accounts, the first visit.
-  not_admin: () => t('Only administrators can do this.'),
+  not_admin: () => t('Only admins can do this.'),
   invitation_ended: () => t('This invitation is no longer valid.'),
   unknown_invitation: () => t('This invitation doesn’t exist.'),
   unknown_account: () => t('This account doesn’t exist.'),
@@ -138,17 +138,17 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Only a page account's owner removes another manager or deletes it.
   not_owner: () => t('Only the owner can remove managers or delete this page account.'),
   workspace_still_listed: () => t('The workspace is still on its machine. You can mark it as removed when it’s gone from there.'),
-  unknown_page_account: () => t('You don’t manage a page account with this handle.'),
-  unknown_user: () => t('Nobody here has that handle. Ask them for it. It starts with @.'),
+  unknown_page_account: () => t('You don’t manage a page account with this username.'),
+  unknown_user: () => t('Nobody here has that username. Ask them for it. It starts with @.'),
   other_server: () => t('This address belongs to another server. Only people from this one work here.'),
   // Tiles between servers.
   no_address: () => t('For other servers, enter the full address, such as {example}.', { example: '@mira@tilee.example' }),
   stays_here: () => t('Only tiles with a page of their own can be shared with other servers.'),
   own_build_changed: () => t('This server runs a modified Tilee. It can’t share with other servers.'),
   server_unknown: () => t('There’s no Tilee at this address that can share. Check the address.'),
-  server_doubted: () => t('The other server has a new key. An administrator has to check it first.'),
+  server_doubted: () => t('The other server has a new key. An admin has to check it first.'),
   server_changed: () => t('The other server runs a modified Tilee. You can’t share with it.'),
-  server_blocked: () => t('Your administrator doesn’t allow sharing with this server.'),
+  server_blocked: () => t('Your admin doesn’t allow sharing with this server.'),
   already_shared: () => t('This tile is already shared with this person.'),
   too_many_far: () => t('This tile can’t be shared with more people on other servers.'),
   confirm_late: () => t('That took too long. Nothing was shared.'),
@@ -170,7 +170,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   already_verified: () => t('That code has already been used.'),
   wrong_code: () => t('That code isn’t right.'),
   too_soon: () => t('Wait a moment before you ask for another code.'),
-  too_many_checks: () => t('Too many handles checked. Wait a minute.'),
+  too_many_checks: () => t('Too many usernames checked. Wait a minute.'),
   address_required: () => t('This invitation asks for your e-mail address first. Load the page again.'),
   address_taken: () => t('This address already has an account. Sign in instead.'),
   same_address: () => t('This is already your address.'),
@@ -206,8 +206,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_many_wishes: () => t('No more assistants can have words of their own. Empty another one’s first.'),
   workspace_offline: () => t('Your AI is offline. Try again when it’s back.'),
   workspace_starting: () => t('Your AI is starting. Try again in a moment.'),
-  workspace_not_protected: () => t('This server needs an update first. Ask your administrator.'),
-  not_protected: () => t('This server needs an update first. Ask your administrator.'),
+  workspace_not_protected: () => t('This server needs an update first. Ask your admin.'),
+  not_protected: () => t('This server needs an update first. Ask your admin.'),
   login_in_progress: () => t('A sign-in is already running. Finish or cancel it.'),
   login_ended: () => t('This sign-in has ended.'),
   unknown_login: () => t('This sign-in has expired. Start again.'),
@@ -260,7 +260,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   uploads_full: () => t('Too many files are waiting already. Remove some.'),
   upload_incomplete: () => t('The file didn’t arrive completely. Attach it again.'),
   unknown_upload: () => t('A file is no longer there. Attach it again.'),
-  no_file_space: () => t('You can’t attach files until this server is updated. Ask your administrator.'),
+  no_file_space: () => t('You can’t attach files until this server is updated. Ask your admin.'),
   over_allowance: () => t('Your space is full. Delete something first.'),
   // Routines.
   too_many_routines: () => t('You can’t have more routines.'),
@@ -313,7 +313,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   own_list: () => t('That’s you. Add other people.'),
   own_tile: () => t('This is your own tile. Share it with others.'),
   too_many_persons: () => t('You can share with at most 50 people individually. Use a list instead.'),
-  too_many_handles: () => t('Too many wrong handles. Try again in an hour.'),
+  too_many_handles: () => t('Too many wrong usernames. Try again in an hour.'),
   not_published: () => t('The builder is still working on this tile. You can share it when it is finished.'),
   pages_off: () => t('This server has no pages.'),
   memory_there: () => t('You already have this tile. It may be waiting under +.'),
@@ -359,10 +359,10 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   no_playbook: () => t('This tile has no instructions for the assistant.'),
   playbook_broken: () => t('These instructions aren’t written correctly, so you can’t switch them on. Ask your builder to rewrite them.'),
   playbook_busy: () => t('This is already being switched.'),
-  playbook_hidden: () => t('An administrator has hidden their tile. The instructions stay off.'),
+  playbook_hidden: () => t('An admin has hidden their tile. The instructions stay off.'),
   playbook_not_seen: () => t('First decide whether your assistant follows this tile’s instructions.'),
   not_offerable: () => t('The builder has to change the copy first.'),
-  entry_removed: () => t('An administrator removed this entry. Withdraw it, then you can offer again.'),
+  entry_removed: () => t('An admin removed this entry. Withdraw it, then you can offer again.'),
   too_many_entries: () => t('You can’t have more entries in the gallery. Withdraw one first.'),
   too_many_offers: () => t('Too many offers in one hour. Try again later.'),
   unknown_entry: () => t('This is no longer in the gallery.'),

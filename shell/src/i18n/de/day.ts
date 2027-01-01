@@ -59,7 +59,7 @@ export const day = {
   'Changed the assistant’s instructions for “{title}”.': 'Die Anweisungen des Assistenten für „{title}“ geändert.',
   'Read them': 'Lesen',
   // --- Settings: Notifications (Channels) --------------------------
-  'This server can’t reach you outside the board yet. Your administrator can set up Telegram or mail.':
+  'This server can’t reach you outside the board yet. Your admin can set up Telegram or mail.':
     'Dieser Server kann dich außerhalb des Boards noch nicht erreichen. Dein Admin kann Telegram oder Mail einrichten.',
   'Questions from people I share tiles with': 'Fragen von Leuten, mit denen ich Kacheln teile',
   'With a button for each answer. The person who asks sees your answer.':
@@ -72,17 +72,16 @@ export const day = {
   'Telegram': 'Telegram',
   'Messages pass through Telegram’s servers, at most {max} a day. They contain answers, routines you choose, questions about shared tiles and hints you allow.':
     'Die Nachrichten laufen über die Server von Telegram, höchstens {max} am Tag. Geschickt werden Antworten, gewählte Routinen, Fragen zu geteilten Kacheln und erlaubte Hinweise.',
-  'Unpair Telegram?': 'Telegram trennen?',
-  'Paired with {bot}': 'Verbunden mit {bot}',
+  'Disconnect Telegram?': 'Telegram trennen?',
+  'Connected to {bot}': 'Verbunden mit {bot}',
   'Your assistant gets what you write to {bot}.': 'Was du {bot} schreibst, bekommt dein Assistent.',
   '{n} of {max} messages today': '{n} von {max} Nachrichten heute',
-  'Unpair? The board stops sending messages there. Earlier ones stay in Telegram.':
-    'Trennen? Das Board schickt dann nichts mehr dorthin. Bisherige Nachrichten bleiben in Telegram.',
-  'Unpair': 'Verbindung trennen',
+  'The board stops sending messages there. Earlier ones stay in Telegram.':
+    'Das Board schickt dann nichts mehr dorthin. Bisherige Nachrichten bleiben in Telegram.',
   'Send this code to {bot} in Telegram within 10 minutes:': 'Schick {bot} innerhalb von 10 Minuten diesen Code in Telegram:',
   'Open chat in Telegram': 'Chat in Telegram öffnen',
   'New code': 'Neuer Code',
-  'Pair with Telegram': 'Mit Telegram verbinden',
+  'Connect Telegram': 'Mit Telegram verbinden',
   'Mail': 'Mail',
   'Mail passes through your mail provider. It contains routines you choose and hints you allow. Replies don’t arrive.':
     'Die Mails laufen über deinen Mail-Anbieter. Geschickt werden gewählte Routinen und erlaubte Hinweise. Antworten kommen nicht an.',
@@ -293,15 +292,14 @@ export const day = {
   'Unread:': 'Ungelesen:',
   'Waiting for you': 'Wartet auf dich',
   Problems: 'Probleme',
-  'For the administrator': 'Für die Admins',
+  'For the admin': 'Für die Admins',
   'Clear all': 'Alle ausblenden',
   'Your builder has changed them since.': 'Dein Builder hat sie seitdem geändert.',
-  'Off, because an administrator hid their tile.': 'Aus, weil ein Admin die Kachel dazu verborgen hat.',
+  'Off, because an admin hid their tile.': 'Aus, weil ein Admin die Kachel dazu verborgen hat.',
   'Off, because the gallery removed their tile.': 'Aus, weil die Galerie die Kachel dazu entfernt hat.',
   'Allowed on {time}.': 'Erlaubt am {time}.',
   'You said no. They stay off until you switch them on.': 'Du hast Nein gesagt. Sie bleiben aus, bis du sie einschaltest.',
-  'An administrator hid their tile, so you can’t switch them on.':
-    'Ein Admin hat die Kachel dazu verborgen. Einschalten geht deshalb nicht.',
+  'An admin hid their tile, so you can’t switch them on.': 'Ein Admin hat die Kachel dazu verborgen. Einschalten geht deshalb nicht.',
   'What your assistant follows for “{title}”. It came with the tile from the gallery.':
     'Was dein Assistent bei „{title}“ befolgt. Es kam mit der Kachel aus der Galerie.',
   'Suggested change to the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',

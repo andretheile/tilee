@@ -109,7 +109,7 @@ const NAMES: Record<SettingsSpot, (state: NameState | null) => string> = {
   'server-ai': () => AGENT_SERVICES.server,
   accounts: () => t('Accounts'),
   'new-accounts': () => t('New accounts'),
-  proposals: () => t('Proposed for everyone'),
+  proposals: () => t('Suggested for everyone'),
   account: () => t('Your account'),
   name: () => t('Name'),
   language: () => t('Language'),

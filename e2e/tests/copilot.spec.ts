@@ -14,7 +14,7 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: tr
 const SIGN_OUT_TEXT =
   'GitHub keeps the sign-in. You can revoke it there under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
 const POLICY_TEXT =
-  'The organisation that pays for your subscription has switched GitHub Copilot off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.';
+  'The organisation that pays for your subscription has switched GitHub Copilot off for you. Ask its admins to allow it, or choose another AI in Settings, Your AI.';
 
 async function noSideScroll(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

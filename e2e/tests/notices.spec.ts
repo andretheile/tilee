@@ -116,7 +116,7 @@ test('New entries are read after a moment in view: the dot goes when the panel c
   await expect(again.locator('.notice-title')).toHaveText('Theo Example is sharing “Echo” with you');
 
   // Dismissed: gone, also after a reload.
-  await again.getByRole('button', { name: 'Dismiss “Theo Example shares “Echo” with you”' }).click();
+  await again.getByRole('button', { name: 'Dismiss “Theo Example is sharing “Echo” with you”' }).click();
   await expect(again).toHaveCount(0);
   await expect(page.getByTestId('notices-empty')).toBeVisible();
   await page.reload();
@@ -230,7 +230,7 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
     await page.keyboard.press('Tab');
     reached.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || ''));
   }
-  expect(reached).toEqual(['Clear all', 'Sign in again', 'Show', 'Dismiss “Theo Example shares “Echo” with you”']);
+  expect(reached).toEqual(['Clear all', 'Sign in again', 'Show', 'Dismiss “Theo Example is sharing “Echo” with you”']);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(bell(page)).toBeFocused();
@@ -406,7 +406,7 @@ test.describe('with terms of use and an administrator', () => {
       await page.reload();
       panel = await openNotices(page);
       await expect.poll(() => groupsOf(panel), { timeout: 10_000 }).toEqual(['waiting', 'problems', 'new', 'admin']);
-      await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Waiting for you', 'Problems', 'New', 'For the administrator']);
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Waiting for you', 'Problems', 'New', 'For the admin']);
       for (const entry of await panel.locator('.notice').all()) {
         await expect(entry.locator('.notice-title')).toHaveCount(1);
         expect(await entry.locator('.notice-action').count()).toBeLessThanOrEqual(1);

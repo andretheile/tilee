@@ -92,7 +92,7 @@ export function refusalText(error: unknown, handle: string): string {
       case 'bad_credentials':
         return t('The password is wrong.');
       case 'handle_mismatch':
-        return t('The handle doesn’t match. Nothing was deleted.');
+        return t('The username doesn’t match. Nothing was deleted.');
       case 'unknown_account':
         return t('The account {handle} no longer exists.', { handle: `@${handle}` });
       case 'deleting':
@@ -109,5 +109,5 @@ export function refusalText(error: unknown, handle: string): string {
 }
 
 function administratorText(handle: string): string {
-  return t('{handle} is an administrator. Take the handle out of ADMINS first, then restart the server.', { handle: `@${handle}` });
+  return t('{handle} is an admin. Take the username out of ADMINS first, then restart the server.', { handle: `@${handle}` });
 }

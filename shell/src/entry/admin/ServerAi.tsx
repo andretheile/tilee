@@ -218,8 +218,8 @@ function meant(text: string, all: readonly AdminAccount[]): string {
   const known = all.find((account) => account.handle === handle);
   if (known) return known.handle;
   const named = all.filter(({ name }) => name.trim().toLowerCase() === typed);
-  if (named.length > 1) throw new Error(t('Several people here have this name. Enter the handle with @.'));
-  if (!named[0]) throw new Error(t('Nobody here has that name or handle.'));
+  if (named.length > 1) throw new Error(t('Several people here have this name. Enter the username with @.'));
+  if (!named[0]) throw new Error(t('Nobody here has that name or username.'));
   return named[0].handle;
 }
 
@@ -245,8 +245,8 @@ function AddPerson({ without, onAdd }: { without: readonly ServerModelPerson[]; 
         <input
           className="input"
           list={id}
-          aria-label={t('Name or handle')}
-          placeholder={t('Name or handle')}
+          aria-label={t('Name or username')}
+          placeholder={t('Name or username')}
           autoCapitalize="none"
           autoComplete="off"
           spellCheck={false}

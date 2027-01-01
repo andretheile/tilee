@@ -730,7 +730,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   const dialog = page.getByTestId('folder-share');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Share the tiles of “Family”');
   await expect(dialog.getByTestId('folder-share-own').locator('li')).toHaveText(['Echo', 'Version']);
-  await expect(dialog.getByTestId('folder-share-left').locator('li')).toHaveText(['This tile belongs to Linker Bob Example.']);
+  await expect(dialog.getByTestId('folder-share-left').locator('li')).toHaveText(['Linker This tile belongs to Bob Example.']);
   expect(await readHint(dialog, 'Share the tiles of “Family”')).toContain('You can end it in each tile.');
   const button = dialog.getByRole('button', { name: 'Share 2 tiles' });
   await expect(button).toBeDisabled();

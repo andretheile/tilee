@@ -87,7 +87,7 @@ async fn without_its_project_no_tile_comes_and_without_the_tile_no_project_stays
     let (project, trigger) = begins(&hub, &mut runner).await;
     ends(&hub, "ben", &project, json!({ "ok": false, "message": "no room" })).await;
     let how = page.hears_of(&trigger).await;
-    let why = "The packages of the project sleep could not be installed, so nothing was taken: no room";
+    let why = "The packages of the project sleep couldn’t be installed, so nothing was added: no room";
     let said = json!({ "code": "library.take.project_failed", "values": { "name": "sleep", "why": "no room" } });
     assert_eq!(how, json!({ "id": trigger, "type": "library-take", "ok": false, "message": why, "messageSaid": said, "entry": "gi_product_runs" }));
 

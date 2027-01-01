@@ -20,7 +20,7 @@ test('the account menu names the account as other servers know it, and with that
   const stranger = await world.anonymous();
   await stranger.goto('/');
   // As a person writes it: with the @ in front, and in any case.
-  await stranger.getByLabel('Handle').fill(`@${address.toUpperCase()}`);
+  await stranger.getByLabel('Username').fill(`@${address.toUpperCase()}`);
   await stranger.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await stranger.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(stranger.getByRole('button', { name: 'Account: Mira Example' })).toBeVisible();
@@ -40,7 +40,7 @@ test('a tile is shared with somebody by their full address, and they see it; an 
   await mira.page.goto('/');
   await (await tileMenuEntry(mira.page.locator(pinned('echo')), 'Share')).click();
   const dialog = mira.page.getByRole('dialog', { name: /^Share “/ });
-  const field = dialog.getByRole('textbox', { name: 'Name or handle' });
+  const field = dialog.getByRole('textbox', { name: 'Name or username' });
   await field.fill(`${theo.handle}@elsewhere.example`);
   await field.press('Enter');
   await expect(dialog.getByRole('alert')).toHaveText('This address belongs to another server. Only people from this one work here.');

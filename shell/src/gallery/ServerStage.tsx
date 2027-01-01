@@ -114,7 +114,7 @@ function OfferHere({ tile, prepared, removed, shown }: { tile: string; prepared:
       {removed && (
         <div className="panel-notice" data-tone="danger" role="alert">
           <AlertIcon size={14} />
-          <p>{t('An administrator removed your entry. Withdraw it, then you can offer the tile again.')}</p>
+          <p>{t('An admin removed your entry. Withdraw it, then you can offer the tile again.')}</p>
           <button type="button" className="button button-small" disabled={withdrawing.busy !== null} onClick={() => void withdraw(removed.id)}>
             {withdrawing.busy && <SpinnerIcon size={12} />} {t('Withdraw it')}
           </button>

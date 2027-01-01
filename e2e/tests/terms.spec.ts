@@ -125,7 +125,7 @@ test('without a file: no link, no box, and /terms says that this server has none
       await expect(page.getByTestId('foot-terms'), to).toHaveCount(0);
     }
     await page.goto(server.admin('invite'));
-    await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     for (const to of ['/terms', '/nutzungsbedingungen']) {
       await page.goto(to);
@@ -204,7 +204,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       try {
         const page = await context.newPage();
         await page.goto(server.admin('invite'));
-        await expect(page.getByRole('heading', { name: L(lang, "You're invited") })).toBeVisible();
+        await expect(page.getByRole('heading', { name: L(lang, 'You’re invited') })).toBeVisible();
         const handle = uniqueHandle(`inv${lang}`);
         await page.getByLabel(L(lang, 'Your name')).fill('Ida Invited');
         await page.locator('input[name="handle"]').fill(handle);
@@ -233,7 +233,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       let loads = 0;
       await page.route('**/api/terms', (route) => (loads++ === 0 ? route.fulfill({ json: { text: '# Terms of use, as they were\n', hash: 'a'.repeat(64) } }) : route.continue()));
       await page.goto(server.admin('invite'));
-      await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
       const handle = uniqueHandle('changed');
       await page.getByLabel('Your name').fill('Chris Changed');
       await page.locator('input[name="handle"]').fill(handle);
@@ -386,7 +386,7 @@ test.describe('a server with terms of use and mail, open to anyone', () => {
   /** The page after the address and its code: the form of name, handle and password. */
   async function proven(page: Page, lang: Lang, address: string, invite: boolean): Promise<void> {
     await page.goto(invite ? mail.server.admin('invite') : '/signup');
-    await expect(page.getByRole('heading', { name: L(lang, invite ? "You're invited" : 'Create your board') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: L(lang, invite ? 'You’re invited' : 'Create your board') })).toBeVisible();
     const before = mail.relay.to(address).length;
     await page.getByLabel(L(lang, 'Your e-mail address')).fill(address);
     await page.keyboard.press('Enter');

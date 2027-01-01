@@ -2,7 +2,7 @@
 
 export const entry = {
   'Back to your own board': 'Zurück zu deinem eigenen Board',
-  Handle: 'Benutzername',
+  Username: 'Benutzername',
   // --- The board and the plain chat of one account (TwoLinks.tsx) ---
   'Your two links': 'Deine zwei Links',
   'Plain chat': 'Einfacher Chat',
@@ -20,13 +20,13 @@ export const entry = {
   'Go to sign in': 'Zur Anmeldung',
   'At least {n} characters.': 'Mindestens {n} Zeichen.',
   'Checking your invitation…': 'Deine Einladung wird geprüft …',
-  "This invitation doesn't work": 'Diese Einladung funktioniert nicht',
+  'This invitation doesn’t work': 'Diese Einladung funktioniert nicht',
   'It may have been used already or expired. Ask for a new one.':
     'Vielleicht wurde sie schon benutzt oder ist abgelaufen. Bitte um eine neue.',
-  "You're invited": 'Du bist eingeladen',
+  'You’re invited': 'Du bist eingeladen',
   'Only you see your board until you share something.': 'Dein Board siehst nur du, bis du etwas teilst.',
   'Your name': 'Dein Name',
-  'Your handle': 'Dein Benutzername',
+  'Your username': 'Dein Benutzername',
   'Everyone can see it. You can’t change it later.': 'Alle können ihn sehen. Du kannst ihn später nicht ändern.',
   'Create my board': 'Mein Board anlegen',
   'Create my account': 'Mein Konto anlegen',
@@ -67,7 +67,7 @@ export const entry = {
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich noch einmal.',
   'Too many attempts. Wait 15 minutes.': 'Zu viele Versuche. Warte 15 Minuten.',
   'The server is busy. Try again in a moment, please.': 'Der Server ist gerade beschäftigt. Versuch es gleich noch einmal.',
-  'This invitation is for a different handle.': 'Diese Einladung gilt für einen anderen Benutzernamen.',
+  'This invitation is for a different username.': 'Diese Einladung gilt für einen anderen Benutzernamen.',
   'This server isn’t taking new accounts right now. Ask the person who sent you the link.':
     'Dieser Server nimmt gerade keine neuen Konten an. Frag die Person, die dir den Link geschickt hat.',
   'This server has no room for a new account right now. Ask the person who sent you the link.':
@@ -79,8 +79,8 @@ export const entry = {
   'This account’s name on other servers. It isn’t an e-mail address.': 'So heißt dieses Konto auf anderen Servern. Es ist keine E-Mail-Adresse.',
   'You are {name} {handle}': 'Du bist {name} {handle}',
   // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
-  'E-mail address or handle': 'E-Mail-Adresse oder Benutzername',
-  'That address or handle and that password don’t match.': 'Adresse oder Benutzername und Passwort passen nicht zusammen.',
+  'E-mail address or username': 'E-Mail-Adresse oder Benutzername',
+  'That address or username and that password don’t match.': 'Adresse oder Benutzername und Passwort passen nicht zusammen.',
   'Forgot your password?': 'Passwort vergessen?',
   'Ask the person who runs {app} for a link.': 'Bitte die Person, die {app} betreibt, um einen Link.',
   'Back to sign in': 'Zurück zur Anmeldung',
@@ -281,7 +281,7 @@ export const entry = {
   'No places left. Withdraw a waiting invitation first.': 'Kein Platz mehr frei. Zieh zuerst eine wartende Einladung zurück.',
   'Invitations are switched off on this server.': 'Einladungen sind auf diesem Server ausgeschaltet.',
   'This invitation was already used or has expired.': 'Diese Einladung wurde schon benutzt oder ist abgelaufen.',
-  'Only administrators can create invitations.': 'Nur Admins können Einladungen erstellen.',
+  'Only admins can create invitations.': 'Nur Admins können Einladungen erstellen.',
   'Anyone can create an account, even without an invitation.': 'Alle können hier ein Konto anlegen, auch ohne Einladung.',
   'Invitation only.': 'Nur mit Einladung.',
   'Nobody can create an account right now, not even with an invitation.':
@@ -332,7 +332,7 @@ export const entry = {
   'Workspaces to remove': 'Zu entfernende Arbeitsbereiche',
   'These accounts are deleted, but their workspaces aren’t. Remove each one on the server with its command, then choose Removed.':
     'Diese Konten sind gelöscht, ihre Arbeitsbereiche noch nicht. Entferne jeden auf dem Server mit seinem Befehl und wähle dann „Entfernt“.',
-  'Choose Removed only once its volumes are gone too. Otherwise a new account with the same handle would get them.':
+  'Choose Removed only once its volumes are gone too. Otherwise a new account with the same username would get them.':
     'Wähle „Entfernt“ erst, wenn auch die Volumes weg sind. Sonst bekäme sie ein neues Konto mit demselben Benutzernamen.',
   'Deleted on {date}. {reason} The person was told it’s removed by {until}.':
     'Gelöscht am {date}. {reason} Der Person wurde das Entfernen bis zum {until} zugesagt.',
@@ -360,13 +360,13 @@ export const entry = {
   'Board on the server': 'Board auf dem Server',
   'last heard from {when}': 'zuletzt gemeldet {when}',
   'never heard from': 'hat sich nie gemeldet',
-  'The handle doesn’t match. Nothing was deleted.': 'Der Benutzername passt nicht. Nichts wurde gelöscht.',
+  'The username doesn’t match. Nothing was deleted.': 'Der Benutzername passt nicht. Nichts wurde gelöscht.',
   'The account {handle} no longer exists.': 'Es gibt kein Konto {handle} mehr.',
   '{handle} is already being deleted.': '{handle} wird schon gelöscht.',
   'Only {handle} manages the page accounts {pages}. Delete them too, or give them another manager first.':
     '{handle} verwaltet die Seitenkonten {pages} allein. Lösche sie mit oder gib ihnen zuerst jemand anderen zum Verwalten.',
   'The page accounts have changed ({pages}). Try again.': 'Die Seitenkonten haben sich geändert ({pages}). Versuch es noch einmal.',
-  '{handle} is an administrator. Take the handle out of ADMINS first, then restart the server.':
+  '{handle} is an admin. Take the username out of ADMINS first, then restart the server.':
     '{handle} ist Admin. Nimm den Benutzernamen zuerst aus ADMINS heraus und starte den Server neu.',
   'Find an account': 'Konto suchen',
   'Without the builder, this person can’t build or change tiles. Tiles, data and the chat stay.':
@@ -420,8 +420,8 @@ export const entry = {
   'People you choose': 'Ausgewählte Personen',
   '{n} person|{n} people': '{n} Person|{n} Personen',
   'Nobody yet': 'Noch niemand',
-  'Nobody here has that name or handle.': 'Hier hat niemand diesen Namen oder Benutzernamen.',
-  'Several people here have this name. Enter the handle with @.': 'Hier haben mehrere diesen Namen. Gib den Benutzernamen mit @ ein.',
+  'Nobody here has that name or username.': 'Hier hat niemand diesen Namen oder Benutzernamen.',
+  'Several people here have this name. Enter the username with @.': 'Hier haben mehrere diesen Namen. Gib den Benutzernamen mit @ ein.',
   'You can only change it in the server’s own settings.': 'Ändern kannst du es nur in den Einstellungen des Servers selbst.',
   'Whoever has this computer can read along.': 'Wer diesen Computer hat, kann mitlesen.',
   'What people write goes to OpenRouter and {maker}. OpenRouter is for adults only.':
@@ -447,7 +447,7 @@ export const entry = {
   'New accounts get the builder': 'Neue Konten bekommen den Builder',
   'Off: new accounts only get the assistant. Existing ones don’t change.':
     'Aus: Neue Konten haben nur den Assistenten. Bestehende ändern sich nicht.',
-  'Handle, name or e-mail address': 'Benutzername, Name oder E-Mail-Adresse',
+  'Username, name or e-mail address': 'Benutzername, Name oder E-Mail-Adresse',
   '{handle} is being deleted now.': '{handle} wird jetzt gelöscht.',
   'No account matches.': 'Kein Konto passt.',
   'Show {n} more': '{n} weitere zeigen',
@@ -458,15 +458,14 @@ export const entry = {
   'Page account without a manager': 'Seitenkonto ohne Verwalter',
   '{came}, {date}': '{came}, {date}',
   You: 'Du',
-  Administrator: 'Admin',
   Suspended: 'Gesperrt',
   'Being deleted': 'Wird gelöscht',
   'Delete the account {handle}': 'Das Konto {handle} löschen',
-  'Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the handle for 12 months.':
+  'Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the username for 12 months.':
     '{handle} löschen? Board, Kacheln, Daten, Seite und Websites verschwinden endgültig. Die Verwalter bleiben. Der Benutzername ist 12 Monate gesperrt.',
-  'Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the handle for 12 months.':
+  'Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the username for 12 months.':
     '{handle} löschen? Alles im Konto verschwindet endgültig: Board, Kacheln, Daten, Chats und Seite. Der Benutzername ist 12 Monate gesperrt.',
-  'Delete {handle}? All conversations will be gone for good. Nobody can use the handle for 12 months.':
+  'Delete {handle}? All conversations will be gone for good. Nobody can use the username for 12 months.':
     '{handle} löschen? Alle Unterhaltungen verschwinden endgültig. Der Benutzername ist 12 Monate gesperrt.',
   'The provisioner removes the workspace of {handles}. If it can’t, it waits in {place} under “Workspaces to remove”.':
     'Den Arbeitsbereich von {handles} entfernt der Provisioner. Sonst wartet er in {place} unter „Zu entfernende Arbeitsbereiche“.',
@@ -482,28 +481,28 @@ export const entry = {
   'You are working on {name} {handle}, a page account, as {actor}.': 'Du arbeitest an {name} {handle}, einem Seitenkonto, als {actor}.',
   'New page account': 'Neues Seitenkonto',
   'project-x': 'projekt-x',
-  'Handle of the new page account': 'Benutzername des neuen Seitenkontos',
+  'Username of the new page account': 'Benutzername des neuen Seitenkontos',
   'Project X': 'Projekt X',
   'Name of the new page account': 'Name des neuen Seitenkontos',
   'You manage {max} page accounts. This server doesn’t allow more.': 'Du verwaltest {max} Seitenkonten, mehr erlaubt dieser Server nicht.',
   'At least 3 characters: lowercase letters, digits, “-” and “_”.': 'Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“.',
-  'Its board has no AI of its own yet. Ask your administrator for one.': 'Sein Board hat noch keine eigene KI. Bitte deinen Admin darum.',
+  'Its board has no AI of its own yet. Ask your admin for one.': 'Sein Board hat noch keine eigene KI. Bitte deinen Admin darum.',
   'Create page account': 'Seitenkonto erstellen',
   'Open now': 'Gerade offen',
   'Switch to {name}': 'Zu {name} wechseln',
   'Managed by': 'Verwaltet von',
   '{name} (you)': '{name} (du)',
   'Remove {name} from managing {account}': '{name} als Verwalter von {account} entfernen',
-  'handle#placeholder': 'Benutzername',
-  'Add a manager to {account} by handle': 'Jemanden per Benutzername als Verwalter von {account} hinzufügen',
+  'username#placeholder': 'Benutzername',
+  'Add a manager to {account} by username': 'Jemanden per Benutzername als Verwalter von {account} hinzufügen',
   'Add manager': 'Verwalter hinzufügen',
   // --- Deleting an account: Settings, Account, and a page account (entry/Confirm.tsx) ---
   'Delete your account': 'Dein Konto löschen',
-  'You’re an administrator of this server. You can’t delete your account here.':
+  'You’re an admin of this server. You can’t delete your account here.':
     'Du bist Admin dieses Servers. Dein Konto kannst du hier nicht löschen.',
-  'An administrator’s account can’t be deleted here. The guide for administrators says how.':
+  'An admin’s account can’t be deleted here. The guide for admins says how.':
     'Ein Admin-Konto wird nicht hier gelöscht. Wie es geht, steht in der Anleitung für Admins.',
-  'This can’t be undone. Nobody can use the handle {handle} for 12 months, not even you.':
+  'This can’t be undone. Nobody can use the username {handle} for 12 months, not even you.':
     'Das lässt sich nicht rückgängig machen. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen, auch du nicht.',
   'What goes': 'Was gelöscht wird',
   'What stays': 'Was nicht gelöscht wird',
@@ -524,7 +523,7 @@ export const entry = {
   'Page accounts that you manage with others stay.': 'Seitenkonten, die du mit anderen verwaltest, bleiben.',
   'Delete account': 'Konto löschen',
   'Delete my account for good': 'Mein Konto endgültig löschen',
-  'Type the handle again': 'Benutzername zur Bestätigung',
+  'Type the username again': 'Benutzername zur Bestätigung',
   'Type {handle} to confirm.': 'Tippe {handle}, um zu bestätigen.',
   'The password is wrong.': 'Das Passwort ist falsch.',
   'Type exactly this: {handle}': 'Tippe genau das: {handle}',
@@ -539,7 +538,7 @@ export const entry = {
     'Der Provisioner auf {machine} führt diesen Arbeitsbereich noch. Warte, bis er ihn nicht mehr nennt.',
   'This provisioner isn’t connected. If its machine is gone for good, run {command} on the server. Then choose Removed again.':
     'Dieser Provisioner ist nicht verbunden. Gibt es seine Maschine nicht mehr, führ auf dem Server {command} aus. Wähle dann noch einmal „Entfernt“.',
-  'Delete {name}? The board, tiles, data, page and sites will be gone for good. Nobody can use the handle {handle} for 12 months.':
+  'Delete {name}? The board, tiles, data, page and sites will be gone for good. Nobody can use the username {handle} for 12 months.':
     '{name} löschen? Board, Kacheln, Daten, Seite und Websites verschwinden endgültig. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'First steps': 'Erste Schritte',
@@ -603,8 +602,7 @@ export const entry = {
     'Mit deinem Schlüssel von OpenRouter, Mistral oder einem anderen Anbieter.',
   'a key from a provider such as OpenRouter': 'ein Schlüssel eines Anbieters wie OpenRouter',
   '{agent} is ready': '{agent} ist bereit',
-  'It runs on {model}. {agent} needs no subscription and no sign-in.':
-    'Dahinter steht {model}. {agent} braucht kein Abo und keine Anmeldung.',
+  '{agent} needs no subscription and no sign-in.': '{agent} braucht kein Abo und keine Anmeldung.',
   '{model}. No subscription or sign-in needed.': '{model}. Kein Abo und keine Anmeldung nötig.',
   'Use {agent}': '{agent} nutzen',
   '{agent} is almost ready': '{agent} ist fast bereit',
@@ -630,7 +628,7 @@ export const entry = {
   'The language only applies to this page. Your account couldn’t save it.':
     'Die Sprache gilt nur auf dieser Seite. Dein Konto konnte sie nicht speichern.',
   // --- Errors of the hub, in the page's words (i18n/errors.ts) -------------------------------------
-  'That handle and password don’t match.': 'Benutzername und Passwort passen nicht zusammen.',
+  'That username and password don’t match.': 'Benutzername und Passwort passen nicht zusammen.',
   '{name} had created sources for this account. They were ended: {sources}.':
     '{name} hatte für dieses Konto Quellen angelegt. Sie wurden beendet: {sources}.',
   '{name} may have seen the push addresses of {widgets}. Create new ones in each tile’s menu.':

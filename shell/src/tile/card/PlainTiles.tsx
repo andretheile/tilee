@@ -52,7 +52,7 @@ export function MissingTile({ name, board, at, paint }: Props) {
       fit="card"
     >
       <TileError
-        heading={t("This tile can't be shown")}
+        heading={t('This tile can’t be shown')}
         icon={missing ? <SearchIcon size={15} /> : undefined}
         details={
           missing

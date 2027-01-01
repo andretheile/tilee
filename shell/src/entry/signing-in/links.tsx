@@ -84,7 +84,7 @@ export function InvitePage({ code }: { code: string }) {
   if (link.kind === 'loading' || waiting.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
-    return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already or expired. Ask for a new one.')} />;
+    return <LinkUnusable title={t('This invitation doesn’t work')} text={t('It may have been used already or expired. Ask for a new one.')} />;
   }
   // While mail is set up, the address and its code come first.
   if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} identity={waiting} over={over} />;
@@ -93,14 +93,14 @@ export function InvitePage({ code }: { code: string }) {
   return (
     <AuthLayout
       picture
-      title={t("You're invited")}
+      title={t('You’re invited')}
       lead={hasBoards ? t('Only you see your board until you share something.') : null}
     >
       <IdentityAbove waiting={waiting} />
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <NameField value={name} onChange={setName} />
         <label className="field">
-          <span className="field-label">{t('Your handle')}</span>
+          <span className="field-label">{t('Your username')}</span>
           <input
             className="input"
             name="handle"
@@ -144,7 +144,7 @@ export function ResetPage({ code }: { code: string }) {
   return (
     <AuthLayout title={t('Set a new password')} lead={tx('For {handle}. You’ll be signed out everywhere else.', { handle: <strong>@{link.info.handle}</strong> })}>
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
-        <input type="text" name="username" autoComplete="username" value={link.info.handle ?? ''} readOnly hidden />
+        <input type="text" name="handle" autoComplete="username" value={link.info.handle ?? ''} readOnly hidden />
         <PasswordField value={password} onChange={setPassword} label={t('New password')} />
         <FormError message={error} />
         <SubmitButton busy={busy}>{t('Set password and sign in')}</SubmitButton>

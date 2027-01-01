@@ -130,7 +130,7 @@ async function chief(browser: Browser, server: ServerHub, options: Parameters<Br
   };
 }
 
-async function openProposals(page: Page, label = 'Proposed for everyone'): Promise<Locator> {
+async function openProposals(page: Page, label = 'Suggested for everyone'): Promise<Locator> {
   await page.goto('/');
   await openSetting(page, label);
   const dialog = page.locator('dialog.settings-dialog');
@@ -161,7 +161,7 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
   await propose(page, person.entry);
   const mine = card(page, person.entry);
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await expect(mine.getByTestId('proposal')).toContainText('Suggested. This server’s administrator decides next.');
+  await expect(mine.getByTestId('proposal')).toContainText('Suggested. This server’s admin decides next.');
   // The card keeps its one door; taking back is in the dialog.
   await expect(mine.getByRole('button', { name: 'Copies for others' })).toBeVisible();
   await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
@@ -214,7 +214,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
   const person = await offeredBy(world, 'gq-decline-', 'de', { name: 'Doris Person' });
   await propose(person.page, person.entry, true, 'note-declined');
   const mine = card(person.page, person.entry);
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Suggested. This server’s administrator decides next.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Suggested. This server’s admin decides next.'));
 
   const admin = await chief(browser, server);
   try {
@@ -230,13 +230,13 @@ test('declined with a sentence, in German: the person reads it and may propose a
     await admin.close();
   }
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'declined');
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Declined by this server’s administrator.'));
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Declined by this server’s admin.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('The admin wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await shot(mine, 'card-declined-de');
   // Proposed again from the dialog: the stage is open again, with what the administrator wrote.
   const stage = await everyoneStage(person.page, person.entry, true);
   await expect(stage).toHaveAttribute('data-state', 'open');
-  await expect(stage.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
+  await expect(stage.getByTestId('proposal')).toContainText(inGerman('The admin wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await expect(stage.getByRole('button', { name: inGerman('Suggest it for everyone') })).toBeVisible();
 });
 
@@ -419,7 +419,7 @@ test('a send that failed because the gallery has the version already: the person
   await expect(failed).toContainText('The gallery already has version 2. Suggest it again as the next version.');
   await failed.getByRole('button', { name: 'Look at it' }).click();
   const stage = page.locator('dialog.share-dialog .copy-stage[data-stage="everyone"]');
-  await expect(stage.getByTestId('gallery-has')).toContainText('the gallery has version 2 of it already');
+  await expect(stage.getByTestId('gallery-has')).toContainText('The gallery already has version 2.');
   await stage.getByTestId('everyone-consent').locator('input').check();
   await stage.getByRole('button', { name: 'Suggest it for everyone' }).click();
   await expect(stage.getByTestId('gallery-has')).toHaveCount(0);
@@ -448,7 +448,7 @@ test('the gallery has a newer version that came another way: the person is told 
   await expect(newer).toHaveCount(0);
   await name.fill('note-ahead');
   await button.click();
-  await expect(stage.getByTestId('proposal')).toContainText('Version 4. Proposed for everyone');
+  await expect(stage.getByTestId('proposal')).toContainText('Version 4. Suggested.');
   await shot(page, 'proposed-as-4');
 
   // It goes with the tile, which is offered again.

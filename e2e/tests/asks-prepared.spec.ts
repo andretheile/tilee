@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import type { ServerHub } from '../support/hub.ts';
-import { noticeOf, openNotices } from '../support/menu.ts';
+import { noticeOf, openNotices, readHint } from '../support/menu.ts';
 import { apiCall, boardFiles, claudeReady, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 
 const RIDES = { rides: [{ id: 'r1', text: 'Saturday', who: '' }, { id: 'r2', text: 'Sunday', who: '' }] };
@@ -151,7 +151,7 @@ test('on a phone, in German: hostile words stay words, somebody who said no more
   await expect(card.getByRole('button', { name: G('Ask {n} person|Ask {n} people', { n: 1 }) })).toBeDisabled();
   await card.getByRole('button', { name: G('Change#ask') }).click();
   await expect(askWindow(ada.page).locator('input[type="datetime-local"]')).toHaveValue('');
-  await expect(askWindow(ada.page)).toContainText(G('Everyone gets one reminder.'));
+  expect(await readHint(askWindow(ada.page), G('Until when (optional)'), G)).toContain(G('Everyone gets one reminder.'));
 });
 
 test('from a routine it waits in the bell: looked at in the window, or turned down there', async ({ world, server }) => {
@@ -168,7 +168,7 @@ test('from a routine it waits in the bell: looked at in the window, or turned do
   await sunday.getByRole('button', { name: 'No', exact: true }).click();
   await expect(entries).toHaveCount(1);
   await entries.getByRole('button', { name: 'Look at it' }).click();
-  await expect(askWindow(ada.page)).toContainText('Your routine “Rides of the week” prepared this.');
+  await expect(askWindow(ada.page)).toContainText('prepared by your routine “Rides of the week”');
   await expect(strip(theo.page, ref)).toHaveCount(0);
   await askWindow(ada.page).getByTestId('ask-send').click();
   await expect(askWindow(ada.page)).toHaveCount(0);

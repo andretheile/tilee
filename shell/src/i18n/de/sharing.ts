@@ -32,8 +32,8 @@ export const sharing = {
   'Delete list': 'Liste löschen',
   'Remove {person} from {list}': '{person} von {list} entfernen',
   'Remove from the list': 'Von der Liste entfernen',
-  'Add someone to {list} by handle': 'Jemanden per Benutzername zu {list} hinzufügen',
-  'Add someone by handle': 'Benutzername',
+  'Add someone to {list} by username': 'Jemanden per Benutzername zu {list} hinzufügen',
+  'Add someone by username': 'Benutzername',
   Leave: 'Austreten',
   Stay: 'Bleiben',
   'Stop seeing what {name} shares: {tiles}': 'Nichts mehr von {name} sehen: {tiles}',
@@ -87,7 +87,7 @@ export const sharing = {
   'the tile is gone': 'die Kachel gibt es nicht mehr',
   'the account is gone': 'das Konto gibt es nicht mehr',
   'nobody answered in time': 'nicht rechtzeitig beantwortet',
-  'an administrator ended it': 'vom Admin beendet',
+  'an admin ended it': 'vom Admin beendet',
   'the other server didn’t accept it': 'vom anderen Server nicht angenommen',
   'replaced by a newer offer': 'durch ein neueres Angebot ersetzt',
   // --- The share dialog (sharing/) ----------------------------------------------------------
@@ -96,10 +96,10 @@ export const sharing = {
   'Share “{title}”': '„{title}“ teilen',
   'They only see this tile. People who can edit change its content, but not the tile itself.':
     'Sie sehen nur diese Kachel. Wer bearbeiten darf, ändert den Inhalt, aber nicht die Kachel selbst.',
-  'People choose their own names. Pick someone from the list, or type their handle with @.':
+  'People choose their own names. Pick someone from the list, or type their username with @.':
     'Namen wählt jede Person selbst. Nimm jemanden aus der Liste oder gib den Benutzernamen mit @ ein.',
-  'Name or handle': 'Name oder Benutzername',
-  '@handle': '@benutzername',
+  'Name or username': 'Name oder Benutzername',
+  '@username': '@benutzername',
   'People you know here': 'Leute, die du hier kennst',
   'What they may do': 'Was die Person darf',
   'What {name} may do': 'Was {name} darf',
@@ -126,7 +126,7 @@ export const sharing = {
   'On my page': 'Auf meiner Seite',
   'Anyone who opens {address}. View only': 'Alle, die {address} öffnen. Nur ansehen',
   'Anyone who opens your page, once it’s on. View only': 'Alle, die deine Seite öffnen, sobald sie an ist. Nur ansehen',
-  'Your account can’t have a page with this handle.': 'Mit deinem Benutzernamen kann dein Konto keine Seite haben.',
+  'Your account can’t have a page with this username.': 'Mit deinem Benutzernamen kann dein Konto keine Seite haben.',
   'Your page is off. Nobody can see it there yet.': 'Deine Seite ist aus. Noch sieht es dort niemand.',
   'Switch your page on': 'Deine Seite einschalten',
   'Create public link': 'Öffentlichen Link erstellen',
@@ -149,10 +149,10 @@ export const sharing = {
   'Shared with {list}.': 'Geteilt mit {list}.',
   '{who} can tick and add.': 'Abhaken und ergänzen können: {who}.',
   // --- Settings: Page ------------------------------------------------------------------------------
-  'Your account can’t have a page with this handle. {address} already belongs to the board.':
+  'Your account can’t have a page with this username. {address} already belongs to the board.':
     'Mit deinem Benutzernamen kann dein Konto keine Seite haben: {address} gehört schon dem Board.',
   'Show my page': 'Meine Seite zeigen',
-  'Your name and handle become public.': 'Dein Name und dein Benutzername werden öffentlich.',
+  'Your name and username become public.': 'Dein Name und dein Benutzername werden öffentlich.',
   'You choose what appears here under “Share” in each tile.': 'Was hier zu sehen ist, legst du bei jeder Kachel unter „Teilen“ fest.',
   'A line about you': 'Eine Zeile über dich',
   'Shown under your name': 'Steht unter deinem Namen',
@@ -197,8 +197,8 @@ export const sharing = {
     'Die Seite der Kachel hat {name} geschrieben. Sie kann deinen Namen weitergeben.',
   'You can change this in {place}. What the tile has already saved stays.':
     'Ändern kannst du das unter {place}. Was die Kachel schon gespeichert hat, bleibt.',
-  'It gets the name “{name}”, but not your handle.': 'Sie bekommt den Namen „{name}“, aber nicht deinen Benutzernamen.',
-  'It gets the name you chose, but not your handle.': 'Sie bekommt den Namen, den du gewählt hast, aber nicht deinen Benutzernamen.',
+  'It gets the name “{name}”, but not your username.': 'Sie bekommt den Namen „{name}“, aber nicht deinen Benutzernamen.',
+  'It gets the name you chose, but not your username.': 'Sie bekommt den Namen, den du gewählt hast, aber nicht deinen Benutzernamen.',
   'It can also be seen publicly. Names are left out there, but not what the tile has saved.':
     'Sie ist auch öffentlich zu sehen. Dort fehlen die Namen, aber nicht das, was die Kachel gespeichert hat.',
   'It isn’t known who wrote this tile’s page. It can pass your name on.':

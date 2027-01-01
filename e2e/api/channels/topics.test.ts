@@ -13,7 +13,7 @@ import { waitFor } from '../support/wait.ts';
 import { closeWorlds, DAY_MS } from '../support/world.ts';
 
 const CHAT = 90001;
-const NOBODYS_TOPIC = 'belongs to none of your tile chats';
+const NOBODYS_TOPIC = 'doesn’t belong to any of your tile chats';
 
 let world: TelegramWorld;
 let assistant: Assistant;
@@ -50,7 +50,7 @@ const topicOf = async (widget: string, as = 'alice'): Promise<number | null> => 
 const itsTopic = (widget: string, as = 'alice'): Promise<number> => waitFor(async () => (await topicOf(widget, as)) ?? undefined);
 /** The question in General that waits for an answer: whether a tile chat gets a topic. */
 const question = (title: string, chat = CHAT): Promise<SentMessage> =>
-  world.telegram.waitFor(() => world.telegram.to(chat).findLast(({ text, buttons }) => buttons.length > 0 && text.startsWith(`Should your tile chat “${title}” get a topic of its own here?`)));
+  world.telegram.waitFor(() => world.telegram.to(chat).findLast(({ text, buttons }) => buttons.length > 0 && text.startsWith(`Create a topic here for your tile chat “${title}”?`)));
 /** Presses a button of it, and gives what is said on the screen. */
 const press = async (label: string, title: string, chat = CHAT): Promise<string> => world.telegram.saidAfter(world.telegram.press(chat, await question(title, chat), label));
 /** A tile chat whose topic is made, after a yes. */
@@ -81,18 +81,18 @@ describe('with the bot’s topics on', () => {
     const asked = await question('Groceries');
     expect(asked.body).not.toHaveProperty('message_thread_id');
     expect(asked.buttons.map((row) => row.map(({ text }) => text))).toEqual([['Yes', 'No']]);
-    expect(await press('No', 'Groceries')).toBe('“Groceries” gets no topic here.');
+    expect(await press('No', 'Groceries')).toBe('“Groceries” has no topic here.');
     await letTell(world, 'alice');
     expect((await assistant.tells(await assistant.asked('remind me', 'assistant:todo'), 'Buy milk')).status).toBe(200);
     const { text, body } = await world.said(CHAT, 'Buy milk');
     expect([text, body.message_thread_id]).toEqual(['Groceries\nBuy milk', undefined]);
     expect([await topicOf('todo'), world.telegram.count('createForumTopic')]).toEqual([null, 0]);
     // They can change their mind where they said no.
-    await world.telegram.waitFor(() => asked.text.includes('gets no topic here.'));
-    await world.telegram.saidAfter(world.telegram.press(CHAT, asked, 'Make one after all'));
+    await world.telegram.waitFor(() => asked.text.includes('has no topic here.'));
+    await world.telegram.saidAfter(world.telegram.press(CHAT, asked, 'Create it after all'));
     expect(world.telegram.topics.get(await itsTopic('todo'))?.name).toBe('Groceries');
     expect(world.telegram.to(CHAT).filter(({ text }) => text.includes('topic'))).toEqual([asked]);
-    expect([asked.text, asked.buttons]).toEqual(['“Groceries” gets a topic of its own here.', []]);
+    expect([asked.text, asked.buttons]).toEqual(['“Groceries” has its own topic here.', []]);
   });
 
   it('a tile chat gets one topic, named by its title, however quickly it is asked for twice; the page has a link to it', async () => {
@@ -132,7 +132,7 @@ describe('with the bot’s topics on', () => {
     world.telegram.topicText(CHAT, thread, '/help');
     await saidIn(CHAT, thread, '/new');
     for (const last of 'EFGHJK') world.telegram.topicText(CHAT, thread, `WRNG-XYZA-BCD${last}`);
-    await saidIn(CHAT, thread, 'this chat has sent too many codes in the last 10 minutes');
+    await saidIn(CHAT, thread, 'This chat has sent too many codes');
   });
 
   it('what the tile chat’s assistant tells by itself goes into its topic, and stands in the tile chat', async () => {

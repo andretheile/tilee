@@ -78,7 +78,7 @@ export const page = {
   'The builder wants to start {job}': 'Der Builder möchte {job} starten',
   'On the tile “{tile}”. It only runs when you start it.': 'Auf der Kachel „{tile}“. Er läuft nur, wenn du ihn startest.',
   'Allow the project {name}?': 'Das Projekt {name} erlauben?',
-  'Allow the update of {name}?': 'Die Aktualisierung von {name} erlauben?',
+  'Allow the update of {name}?': 'Das Update von {name} erlauben?',
   'Open Projects': 'Projekte öffnen',
   'The assistant wants to write to the table {table}': 'Der Assistent möchte in die Tabelle {table} schreiben',
   'You decide this in the database settings.': 'Das entscheidest du in den Einstellungen der Datenbank.',
@@ -180,7 +180,7 @@ export const page = {
   'The refresh of {tile} didn’t run': 'Die Aktualisierung von {tile} ist nicht gelaufen',
   'The instructions for “{title}” are off':
     'Die Anweisungen für „{title}“ sind aus',
-  'An administrator hid the tile they belong to. Your assistant no longer follows them.':
+  'An admin hid the tile they belong to. Your assistant no longer follows them.':
     'Ein Admin hat die Kachel verborgen, zu der sie gehören. Dein Assistent befolgt sie nicht mehr.',
   'The gallery removed the tile they belong to. Your assistant no longer follows them. You can switch them back on.':
     'Die Galerie hat die Kachel entfernt, zu der sie gehören. Dein Assistent befolgt sie nicht mehr. Du kannst sie wieder einschalten.',

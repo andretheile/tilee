@@ -403,7 +403,7 @@ test('a model chosen in the settings and with /model reaches the trigger, and th
   await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('The assistant now uses “haiku”. A larger model uses more of your allowance.');
   await ask.fill('/effort ultra');
   await ask.press('Enter');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toHaveText('“ultra” isn’t a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
   await ask.fill('What is on today?');
   await ask.press('Enter');
   expect(await runner.waitForTrigger('agent-run', (t) => t.mode === 'assistant')).toMatchObject({ model: 'haiku', effort: null });

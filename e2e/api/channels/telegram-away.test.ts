@@ -18,7 +18,7 @@ const PATIENCE_MS = 2000;
 const MB = 1024 * 1024;
 /** The one sentence that has no language, as nobody knows yet whose chat it is. */
 const TOO_LARGE =
-  'Example: this message was too large to take, so it was passed over. Send it again in smaller parts.\nExample: Diese Nachricht war zu groß, um sie anzunehmen, deshalb wurde sie übergangen. Schick sie in kleineren Teilen noch einmal.';
+  'Example: This message was too long. Send it again in smaller parts.\nExample: Diese Nachricht war zu lang. Schick sie noch einmal in kleineren Teilen.';
 
 let world: TelegramWorld;
 beforeEach(async () => {
@@ -74,7 +74,7 @@ it('an update too large alone is passed over with one line in the log and one se
     message: { message_id: 9, from: { id: CHAT, is_bot: false, first_name: 'Ann' }, chat: { type: 'private', first_name: 'Ann {"x":1} }', id: CHAT }, date: Math.floor(Date.now() / 1000), text: 'y'.repeat(9 * MB) },
   });
   world.telegram.text(CHAT, '/unpair');
-  await world.said(CHAT, 'This chat is no longer paired with @alice');
+  await world.said(CHAT, 'This chat is no longer connected to @alice');
   const tooLarge = () => world.telegram.to(CHAT).filter(({ text }) => text === TOO_LARGE);
   await world.telegram.waitFor(() => tooLarge().length === 2);
   await world.settled();

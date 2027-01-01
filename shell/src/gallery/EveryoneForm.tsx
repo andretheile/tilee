@@ -83,7 +83,7 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
   return (
     <div className="copy-everyone">
       <p className="share-hint">
-        {t('This server’s administrator checks it first.')}
+        {t('This server’s admin checks it first.')}
         {version > 1 && ` ${t('Becomes version {version} there.', { version })}`}
       </p>
       <IdeaCardFields value={text} onChange={setText} nameFixed={card?.nameFixed ?? false} />

@@ -172,7 +172,7 @@ function connectErrorText(error: unknown): string {
     case 'workspace_offline':
       return offlineSentence(error);
     case 'workspace_not_protected':
-      return t('This server needs an update before a tile can connect to a service. Ask your administrator.');
+      return t('This server needs an update before a tile can connect to a service. Ask your admin.');
     case 'too_many_connects':
       return t('Too many attempts. Wait 10 minutes, then try again.');
     case 'no_connect_script':

@@ -53,7 +53,10 @@ async fn the_owner_switches_it_on_for_a_tile_that_was_made_for_it() {
     hub.told();
 
     let shared = hub.does("anna", "PUT", "/api/shares/poll", switch(true)).await;
-    assert_eq!(shared, json!({ "lists": [], "persons": [{ "handle": "ben", "name": "Ben", "access": "view" }], "instance": false, "public": null, "page": false, "people": true }));
+    assert_eq!(
+        shared,
+        json!({ "lists": [], "persons": [{ "handle": "ben", "name": "Ben", "access": "view" }], "instance": false, "public": null, "page": false, "people": true })
+    );
     assert_eq!(hub.told(), ["anna: people {\"ref\":\"poll\"}", "anna: shares", "ben: notices", "ben: people {\"ref\":\"@anna/poll\"}", "ben: shared", "page: page"]);
     assert_eq!(log(&hub).await[0], "share.people_on");
     // It stays among people who have a name, until it is switched off with the same word.

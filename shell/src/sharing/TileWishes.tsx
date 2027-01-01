@@ -80,7 +80,7 @@ function WishLine({ wishes, onOpen }: { wishes: readonly TileWish[]; onOpen: () 
   return (
     <button type="button" className="tile-ask-line" aria-haspopup="dialog" onClick={onOpen} data-testid="tile-wish-line">
       <span className="tile-ask-line-text">
-        {wishes.length === 1 && first ? t('{name} wishes: {text}', { name: first.with.name, text: first.text }) : t('{n} open request|{n} open requests', { n: wishes.length })}
+        {wishes.length === 1 && first ? t('{name} has a request: {text}', { name: first.with.name, text: first.text }) : t('{n} open request|{n} open requests', { n: wishes.length })}
       </span>
       <ChevronIcon size={12} />
     </button>
@@ -145,7 +145,7 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
       <p className="tile-ask-text">{what}</p>
       {taken.map((wish) => (
         <p key={wish.id} className="tile-ask-who">
-          {t('{name} wishes: {text}', { name: wish.with.name, text: wish.text })}
+          {t('{name} has a request: {text}', { name: wish.with.name, text: wish.text })}
         </p>
       ))}
       {buttons && <div className="ask-answers">{buttons}</div>}

@@ -124,7 +124,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'Claude is paused. Resume it in Settings, Your AI, to use it again.',
+    message: 'Claude is paused. Resume it in Settings, Your AI.',
     // The sentence's code beside it.
     messageSaid: { code: 'access.paused', values: { agent: 'Claude' } },
   });
@@ -143,7 +143,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const late = await page.request.fetch('/api/chat/messages', { method: 'POST', headers: { origin: server.url }, data: { text: 'hello' } });
   expect((await late.json()).error).toEqual({
     code: 'agent_unavailable',
-    message: 'The time you chose for Claude is up. Sign in again in Settings, Your AI, to use it.',
+    message: 'Claude was signed out after the time you chose. Sign in again in Settings, Your AI.',
     messageSaid: { code: 'access.time_up', values: { agent: 'Claude' } },
   });
 

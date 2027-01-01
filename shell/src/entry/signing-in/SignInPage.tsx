@@ -32,7 +32,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
   const passkeys = options?.passkeys === true;
   const { busy, error, onSubmit } = useSubmit(
     () => signIn(handle, password, passkeys),
-    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t('That address or handle and that password don’t match.') : messageFor(failure)),
+    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t('That address or username and that password don’t match.') : messageFor(failure)),
   );
 
   // Right after this page deleted the account, the sign-in page says so, once.
@@ -65,7 +65,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
       )}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <label className="field">
-          <span className="field-label">{addresses ? t('E-mail address or handle') : t('Handle')}</span>
+          <span className="field-label">{addresses ? t('E-mail address or username') : t('Username')}</span>
           <input
             className="input"
             name="handle"

@@ -55,7 +55,7 @@ test('packages from PyPI: the card shows what the hub read from the lock; the ye
   await expect(card).toContainText('Add the project garmin-sync');
   await expect(card).toContainText('Package: garmin-sync 1.0.0');
   await expect(card.getByRole('link', { name: 'its page on PyPI' })).toHaveAttribute('href', 'https://pypi.org/project/garmin-sync/1.0.0/');
-  await expect(card).toContainText('It and 2 other packages come from PyPI as ready-made packages, each checked against its hash before it is installed');
+  await expect(card).toContainText('It and 2 other packages come ready-made from PyPI and are checked before they’re installed');
   await expect(card).toContainText('this code can read and change your files and the tables of your tiles');
   await expect(card).toContainText('Sites it can reach, over https only: connect.garmin.com');
   await expect(card).toContainText('Purpose, says the builder: Syncs the watch <b>now</b>');

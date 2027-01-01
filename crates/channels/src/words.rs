@@ -58,7 +58,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
             let said = if is("/change", "add") {
                 say(format!("Allow the project {name}?"), format!("Das Projekt {name} erlauben?"))
             } else {
-                say(format!("Allow the update of {name}?"), format!("Die Aktualisierung von {name} erlauben?"))
+                say(format!("Allow the update of {name}?"), format!("Das Update von {name} erlauben?"))
             };
             (said, "/settings/projects".into())
         }
@@ -111,7 +111,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "wish" => {
             let (name, wished) = (text("/wish/with/name"), text("/wish/text"));
-            (say(format!("{name} wishes: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
+            (say(format!("{name} has a request: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
         }
         "built" => (say(format!("Give the others the new version of {title}?"), format!("Den anderen die neue Version von {title} geben?")), of_tile()),
         _ => return None,
@@ -173,7 +173,7 @@ mod tests {
                 "“{routine}” has prepared a question: {text}",
                 "/widget/plants",
             ),
-            (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} wishes: {text}", "/widget/plants"),
+            (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} has a request: {text}", "/widget/plants"),
             (json!({ "kind": "built", "tile": tile }), "Give the others the new version of {tile}?", "/widget/plants"),
         ];
         for (facts, english, opens) in cases {

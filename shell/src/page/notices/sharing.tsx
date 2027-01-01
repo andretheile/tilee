@@ -47,7 +47,7 @@ export const sharingNotices: WordsOf<Kind> = {
     action: { label: t('See the answers'), run: () => opens((close) => <AsksDialog dataKey={ask.ref} title={tileTitle(board, tile)} onClose={close} />) },
   }),
   wish: ({ wish, tile }, { board, session }) => ({
-    title: t('{name} wishes: {text}', { name: wish.with.name, text: wish.text }),
+    title: t('{name} has a request: {text}', { name: wish.with.name, text: wish.text }),
     sentence: canBuild(session) ? `${onTheTile(board, tile)} ${t('You see the new version first. The others get it when you release it.')}` : onTheTile(board, tile),
     action: canBuild(session)
       ? { label: t('Have it built'), stays: true, run: () => buildWish(wish) }

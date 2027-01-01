@@ -14,7 +14,6 @@ import { fitsWidth } from '../support/page.ts';
 
 const LEFT = '{n} account left.|{n} accounts left.';
 const NONE = 'No accounts left right now.';
-const START = 'Start with your e-mail address to create your board on {app}.';
 
 test('the front page, the sign-in page and the sign-up say how many accounts are left, with many, one and none, in English and in German', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MAX_ACCOUNTS: '3' } });
@@ -35,7 +34,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await fitsWidth(dePage);
     await en.getByRole('link', { name: 'Create a board' }).click();
     await expect(en.getByRole('heading', { name: 'Create your board' })).toBeVisible();
-    await expect(en.locator('.auth-lead')).toHaveText(`Start with your e-mail address to create your board on Example. 3 accounts left.`);
+    await expect(en.locator('.auth-lead')).toHaveText('3 accounts left.');
     await expect(en.getByLabel('Your e-mail address')).toBeVisible();
     await fitsWidth(en);
 
@@ -49,7 +48,7 @@ test('the front page, the sign-in page and the sign-up say how many accounts are
     await expect(dePage.getByTestId('accounts-left')).toHaveText(G(LEFT, { n: 1 }));
     await dePage.getByRole('link', { name: G('Create a board') }).click();
     await expect(dePage.getByRole('heading', { name: G('Create your board') })).toBeVisible();
-    await expect(dePage.locator('.auth-lead')).toHaveText(`${G(START, { app: 'Example' })} ${G(LEFT, { n: 1 })}`);
+    await expect(dePage.locator('.auth-lead')).toHaveText(G(LEFT, { n: 1 }));
     await fitsWidth(dePage);
     const late = await english.newPage();
     await late.goto('/signup');
@@ -106,7 +105,7 @@ test('with ACCOUNTS_LEFT_SHOWN=off the pages of an open server say no number', a
     await expect(page.getByTestId('accounts-left')).toHaveCount(0);
     await page.getByRole('link', { name: 'Create a board' }).click();
     await expect(page.getByLabel('Your e-mail address')).toBeVisible();
-    await expect(page.locator('.auth-lead')).toHaveText('Start with your e-mail address to create your board on Example.');
+    await expect(page.locator('.auth-lead')).toHaveCount(0);
     await expect(page.getByTestId('accounts-left')).toHaveCount(0);
   } finally {
     await context.close();
@@ -123,7 +122,7 @@ test('with 20 or more accounts left the pages say no number; with 19 they do', a
     await expect(page.getByRole('link', { name: 'Create a board' })).toBeVisible();
     await expect(page.getByTestId('accounts-left')).toHaveCount(0);
     await page.getByRole('link', { name: 'Create a board' }).click();
-    await expect(page.locator('.auth-lead')).toHaveText('Start with your e-mail address to create your board on Example.');
+    await expect(page.locator('.auth-lead')).toHaveCount(0);
     await expect(page.getByTestId('accounts-left')).toHaveCount(0);
 
     await opened(browser, mail, uniqueHandle('nineteen'));

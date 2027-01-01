@@ -12,7 +12,7 @@ import { waitFor } from './wait.ts';
 import { createWorld, type World, type WorldOptions } from './world.ts';
 
 /** What the bot says to whoever is nobody's. */
-export const STRANGER = 'this bot answers only people who paired it with their account';
+export const STRANGER = 'This bot only answers people who connected it with their account';
 
 /** The settings of a server whose bot is the stand-in's. */
 export async function telegramEnv(telegram: TelegramStandIn): Promise<{ TELEGRAM_TOKEN_FILE: string; TELEGRAM_API_URL: string }> {
@@ -38,7 +38,7 @@ export async function pairingCode(world: World, handle: string): Promise<Telegra
 export async function pairTelegram(world: World, telegram: TelegramStandIn, handle: string, chat: number): Promise<void> {
   const { code } = await pairingCode(world, handle);
   telegram.text(chat, code);
-  await telegram.waitFor(() => telegram.to(chat).find((message) => message.text.includes(`paired with @${handle}`)));
+  await telegram.waitFor(() => telegram.to(chat).find((message) => message.text.includes(`connected to @${handle}`)));
 }
 
 /** What the bot wrote to a chat after its pairing, once nothing that goes to Telegram is still on its way. */
@@ -47,7 +47,7 @@ export async function toldIn(world: World, telegram: TelegramStandIn, chat: numb
   return telegram
     .to(chat)
     .map(({ text }) => text)
-    .filter((text) => !text.includes('paired with') && !text.includes('verbunden'));
+    .filter((text) => !text.includes('connected to') && !text.includes('verbunden'));
 }
 
 export interface TelegramWorld extends World {

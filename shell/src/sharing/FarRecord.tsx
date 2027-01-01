@@ -23,7 +23,7 @@ function endedBy(share: GivenAway | TakenIn, given: boolean): string {
     case 'expired':
       return t('nobody answered in time');
     case 'blocked':
-      return t('an administrator ended it');
+      return t('an admin ended it');
     case 'refused':
       return t('the other server didn’t accept it');
     case 'replaced':

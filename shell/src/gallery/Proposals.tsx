@@ -1,4 +1,4 @@
-// The settings' part "Proposed for everyone", for administrators of a hub with the gallery's App. How the App stands in one
+// The settings' part "Suggested for everyone", for administrators of a hub with the gallery's App. How the App stands in one
 // sentence when it does not work, then every proposal with its tile's title, the handle, when, and where it stands. One
 // that is opened is in ProposalOpened.tsx.
 
@@ -35,7 +35,7 @@ export function ProposalsSettings() {
       {proposals.length === 0 ? (
         <p className="share-hint">{t('Nothing suggested yet.')}</p>
       ) : (
-        <ul className="inv-list" aria-label={t('Proposed for everyone')}>
+        <ul className="inv-list" aria-label={t('Suggested for everyone')}>
           {proposals.map((proposal) => (
             <ProposalRow key={proposal.id} proposal={proposal} />
           ))}

@@ -99,7 +99,7 @@ async function newPage(): Promise<Page> {
 async function accept(page: Page, link: string, handle: string, name: string): Promise<void> {
   await page.goto(link);
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
   await expect(page).toHaveURL(/\/welcome$/);

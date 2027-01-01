@@ -212,7 +212,7 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
   const admin = await chief(browser, server);
   try {
     await admin.page.goto('/');
-    const settings = await openSetting(admin.page, 'Proposed for everyone');
+    const settings = await openSetting(admin.page, 'Suggested for everyone');
     const row = settings.locator('.proposal-row').filter({ hasText: petra.handle });
     await expect(row).toContainText(`A look by ${petra.handle}`);
     await row.getByRole('button', { name: 'Open' }).click();

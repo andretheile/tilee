@@ -45,14 +45,14 @@ export const gallery = {
     'Du hast diesen Look geändert. Mit Version {version} gehen deine Änderungen verloren.',
   'Replace it': 'Ersetzen',
   'Keep mine': 'Meinen behalten',
-  'An administrator removed this look from the gallery. Only you still see it here.':
+  'An admin removed this look from the gallery. Only you still see it here.':
     'Ein Admin hat diesen Look aus der Galerie entfernt. Nur du siehst ihn hier noch.',
   'Withdraw “{title}” from the gallery? Everyone keeps their copy, and so do you.':
     '„{title}“ aus der Galerie zurückziehen? Alle behalten ihre Kopie, auch du.',
   'Share this look…': 'Diesen Look teilen …',
   'Others get a copy. Your background picture isn’t included.': 'Andere bekommen eine Kopie. Dein Hintergrundbild ist nicht dabei.',
   'Share it here': 'Hier teilen',
-  'An administrator removed this look from the gallery. Withdraw it, then you can share it again.':
+  'An admin removed this look from the gallery. Withdraw it, then you can share it again.':
     'Ein Admin hat diesen Look aus der Galerie entfernt. Zieh ihn zurück, dann kannst du ihn neu teilen.',
   'You changed the look. Others still get version {version}.': 'Du hast den Look geändert. Andere bekommen noch Version {version}.',
   'Share the new version': 'Neue Version teilen',
@@ -60,7 +60,7 @@ export const gallery = {
   'Share the new words': 'Neue Texte teilen',
   'Write both in English. You can add German too.': 'Schreib beides auf Englisch. Deutsch kannst du zusätzlich angeben.',
   'For German you need a title and a description.': 'Auf Deutsch brauchst du Titel und Beschreibung.',
-  'The look and its texts come from this server’s gallery. The administrator checks it first.':
+  'The look and its texts come from this server’s gallery. The admin checks it first.':
     'Der Look und seine Texte kommen aus der Galerie dieses Servers. Der Admin sieht ihn sich vorher an.',
   'Shown publicly. You can leave this empty.': 'Öffentlich zu sehen. Du kannst das Feld leer lassen.',
   'I share this look, the title and the description I wrote for it and my display name with the other users of this server. Others may copy and change it. I can take it back later; those who already took it keep theirs.':
@@ -84,10 +84,10 @@ export const gallery = {
   'These colours are adjusted so that everything stays readable:': 'Diese Farben werden angepasst, damit alles lesbar bleibt:',
   'is shown as': 'wird gezeigt als',
   // Ideas of galleries, and sharing one's own entry with everyone.
-  'A name of up to 60 characters, without a handle, e-mail or web address.':
+  'A name of up to 60 characters, without a username, e-mail or web address.':
     'Ein Name mit höchstens 60 Zeichen, ohne Benutzernamen, E-Mail- oder Webadresse.',
   'Too many attempts. Wait a while.': 'Zu viele Versuche. Warte eine Weile.',
-  'An administrator removed this from the gallery, so you can’t share it with everyone.':
+  'An admin removed this from the gallery, so you can’t share it with everyone.':
     'Ein Admin hat das aus der Galerie entfernt. Mit allen teilen geht deshalb nicht.',
   'Name of the idea': 'Name der Idee',
   'Use lowercase letters, digits and hyphens.': 'Erlaubt sind Kleinbuchstaben, Ziffern und Bindestriche.',
@@ -158,7 +158,7 @@ export const gallery = {
   'Combine my changes to widgets/{name}/ with its newer version: updates/{name}/open.md says how.': 'Verbinde meine Änderungen an widgets/{name}/ mit der neueren Version: Wie, steht in updates/{name}/open.md.',
   'Too many checks. Wait a moment.': 'Zu viele Prüfungen. Warte einen Moment.',
   'The copy has just changed. Take another look.': 'Die Kopie hat sich gerade geändert. Sieh sie dir noch einmal an.',
-  'An administrator removed your entry. Withdraw it, then you can offer the tile again.':
+  'An admin removed your entry. Withdraw it, then you can offer the tile again.':
     'Ein Admin hat deinen Eintrag entfernt. Zieh ihn zurück, dann kannst du die Kachel neu anbieten.',
   'Withdraw it': 'Zurückziehen',
   'This has to change first': 'Das muss sich zuerst ändern',
@@ -244,7 +244,7 @@ export const gallery = {
   'In the gallery for everyone': 'In der Galerie für alle',
   'Public, under an open licence. Offer it on this server first.':
     'Öffentlich, unter einer offenen Lizenz. Biete sie zuerst auf diesem Server an.',
-  'This server’s administrator checks it first.': 'Der Admin dieses Servers sieht sie sich zuerst an.',
+  'This server’s admin checks it first.': 'Der Admin dieses Servers sieht sie sich zuerst an.',
   'Title in German (optional)': 'Titel auf Deutsch (optional)',
   'Description in German (optional)': 'Beschreibung auf Deutsch (optional)',
   'Write the title and description in English.': 'Schreib Titel und Beschreibung auf Englisch.',
@@ -284,8 +284,7 @@ export const gallery = {
   'There’s already a project with this name. Remove or change it in {place} first.':
     'Ein Projekt mit diesem Namen gibt es schon. Entferne oder ändere es zuerst unter {place}.',
   'You can’t have more projects. Remove one in {place} first.': 'Mehr Projekte gehen nicht. Entferne zuerst eines unter {place}.',
-  'This server needs an update for this tile. Ask your administrator.':
-    'Für diese Kachel braucht der Server ein Update. Frag deinen Admin.',
+  'This server needs an update for this tile. Ask your admin.': 'Für diese Kachel braucht der Server ein Update. Frag deinen Admin.',
   'Its project: {name}':
     'Ihr Projekt: {name}',
   'This project is set up too. You can remove it in {place}.':
@@ -296,7 +295,7 @@ export const gallery = {
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.":
     "Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Der Admin dieses Servers sieht sie sich an, bevor sie diesen Server verlässt. Dann wird sie öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der sie vorgeschlagen hat. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.",
-  'Suggested. This server’s administrator decides next.': 'Vorgeschlagen. Jetzt ist der Admin dieses Servers dran.',
+  'Suggested. This server’s admin decides next.': 'Vorgeschlagen. Jetzt ist der Admin dieses Servers dran.',
   'Suggested. Send it or decline it.': 'Vorgeschlagen. Schick es oder lehn es ab.',
   "Being sent to the gallery.":
     "Wird an die Galerie geschickt.",
@@ -304,9 +303,9 @@ export const gallery = {
   "In the gallery for everyone.":
     "In der Galerie für alle.",
   'Declined by the gallery.': 'Abgelehnt von der Galerie.',
-  'Declined by this server’s administrator.': 'Abgelehnt vom Admin dieses Servers.',
+  'Declined by this server’s admin.': 'Abgelehnt vom Admin dieses Servers.',
   'Declined: it didn’t pass the gallery’s check.': 'Abgelehnt: Die Prüfung der Galerie ist nicht bestanden.',
-  'Five of your suggestions are waiting for the administrator. Withdraw one or wait.':
+  'Five of your suggestions are waiting for the admin. Withdraw one or wait.':
     'Fünf Vorschläge warten schon auf den Admin. Nimm einen zurück oder warte.',
   'Too many suggestions are waiting here right now. Try again later.':
     'Gerade warten hier zu viele Vorschläge. Versuch es später noch einmal.',

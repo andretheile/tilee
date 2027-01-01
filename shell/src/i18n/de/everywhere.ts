@@ -61,7 +61,7 @@ export const everywhere = {
   'Personal apps you can change until they fit.': 'Persönliche Apps, die du änderst, bis sie passen.',
   // On the help's page "Who can read what", under the program that watches over the server.
   // On the help's last page, "Where this help ends".
-  'That handle is taken. Try another one.': 'Dieser Benutzername ist schon vergeben. Nimm einen anderen.',
+  'That username is taken. Try another one.': 'Dieser Benutzername ist schon vergeben. Nimm einen anderen.',
   'Your password needs at least {n} characters.': 'Das Passwort muss mindestens {n} Zeichen haben.',
   Account: 'Konto',
   'Its page': 'Seine Seite',
@@ -106,7 +106,7 @@ export const everywhere = {
   '{server} can’t prove that it runs the original Tilee.': '{server} kann nicht beweisen, dass dort ein unverändertes Tilee läuft.',
   'The builder is still working on this tile. You can share it when it is finished.':
     'Der Builder arbeitet noch an dieser Kachel. Du kannst sie teilen, wenn sie fertig ist.',
-  'Nobody here has that handle. Ask them for it. It starts with @.':
+  'Nobody here has that username. Ask them for it. It starts with @.':
     'Diesen Benutzernamen gibt es hier nicht. Frag die Person danach. Er beginnt mit @.',
   'Can’t load this page': 'Diese Seite lässt sich nicht laden',
   'Something went wrong': 'Da ist etwas schiefgelaufen',
@@ -188,7 +188,7 @@ export const everywhere = {
   'Sent to the builder': 'An den Builder geschickt',
   'Remove {name}': '{name} entfernen',
   'Ask the assistant': 'Frag den Assistenten',
-  'You can’t attach files until this server is updated. Ask your administrator.':
+  'You can’t attach files until this server is updated. Ask your admin.':
     'Dateien kannst du erst anhängen, wenn dieser Server ein Update hat. Frag deinen Admin.',
   'The server answered with {status}': 'Der Server hat mit {status} geantwortet',
   'Image: {alt}': 'Bild: {alt}',
@@ -350,11 +350,10 @@ export const everywhere = {
   'Choose…': 'Wählen …',
   'What {name} says it is for: {purpose}':
     'Wofür es laut {name} ist: {purpose}',
-  "The administrator wrote: “{reason}”":
-    "Der Admin schrieb: „{reason}“",
+  'The admin wrote: “{reason}”': 'Der Admin schrieb: „{reason}“',
   "Take it back":
     "Zurücknehmen",
-  "Proposed for everyone":
+  "Suggested for everyone":
     "Für alle vorgeschlagen",
   Connectors: 'Verbindungen',
   'Copy {what}': '{what} kopieren',
@@ -397,7 +396,7 @@ export const everywhere = {
   'Look#notes': 'Ansehen',
   'No…': 'Nein …',
   // Wishes for a change of a tile: at the tile and in the bell.
-  '{name} wishes: {text}': '{name} wünscht sich: {text}',
+  '{name} has a request: {text}': '{name} wünscht sich: {text}',
   'You see the new version first. The others get it when you release it.':
     'Du siehst die neue Version zuerst. Die anderen bekommen sie, wenn du sie freigibst.',
   'Have it built': 'Bauen lassen',

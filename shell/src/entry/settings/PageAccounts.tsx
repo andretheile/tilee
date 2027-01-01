@@ -76,12 +76,12 @@ export function PageAccountsPanel() {
         >
           <WithHint
             about={t('New page account')}
-            hint={t('Its board has no AI of its own yet. Ask your administrator for one.')}
+            hint={t('Its board has no AI of its own yet. Ask your admin for one.')}
           >
             <h3 className="dialog-part-title">{t('New page account')}</h3>
           </WithHint>
           <div className="page-account-fields">
-            <Field label={t('Handle')} hint={t('At least 3 characters: lowercase letters, digits, “-” and “_”.')}>
+            <Field label={t('Username')} hint={t('At least 3 characters: lowercase letters, digits, “-” and “_”.')}>
               {(id) => (
                 <input
                   id={id}
@@ -91,7 +91,7 @@ export function PageAccountsPanel() {
                   autoCapitalize="none"
                   spellCheck={false}
                   placeholder={t('project-x')}
-                  aria-label={t('Handle of the new page account')}
+                  aria-label={t('Username of the new page account')}
                   onChange={(event) => setHandle(event.target.value.toLowerCase())}
                 />
               )}
@@ -198,10 +198,10 @@ function PageAccountCard({ account, me, acting, deletable, busy, run }: CardProp
         <input
           className="input"
           value={manager}
-          placeholder={t('handle#placeholder')}
+          placeholder={t('username#placeholder')}
           autoCapitalize="none"
           spellCheck={false}
-          aria-label={t('Add a manager to {account} by handle', { account: account.name })}
+          aria-label={t('Add a manager to {account} by username', { account: account.name })}
           onChange={(event) => setManager(event.target.value)}
         />
         <button type="submit" className="button button-small" disabled={busy !== null || !manager.trim()}>

@@ -119,13 +119,13 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     try {
       const visitor = await stranger.newPage();
       await visitor.goto(benLink);
-      await expect(visitor.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
+      await expect(visitor.getByRole('heading', { name: 'This invitation doesn’t work' })).toBeVisible();
       await expect(visitor.getByText('It may have been used already or expired. Ask for a new one.')).toBeVisible();
 
       // Anna uses hers; the open tab follows without a reload.
       await visitor.goto(annaLink);
       await visitor.getByLabel('Your name').fill('Anna Berg');
-      await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('anna');
+      await visitor.getByRole('textbox', { name: /^Your username/ }).fill('anna');
       await visitor.getByLabel('Password').fill(PASSWORD);
       await visitor.getByRole('button', { name: 'Create my board' }).click();
       await expect(visitor).toHaveURL(/\/welcome$/);
@@ -299,7 +299,7 @@ test('with every place taken, and with registration closed, the entry says so', 
     const visitor = await context.browser()!.newPage();
     await visitor.goto(before);
     await visitor.getByLabel('Your name').fill('Late Comer');
-    await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('late');
+    await visitor.getByRole('textbox', { name: /^Your username/ }).fill('late');
     await visitor.getByLabel('Password').fill(PASSWORD);
     await visitor.getByRole('button', { name: 'Create my board' }).click();
     await expect(visitor.getByRole('alert')).toHaveText('This server isn’t taking new accounts right now. Ask the person who sent you the link.');

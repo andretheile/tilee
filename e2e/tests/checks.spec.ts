@@ -118,7 +118,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   await expect(result.locator('[data-point="commands"] .separation-text')).toHaveText('This AI’s commands can’t read its sign-in.');
   await expect(result.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed');
   await expect(result.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
-  await expect(result.locator('.separation-failed')).toContainText('Tell your administrator. Until then, don’t use Claude for routines that read mail or web pages');
+  await expect(result.locator('.separation-failed')).toContainText('Tell your admin. Until then, don’t use Claude for routines that read mail or web pages');
   await result.getByRole('button', { name: 'Show the steps of the last check' }).click();
   const steps = result.getByTestId('separation-steps');
   await expect(steps.locator('tbody tr')).toHaveCount(23);
@@ -206,7 +206,7 @@ test('a check the workspace refuses says why, and a workspace without separate u
   const section = await agentChecks(agents, 'claude');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
-  await expect(section.getByTestId('separation-problem')).toHaveText('The check did not start: a check is already going in this workspace');
+  await expect(section.getByTestId('separation-problem')).toHaveText('The check didn’t start: a check is already going in this workspace');
   await expect(section.getByRole('button', { name: 'Check' })).toBeEnabled();
 
   // Not yet with separate users: one sentence, no points, no Check.
@@ -363,7 +363,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   await openSetting(settings.page(), 'Models');
   const off = settings.locator('[data-kind="assistant"] [data-level="off"]');
   await expect(off).toHaveAttribute('data-cannot', '');
-  await expect(off.locator('.internet-level-cannot')).toContainText('Google AI can’t switch its web search off');
+  await expect(off.locator('.internet-level-cannot')).toContainText('Google AI can’t switch off web search');
   // The workspace runs it the way numbered 2 and reports `off`: the open settings follow.
   await runner.setAgent('antigravity', antigravity(2));
   await expect(off).not.toHaveAttribute('data-cannot', '');
@@ -433,7 +433,7 @@ test('a stored failed result on a point that is not built shows "Not built yet",
   await section.getByRole('button', { name: 'Start the check' }).click();
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed', { timeout: 15_000 });
   await expect(section.locator('[data-point="network"] .separation-chip')).toHaveText('Failed');
-  await expect(section.locator('.separation-failed')).toContainText('Tell your administrator. Until then, don’t use Google AI for routines');
+  await expect(section.locator('.separation-failed')).toContainText('Tell your admin. Until then, don’t use Google AI for routines');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'not_built');
 });
 
@@ -532,7 +532,7 @@ test('a check that stopped early with a step that failed has the alarm, not the 
   await expect(section.locator('[data-state="confirmed"]')).toHaveCount(3);
   await runCheck(section, runner);
   await expect(section.locator('[data-point="commands"] .separation-chip')).toHaveText('Failed');
-  await expect(section.locator('.separation-failed')).toContainText('Tell the administrator of this server.');
+  await expect(section.locator('.separation-failed')).toContainText('Tell your admin.');
   await expect(section.getByTestId('separation-incomplete')).toHaveCount(0);
   // The points the second check did not finish keep the first one's confirmation.
   for (const point of ['tools', 'network']) {

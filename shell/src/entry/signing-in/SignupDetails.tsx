@@ -43,7 +43,7 @@ interface HandleFieldProps {
 function HandleField({ handle, onChange, checked, fixed }: HandleFieldProps) {
   return (
     <label className="field">
-      <span className="field-label">{t('Your handle')}</span>
+      <span className="field-label">{t('Your username')}</span>
       <input
         className="input"
         name="handle"

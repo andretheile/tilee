@@ -21,7 +21,7 @@ const TITLE = 'Qwen3.5 32B';
 /** OpenCode for the server's model, as a runner reports it: there, and nobody signs in to it. */
 const SERVER_AI: AgentState = { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' };
 /** OpenCode for a person's own keys, of which there is none yet. */
-const OPENCODE: AgentState = { installed: true, version: '2.6.7', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no key of a provider yet.', detailSaid: { code: 'agent.opencode.no_key' } };
+const OPENCODE: AgentState = { installed: true, version: '2.6.7', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no provider key yet.', detailSaid: { code: 'agent.opencode.no_key' } };
 const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
 /** A server with a model, on which nothing has to answer: no test here goes so far. */
@@ -60,7 +60,6 @@ test('a new person is asked nothing about an AI: the one of the server is theirs
 
   // The workspace is not there yet: the page waits for it, also after a reload, and asks for nothing.
   await expect(page.getByRole('heading', { name: 'Server AI is almost ready' })).toBeVisible();
-  await expect(page.getByText(`It is ${TITLE}, and you don’t need a subscription or a sign-in.`)).toBeVisible();
   await expect(page.getByText(READS)).toBeVisible();
   await expect(page.getByText('You can connect another AI in Settings, Your AI.')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
@@ -194,7 +193,7 @@ test('an administrator lets everyone use it, or only the accounts that they choo
   await admin.goto('/');
   const model = await openModel(admin, TITLE);
   await expect(model).toContainText('Set up with this server');
-  const add = model.getByRole('combobox', { name: 'Name or handle' });
+  const add = model.getByRole('combobox', { name: 'Name or username' });
   await expect(add).toHaveCount(0);
 
   // It is gone for all of them at once, and given to one it is there again for that one.
@@ -203,7 +202,7 @@ test('an administrator lets everyone use it, or only the accounts that they choo
   await expect(cleo).toHaveCount(0);
   await add.fill('somebody');
   await model.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(model.getByRole('alert')).toHaveText('Nobody here has that name or handle.');
+  await expect(model.getByRole('alert')).toHaveText('Nobody here has that name or username.');
   await add.fill(`@${people[0]!.handle}`);
   await add.press('Enter');
   await expect(add).toHaveValue('');
@@ -313,7 +312,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         const row = page.locator('[data-model="large-5"]');
         await expect(row.locator('summary')).toContainText(/Paid, through OpenRouter\s*Nobody yet\s*\$0 in/);
         await expect(row).toContainText('What people write goes to OpenRouter and Acme. OpenRouter is for adults only.');
-        await row.getByRole('combobox', { name: 'Name or handle' }).fill('mara example');
+        await row.getByRole('combobox', { name: 'Name or username' }).fill('mara example');
         await row.getByRole('button', { name: 'Add', exact: true }).click();
         await expect(row.locator('.model-people')).toContainText('$0 of $5');
         const limit = row.getByRole('spinbutton', { name: 'Monthly limit per person' });

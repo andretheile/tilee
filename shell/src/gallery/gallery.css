@@ -424,7 +424,7 @@
   color: var(--board-accent);
 }
 
-/* The administrators' list "Proposed for everyone", and one proposal opened. */
+/* The administrators' list "Suggested for everyone", and one proposal opened. */
 .proposal-row .inv-text {
   flex: 1 1 auto;
 }

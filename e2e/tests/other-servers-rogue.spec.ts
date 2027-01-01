@@ -76,7 +76,7 @@ test('nobody shares with a server that runs a changed Tilee, or that has another
   await (await tileMenuEntry(anna.page.locator(pinned('version')), 'Share')).click();
   const dialog = anna.page.getByRole('dialog', { name: 'Share “Version”' });
   const share = async (server: ServerByHand) => {
-    await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@eve@${server.name}`);
+    await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@eve@${server.name}`);
     await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   };
   await share(changed);
@@ -90,10 +90,10 @@ test('nobody shares with a server that runs a changed Tilee, or that has another
   rekeyed.key = makeKey();
   expect((await rekeyed.say('anna.test', { say: 'offer', share: randomId(), to: anna.handle, from: eve(), tile: { name: 'gift', title: 'Gift' }, may: 'look' })).status).toBe(401);
   await confirm.getByRole('button', { name: 'Yes, share it' }).click();
-  await expect(confirm.getByRole('alert')).toHaveText('The other server has a new key. An administrator has to check it first.');
+  await expect(confirm.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await share(rekeyed);
-  await expect(dialog.getByRole('alert')).toHaveText('The other server has a new key. An administrator has to check it first.');
+  await expect(dialog.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   // Neither heard anything of Anna or her tile.
   expect([...changed.heard, ...rekeyed.heard]).toEqual([]);
 });

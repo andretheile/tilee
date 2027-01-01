@@ -25,5 +25,5 @@ export function refusalText(error: unknown, handle: string): string {
 }
 
 export function administratorText(): string {
-  return t('An administrator’s account can’t be deleted here. The guide for administrators says how.');
+  return t('An admin’s account can’t be deleted here. The guide for admins says how.');
 }

@@ -43,7 +43,7 @@ describe('asking for one', () => {
   });
 
   test('with wait=1 answers when the script is over, with what it said', async () => {
-    for (const [ok, message] of [[true, 'It ran without WEATHER_API_KEY, which is not set.'], [false, 'API answered 401 ([secret WEATHER_API_KEY] was refused)']] as const) {
+    for (const [ok, message] of [[true, 'It ran without WEATHER_API_KEY, which isn’t set.'], [false, 'API answered 401 ([secret WEATHER_API_KEY] was refused)']] as const) {
       const waiting = refresh('weather?wait=1');
       let isOver = false;
       void waiting.then(() => (isOver = true));

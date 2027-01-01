@@ -67,8 +67,8 @@ export function PeopleStep({ tile, title, owner, info }: StepProps) {
                 ? t('The person you share it with will see your name.|The {n} people you share it with will see your name.', { n: rest })
                 : t('Everyone you share it with will see your name.')}{' '}
             {myName
-              ? t('It gets the name “{name}”, but not your handle.', { name: myName })
-              : t('It gets the name you chose, but not your handle.')}{' '}
+              ? t('It gets the name “{name}”, but not your username.', { name: myName })
+              : t('It gets the name you chose, but not your username.')}{' '}
             {t('It can then remember what you ticked off.')}
           </p>
           {info.alsoShown && info.alsoShown.length > 0 && (

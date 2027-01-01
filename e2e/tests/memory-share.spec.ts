@@ -168,7 +168,6 @@ test('a page is shown note by note: the window says what goes along, the other i
   await expect(readers(page)).toContainText('Ann Example sees 1 of 4 notes on this page.');
   await expect(seenBy(page, 'The train leaves')).toContainText('You and Ann Example');
   await expect(seenBy(page, 'present is hidden')).toContainText('Only you');
-  await expect(opened(page)).toContainText('Whatever your assistant adds here stays yours until you show it.');
   await shot(page, 'share-page-light');
 
   // Ann is asked, with no word of what it is.
@@ -305,7 +304,7 @@ test('in the picture somebody else’s pages stand in a field of their own, link
   await shot(page, 'share-sky-light');
 
   // One of Jonas' pages in the middle is only looked at, and can be said to be the same as one of hers.
-  await sky.getByRole('button', { name: /^Ruth, Person, Notes of Jonas Example/ }).click();
+  await sky.getByRole('button', { name: /^Ruth, Person, Jonas Example/ }).click();
   const side = page.getByTestId('their-page');
   await expect(side).toContainText('Likes to be called before noon.');
   await expect(side.getByRole('button', { name: /^(Change|Delete)/ })).toHaveCount(0);
@@ -361,7 +360,7 @@ test('without a workspace: the question, the pages and the way to want none are 
   await openMemoryAgain(jonas.page);
   await goTo(jonas.page, 'Christmas in Lindau');
   await readers(jonas.page).getByRole('button', { name: 'Show this page…' }).click();
-  await windowOf(jonas.page).getByRole('textbox', { name: 'Name or handle' }).fill(`@${handle}`);
+  await windowOf(jonas.page).getByRole('textbox', { name: 'Name or username' }).fill(`@${handle}`);
   await windowOf(jonas.page).getByRole('button', { name: 'Next' }).click();
   await windowOf(jonas.page).getByRole('button', { name: `Show @${handle}` }).click();
   await expect(windowOf(jonas.page).getByRole('alert')).toHaveText('This person doesn’t want notes from you.');

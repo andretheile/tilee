@@ -19,8 +19,8 @@ import { KeptOriginals } from './KeptOriginals.tsx';
 
 const REASONS: Record<NoDatabase, () => string> = {
   no_workspace: () => t('No database yet. It comes with an AI of your own.'),
-  not_protected: () => t('This server needs an update before tiles can have a database. Ask your administrator.'),
-  no_database: () => t('This server needs an update before tiles can have a database. Ask your administrator.'),
+  not_protected: () => t('This server needs an update before tiles can have a database. Ask your admin.'),
+  no_database: () => t('This server needs an update before tiles can have a database. Ask your admin.'),
   workspace_offline: () => t('Your AI is offline. You’ll see the database when it’s back.'),
   unavailable: () => t('The database isn’t answering right now. Try again in a moment.'),
 };

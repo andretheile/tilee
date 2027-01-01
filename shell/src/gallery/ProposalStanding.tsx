@@ -21,7 +21,7 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
           {t('The gallery already has version {version}. Suggest the next one.', { version: proposal.galleryHas })}
         </p>
       )}
-      {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
+      {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The admin wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && <ProblemList problems={proposal.problems.slice(0, 5)} />}
       {proposal.link && (
         <a className="gallery-proposal-link" href={proposal.link} target="_blank" rel="noopener noreferrer">

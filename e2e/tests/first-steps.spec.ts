@@ -971,7 +971,7 @@ test('a server with an AI of its own: one press asks for its place, and the othe
         const page = await context.newPage();
         await page.goto('/');
         await page.getByRole('button', { name: 'No AI yet' }).click();
-        await expect(offer(page)).toContainText('It runs on Glimmer 30B. Server AI needs no subscription and no sign-in.');
+        await expect(offer(page)).toContainText('Server AI needs no subscription and no sign-in.');
         await expect(offer(page)).toContainText('It runs on Glimmer 30B, on a computer of the person who runs this server. They can read along.');
         await expect(offer(page).getByRole('radio')).toHaveCount(0);
         await fitsWidth(page);
@@ -1069,7 +1069,7 @@ test('an invited person without an AI: tiles chosen while the workspace is still
     await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
     // The card put away, the board says it.
     await card(page).getByRole('button', { name: 'Hide' }).click();
-    await expect(page.getByTestId('workspace-wait')).toContainText("Your board couldn't be set up. The person who runs Example has been told and will fix it.");
+    await expect(page.getByTestId('workspace-wait')).toContainText("Your board couldn’t be set up. The person who runs Example knows and will fix it.");
     await context.close();
   } finally {
     for (const runner of runners) await runner.disconnect();

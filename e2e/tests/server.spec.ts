@@ -12,11 +12,11 @@ test('an invite leads to an account, its first visit and a board served from an 
   expect(link).toMatch(new RegExp(`^${server.url}/invite/[A-Za-z0-9_-]{43}$`));
 
   await page.goto(link);
-  await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
   // A handle is suggested from the name; the person may type another.
   await page.getByLabel('Your name').fill('Ann Example');
-  await expect(page.getByRole('textbox', { name: /^Your handle/ })).toHaveValue('ann');
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  await expect(page.getByRole('textbox', { name: /^Your username/ })).toHaveValue('ann');
+  await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
 
@@ -47,7 +47,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   // The invite worked once.
   const again = await page.context().browser()!.newPage();
   await again.goto(link);
-  await expect(again.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
+  await expect(again.getByRole('heading', { name: 'This invitation doesn’t work' })).toBeVisible();
   await again.close();
 });
 
@@ -187,10 +187,10 @@ test('signing in and out', async ({ page, server }) => {
   // Nothing of the board is reachable before signing in.
   expect((await page.request.get('/api/board')).status()).toBe(401);
 
-  await page.getByLabel('Handle').fill(handle);
+  await page.getByLabel('Username').fill(handle);
   await page.getByLabel('Password').fill('not the password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('alert')).toHaveText('That handle and password don’t match.');
+  await expect(page.getByRole('alert')).toHaveText('That username and password don’t match.');
 
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -334,7 +334,7 @@ test('a new password signs the user out of a board left open elsewhere, without 
   await expect(device.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
   // The new password works there; the device that set it stayed signed in.
-  await device.getByLabel('Handle').fill(handle);
+  await device.getByLabel('Username').fill(handle);
   await device.getByLabel('Password').fill('another good password');
   await device.getByRole('button', { name: 'Sign in' }).click();
   await expect(frame(device, 'version').locator('#version')).toHaveText('version 1');

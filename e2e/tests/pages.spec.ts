@@ -221,7 +221,9 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
   await takeOff(board.locator(pinned(`@${alice.handle}/version`)));
   const off = await takenOff(board);
   await expect(off.getByRole('button', { name: /Version/ })).toHaveCount(0);
-  await off.getByRole('link', { name: 'Shared with me' }).click();
+  await board.keyboard.press('Escape');
+  await expect(off).toHaveCount(0);
+  await chooseToAdd(board, 'shared');
   await group.getByRole('button', { name: 'Put Version on my board' }).click();
   await confirmPut(board);
   await board.locator('.back-link').click();

@@ -107,10 +107,10 @@ export function DeletePanel({ account, onCancel, onDeleted }: { account: AdminAc
     <div className="account-delete" role="group" aria-label={t('Delete the account {handle}', { handle: `@${handle}` })} data-testid="account-delete">
       <p className="field-hint">
         {account.kind === 'page'
-          ? t('Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the handle for 12 months.', { handle: `@${handle}` })
+          ? t('Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the username for 12 months.', { handle: `@${handle}` })
           : !hasBoards
-            ? t('Delete {handle}? All conversations will be gone for good. Nobody can use the handle for 12 months.', { handle: `@${handle}` })
-            : t('Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the handle for 12 months.', { handle: `@${handle}` })}
+            ? t('Delete {handle}? All conversations will be gone for good. Nobody can use the username for 12 months.', { handle: `@${handle}` })
+            : t('Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the username for 12 months.', { handle: `@${handle}` })}
       </p>
       <WhatGoes account={account} preview={preview} />
       {preview.pageAccounts.length > 0 && <PageAccountsToo handle={handle} pages={preview.pageAccounts} chosen={withPages} onChoose={setWithPages} />}

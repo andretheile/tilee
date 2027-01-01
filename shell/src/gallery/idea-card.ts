@@ -83,11 +83,11 @@ export function nextVersion(failure: unknown, name: string): NextVersion | null 
 export function proposalError(error: unknown): string {
   switch (error instanceof HubError ? error.code : '') {
     case 'invalid_credit':
-      return t('A name of up to 60 characters, without a handle, e-mail or web address.');
+      return t('A name of up to 60 characters, without a username, e-mail or web address.');
     case 'rate_limited':
       return t('Too many attempts. Wait a while.');
     case 'entry_removed':
-      return t('An administrator removed this from the gallery, so you can’t share it with everyone.');
+      return t('An admin removed this from the gallery, so you can’t share it with everyone.');
     case 'changed':
       return t('You’ve offered a newer version since. Close this and open it again.');
     case 'proposal_sending':
@@ -96,7 +96,7 @@ export function proposalError(error: unknown): string {
     case 'version':
       return t('The gallery has changed this idea since. Try again.');
     case 'too_many_proposals':
-      return t('Five of your suggestions are waiting for the administrator. Withdraw one or wait.');
+      return t('Five of your suggestions are waiting for the admin. Withdraw one or wait.');
     case 'proposals_full':
       return t('Too many suggestions are waiting here right now. Try again later.');
     case 'consent_outdated':

@@ -4566,7 +4566,7 @@ async function offerCards(args) {
   }
   if (!res) { console.log(LOCAL_LIBRARY); return 0; }
   console.log(`Offered ${offers.length === 1 ? 'one entry' : `${offers.length} entries`} to the user. Under your answer they see each as a card with a live preview and your sentence,\n` +
-    'and "Take it as it is", "Start from this" and "Build something new anyway". Do not build now: end the run with a short answer\n' +
+    'and "Add it as it is", "Start from this" and "Build something new anyway". Do not build now: end the run with a short answer\n' +
     'that says what you found. A second bin/board offer in this run replaces these cards.');
   return 0;
 }

@@ -49,7 +49,7 @@ export const settings = {
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
   'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine',
-  'admin users people members delete mail address handle workspace terms#search':
+  'admin users people members delete mail address username handle workspace terms#search':
     'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
   'admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search':
     'Admin Server KI Modell offenes Computer Grafikkarte GPU Mac Ollama OpenRouter Schlüssel bezahlt Preis Grenze Limit',
@@ -66,7 +66,7 @@ export const settings = {
   'login log in security#search': 'Login einloggen Anmeldung Sicherheit',
   'change new password security#search': 'ändern neues Passwort Kennwort Sicherheit',
   'Other people see this name when you share something.': 'Diesen Namen sehen andere, wenn du etwas teilst.',
-  'This doesn’t change your handle.': 'Dein Benutzername ändert sich dadurch nicht.',
+  'This doesn’t change your username.': 'Dein Benutzername ändert sich dadurch nicht.',
   'Lets you sign in without the other service too.': 'Damit kannst du dich auch ohne den anderen Dienst anmelden.',
   'A new password signs you out on all other devices.': 'Ein neues Passwort meldet dich auf allen anderen Geräten ab.',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
@@ -120,7 +120,7 @@ export const settings = {
     'Aufträge, die dein Assistent nach Zeitplan erledigt. Die Antworten stehen im Chat mit ihm.',
   'Times are in {zone}.': 'Die Zeiten gelten für {zone}.',
   // --- Settings, Accounts: every account on the server (Accounts.tsx) -----------------------------
-  'Only administrators see this list. Invitations are in {place}.': 'Nur Admins sehen diese Liste. Einladungen findest du unter {place}.',
+  'Only admins see this list. Invitations are in {place}.': 'Nur Admins sehen diese Liste. Einladungen findest du unter {place}.',
   'With these models, people here don’t need a subscription of their own. They run on your computers, or you pay for them. You choose who can use which.':
     'Mit diesen Modellen brauchen die Leute hier kein eigenes Abo. Sie laufen auf deinen Computern, oder du bezahlst sie. Du wählst, wer welches nutzen darf.',
   // --- Page accounts -------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ export const settings = {
   // --- Projects: repositories and packages from PyPI ---
   'Programs your tiles can use, from a repository or PyPI. Each one only reaches the hosts you allow here. You can have up to {n}.':
     'Programme, die deine Kacheln nutzen können, aus einem Repository oder von PyPI. Jedes erreicht nur die Hosts, die du hier erlaubst. Höchstens {n}.',
-  'Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the handle is shown.':
+  'Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the username is shown.':
     'Kacheln und Looks, die Leute dieses Servers für die öffentliche Galerie vorschlagen. Prüf sie vor dem Abschicken: Der Benutzername steht dabei.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------

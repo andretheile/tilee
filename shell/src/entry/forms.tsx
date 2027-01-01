@@ -17,7 +17,7 @@ export function messageFor(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'bad_credentials':
-        return t('That handle and password don’t match.');
+        return t('That username and password don’t match.');
       case 'too_many_attempts':
         // Two limits: per address, and per handle and address.
         return t('Too many attempts. Wait 15 minutes.');
@@ -25,9 +25,9 @@ export function messageFor(error: unknown): string {
         // At most two passwords are checked at once; a moment later there is room again.
         return t('The server is busy. Try again in a moment.');
       case 'handle_taken':
-        return t('That handle is taken. Try another one.');
+        return t('That username is taken. Try another one.');
       case 'handle_mismatch':
-        return t('This invitation is for a different handle.');
+        return t('This invitation is for a different username.');
       // The server takes no new accounts, or has no room for one.
       case 'registration_closed':
         return t('This server isn’t taking new accounts right now. Ask the person who sent you the link.');

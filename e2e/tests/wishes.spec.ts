@@ -76,7 +76,7 @@ async function wishes(page: Page, tile: string, text = WISH): Promise<Locator> {
 test('somebody wishes, the owner has it built with one press, looks at it, and gives it to everybody', async ({ world }) => {
   const { ada, theo, ref, prompts, go } = await team(world, 'wi1');
   const window = await openWindow(theo.page, ref);
-  await expect(window).toContainText('Only Ada Example reads it');
+  await expect(window).toContainText('Ada Example decides whether to build it.');
   await expect(window.getByLabel('What should be different?')).toBeFocused();
   await expect(window.getByTestId('wish-send')).toBeDisabled();
   await window.getByLabel('What should be different?').fill('See https://example.com');
@@ -122,7 +122,7 @@ test('the owner takes the new version back, and the wish waits again', async ({ 
   const { ada, theo, ref, go } = await team(world, 'wi2');
   await wishes(theo.page, ref);
   // From the bell, too.
-  const notice = (await openNotices(ada.page)).locator('.notice', { hasText: `Theo Example wishes: ${WISH}` });
+  const notice = (await openNotices(ada.page)).locator('.notice', { hasText: `Theo Example has a request: ${WISH}` });
   await notice.getByRole('button', { name: 'Have it built' }).click();
   await expect(notice).toHaveCount(0);
   await ada.page.keyboard.press('Escape');

@@ -81,7 +81,7 @@ fn is_going(handle: &str) -> Refusal {
 }
 
 pub(crate) fn another_handle() -> Refusal {
-    Refusal::invalid("handle_mismatch", "The handle doesn’t match. Nothing was deleted.")
+    Refusal::invalid("handle_mismatch", "The username doesn’t match. Nothing was deleted.")
 }
 
 /// `delete-account <handle> [--with-page-accounts]`: marks the account, and waits for the running hub to do the rest.
@@ -101,7 +101,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
         (_, []) => format!("the account \"{handle}\""),
         (_, with) => format!("the account \"{handle}\" and its page accounts {}", with.join(", ")),
     };
-    order.say(format!("This deletes {what} and everything in them, for good. Type the handle again to go on:"));
+    order.say(format!("This deletes {what} and everything in them, for good. Type the username again to go on:"));
     if handle_in(&order.line()?) != *handle {
         return Err(refused(another_handle()));
     }

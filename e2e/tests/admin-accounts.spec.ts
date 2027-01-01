@@ -115,7 +115,7 @@ test('an administrator finds every account with its address, filters them, and d
     // One's own row says so, and has no Delete.
     const own = list.locator('.account-row[data-handle="chief"]');
     await expect(own.locator('summary')).toContainText('You');
-    await expect(own.locator('summary')).toContainText('Administrator');
+    await expect(own.locator('summary')).toContainText('Admin');
     await unfold(own);
     await expect(own.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
@@ -145,7 +145,7 @@ test('an administrator finds every account with its address, filters them, and d
     await expect(panel.getByTestId('account-delete-pages')).toContainText('@annaclub');
     await expect(panel).toContainText('anna@example.org gets an e-mail about it.');
     await panel.getByLabel('Current password').fill(PASSWORD);
-    await panel.getByLabel('Type the handle again').fill('anna');
+    await panel.getByLabel('Type the username again').fill('anna');
     await panel.getByRole('button', { name: 'Delete @anna for good' }).click();
     await expect(panel.getByRole('alert')).toHaveText(
       'Only @anna manages the page accounts annaclub. Delete them too, or give them another manager first.',

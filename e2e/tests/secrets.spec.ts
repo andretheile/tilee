@@ -91,7 +91,7 @@ test.describe('secrets', () => {
 
   test('adds, refuses with the workspace’s reason, and deletes; a name that could change how a tool runs is refused here', async ({ world }) => {
     const { runner, page } = await ready(world, 'add', {
-      onSecret: async (name) => (name === 'HUGE_TOKEN' ? { ok: false, message: 'The value of HUGE_TOKEN was not stored: the value is larger than 8 KB.' } : undefined),
+      onSecret: async (name) => (name === 'HUGE_TOKEN' ? { ok: false, message: 'The value of HUGE_TOKEN wasn’t saved: the value is larger than 8 KB.' } : undefined),
     });
     await page.goto('/');
     const dialog = await openSecrets(page);
@@ -102,7 +102,7 @@ test.describe('secrets', () => {
     await expect(dialog.getByLabel('Name')).toHaveValue('NODE_OPTIONS');
     await dialog.getByLabel('Value', { exact: true }).fill('--require /tmp/x.js');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toHaveText(/may not start with NODE_/);
+    await expect(dialog.getByRole('alert')).toHaveText(/can’t start with NODE_/);
     expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
 
     await dialog.getByLabel('Name').fill('HUGE_TOKEN');

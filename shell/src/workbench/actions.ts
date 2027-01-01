@@ -28,7 +28,7 @@ export async function switchActionsOff(tile: string): Promise<void> {
 
 /** Why no action works in this workspace, or null. */
 export function actionsBlocked(reason: 'not_protected' | 'needs_update' | null | undefined): string | null {
-  if (reason === 'not_protected') return t('This server needs an update before buttons in tiles work. Ask your administrator.');
+  if (reason === 'not_protected') return t('This server needs an update before buttons in tiles work. Ask your admin.');
   if (reason === 'needs_update') return t('Your AI needs an update before buttons in tiles work.');
   return null;
 }

@@ -76,11 +76,11 @@ export function secretsNotice({ available, reason, publicKey, workspace: { onlin
     if (reason === 'not_protected') {
       return own
         ? t('Your computer hasn’t reported that it keeps keys away from your AI. That only works in the container of compose.workspace.yaml. Until then you can’t save anything here.')
-        : t('This server needs an update. It can’t keep keys away from your AI yet. Ask your administrator.');
+        : t('This server needs an update. It can’t keep keys away from your AI yet. Ask your admin.');
     }
     if (own) return online ? t('Your computer hasn’t reported yet whether it can store keys. It does so when it connects.') : t('Your AI is offline. You’ll see your keys when it’s back.');
     return online
-      ? t('This server needs an update before it can store keys. Ask your administrator.')
+      ? t('This server needs an update before it can store keys. Ask your admin.')
       : t('Your AI is offline. You’ll see your keys when it’s back.');
   }
   if (!online && wakes) return t('Your AI is waking up. Changes apply once it’s awake.');

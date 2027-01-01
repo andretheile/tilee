@@ -73,7 +73,10 @@ async fn the_gallery_gets_one_file_which_the_hub_writes() {
     assert_eq!((annas.heard().await, ruths.heard().await), (vec!["gallery-looks".to_owned(), "notices".into()], vec!["library".to_owned(), "notices".into()]));
     assert!(github.changes().is_empty());
     let asks = &world.news("ruth").await[0];
-    assert_eq!((&asks["key"], &asks["of"], &asks["title"], &asks["handle"]), (&json!(format!("admin-proposal:{id}")), &json!("look"), &json!("Grandma's Kitchen"), &json!("anna")));
+    assert_eq!(
+        (&asks["key"], &asks["of"], &asks["title"], &asks["handle"]),
+        (&json!(format!("admin-proposal:{id}")), &json!("look"), &json!("Grandma's Kitchen"), &json!("anna"))
+    );
 
     let opened = hub.gets("ruth", &format!("/api/admin/proposals/{id}")).await;
     let words = json!({ "title": "Grandma's Kitchen", "description": "Made for the kitchen." });

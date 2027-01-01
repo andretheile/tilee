@@ -170,7 +170,7 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
   const proposal = mine.proposed?.proposal ?? null;
   return (
     <>
-      {mine.isRemoved && <p className="gallery-proposal-reason">{t('An administrator removed this look from the gallery. Only you still see it here.')}</p>}
+      {mine.isRemoved && <p className="gallery-proposal-reason">{t('An admin removed this look from the gallery. Only you still see it here.')}</p>}
       <div className="gallery-actions">
         <button type="button" className="button" aria-describedby={titleId} aria-expanded={open === 'withdraw'} onClick={() => setOpen('withdraw')}>
           {t('Withdraw')}

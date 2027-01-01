@@ -16,7 +16,7 @@ export function Removals({ removals }: { removals: readonly WorkspaceRemoval[] }
       <h3 className="settings-heading">{t('Workspaces to remove')}</h3>
       <p className="field-hint">
         {t('These accounts are deleted, but their workspaces aren’t. Remove each one on the server with its command, then choose Removed.')}{' '}
-        {t('Choose Removed only once its volumes are gone too. Otherwise a new account with the same handle would get them.')}
+        {t('Choose Removed only once its volumes are gone too. Otherwise a new account with the same username would get them.')}
       </p>
       {error && (
         <p className="form-error" role="alert">

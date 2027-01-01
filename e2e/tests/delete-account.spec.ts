@@ -36,7 +36,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   // What goes is said before it is done, with the form.
   await expect(section).toContainText('What goes');
   await expect(section).toContainText('What stays');
-  await expect(section).toContainText(`Nobody, you included, can take the handle @${quentin.handle} for 12 months.`);
+  await expect(section).toContainText(`Nobody can use the handle @${quentin.handle} for 12 months, not even you.`);
   // The page account whose only manager he is goes with him, and the page names it first.
   await expect(section.getByTestId('delete-page-accounts')).toContainText(`Chess Club (@${club})`);
   await expect(section.getByTestId('delete-page-accounts')).not.toContainText('Book Club');
@@ -48,7 +48,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await page.keyboard.press('Tab');
   await page.keyboard.type(`${quentin.handle}x`);
   await expect(last).toBeDisabled();
-  await section.getByLabel('Type the handle again').fill(quentin.handle);
+  await section.getByLabel('Type the username again').fill(quentin.handle);
   // A wrong password is said in the form and signs nobody out.
   await last.click();
   await expect(section.getByRole('alert')).toHaveText('The password is wrong.');
@@ -61,7 +61,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
   // Nobody signs in to it.
-  await page.getByLabel('Handle').fill(quentin.handle);
+  await page.getByLabel('Username').fill(quentin.handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
@@ -89,9 +89,9 @@ test('its only manager deletes a page account where page accounts are made, at a
   const card = dialog.locator(`.page-account[data-account="${garden}"]`);
   await card.getByRole('button', { name: 'Delete Community Garden' }).click();
   const form = card.getByTestId('delete-page-account');
-  await expect(form).toContainText(`Nobody can take the handle @${garden} for 12 months.`);
+  await expect(form).toContainText(`Nobody can use the handle @${garden} for 12 months.`);
   await form.getByLabel('Current password').fill(PASSWORD);
-  await form.getByLabel('Type the handle again').fill(garden);
+  await form.getByLabel('Type the username again').fill(garden);
   // Nothing of the form is wider than the phone.
   const overflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

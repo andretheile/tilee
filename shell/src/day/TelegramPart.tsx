@@ -49,7 +49,7 @@ export function TelegramPart({ telegram, perDay }: { telegram: TelegramChannel; 
         </div>
       ) : (
         <button type="button" className="button" disabled={action.busy !== null} onClick={pair}>
-          {action.busy ? <SpinnerIcon size={14} /> : null} {t('Pair with Telegram')}
+          {action.busy ? <SpinnerIcon size={14} /> : null} {t('Connect Telegram')}
         </button>
       )}
     </Way>
@@ -67,7 +67,7 @@ function Paired({ telegram, bot, action: { busy, run }, onUnpaired }: { telegram
   return (
     <>
       <WithHint
-        about={t('Paired with {bot}', { bot })}
+        about={t('Connected to {bot}', { bot })}
         hint={
           <>
             <p>{t('Your assistant gets what you write to {bot}.', { bot })}</p>
@@ -76,17 +76,17 @@ function Paired({ telegram, bot, action: { busy, run }, onUnpaired }: { telegram
         }
       >
         <p className="secret-meta" title={telegram.since ? fullTime(telegram.since) : undefined}>
-          <CheckIcon size={12} /> {t('Paired with {bot}', { bot })}
+          <CheckIcon size={12} /> {t('Connected to {bot}', { bot })}
         </p>
       </WithHint>
       <AsksSwitch on={telegram.asks} busy={busy !== null} hint={t('With a button for each answer. The person who asks sees your answer.')} onChange={(asks) => void run(() => setTelegram({ asks }))} />
       <AssistantSwitch on={telegram.assistant} busy={busy !== null} onChange={(assistant) => void run(() => setTelegram({ assistant }))} />
       <button type="button" className="button button-small button-danger" aria-expanded={confirm} onClick={() => setConfirm(true)}>
-        <TrashIcon size={12} /> {t('Unpair')}
+        <TrashIcon size={12} /> {t('Disconnect')}
       </button>
       {confirm && (
-        <AskFirst about={t('Unpair Telegram?')} yes={t('Unpair')} busy={busy !== null} onYes={unpair} onNo={() => setConfirm(false)}>
-          {t('Unpair? The board stops sending messages there. Earlier ones stay in Telegram.')}
+        <AskFirst about={t('Disconnect Telegram?')} yes={t('Disconnect')} busy={busy !== null} onYes={unpair} onNo={() => setConfirm(false)}>
+          {t('The board stops sending messages there. Earlier ones stay in Telegram.')}
         </AskFirst>
       )}
     </>

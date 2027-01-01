@@ -316,7 +316,7 @@ test('signing out sends first what waits', async ({ world, server }) => {
   await online(page);
   await expect(async () => {
     await page.clock.fastForward(1000);
-    await expect(page.getByLabel('Handle')).toBeVisible({ timeout: 300 });
+    await expect(page.getByLabel('Username')).toBeVisible({ timeout: 300 });
   }).toPass();
   await expect(page.getByTestId('changes-lost')).toHaveCount(0);
   const again = await world.page(alice.handle);

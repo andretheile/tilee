@@ -203,7 +203,7 @@ test('the gallery is reached from an empty board and from the empty builder chat
     const empty = page.locator('.empty');
     await expect(empty.locator('.empty-title')).toHaveText(say(lang, 'Nothing here yet.'));
     await expect(empty.getByRole('button', { name: say(lang, 'Suggest tiles') })).toBeVisible();
-    await expect(empty.locator('.empty-text')).toHaveText([say(lang, 'or pick one from {gallery}.', { gallery: say(lang, 'the gallery') }), say(lang, 'Or tell the builder what you’d like to see.')]);
+    await expect(empty.locator('.empty-text')).toHaveText(say(lang, 'or pick one from {gallery}.', { gallery: say(lang, 'the gallery') }));
     await empty.getByRole('link', { name: say(lang, 'the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
     await page.getByRole('link', { name: 'Empty board' }).click();
@@ -606,7 +606,7 @@ for (const lang of ['en', 'de'] as const) {
     const problems = dialog.getByTestId('copy-problems').locator('.offer-problem-list li');
     await expect(problems).toHaveCount(1);
     await expect(problems.locator('code')).toHaveText('index.html:3');
-    await expect(problems.locator('span')).toHaveText(say(lang, 'An email address is in this line.'));
+    await expect(problems.locator('span')).toHaveText(say(lang, 'This line contains an e-mail address.'));
     const consent = dialog.getByTestId('server-consent').getByRole('checkbox');
     await expect(consent).toBeDisabled();
     const offerButton = dialog.getByRole('button', { name: say(lang, 'Offer it here') });
@@ -723,7 +723,7 @@ test('the offer cards under a builder\'s answer: each with its preview and the b
   await input.press('Enter');
   const offers = page.locator('.chat-offers').first();
   await expect(offers.locator('.chat-offer')).toHaveCount(2);
-  await expect(page.locator('.chat-msg[data-role="agent"] .chat-bubble').last()).toHaveText('I found something in the gallery that may fit.');
+  await expect(page.locator('.chat-msg[data-role="agent"] .chat-bubble').last()).toHaveText('I found something in the gallery that may help.');
   const tallyCard = offers.locator(`.chat-offer[data-entry="${tally}"]`);
   // The sentence as text: the markup shows as it was written, and makes no element.
   await expect(tallyCard.locator('.chat-offer-sentence')).toHaveText('<b>Counts</b> what you tap; its script fetches the count from api.example.org.');
@@ -732,7 +732,7 @@ test('the offer cards under a builder\'s answer: each with its preview and the b
   await expect(tallyCard.frameLocator('iframe').locator('#v')).toHaveText('count 7');
   await expect(tallyCard.locator('.gallery-facts')).toContainText('Data from api.example.org');
 
-  // Take it as it is: the To-do, no run; the answer's other card and building anew send nothing more.
+  // Add it as it is: the To-do, no run; the answer's other card and building anew send nothing more.
   const todoCard = offers.locator('.chat-offer[data-entry="st_todo"]');
   await todoCard.getByRole('button', { name: 'Add it as it is' }).click();
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === 'st_todo');

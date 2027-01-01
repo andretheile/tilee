@@ -1,5 +1,5 @@
 // The offer cards under a builder's answer: what the builder found in the library or among the starters instead of
-// building, each with its preview, the builder's sentence (shown as text, never as markup), "Take it as it is" and "Start
+// building, each with its preview, the builder's sentence (shown as text, never as markup), "Add it as it is" and "Start
 // from this"; below them "Build something new anyway". Starting from one takes it and then sends the request the person
 // made, after a line that names the copy; building anew sends it after a line that says not to search. Those lines are
 // prompts for the builder and stay English (rules.ts).
