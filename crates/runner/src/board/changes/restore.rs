@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(workspace.commits(), before);
         assert_eq!(
             back(&sha[..12], "clock").await,
-            json!({ "ok": true, "message": format!("Clock already matches {}; nothing to restore.", &sha[..7]), "messageSaid": { "code": "restore.widget.matches", "values": { "title": "Clock", "sha": &sha[..7] } } })
+            json!({ "ok": true, "message": format!("Clock already matches {}. There is nothing to restore.", &sha[..7]), "messageSaid": { "code": "restore.widget.matches", "values": { "title": "Clock", "sha": &sha[..7] } } })
         );
     }
 
