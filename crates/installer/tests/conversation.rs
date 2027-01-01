@@ -792,7 +792,7 @@ async fn a_new_one_gets_a_small_linux_beside_docker_desktop() {
     // An administrator was asked for the task, and for the ports that the server wants to have open.
     let ports = std::fs::read_to_string(page.there().join("ports")).unwrap().replace(' ', ",");
     let asked: Vec<_> = page.calls("").lines().filter(|call| call.starts_with("administrator")).map(str::to_owned).collect();
-    assert!(asked.len() == 2 && asked[0].contains("/usr/local/bin/tilee-docker") && asked[1].contains(&format!("'\"-\"','\"-{ports}\"','\"yes\"'")), "{asked:?}");
+    assert!(asked.len() == 2 && asked[0].contains("/usr/local/bin/tilee-docker") && asked[1].contains(&format!("'\"ports:\"','\"ports:{ports}\"','\"yes\"'")), "{asked:?}");
     page.knows(|known| known["state"]["runs"] == "yes").await;
     let about = page.about().await;
     assert_eq!((&about["canLeaveDesktop"], &about["dockerStarts"], &about["desktop"]), (&json!(false), &json!(true), &Value::Null));
@@ -804,7 +804,7 @@ async fn a_new_one_gets_a_small_linux_beside_docker_desktop() {
     assert_eq!(page.begin("remove", &[]).await, 204);
     page.ends().await;
     assert!(!page.there().join("linux").exists() && !page.there().join("task").exists());
-    assert!(page.calls("").contains(&format!("'\"-{ports}\"','\"-\"'")), "{}", page.calls(""));
+    assert!(page.calls("").contains(&format!("'\"ports:{ports}\"','\"ports:\"'")), "{}", page.calls(""));
     assert_eq!(page.about().await["canLeaveDesktop"], true);
 }
 

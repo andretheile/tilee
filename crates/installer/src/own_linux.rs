@@ -212,8 +212,8 @@ impl OwnLinux {
         // Where WSL has Windows' own network, somebody set that up, and both would want the same port.
         let network = said(&mut self.inside(&["wslinfo", "--networking-mode"])).await.unwrap_or_default();
         let leads = if network.trim() == "mirrored" { "no" } else { "yes" };
-        // In words of one letter at least: an empty one would be lost on the way.
-        as_administrator(&self.makings.powershell, OPENS, &[&format!("-{before}"), &format!("-{wanted}"), leads]).await?;
+        // An empty word would be lost on the way, and one that begins with "-" is the name of a parameter to PowerShell.
+        as_administrator(&self.makings.powershell, OPENS, &[&format!("ports:{before}"), &format!("ports:{wanted}"), leads]).await?;
         Ok(tokio::fs::write(self.folder.join("ports"), wanted).await?)
     }
 
@@ -326,7 +326,7 @@ try {
 }
 "#;
 
-/// The ports that were open before and those that shall be, each behind a "-", and whether Windows has to lead there. It
+/// The ports that were open before and those that shall be, each behind "ports:", and whether Windows has to lead there. It
 /// leads to `::1`, as this service of Windows' starts before the Linux, and would find itself at `127.0.0.1` then. Where WSL has
 /// Windows' own network, there is a firewall of its own before the Linux, by this number of WSL's.
 const OPENS: &str = r#"param([string]$Before, [string]$Now, [string]$Leads, [string]$Log)
@@ -334,7 +334,7 @@ $ErrorActionPreference = 'Stop'
 Start-Transcript -Path $Log | Out-Null
 try {
   $netsh = Join-Path ([Environment]::SystemDirectory) 'netsh.exe'
-  $of = { param($ports) $ports.TrimStart('-').Split(',') | Where-Object { $_ } }
+  $of = { param($ports) $ports.Substring(6).Split(',') | Where-Object { $_ } }
   foreach ($port in & $of $Before) { & $netsh interface portproxy delete v4tov6 listenaddress=0.0.0.0 listenport=$port | Out-Null }
   Get-NetFirewallRule -Name 'Tilee-Server' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   $own = Get-Command New-NetFirewallHyperVRule -ErrorAction SilentlyContinue

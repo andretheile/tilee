@@ -258,6 +258,9 @@ jobs:
               cat "$APPDATA/Docker/settings-store.json" || true
               ;;
           esac
+      - name: What the page showed
+        if: failure()
+        run: cat e2e/installer/test-results/*/error-context.md || true
       - name: What Docker says
         if: failure()
         env:
