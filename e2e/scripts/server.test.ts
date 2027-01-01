@@ -1269,7 +1269,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(flowing(out)).toContain('This server has version 0.7.0. The downloaded one is older: 0.6.9. Nothing was changed.');
       expect(lines(machine).filter((call) => /^(backup|official-build|up)\b/.test(call))).toEqual([]);
       machine.release('0.10.0-rc.1');
-      expect(machine.run(['update']).out).toContain('From version 0.7.0 to 0.10.0-rc.1.');
+      expect(machine.run(['update']).out).toContain('Updating from version 0.7.0 to 0.10.0-rc.1.');
       machine.release('0.10.0');
       expect(machine.run(['update']).out).toContain('From version 0.10.0-rc.1 to 0.10.0.');
     });
