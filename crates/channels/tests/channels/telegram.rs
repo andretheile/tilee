@@ -180,12 +180,7 @@ async fn a_code_from_settings_pairs_a_chat() {
     // Another chat of hers takes the place of the first, and has what she switched on.
     assert_eq!(hub.news(), Vec::<String>::new());
     world.pair(&hub, "anna", NOBODY).await;
-    assert_eq!(
-        hub.news(),
-        [
-            "anna: Another Telegram chat is now connected to your board. The earlier chat gets no more messages and can’t reach your assistant any longer."
-        ]
-    );
+    assert_eq!(hub.news(), ["anna: Another Telegram chat is now connected to your board. The earlier chat gets no more messages and can’t reach your assistant any longer."]);
     assert_eq!(hub.telegram_of("anna").await["assistant"], true);
     assert_eq!(world.write(&hub, ANNA, "Hello?").await, stranger);
 
@@ -207,23 +202,14 @@ async fn a_pairing_ends_from_either_side() {
     let open = hub.code("anna").await;
     let gone = world.write(&hub, ANNA, "/Unpair@tilee_test_bot").await;
     assert!(gone.starts_with("Dieser Chat ist nicht mehr mit @anna auf Tilee verbunden"), "{gone}");
-    assert_eq!(
-        hub.news(),
-        [
-            "anna: Your Telegram chat disconnected itself with /unpair. It gets no more messages and can’t reach your assistant any longer.",
-            "anna has no phone"
-        ]
-    );
+    assert_eq!(hub.news(), ["anna: Your Telegram chat disconnected itself with /unpair. It gets no more messages and can’t reach your assistant any longer.", "anna has no phone"]);
     // The code that she has open is still good.
     assert!(world.write(&hub, ANNA, &open).await.contains("jetzt mit @anna"));
 
     hub.code("anna").await;
     let (_, state) = hub.asks("anna", "DELETE", "/api/channels/telegram", Value::Null).await;
     assert_eq!([&state["telegram"]["paired"], &state["telegram"]["pairingUntil"]], [&json!(false), &Value::Null]);
-    assert_eq!(
-        hub.news(),
-        ["anna: Telegram was disconnected. The chat gets no more messages and can’t reach your assistant any longer.", "anna has no phone"]
-    );
+    assert_eq!(hub.news(), ["anna: Telegram was disconnected. The chat gets no more messages and can’t reach your assistant any longer.", "anna has no phone"]);
     hub.asks("anna", "DELETE", "/api/channels/telegram", Value::Null).await;
     assert_eq!(hub.news(), Vec::<String>::new());
     assert_eq!(hub.tell("anna", CHAT, Message::new("Hi")).await.unwrap()[0].why_not, Some(WhyNot::NotAvailable));
@@ -232,12 +218,7 @@ async fn a_pairing_ends_from_either_side() {
     hub.sql("UPDATE users SET suspended_at = '2026-01-01T00:00:00.000Z' WHERE id = 'bo'".into()).await;
     world.write_only(&hub, BO, "Hello?").await;
     assert!(world.write(&hub, BO, "/unpair").await.starts_with("This chat is no longer connected to @bo"));
-    assert_eq!(
-        hub.news(),
-        [
-            "bo: Your Telegram chat disconnected itself with /unpair. It gets no more messages and can’t reach your assistant any longer."
-        ]
-    );
+    assert_eq!(hub.news(), ["bo: Your Telegram chat disconnected itself with /unpair. It gets no more messages and can’t reach your assistant any longer."]);
 }
 
 #[tokio::test]

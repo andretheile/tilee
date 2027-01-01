@@ -370,9 +370,7 @@ async fn a_machine_without_room_leaves_it_to_the_next() {
 
 /// The mail to whoever runs the server, when a workspace waits and none did before.
 fn waits(handle: &str) -> [String; 3] {
-    let text = "what went wrong: memory_budget It is made as soon as another workspace sleeps, and the person is told that it takes longer. So are any more that come \
-                meanwhile, of which you get no mail. If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET), as far as the machine has it, or offer \
-                fewer of them (MAX_WORKSPACES).";
+    let text = "what went wrong: memory_budget It is made as soon as another workspace sleeps. The person knows that it takes longer. You get no mail about others that wait meanwhile. If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET) or offer fewer of them (MAX_WORKSPACES).";
     ["ops@example.org".to_owned(), format!("Tilee: the workspace of @{handle} waits for memory"), text.to_owned()]
 }
 

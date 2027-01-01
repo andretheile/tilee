@@ -49,7 +49,7 @@ async fn a_preview_says_when_scripts_are_not_fetched_for_it() {
     let today = &hub.kit.clock.now().to_string()[..10];
     hub.sql(&format!("INSERT INTO tile_library_days (user_id, day, shown_fetches, shown_bytes) VALUES ('anna', '{today}', 1000000, 0)")).await;
     let address = brings(&hub, r#"<body><script src="https://cdn.jsdelivr.net/npm/one@1.0.0/one.js"></script></body>"#).await;
-    for (locale, says) in [("", "gerade nicht geholt"), ("?locale=en", "not fetched for previews at the moment")] {
+    for (locale, says) in [("", "gerade nicht laden"), ("?locale=en", "can’t be loaded right now")] {
         let text = hub.gets(&format!("{address}{locale}"), &[]).await.text();
         assert!(text.contains(says) && text.ends_with("</div></body>"), "{text}");
     }

@@ -278,7 +278,7 @@ async fn a_version_that_is_not_taken_leaves_the_one_before() {
     world.served.lock().unwrap().insert("tiles/water/index.html".into(), "<p>2</p>".into());
     hub.asks().await;
     assert_eq!(hub.ideas().await, ["fetch water 3"]);
-    assert_eq!(hub.not_taken().await, ["water 4 beside index.html: This file is not the one the gallery's index names: its hash or its size differs."]);
+    assert_eq!(hub.not_taken().await, ["water 4 beside index.html: This file doesn’t match the gallery’s index: its hash or size differs."]);
     let mut asked = 0;
     world.asked(&mut asked);
     hub.asks().await;

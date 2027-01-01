@@ -389,10 +389,10 @@ mod tests {
         let first = page.step("cn_1", 1).await;
         assert_eq!((&first["step"], &first["label"], page.guided.is_going()), (&json!("need-code"), &json!("The code"), true));
         // Lines that nobody would type, and one for a key of before.
-        assert_eq!(page.pastes("cn_1", &first, "two\nlines").await, "again: The code could not be decrypted.");
+        assert_eq!(page.pastes("cn_1", &first, "two\nlines").await, "again: The code couldn’t be read.");
         let again = page.step("cn_1", 2).await;
         assert_eq!((&again["label"], again["publicKey"] == first["publicKey"]), (&json!("The code"), false));
-        assert_eq!(page.pastes("cn_1", &first, "4711").await, "again: The code could not be decrypted.");
+        assert_eq!(page.pastes("cn_1", &first, "4711").await, "again: The code couldn’t be read.");
         assert_eq!(page.pastes("cn_1", &page.step("cn_1", 3).await, " 4711\n").await, "");
         assert_eq!(page.pastes("cn_1", &page.step("cn_1", 4).await, "0815").await, "");
         assert_eq!(page.step("cn_1", 5).await, json!({ "step": "done", "ok": true, "message": "4711 0815" }));
@@ -402,10 +402,10 @@ mod tests {
 
         page.begin("cn_2");
         for step in 1..=2 {
-            assert_eq!(page.pastes("cn_2", &page.step("cn_2", step).await, "").await, "again: The code could not be decrypted.");
+            assert_eq!(page.pastes("cn_2", &page.step("cn_2", step).await, "").await, "again: The code couldn’t be read.");
         }
         assert_eq!(page.pastes("cn_2", &page.step("cn_2", 3).await, "").await, "The code couldn’t be read.");
-        assert_eq!(page.step("cn_2", 4).await["message"], "the last of 3: The code could not be decrypted.");
+        assert_eq!(page.step("cn_2", 4).await["message"], "the last of 3: The code couldn’t be read.");
     }
 
     #[tokio::test]

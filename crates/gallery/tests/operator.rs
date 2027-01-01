@@ -195,7 +195,7 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
 
 1 idea was not taken:
   gi_g494e1cf282_sleep (fetch, v4), judged 2026-01-05 00:00:00Z; an earlier version stays listed:
-    sleep: It is too large.
+    sleep: Too large.
     sleep/index.html:7: It asks\nothers.
 
 1 project was not taken:

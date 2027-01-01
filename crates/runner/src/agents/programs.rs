@@ -879,7 +879,7 @@ fi
         let container = stand.starts().await;
         container.asks("program-install", "claude").await;
         let failed = container.until("failed").await;
-        let why = "What registry.npmjs.org sent for Claude is not the program that this server knows, so it was not installed.";
+        let why = "registry.npmjs.org sent an unknown program for Claude, so it wasn’t installed.";
         assert_eq!((&failed["installed"], &failed["detail"]), (&json!(false), &json!(why)));
         assert!(container.has().is_empty());
 
@@ -895,7 +895,7 @@ fi
         let gone = stand.starts().await;
         gone.asks("program-install", "claude").await;
         let failed = gone.until("failed").await;
-        assert_eq!(failed["detail"], "The program of Claude could not be fetched (registry.npmjs.org: 404 Not Found).");
+        assert_eq!(failed["detail"], "Claude couldn’t be downloaded (registry.npmjs.org: 404 Not Found).");
         // The person may ask for it again.
         assert_eq!(gone.asks("program-install", "claude").await["ok"], true);
         gone.until("failed").await;
@@ -958,7 +958,7 @@ fi
             let container = other.starts().await;
             container.asks("program-install", "copilot").await;
             let failed = container.until("failed").await;
-            assert_eq!(failed["detail"], format!("The program of GitHub Copilot was fetched and could not be installed ({why})."));
+            assert_eq!(failed["detail"], format!("GitHub Copilot was downloaded but couldn’t be installed ({why})."));
             assert!(container.has().is_empty());
         }
     }
