@@ -55,7 +55,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 
 What `day` is made of:
 - **The day comes first.** Today has no card: its first sentence is the page's headline, a short note from the assistant or the date, and what is due stands under it. A note that is too long for a headline stays a paragraph.
-- **One thing at a time.** Chat stands in the top bar, so nothing lies over the tiles. On a phone it stays at the lower edge, under the thumb, and steps aside while the page moves down.
+- **One thing at a time.** Chat stands in the top bar, so nothing lies over the tiles; open, it stands beside the page, which gives it its room from a window of 1160 pixels on. On a phone it stays at the lower edge, under the thumb, and steps aside while the page moves down.
 - **Black, slate and lines.** Every text colour keeps 7:1, the second level also on the `mist` gradient itself. Tiles stand on 1px hairlines with one soft shadow. The accent marks what can be pressed or is done; amber and red say soon and overdue, and nothing else.
 - **A number is large, its words are small.** A tile leads with one figure or one line, and its list fills the room that is left.
 - **Quiet at rest.** A tile's actions show under the pointer or with keyboard focus (always on a touch screen, and always while one carries a state to see).
