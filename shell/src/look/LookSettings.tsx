@@ -11,6 +11,7 @@ import { Segmented } from '../parts/Segmented.tsx';
 import { DEFAULT_THEME, presetOf, themeScheme, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { Adjustments } from './Adjustments.tsx';
+import { AdvancedLooks } from './AdvancedLooks.tsx';
 import { Background } from './Background.tsx';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
@@ -69,6 +70,7 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
       {leavesOpen(draft, 'background') && <Background theme={draft} scheme={themeScheme(draft, prefersDark())} onChange={(patch) => change((now) => ({ ...now, ...patch }))} />}
       <SizeAndSpacing theme={draft} change={change} />
       <Adjustments theme={draft} title={worn ? ownLookTitle(worn) : lookText(draft).name()} boardName={boardName} change={change} />
+      <AdvancedLooks theme={draft} change={change} onTryCss={(css) => tryOut({ css })} />
 
       <footer className="settings-reset">
         <button type="button" className="button" onClick={() => change(() => ({ ...DEFAULT_THEME }))}>

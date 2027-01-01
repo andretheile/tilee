@@ -248,6 +248,9 @@ impl Looks {
         }
         let board = self.boards.board(&caller.account, View::Draft).await?;
         let own = board.looks.get(&name).cloned().ok_or_else(|| Refusal::missing("unknown_look", "there is no such look on the board"))?;
+        if own.has_css() {
+            return Err(Refusal::conflict("look_has_css", "this look has CSS of the person's own, which is for their board alone; it can be shared once that is out of it"));
+        }
         if own.taken().is_some_and(|taken| !taken.changed) {
             return Err(Refusal::conflict("look_taken", "this look is as it was taken; it can be shared once its colours or its forms are others"));
         }

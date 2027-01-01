@@ -54,17 +54,20 @@ export function TryingLook({ board }: { board: HasLook }) {
   const look = useTriedLook(board);
   // What shows is the board's theme in this look (theme.ts).
   if (!look) return null;
-  return 'style' in look ? <Trying key={look.style} title={lookText(look).name()} theme={board.theme} /> : <Trying key={look.name} title={ownLookTitle(look)} theme={board.theme} />;
+  if ('css' in look) return <Trying what={t('You are trying your own CSS.')} theme={board.theme} />;
+  const title = 'style' in look ? lookText(look).name() : ownLookTitle(look);
+  return <Trying key={title} what={t('You are trying “{title}”.', { title })} theme={board.theme} />;
 }
 
-function Trying({ title, theme }: { title: string; theme: ThemeFile }) {
+/** `what`: the sentence that says what is tried. */
+function Trying({ what, theme }: { what: string; theme: ThemeFile }) {
   const { busy, error, run } = useAction();
   const fromSettings = useTriedFromSettings();
   return (
     <div className="view-banner trying-look" role="status">
       <EyeIcon size={15} />
       <p>
-        {t('You are trying “{title}”.', { title })}
+        {what}
         {error && <span className="form-error"> {error}</span>}
       </p>
       <div className="trying-look-actions">
@@ -75,6 +78,7 @@ function Trying({ title, theme }: { title: string; theme: ThemeFile }) {
         <button
           type="button"
           className="button button-small"
+          data-way-out
           disabled={busy !== null}
           onClick={() => {
             revealNextLook();

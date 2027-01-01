@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::colour::Colour;
+use super::parts::Parts;
 use super::{Font, Plate, Scheme, Style, Variant};
 
 /// Something there is once for light and once for dark.
@@ -36,7 +37,7 @@ pub struct Palette {
 
 /// What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
-#[schemars(rename = "OwnLookValues")]
+#[schemars(inline)]
 pub struct Preset {
     #[serde(flatten)]
     pub palette: Both<Palette>,
@@ -50,6 +51,9 @@ pub struct Preset {
     /// It is made for the dark: `auto` shows it so, and its accent glows.
     #[serde(skip)]
     pub glows: bool,
+    /// How its parts are drawn. None of Tilee's own looks says it here: those have CSS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Parts>,
 }
 
 /// A setting of theme.json that a look can bring itself: what the file holds of it does not show while the look does.
@@ -195,6 +199,7 @@ static DAY: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[
         (Variant::Calm, &CALM.preset),
@@ -223,6 +228,7 @@ static GLAZE: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[Setting::Palette, Setting::Radius, Setting::Background],
@@ -243,6 +249,7 @@ static LEAF: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[Setting::Palette, Setting::Radius, Setting::Background],
@@ -263,6 +270,7 @@ static LINES: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[(Variant::Mint, &MINT), (Variant::Butter, &BUTTER), (Variant::Sky, &SKY), (Variant::Stone, &STONE)],
     brings: &[Setting::Palette, Setting::Accent, Setting::Radius, Setting::Density, Setting::Background],
@@ -283,6 +291,7 @@ static TERMINAL: Look = Look {
         font: Font::Mono,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[(Variant::Green, &GREEN), (Variant::Amber, &AMBER), (Variant::Blue, &BLUE)],
     brings: &[Setting::Palette, Setting::Font, Setting::Radius, Setting::Background],
@@ -303,6 +312,7 @@ static CALM: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -313,7 +323,7 @@ static CALM: Look = Look {
 
 /// Travertine, porcelain tiles and terracotta.
 static ATELIER: Look = Look {
-    preset: Preset { palette: travertine(), accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false },
+    preset: Preset { palette: travertine(), accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false, parts: None },
     variants: &[],
     brings: &[],
     font: None,
@@ -333,6 +343,7 @@ static CLEAN: Look = Look {
         font: Font::System,
         contrast: None,
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -353,6 +364,7 @@ static PAPER: Look = Look {
         font: Font::Serif,
         contrast: Some(4.5),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -373,6 +385,7 @@ static CONTRAST: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -396,6 +409,7 @@ static SOFT: Look = Look {
         font: Font::System,
         contrast: Some(4.5),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -419,6 +433,7 @@ static NEON: Look = Look {
         font: Font::System,
         contrast: Some(4.5),
         glows: true,
+        parts: None,
     },
     variants: &[],
     brings: &[],
@@ -438,6 +453,7 @@ static MINT: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Butter and plum.
@@ -451,6 +467,7 @@ static BUTTER: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Sky and oxblood.
@@ -464,6 +481,7 @@ static SKY: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Stone and black.
@@ -477,6 +495,7 @@ static STONE: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Green phosphor; in light, green ink.
@@ -490,6 +509,7 @@ static GREEN: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Amber phosphor; in light, brown ink.
@@ -503,6 +523,7 @@ static AMBER: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// White on blue; in light, blue ink.
@@ -516,4 +537,5 @@ static BLUE: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };

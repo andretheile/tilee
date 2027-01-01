@@ -84,7 +84,7 @@ export function TileSheet({
       if (back) focusByPage(back);
     };
   }, [name, open]);
-  useWindow(ref, open);
+  useWindow(ref, open, true);
   return (
     <dialog
       ref={ref}

@@ -6,7 +6,7 @@ import { holdReload } from '../parts/page-build.ts';
 import { boardAgain, edits, type Pending } from '../parts/edits.ts';
 import { madeOf, store, type Read } from '../parts/store.ts';
 import { askOnce, outcomeOf, RefusedError, whenSignedOut, type BoardResponse, type OwnLook } from '../server/index.ts';
-import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
+import type { LookCss, ThemeFile, ThemeStyle } from '../shared/index.ts';
 import { lookStyle, sentTheme, withLook, withStyle, type OfferedLook } from './theme-file.ts';
 
 /** What the board has of it: its theme, and the looks of the person's own. */
@@ -22,8 +22,11 @@ const onItsWay = edits<ThemeFile>({
   notMade: (reason) => t('The new look was not saved. {reason}', { reason }),
 });
 const previewed = store<ThemeFile | null>(null);
-/** A look to try: one of the person's own by its name, one that the gallery offers, or one of those that every board has. */
-type Tried = string | OfferedLook | { style: ThemeStyle };
+/** What the settings let the person try: one of their own looks by its name, one of those that every board has, or CSS over the look they have. */
+export type FromSettings = string | { style: ThemeStyle } | { css: LookCss };
+/** A look to try: one of these, or one that the gallery offers. */
+type Tried = FromSettings | OfferedLook;
+type Shown = Exclude<FromSettings, string> | OwnLook;
 
 /** The look that is tried. Nothing of it is stored: the page opened again shows the board's own look. */
 export const triedLook = store<Tried | null>(null);
@@ -32,11 +35,15 @@ export const triedLook = store<Tried | null>(null);
 const triedFromSettings = store(false);
 export const useTriedFromSettings = triedFromSettings.use;
 
+/** CSS that the person wrote and tried last. They find it again in the settings when they come back to them without having kept it. */
+export const writtenCss = store<LookCss | null>(null);
+
 // Nobody has it but this page.
 holdReload(() => previewed.get() !== null);
 whenSignedOut(() => {
   previewed.set(null);
   triedLook.set(null);
+  writtenCss.set(null);
 });
 
 /** Shows a theme at once, before anything is sent; null goes back to the board's own. */
@@ -52,20 +59,23 @@ export function tryLook(look: Tried | null, from?: 'settings'): void {
 }
 
 /** The look that the person is trying, in a component; null while they try none. */
-export const useTriedLook = (board: HasLook | null): OwnLook | { style: ThemeStyle } | null => lookTried(board, triedLook.use());
+export const useTriedLook = (board: HasLook | null): Shown | null => lookTried(board, triedLook.use());
 
-function lookTried(board: HasLook | null, tried: Tried | null): OwnLook | { style: ThemeStyle } | null {
-  if (tried !== null && typeof tried === 'object') return 'style' in tried ? tried : tried.look;
+function lookTried(board: HasLook | null, tried: Tried | null): Shown | null {
+  if (tried !== null && typeof tried === 'object') return 'look' in tried ? tried.look : tried;
   return board?.looks?.find((look) => look.name === tried) ?? null;
 }
 
 /** Whether a board with this theme has the look already. */
-const wears = (theme: ThemeFile, look: OwnLook | { style: ThemeStyle }): boolean => ('style' in look ? !theme.look && lookStyle(theme) === look.style : theme.look === look.name);
+function wears(theme: ThemeFile, look: Shown): boolean {
+  if ('css' in look) return JSON.stringify(theme.css) === JSON.stringify(look.css);
+  return 'style' in look ? !theme.look && lookStyle(theme) === look.style : theme.look === look.name;
+}
 
 /** The look that is tried is the board's from now on; `theme` is the one that shows. Rejects when a look of the gallery did not come. */
 export async function keepLook(theme: ThemeFile): Promise<void> {
   const tried = triedLook.get();
-  if (tried === null || typeof tried === 'string' || 'style' in tried) return void (await saveTheme(theme));
+  if (tried === null || typeof tried === 'string' || !('look' in tried)) return void (await saveTheme(theme));
   await tried.take(theme);
   if (triedLook.get() === tried) triedLook.set(null);
 }
@@ -111,5 +121,6 @@ export const shownTheme = (board: Read<HasLook | null>): Read<ThemeFile | null> 
     const theme = chosen ?? sent?.value ?? has?.theme ?? null;
     const look = lookTried(has, tried);
     if (!theme || !look || wears(theme, look)) return theme;
+    if ('css' in look) return { ...theme, css: look.css };
     return 'style' in look ? withStyle(theme, look.style) : withLook(theme, look);
   });

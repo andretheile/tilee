@@ -1,0 +1,337 @@
+/*
+ * The parts of a look that is made of values (shared/parts.ts): the root names those that there are (`data-parts`), and has
+ * what they are drawn with (`--look-*`). What a look says nothing of stays as its style has it. A part with a fill of its own
+ * gives the text, the quiet text and the hover in it their colours there, so that whatever stands in it follows.
+ */
+
+/* ---------------------------------------------------------------- a tile: rings inside its edge, shadows outside */
+
+:root[data-parts~='tile'] {
+  --tile-rim: 0 0 transparent;
+}
+
+:root[data-style][data-parts~='tile'] :is(.cell > .tile, .folder-cover, .gallery-card) {
+  border-width: var(--look-tile-border, var(--tile-edge));
+  padding: var(--look-tile-edge, 0px);
+  border-radius: var(--look-tile-corners, var(--board-radius));
+  box-shadow: var(--look-tile-drawn, var(--tile-shadow));
+}
+
+/* What is in it is round inside its rings. */
+:root[data-style][data-parts~='tile'] .cell > .tile > :is(.tile-bar, .tile-body) {
+  --inner: max(0px, var(--look-tile-corner, var(--board-radius)) - var(--look-tile-edge, 0px));
+}
+
+:root[data-style][data-parts~='tile'] .cell > .tile > .tile-bar {
+  border-radius: var(--inner) var(--inner) 0 0;
+}
+
+:root[data-style][data-parts~='tile'] .cell > .tile > .tile-body {
+  border-radius: 0 0 var(--inner) var(--inner);
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- its title */
+
+:root[data-style][data-parts~='title'] .tile > .tile-bar {
+  --board-fg: var(--look-title-text, currentcolor);
+  --board-muted: var(--look-title-text, currentcolor);
+  --board-danger: var(--look-title-text, currentcolor);
+  --board-warning: var(--look-title-text, currentcolor);
+  --board-surface: var(--look-title-ground);
+  --hover: color-mix(in srgb, var(--look-title-text) 16%, transparent);
+  box-sizing: border-box;
+  height: var(--look-title-height, var(--bar));
+  min-height: 0;
+  border-bottom: var(--look-title-line) solid var(--look-title-line-colour, transparent);
+  background: var(--look-title-fill, none);
+  color: var(--look-title-text);
+}
+
+:root[data-style][data-parts~='title'] :is(.cell > .tile, .tile-sheet > .tile) > .tile-bar .tile-title {
+  color: var(--look-title-text);
+  font-size: var(--fs-m);
+  font-weight: var(--look-title-weight);
+  letter-spacing: var(--look-title-spacing);
+  text-align: var(--look-title-align);
+  text-transform: var(--look-title-case);
+}
+
+:root[data-style][data-parts~='title'] .cell > .tile > .tile-body > .widget-frame {
+  top: 0;
+}
+
+/* Its buttons, where the look gives them a shape: then they stand there at rest too. */
+:root[data-style][data-parts~='title-buttons'] .tile > .tile-bar {
+  padding: 0 2px;
+  gap: 2px;
+}
+
+:root[data-style][data-parts~='title-buttons'] .tile > .tile-bar .tile-action {
+  --board-fg: var(--look-title-buttons-text, var(--look-title-text));
+  --board-muted: var(--board-fg);
+  width: calc(var(--look-title-height, var(--bar)) - 4px);
+  min-width: 0;
+  height: calc(var(--look-title-height, var(--bar)) - 4px);
+  min-height: 0;
+  border-radius: var(--look-title-buttons-corners, 0);
+  background: var(--look-title-buttons-fill, none);
+  box-shadow: var(--look-title-buttons-drawn, none);
+  color: var(--board-fg);
+  opacity: 1;
+}
+
+:root[data-style][data-parts~='title-buttons'] .tile > .tile-bar .tile-action:active {
+  box-shadow: var(--look-title-buttons-pressed, none);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-style][data-parts~='title-buttons'] .tile:not([data-zone='full']) > .tile-bar > :is(.tile-actions, .tile-collapse[aria-expanded='true']) {
+    position: static;
+    translate: none;
+  }
+}
+
+:root[data-style][data-parts~='menu-left'] .tile > .tile-bar > .tile-actions {
+  display: contents;
+}
+
+:root[data-style][data-parts~='menu-left'] .tile > .tile-bar .tile-menu-button {
+  order: -1;
+}
+
+:root[data-style][data-parts~='menu-left'] .tile > .tile-bar > .tile-sheet-back {
+  order: -2;
+}
+
+/* Other signs on the same buttons: up fills the screen, down is folded to the bar, a bar is the menu. */
+:root[data-style][data-parts~='triangles'] .tile > .tile-bar :is(.tile-full-open, .tile-sheet-full, .tile-collapse, .tile-menu-button) {
+  > svg {
+    display: none;
+  }
+
+  &::before {
+    content: '';
+    width: 9px;
+    height: 5px;
+    background: currentcolor;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+
+  &.tile-collapse[aria-expanded='true']::before {
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+
+  &.tile-sheet-full[aria-pressed='true']::before {
+    height: 11px;
+    clip-path: polygon(50% 0, 100% 42%, 0 42%, 0 58%, 100% 58%, 50% 100%, 0 58%, 0 42%);
+  }
+
+  &.tile-menu-button::before {
+    width: 11px;
+    height: 3px;
+    border: 1px solid currentcolor;
+    background: none;
+    clip-path: none;
+  }
+}
+
+/* Under a finger a title is as high as a finger, whatever the look says, and its buttons fill it. */
+@media (pointer: coarse) {
+  :root[data-style][data-parts~='title'] .tile > .tile-bar {
+    height: calc(max(44px, var(--look-title-height, 44px)) + var(--look-title-line));
+  }
+
+  :root[data-style][data-parts~='title-buttons'] .tile > .tile-bar {
+    padding: 0;
+    gap: 0;
+  }
+
+  :root[data-style][data-parts~='title-buttons'] .tile > .tile-bar .tile-action {
+    width: 44px;
+    height: 44px;
+  }
+
+  :root[data-style][data-parts~='triangles'] .tile > .tile-bar .tile-action::before {
+    scale: 1.5;
+  }
+}
+
+/* ---------------------------------------------------------------- a window, and a tile in full screen */
+
+:root[data-style][data-parts~='window'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
+  border-width: var(--look-window-border, 1px);
+  padding: var(--look-window-edge, 0px);
+  border-radius: var(--look-window-corners, var(--board-radius));
+  box-shadow: var(--look-window-drawn, var(--shadow-raised));
+}
+
+:root[data-style][data-parts~='window'] .dialog.tile-sheet:not([data-full]) > .tile {
+  border-radius: max(0px, var(--look-window-corner, var(--board-radius)) - var(--look-window-edge, 0px));
+}
+
+:root[data-style][data-parts~='full'] .dialog.tile-sheet[data-full] {
+  width: calc(100vw - 2 * var(--look-full-margin));
+  height: calc(100dvh - 2 * var(--look-full-margin));
+  margin: var(--look-full-margin);
+  padding: 0;
+  border-radius: var(--look-full-corners);
+  box-shadow: none;
+}
+
+:root[data-style][data-parts~='full-edge'] .dialog.tile-sheet[data-full] {
+  padding: var(--look-window-edge, 0px);
+  box-shadow: var(--look-window-drawn, none);
+}
+
+:root[data-style][data-parts~='full'] .dialog.tile-sheet[data-full] > .tile {
+  border-radius: max(0px, var(--look-full-corners) - var(--look-window-edge, 0px));
+}
+
+:root[data-style][data-parts~='full'] .dialog.tile-sheet[data-full]::backdrop {
+  background: var(--look-page-fill, var(--board-bg));
+}
+
+/* ---------------------------------------------------------------- buttons and fields */
+
+:root[data-style][data-parts~='button'] :is(.button, .icon-button.bar-button):not(.button-primary, .chat-button) {
+  --board-fg: var(--look-button-text);
+  --board-danger: var(--look-button-text);
+  border-width: var(--look-button-border, 1px);
+  border-radius: var(--look-button-corners, var(--radius-pill));
+  background: var(--look-button-fill, var(--board-surface));
+  box-shadow: var(--look-button-drawn, none);
+  color: var(--look-button-text);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style][data-parts~='main'] :is(.button-primary, .chat-button, .board-bar .chat-button, .board-dock .chat-button) {
+  border-width: var(--look-main-border, 1px);
+  border-radius: var(--look-main-corners, var(--radius-pill));
+  background: var(--look-main-fill, var(--board-accent));
+  box-shadow: var(--look-main-drawn, none);
+  color: var(--look-main-text);
+}
+
+/* Under the pointer and under a finger: a bevel is pressed in, and everything else a little nearer to its text. */
+:root[data-style][data-parts~='button'] .button:not(.button-primary, .chat-button):active:not(:disabled) {
+  box-shadow: var(--look-button-pressed, none);
+  transform: none;
+}
+
+:root[data-style][data-parts~='main'] :is(.button-primary, .board-bar .chat-button, .board-dock .chat-button):active:not(:disabled) {
+  box-shadow: var(--look-main-pressed, none);
+  transform: none;
+}
+
+@media (hover: hover) {
+  :root[data-style][data-parts~='button'] :is(.button, .icon-button.bar-button):hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+}
+
+:root[data-style][data-parts~='button'] .button[aria-pressed='true']:not(.button-primary, .chat-button) {
+  box-shadow: var(--look-button-pressed, inset 0 0 0 2px var(--look-button-text));
+}
+
+/* The chat's button brings its own shape to the foot of the screen. */
+:root[data-style][data-parts~='main'] .board-dock {
+  padding: 0;
+  border: 0;
+  border-radius: var(--look-main-corners, var(--radius-pill));
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style][data-parts~='main'] .chat-send {
+  border-radius: var(--look-main-corners, 50%);
+}
+
+/* What has no part of its own in a look is as round as its buttons. */
+:root[data-style][data-parts~='button'] {
+  --radius-s: min(6px, var(--look-button-corners, 6px));
+  --radius-m: min(8px, var(--look-button-corners, 8px));
+  --radius-l: min(10px, var(--look-button-corners, 10px));
+  --radius-xl: min(12px, var(--look-button-corners, 12px));
+  --radius-pill: var(--look-button-corners, 999px);
+}
+
+:root[data-style][data-parts~='button'] :is(.segmented > label > span, .chat-suggestion) {
+  border-radius: var(--radius-m);
+}
+
+:root[data-style][data-parts~='field'] :is(.input, .chat-composer) {
+  --board-fg: var(--look-field-text);
+  --board-muted: var(--look-field-text);
+  border-width: var(--look-field-border, 1px);
+  border-radius: var(--look-field-corners, var(--radius-l));
+  background: var(--look-field-fill, var(--board-surface));
+  box-shadow: var(--look-field-drawn, none);
+  color: var(--look-field-text);
+}
+
+:root[data-style][data-parts~='field'] .input:focus,
+:root[data-style][data-parts~='field'] .chat-composer:focus-within {
+  outline: 2px solid var(--look-field-text);
+  outline-offset: 1px;
+}
+
+:root[data-style][data-parts~='tick'] .today-tick > * {
+  border-radius: var(--look-tick-corners, 50%);
+}
+
+/* ---------------------------------------------------------------- the board's bar, and the day under it */
+
+:root[data-style][data-parts~='top'] .board-bar {
+  --board-fg: var(--look-top-text);
+  --board-muted: var(--look-top-text);
+  margin-bottom: 20px;
+  padding-block: calc(8px + var(--look-top-edge, 0px));
+  border-radius: var(--look-top-corners, 0);
+  background: var(--look-top-fill, var(--board-bg));
+  box-shadow: var(--look-top-drawn, none);
+  color: var(--look-top-text);
+}
+
+/* It is one ground, so what stands on it needs no plate. */
+:root[data-style][data-parts~='top'] .board-bar :is(.topbar-heading, .conn, .back-link) {
+  margin: 0;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style][data-parts~='top'] .board-bar .board-title {
+  color: var(--look-top-text);
+}
+
+@media (max-width: 720px) {
+  :root[data-style][data-parts~='top'] .board-bar {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+  }
+}
+
+/* The day is on a tile of its own where the look fills the page. */
+:root[data-style][data-parts~='page'] .page-foot {
+  width: fit-content;
+  padding: 4px 10px;
+  background: var(--board-surface);
+}
+
+:root[data-style][data-parts~='tile'] .today-open {
+  padding: calc(14px + var(--look-tile-edge, 0px)) calc(18px + var(--look-tile-edge, 0px));
+  border-radius: var(--look-tile-corners, var(--board-radius));
+  background: var(--tile-fill, var(--board-surface));
+  box-shadow: var(--look-tile-drawn, var(--tile-shadow));
+}
+
+/* Drawn without blur (lite.css). */
+:root[data-lite][data-parts~='tile'] .cell > .tile {
+  background: var(--board-surface);
+}

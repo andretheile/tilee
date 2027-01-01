@@ -32,6 +32,8 @@ describe('bin/board check and the server agree on a theme', () => {
     expect(await check({ version: 1, style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual([]);
     expect(await check({ version: 1, variant: 'neon', today: 'headline', chat: 'bar' })).toEqual([]);
     expect(await check({ version: 1, style: 'terminal', variant: 'amber' })).toEqual([]);
+    // What goes further: single parts drawn in another way, and CSS of the person's own.
+    expect(await check({ version: 1, style: 'day', font: 'plain', parts: { tile: { corners: 0, edge: [{ width: 2, colour: 'fg' }] }, gap: 8 }, css: { page: '.board-bar { rotate: 1deg }' } })).toEqual([]);
     for (const pattern of ['arches', 'leaves', 'diamonds', 'checks', 'none']) expect(await check({ style: 'glaze', pattern })).toEqual([]);
   });
 
@@ -49,7 +51,7 @@ describe('bin/board check and the server agree on a theme', () => {
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: 'constructor' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
-      [{ font: 'comic' }, '"font" must be one of "atelier", "system", "serif", "mono", "rounded"'],
+      [{ font: 'comic' }, '"font" must be one of "atelier", "system", "serif", "mono", "rounded", "plain"'],
       [{ fontSize: 'huge' }, '"fontSize" must be one of "small", "medium", "large", "xlarge"'],
       [{ tileOpacity: 0.5 }, '"tileOpacity" must be a number from 0.6 to 1'],
       [{ background: 'aurora' }, '"background" must be { "kind": "none" }'],

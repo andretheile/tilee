@@ -6,8 +6,10 @@
 //! are held to `docs/test-vectors/theme.json`.
 
 mod colour;
+mod css;
 mod looks;
 mod own;
+mod parts;
 mod tokens;
 mod values;
 mod words;
@@ -26,7 +28,11 @@ use crate::names::TileName;
 use crate::problems::Problems;
 use crate::said::Sentence;
 use colour::Colour;
+use css::Css;
 use looks::Preset;
+
+use own::Worn;
+use parts::Parts;
 
 pub use own::{Looks, MAX_BYTES as LOOK_MAX_BYTES, OwnLook, Taken as LookTaken};
 pub use tokens::Tokens;
@@ -68,6 +74,11 @@ pub struct Theme {
     radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     font: Option<Font>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parts: Option<Parts>,
+    /// For its owner alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    css: Option<Css>,
     /// A look of the person's own, which takes the place of a variant. Its name goes to nobody but them.
     #[serde(skip_serializing_if = "Option::is_none")]
     look: Option<TileName>,
@@ -82,7 +93,7 @@ pub struct ForPage<'a> {
     #[serde(flatten)]
     theme: Cow<'a, Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    wears: Option<Cow<'a, Preset>>,
+    wears: Option<Cow<'a, Worn>>,
 }
 
 /// Which of the two a look is drawn in.
@@ -145,6 +156,8 @@ impl Theme {
             accent: None,
             radius: None,
             font: None,
+            parts: None,
+            css: None,
             look: None,
             wears: None,
         }
@@ -186,18 +199,35 @@ impl Theme {
 
     /// For its owner's page.
     pub fn for_page(&self) -> ForPage<'_> {
-        ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(|look| Cow::Borrowed(look.preset())) }
+        ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(|look| Cow::Borrowed(look.wears())) }
     }
 
-    /// For somebody else's page, who sees the look and does not learn what its owner calls it.
+    /// For somebody else's page, who sees the look and does not learn what its owner calls it. CSS is for its owner's page alone.
     pub fn for_visitors(&self) -> ForPage<'static> {
-        let wears = self.wears.as_deref().map(|look| Cow::Owned(look.preset().clone()));
-        ForPage { theme: Cow::Owned(Self { look: None, ..self.clone() }), wears }
+        let wears = self.wears.as_deref().map(|look| Cow::Owned(Worn { preset: look.wears().preset.clone(), css: None }));
+        ForPage { theme: Cow::Owned(Self { look: None, css: None, ..self.clone() }), wears }
+    }
+
+    /// The CSS that the person's own tiles get on their board, after that of the look. A tile that anybody else sees gets none.
+    pub fn css_for_own_tiles(&self) -> &str {
+        let of_the_look = || self.wears.as_deref().and_then(|look| look.wears().css.as_ref());
+        self.css.as_ref().or_else(of_the_look).map(Css::tiles).unwrap_or_default()
+    }
+
+    /// The parts that show: those of the look, with what the file says of them. A style that is drawn in its own way has none.
+    fn parts(&self) -> Option<Cow<'_, Parts>> {
+        let of_the_look = self.preset().parts.as_ref().map(Cow::Borrowed);
+        match (&self.parts, of_the_look) {
+            _ if !self.style.look().brings.is_empty() => None,
+            (Some(parts), Some(under)) => Some(Cow::Owned(parts.over(&under))),
+            (Some(parts), None) => Some(Cow::Borrowed(parts)),
+            (None, under) => under,
+        }
     }
 
     fn preset(&self) -> &Preset {
         if let Some(look) = &self.wears {
-            return look.preset();
+            return &look.wears().preset;
         }
         let look = self.style.look();
         look.variants.iter().find(|(name, _)| Some(*name) == self.variant).map_or(&look.preset, |(_, preset)| preset)
@@ -215,7 +245,26 @@ impl Theme {
             FILE,
             "",
             object,
-            &["version", "mode", "style", "variant", "today", "chat", "pattern", "palette", "accent", "radius", "font", "look", "fontSize", "density", "background", "tileOpacity"],
+            &[
+                "version",
+                "mode",
+                "style",
+                "variant",
+                "today",
+                "chat",
+                "pattern",
+                "palette",
+                "accent",
+                "radius",
+                "font",
+                "parts",
+                "css",
+                "look",
+                "fontSize",
+                "density",
+                "background",
+                "tileOpacity",
+            ],
         );
         problems.version(FILE, object);
 
@@ -228,7 +277,7 @@ impl Theme {
         let own = "using the style's own";
         let mut look = None;
         fields.choose("look", &mut look, own, |value| looks.named(fields::text(Some(value), "a text")?).map_err(Fault::from));
-        let preset = look.as_ref().map_or(&theme.style.look().preset, |(_, look)| look.preset());
+        let preset = look.as_ref().map_or(&theme.style.look().preset, |(_, look)| &look.wears().preset);
         fields.choose("variant", &mut theme.variant, own, |value| match &look {
             Some((name, _)) => Err(format!("has no place beside the look \"{name}\"").into()),
             None => of_style(word(&Variant::ALL)(value)?, theme.style),
@@ -242,6 +291,8 @@ impl Theme {
         });
         fields.choose("radius", &mut theme.radius, &format!("{own}, {}", quoted(&preset.radius)), |value| from_to(value, 0.0, RADIUS_MAX));
         fields.choose("font", &mut theme.font, &format!("{own}, {}", quoted(&preset.font)), word(&Font::ALL));
+        fields.choose("parts", &mut theme.parts, own, |value| Parts::read(value).map_err(Fault::from));
+        fields.choose("css", &mut theme.css, own, |value| Css::read(value).map_err(Fault::from));
         fields.set("fontSize", &mut theme.font_size, word(&FontSize::ALL));
         fields.set("density", &mut theme.density, word(&Density::ALL));
         fields.set("background", &mut theme.background, Background::read);
@@ -399,7 +450,9 @@ mod tests {
             assert!(json::same(&json!(theme.for_page()), &case["theme"]), "{}: {}", case["file"], json!(theme.for_page()));
             let tokens = theme.tokens();
             assert!(json::same(&json!(tokens), &case["tokens"]), "{}: {}", case["file"], json!(tokens));
-            assert_eq!(hash::sha256(tokens.tile_css()), case["css"], "{}", case["file"]);
+            assert_eq!(hash::sha256(tokens.tile_css_in(false)), case["css"], "{}", case["file"]);
+            let in_the_dark = case.get("cssDark").unwrap_or(&case["css"]);
+            assert_eq!(hash::sha256(tokens.tile_css_in(true)), *in_the_dark, "{}", case["file"]);
         }
     }
 
@@ -418,7 +471,10 @@ mod tests {
         assert_eq!(Theme::from_page(&theme, &Looks::default()).unwrap(), read(&theme).0);
         let refused = |theme: Value| Theme::from_page(&theme, &Looks::default()).unwrap_err();
         assert_eq!(refused(json!({ "accent": "red", "radius": 99 })), "accent must be a hex colour such as \"#4f7cff\"");
-        assert_eq!(refused(json!({ "css": "body {}" })), "css is not a known field");
+        assert_eq!(refused(json!({ "css": "body {}" })), "css must be { \"page\", \"tiles\" }, each of them CSS, or one of the two");
+        assert_eq!(refused(json!({ "css": { "page": " ".repeat(Css::MAX_BYTES), "tiles": "a" } })), "css has 16385 bytes; it may have at most 16384");
+        assert_eq!(refused(json!({ "parts": { "gap": 99 } })), "parts gap: must be a whole number from 0 to 40");
+        assert_eq!(refused(json!({ "styles": "body {}" })), "styles is not a known field");
         assert_eq!(refused(json!([])), "must be a JSON object");
         assert_eq!(refused(json!({ "background": { "kind": "image", "dim": 1 } })), "background.dim must be from 0 to 0.7");
     }
@@ -465,6 +521,24 @@ mod tests {
         assert!(visitors.get("look").is_none() && !visitors.to_string().to_lowercase().contains("cook"), "{visitors}");
         // A tile of another account could tell its owner whose look this is.
         assert_eq!(theme.for_another_account(), Theme::of(Style::Day));
+    }
+
+    #[test]
+    fn css_is_for_its_owner_alone() {
+        let case = &cases()["tokens"].as_array().unwrap().iter().find(|case| case["looks"].is_object()).unwrap().clone();
+        let mut looks = case["looks"].clone();
+        looks["cookbook"]["css"] = json!({ "page": "body { color: teal }", "tiles": "p { color: teal }" });
+        let of_the_look = json!({ "style": "day", "look": "cookbook" });
+        let over_it = json!({ "style": "day", "look": "cookbook", "css": { "tiles": "p { color: olive }" } });
+        let taken_out = json!({ "style": "day", "look": "cookbook", "css": {} });
+        for (file, tiles) in [(of_the_look, "p { color: teal }"), (over_it, "p { color: olive }"), (taken_out, "")] {
+            let (theme, problems) = wearing(&file, &looks);
+            assert_eq!((theme.css_for_own_tiles(), problems), (tiles, vec![]), "{file}");
+            assert_eq!(json!(theme.for_page())["wears"]["css"]["page"], "body { color: teal }");
+            // Somebody else's page, a tile that they see, and the tile of another account on the person's own.
+            let seen = json!([theme.for_visitors(), theme.tokens(), theme.tokens().tile_css(), theme.for_another_account(), theme.for_another_account().css_for_own_tiles()]);
+            assert!(!seen.to_string().contains("teal") && !seen.to_string().contains("olive"), "{seen}");
+        }
     }
 
     /// Every style and variant with every plate, light and dark, solid and not, with accents that are hard to read.

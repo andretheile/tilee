@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Night glass",
+  "base": "day",
+  "light": {"bg": "#e9e4fb", "surface": "#fbfaff", "fg": "#160f33", "muted": "#453d66", "border": "#cfc6ee"},
+  "dark": {"bg": "#0c0a1f", "surface": "#171331", "fg": "#f4f1ff", "muted": "#c9c2e8", "border": "#3b3466"},
+  "accent": {"light": "#4a22c4", "dark": "#c3b0ff"},
+  "font": "system",
+  "radius": 24,
+  "parts": {
+    "page": {"fill": {"gradient": [{"light": "#ffd9ec", "dark": "#2b0f4a"}, {"light": "#dcd3ff", "dark": "#101a4f"}, {"light": "#c9f1ff", "dark": "#053b46"}], "angle": 135}},
+    "tile": {"corners": 28, "edge": [{"width": 1, "lit": {"light": "#ffffff", "dark": "#8d7fe0"}, "shade": {"light": "#e3dbfb", "dark": "#2c2556"}}], "shadow": [{"y": 18, "blur": 40, "spread": -14, "colour": {"light": "#5a3fc0", "dark": "#7a4dff"}, "strength": 45}], "opacity": 82},
+    "button": {"fill": {"gradient": [{"light": "#ffffff", "dark": "#2f2858"}, {"light": "#efeaff", "dark": "#211b43"}]}, "corners": 99, "edge": [{"width": 1, "lit": {"light": "#ffffff", "dark": "#6a5fb0"}, "shade": {"light": "#cfc6ee", "dark": "#1b1638"}}], "shadow": [{"y": 2, "blur": 6, "colour": "#1a1040", "strength": 20}]},
+    "main": {"fill": {"gradient": ["#4a22c4", "#7a1fa8"], "angle": 100}, "text": "#ffffff", "corners": 99, "shadow": [{"y": 4, "blur": 16, "colour": "#6a35ff", "strength": 60}]},
+    "field": {"fill": "surface", "corners": 14, "edge": [{"width": 1, "colour": "border-20"}]},
+    "tick": {"fill": "surface", "corners": 9, "edge": [{"width": 2, "colour": "accent"}]},
+    "full": {"corners": 28, "margin": 12, "edge": true},
+    "gap": 20
+  },
+  "de": {"title": "Nachtglas"}
+}

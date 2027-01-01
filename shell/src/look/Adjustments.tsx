@@ -15,6 +15,7 @@ import type { ChangeLook } from './use-draft.ts';
 const FONTS: { value: ThemeFont; label: () => string }[] = [
   { value: 'atelier', label: () => t('Atelier') },
   { value: 'system', label: () => t('System') },
+  { value: 'plain', label: () => t('Plain#font') },
   { value: 'serif', label: () => t('Serif') },
   { value: 'mono', label: () => t('Mono') },
   { value: 'rounded', label: () => t('Rounded') },
