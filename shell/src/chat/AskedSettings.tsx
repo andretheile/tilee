@@ -3,15 +3,16 @@
 // that an AI or a tile wrote stands in a card, and the chat's text has no fields and no buttons (markdown.ts), so neither
 // can make one that looks like these. A yes sets exactly what the card shows, through the same requests as the settings.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { agents, setModel } from '../agents/index.ts';
+import { useAction } from '../parts/action.ts';
 import { ChangeCard } from '../parts/ChangeCard.tsx';
 import { CheckIcon, CloseIcon, SettingsIcon } from '../parts/icons.tsx';
 import { chooseLanguage, setTimezone } from '../entry/index.ts';
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
 import { askedLabel } from '../parts/asked-settings.ts';
-import { ask, errorSentence, HubError, kept, useKept, type AgentName, type AskedChange, type AskedSettings as Asked, type ChannelName, type ServerAi } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, useKept, type AgentName, type AskedChange, type ChannelName, type ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
 import { joinAnd } from '../tile/index.ts';
 import { calledHere } from '../words/model-names.ts';
@@ -70,13 +71,16 @@ function make(step: AskedStep): Promise<unknown> {
   }
 }
 
+/** Makes the changes, through the same requests as the settings. */
+async function makeAll(changes: readonly AskedChange[]): Promise<void> {
+  const now = changes.some(ofAgent) ? (await ask('GET /api/agents/models')).settings : null;
+  for (const step of stepsOf(changes, now)) await make(step);
+}
+
 /** What the person says to the changes, which only a press of theirs calls. A yes is told to the hub once everything is set. */
-async function answer({ run, changes }: Asked, yes: boolean): Promise<void> {
+async function answer(run: string, to: readonly AskedChange[], yes: boolean): Promise<void> {
   try {
-    if (yes) {
-      const now = changes.some(ofAgent) ? (await ask('GET /api/agents/models')).settings : null;
-      for (const step of stepsOf(changes, now)) await make(step);
-    }
+    await makeAll(to);
     await ask('POST /api/chat/settings/{run}', { run, body: { set: yes } });
   } finally {
     await askedSettings.load();
@@ -85,12 +89,33 @@ async function answer({ run, changes }: Asked, yes: boolean): Promise<void> {
   }
 }
 
+/** What is set, in one line. `before`: what it was until the press in this load, which "Undo" sets again;
+ *  null where somebody has changed it since, or another load set it. */
+function SetLine({ run, says, before }: { run: string; says: string; before: readonly AskedChange[] | null }) {
+  const { busy, error, run: act } = useAction(askedError);
+  return (
+    <>
+      <p className="routine-proposal-head">
+        <CheckIcon size={12} />
+        <span role="status">{says}</span>
+        {before && (
+          <button type="button" className="link-button" disabled={busy !== null} onClick={() => void act(() => answer(run, before, false))}>
+            {t('Undo')}
+          </button>
+        )}
+      </p>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 /** The changes of settings that a run proposed, or what became of them. */
 function SettingsCard({ run }: { run: string }) {
   // Asked for anew with every card that comes: the settings may have changed since the list was read.
   useEffect(() => void loadAsked(), [run]);
   const { active = null, serverAi = [] } = useKept(agents).value ?? {};
   const asked = useKept(askedSettings).value?.proposals.find((one) => one.run === run);
+  const [before, setBefore] = useState<readonly AskedChange[] | null>(null);
   if (!asked) return null;
   const { became, changes } = asked;
   const data = { 'data-testid': 'asked-settings', 'data-run': run, 'data-became': became ?? 'waits' } as const;
@@ -102,10 +127,14 @@ function SettingsCard({ run }: { run: string }) {
     };
     return (
       <div className="routine-proposal" data-state={became === 'set' ? 'allowed' : 'declined'} {...data}>
-        <p className="routine-proposal-head">
-          {became === 'set' ? <CheckIcon size={12} /> : <CloseIcon size={12} />}
-          <span role="status">{says()}</span>
-        </p>
+        {became === 'set' ? (
+          <SetLine run={run} says={says()} before={changes.every(({ now, value }) => now === value) ? before : null} />
+        ) : (
+          <p className="routine-proposal-head">
+            <CloseIcon size={12} />
+            <span role="status">{says()}</span>
+          </p>
+        )}
       </div>
     );
   }
@@ -121,8 +150,12 @@ function SettingsCard({ run }: { run: string }) {
         after: valueText(change, change.value, serverAi),
       }))}
       blocked={isGone ? t('This can no longer be changed.') : null}
-      onChange={() => answer(asked, true)}
-      onRefuse={() => answer(asked, false)}
+      onChange={async () => {
+        await answer(run, changes, true);
+        // A switch that could not be changed yet was off.
+        setBefore(changes.map((change) => ({ ...change, value: change.now ?? 'off' })));
+      }}
+      onRefuse={() => answer(run, [], false)}
       sentence={askedError}
       data={data}
     />

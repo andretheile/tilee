@@ -301,15 +301,6 @@ export const PlayIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Two sliders: how much of something. */
-export const LevelsIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M2.5 5.25h6M12 5.25h1.5M2.5 10.75H4M7.5 10.75h6" />
-    <circle cx="10.25" cy="5.25" r="1.75" />
-    <circle cx="5.75" cy="10.75" r="1.75" />
-  </Svg>
-);
-
 /** A wrench: the builder. */
 export const WrenchIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -377,16 +368,6 @@ export const RemoveIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** A palette: the look of the board. */
-export const PaletteIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 2.25a5.75 5.75 0 1 0 0 11.5c.9 0 1.25-.6 1.05-1.3-.3-1 .2-1.95 1.3-1.95h1.25a2.15 2.15 0 0 0 2.15-2.15C13.75 4.85 11.2 2.25 8 2.25Z" />
-    <circle cx="5.25" cy="7.25" r=".75" fill="currentColor" stroke="none" />
-    <circle cx="7.5" cy="4.9" r=".75" fill="currentColor" stroke="none" />
-    <circle cx="10.5" cy="5.6" r=".75" fill="currentColor" stroke="none" />
-  </Svg>
-);
-
 /** A picture: the background. */
 export const ImageIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -431,13 +412,6 @@ export const PinIcon = (p: IconProps) => (
 export const SwitchIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M2.75 5.25h9.5l-2.5-2.5M13.25 10.75h-9.5l2.5 2.5" />
-  </Svg>
-);
-
-export const DatabaseIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <ellipse cx="8" cy="3.75" rx="5" ry="1.75" />
-    <path d="M3 3.75v8.5c0 .97 2.24 1.75 5 1.75s5-.78 5-1.75v-8.5M3 8c0 .97 2.24 1.75 5 1.75S13 8.97 13 8" />
   </Svg>
 );
 
@@ -488,14 +462,6 @@ export const TermsIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** An envelope: invitations. */
-export const InviteIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.25" y="3.75" width="11.5" height="8.5" rx="1.5" />
-    <path d="m2.75 4.75 5.25 4 5.25-4" />
-  </Svg>
-);
-
 /** An at sign: an e-mail address. */
 export const MailIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -508,13 +474,6 @@ export const MailIcon = (p: IconProps) => (
  * The gallery: a compass, for finding tiles. Squares read as ArrangeIcon at the
  * size of an icon-only header button, so the gallery has none.
  */
-export const GalleryIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="8" cy="8" r="5.75" />
-    <path d="M10.4 5.6 9.05 9.05 5.6 10.4l1.35-3.45L10.4 5.6Z" />
-  </Svg>
-);
-
 export const SearchIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="7" cy="7" r="4.25" />

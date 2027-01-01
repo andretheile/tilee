@@ -128,14 +128,14 @@ mod tests {
     fn a_person_hears_what_an_agent_does_instead() {
         let cannot = |agent: &str, level: Level, can: &[Level]| level.cannot(agent, can).map(|sentence| sentence.text);
         assert_eq!(cannot("ChatGPT", Search, &[Off, Open]).as_deref(), Some("ChatGPT can’t be kept to searching; it will have no web tools."));
-        assert_eq!(cannot("ChatGPT", Sites, &[Off, Open]).as_deref(), Some("ChatGPT cannot limit pages to your sites; it will have no web tools."));
+        assert_eq!(cannot("ChatGPT", Sites, &[Off, Open]).as_deref(), Some("ChatGPT can’t limit pages to your sites; it will have no web tools."));
         assert_eq!(
             cannot("Google AI", Off, &[Open, Search]).as_deref(),
-            Some("Google AI cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.")
+            Some("Google AI can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.")
         );
         assert_eq!(
             cannot("Example CLI", Search, &[Open]).as_deref(),
-            Some("Example CLI can’t be kept to searching, so its runs will not start at “search”: choose another AI, or the level “open”.")
+            Some("Example CLI can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “open”.")
         );
         assert_eq!(cannot("Claude", Search, &Level::ALL), None);
     }

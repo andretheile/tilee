@@ -8,7 +8,6 @@ import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 import { inlineLevelName, levelName } from '../words/internet.ts';
 import type { Routine, RoutineInput } from '../server/index.ts';
-import { settingsPlace } from '../words/settings-place.ts';
 import { EVENT_GAP_MINUTES, EVENT_RUNS_DEFAULT, EVENT_RUNS_MAX, INTERNET_LEVELS, type InternetLevel } from '../shared/index.ts';
 import { errorText } from './routine-words.ts';
 import { RoutineWhen, scheduleOf, whenOf, type When } from './RoutineWhen.tsx';
@@ -189,7 +188,7 @@ type OfTileProps = Pick<RoutineFormProps, 'routine' | 'widgets' | 'taken'> & { d
 function OfTile({ routine, widgets, taken, draft: { widget, onEvent, maxEventRuns }, onChange }: OfTileProps) {
   return (
     <>
-      <Field label={t('Keeps a tile current')} hint={t('The tile then says that this routine keeps it current. Refreshing the tile runs the routine.')}>
+      <Field label={t('Keeps a tile current')}>
         {(id) => (
           <select id={id} className="input" value={widget} onChange={(e) => onChange({ widget: e.target.value })}>
             <option value="">{t('No tile of its own')}</option>
@@ -240,7 +239,7 @@ function InternetField({ internet, routineLevel, levelNote, onChange }: Internet
   const level = internet || routineLevel;
   const note = level && levelNote(level);
   return (
-    <Field label={t('Internet for this routine')} hint={t('Your level for routines is in {place}.', { place: settingsPlace('internet') })}>
+    <Field label={t('Internet for this routine')}>
       {(id) => (
         <>
           <select id={id} className="input" value={internet} onChange={(e) => onChange(e.target.value as InternetLevel | '')}>

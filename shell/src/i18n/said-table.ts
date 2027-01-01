@@ -196,19 +196,19 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'internet.stricter.open.off': (v) => t('{agent} can’t open any page; it will have no web tools.', v),
   'internet.stricter.open.search': (v) => t('{agent} can’t open any page; it will search only.', v),
   'internet.stricter.open.sites': (v) => t('{agent} can’t open any page; it will search and open pages on your sites only.', v),
-  'internet.refuses.off.0': (v) => t('{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI.', v),
-  'internet.refuses.off.1': (v) => t('{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or the level “{a}”.', levels(v, 'a')),
+  'internet.refuses.off.0': (v) => t('{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI.', v),
+  'internet.refuses.off.1': (v) => t('{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or the level “{a}”.', levels(v, 'a')),
   'internet.refuses.off.2': (v) =>
-    t('{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “{a}” or “{b}”.', levels(v, 'a', 'b')),
+    t('{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}” or “{b}”.', levels(v, 'a', 'b')),
   'internet.refuses.off.3': (v) =>
-    t('{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “{a}”, “{b}” or “{c}”.', levels(v, 'a', 'b', 'c')),
-  'internet.refuses.search.0': (v) => t('{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI.', v),
-  'internet.refuses.search.1': (v) => t('{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “{a}”.', levels(v, 'a')),
+    t('{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}”, “{b}” or “{c}”.', levels(v, 'a', 'b', 'c')),
+  'internet.refuses.search.0': (v) => t('{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI.', v),
+  'internet.refuses.search.1': (v) => t('{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “{a}”.', levels(v, 'a')),
   'internet.refuses.search.2': (v) =>
-    t('{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI, or one of the levels “{a}” or “{b}”.', levels(v, 'a', 'b')),
-  'internet.refuses.sites.0': (v) => t('{agent} cannot limit pages to your sites, so its runs will not start at “sites”: choose another AI.', v),
-  'internet.refuses.sites.1': (v) => t('{agent} cannot limit pages to your sites, so its runs will not start at “sites”: choose another AI, or the level “{a}”.', levels(v, 'a')),
-  'internet.refuses.open.0': (v) => t('{agent} cannot open any page, so its runs will not start at “open”: choose another AI.', v),
+    t('{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or one of the levels “{a}” or “{b}”.', levels(v, 'a', 'b')),
+  'internet.refuses.sites.0': (v) => t('{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI.', v),
+  'internet.refuses.sites.1': (v) => t('{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI, or the level “{a}”.', levels(v, 'a')),
+  'internet.refuses.open.0': (v) => t('{agent} can’t open any page, so its runs won’t start at “open”: choose another AI.', v),
 
   // --- How long an agent is available (hub) -----------------------------------------------------
   'access.time_up': (v) => t('The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.', v),

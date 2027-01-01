@@ -29,7 +29,6 @@ export function LooksShelf({ filter, q }: { filter: GalleryFilter; q: string }) 
     <Shelf
       heading={t('Looks')}
       alone={alone}
-      hint={t('Colours, corners and a font for your whole board. Trying one changes nothing. Go back, and your board has its own look again.')}
       empty={q ? t('No look fits “{q}”.', { q }) : t('Nobody has shared a look yet. You can share one of yours in the settings, under Look.')}
       count={looks.length}
       id="gallery-looks"

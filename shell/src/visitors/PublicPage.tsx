@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
 import { type Connection, ConnectionIndicator } from '../parts/Connection.tsx';
-import { BoardMark, LockIcon } from '../parts/icons.tsx';
+import { BoardMark } from '../parts/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, askQuery, type BehindLink, type QueryAnswer, type QueryParam } from '../server/index.ts';
@@ -15,6 +15,7 @@ import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitl
 import type { Found } from './follow.ts';
 import { foundNothing, type Refusal, refusalOf, Stopped, useFollowed, VisitorStatus } from './Visitor.tsx';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';
+import { MissingTile } from '../parts/MissingTile.tsx';
 
 /** The widget's data, as the page last heard it. */
 class PublicData implements DataSource {
@@ -102,9 +103,7 @@ export function PublicPage({ token }: { token: string }) {
       <VisitorStatus loading={state.kind === 'loading'} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={again} foot={<PageFoot language />}>
         {state.kind === 'gone' && (
           <>
-            <span className="public-status-icon" aria-hidden="true">
-              <LockIcon size={18} />
-            </span>
+            <MissingTile />
             <h1 className="status-title">{t("This link doesn't work")}</h1>
             <p className="status-text">{t('Its owner may have stopped sharing it. Ask them for a new link.')}</p>
           </>

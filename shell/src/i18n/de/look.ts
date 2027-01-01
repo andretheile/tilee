@@ -62,7 +62,6 @@ export const look = {
   'It colours the day, the folders and the pattern.': 'Sie färbt den Tag, die Ordner und das Muster.',
   'Second colour of the print': 'Zweite Farbe des Drucks',
   'It marks what is about today, and the binding of the block.': 'Sie zeigt, was heute ansteht, und färbt die Bindung des Blocks.',
-  'On a phone it is at the foot of the screen either way.': 'Auf dem Handy ist er in jedem Fall unten.',
   'Pink and ink': 'Rosa und Tinte',
   'Mint and forest': 'Minze und Tanne',
   'Butter and plum': 'Butter und Pflaume',

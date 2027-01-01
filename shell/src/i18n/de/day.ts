@@ -33,7 +33,6 @@ export const day = {
   'Morning#routine': 'Morgenroutine',
   'Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.':
     'Schreib mir eine kurze Nachricht zum heutigen Tag: was in meinem Kalender steht, was in Heute steht und was fällig ist. Fass dich kurz.',
-  'Every day, in {zone}.': 'Jeden Tag, Zeitzone {zone}.',
   'The morning message': 'Die Nachricht am Morgen',
   'It comes in the assistant’s conversation, and also:': 'Sie kommt in die Unterhaltung des Assistenten und außerdem:',
   'It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.':
@@ -274,12 +273,9 @@ export const day = {
   'Keeps a tile current': 'Hält eine Kachel aktuell',
   'No tile of its own': 'Keine eigene Kachel',
   '{title} (has a routine)': '{title} (hat eine Routine)',
-  'The tile then says that this routine keeps it current. Refreshing the tile runs the routine.':
-    'Seine Kachel zeigt dann, dass diese Routine es aktuell hält, und Aktualisieren der Kachel führt sie aus.',
   'Internet for this routine': 'Internet für diese Routine',
   'Your level for routines ({level})': 'Deine Stufe für Routinen ({level})',
   'Your level for routines': 'Deine Stufe für Routinen',
-  'Your level for routines is in {place}.': 'Deine Stufe für Routinen findest du unter {place}.',
   'Create routine': 'Routine erstellen',
   'Runs today: {runs} of {limit}': 'Läufe heute: {runs} von {limit}',
   'Also runs when its tile asks, {runs} of {limit} today': 'Läuft auch, wenn ihre Kachel es möchte, heute {runs} von {limit}',

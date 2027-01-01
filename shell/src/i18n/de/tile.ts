@@ -105,8 +105,6 @@ export const tile = {
   'Couldn’t restore version {sha}: {reason}': 'Version {sha} konnte nicht wiederhergestellt werden: {reason}',
   // --- A widget's own history: its versions, and removed widgets (WidgetHistory, History) -------------
   'History of “{title}”': 'Verlauf von „{title}“',
-  'Every saved version of this tile. If you restore one, you get a new version with its files as they were. The data stays as it is.':
-    'Jede gespeicherte Version dieser Kachel. Wiederherstellen legt eine neue Version mit ihren Dateien von damals an; ihre Daten bleiben, wie sie sind.',
   'No saved versions of this tile yet. They appear once a change to it has been saved.':
     'Noch keine gespeicherten Versionen dieser Kachel. Sie erscheinen, sobald eine Änderung daran gespeichert ist.',
   'Versions of “{title}”': 'Versionen von „{title}“',

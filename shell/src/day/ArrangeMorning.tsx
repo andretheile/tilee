@@ -11,7 +11,6 @@
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { agents } from '../agents/index.ts';
-import { WithHint } from '../parts/Hint.tsx';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { SettingsFoot, useUnsaved } from '../parts/settings-foot.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -260,11 +259,9 @@ function TimeOfDay({ timezone, time, onChange }: { timezone: string; time: strin
   const id = useId();
   return (
     <div className="field">
-      <WithHint about={t('Time of day')} hint={t('Every day, in {zone}.', { zone: timezone.replace(/_/g, ' ') })}>
-        <label className="field-label" htmlFor={id}>
-          {t('Time of day')}
-        </label>
-      </WithHint>
+      <label className="field-label" htmlFor={id}>
+        {t('Time of day')}
+      </label>
       <input id={id} className="input routine-time" type="time" step={60} required value={time} onChange={(event) => onChange(event.target.value)} />
     </div>
   );

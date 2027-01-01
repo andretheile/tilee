@@ -33,8 +33,6 @@ export const gallery = {
   'Needs {name}': 'Braucht {name}',
   // Looks to take, and one's own to give (LooksShelf, ShareLook, ProposedLook).
   Looks: 'Looks',
-  'Colours, corners and a font for your whole board. Trying one changes nothing. Go back, and your board has its own look again.':
-    'Farben, Ecken und eine Schrift für dein ganzes Board. Ausprobieren ändert nichts: Wenn du zurückgehst, sieht dein Board aus wie vorher.',
   'No look fits “{q}”.': 'Kein Look passt zu „{q}“.',
   'Nobody has shared a look yet. You can share one of yours in the settings, under Look.': 'Noch hat niemand einen Look geteilt. Du kannst einen von deinen teilen, in den Einstellungen unter Look.',
   'Made from “{title}” by {name}': 'Gemacht aus „{title}“ von {name}',

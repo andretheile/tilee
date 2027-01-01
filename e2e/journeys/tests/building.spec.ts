@@ -9,7 +9,7 @@ test('a list asked for in the chat comes to the board, and is the same one on la
   const mira = await journey.arrives('Mira');
   await expect(await mira.ask('builder', 'I need a list for shopping', 'builds-a-list.sh')).toContainText('Your list is on the board.');
   await mira.closeChat();
-  await expect(mira.inside('todo').getByText('No tasks yet')).toBeVisible();
+  await expect(mira.inside('todo').getByText('What must not be forgotten?')).toBeVisible();
 
   const phone = await journey.alsoOn(mira, devices['Pixel 7']);
   await phone.live();

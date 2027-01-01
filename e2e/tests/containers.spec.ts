@@ -461,7 +461,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect.poll(async () => (await commits(page))[0]?.message, { timeout: 60_000 }).toMatch(/^Put a to-do list on my board/);
       await closeChat(page);
       // Nothing was ever stored: the fresh list stays open and invites.
-      await expect(frame(page, 'todo').getByText('No tasks yet')).toBeVisible({ timeout: 60_000 });
+      await expect(frame(page, 'todo').getByText('What must not be forgotten?')).toBeVisible({ timeout: 60_000 });
 
       // The user adds a task in the to-do tile: data for the assistant to read. Its field is
       // the opened tile's: its title opens it, and its close button closes it again.

@@ -7,7 +7,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CloseButton } from '../parts/CloseButton.tsx';
-import { WithHint } from '../parts/Hint.tsx';
 import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { waitingWord } from '../parts/Waking.tsx';
 import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
@@ -221,11 +220,9 @@ function Versions({ name, title, online, history, error: loadError }: { name: st
 
   return (
     <section className="widget-history-part" ref={section} aria-labelledby="widget-history-built" data-testid="history-built">
-      <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. If you restore one, you get a new version with its files as they were. The data stays as it is.')}</p>}>
-        <h3 className="settings-heading" id="widget-history-built">
-          {t('How it is built')}
-        </h3>
-      </WithHint>
+      <h3 className="settings-heading" id="widget-history-built">
+        {t('How it is built')}
+      </h3>
       {!online && (
         <p className="panel-notice" data-tone="muted" role="status">
           {t('Your AI is offline. You can restore once it is back.')}

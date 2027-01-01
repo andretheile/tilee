@@ -123,11 +123,11 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   const settings = alice.page.getByRole('dialog', { name: 'Your page' });
   await expect(settings.getByRole('switch', { name: 'Show my page' })).toBeChecked();
   await settings.getByRole('switch', { name: 'Show my page' }).uncheck();
-  await expect(stranger.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
+  await expect(stranger.getByRole('heading', { name: 'There’s no page at this address' })).toBeVisible();
   expect(await isSamePage(stranger)).toBe(true);
   const unknown = await world.anonymous();
   await unknown.goto('/nobody-here');
-  await expect(unknown.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
+  await expect(unknown.getByRole('heading', { name: 'There’s no page at this address' })).toBeVisible();
   await expect(unknown.locator('.status-text')).toHaveText(await stranger.locator('.status-text').innerText());
 });
 
@@ -288,7 +288,7 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   // Nothing marked "On my page" yet: no count.
   await expect(off.getByTestId('own-page-waiting')).toHaveCount(0);
   await expect(alice.page).toHaveTitle('Your page is off');
-  await expect(alice.page.getByRole('heading', { name: 'There is no page here' })).toHaveCount(0);
+  await expect(alice.page.getByRole('heading', { name: 'There’s no page at this address' })).toHaveCount(0);
 
   // Two widgets marked while the page is off wait there, and the page says how many.
   await share(alice.page, server.url, 'echo', { page: true });
@@ -321,7 +321,7 @@ test('someone else\'s page that is off is no page, signed in or not, and the pag
   await share(alice.page, server.url, 'echo', { page: true });
   const unknown = await world.anonymous();
   await unknown.goto('/nobody-here');
-  await expect(unknown.getByRole('heading', { name: 'There is no page here' })).toBeVisible();
+  await expect(unknown.getByRole('heading', { name: 'There’s no page at this address' })).toBeVisible();
   const unknownText = (await unknown.locator('.public-status').textContent()) ?? '';
 
   const bob = await world.user('bob', { name: 'Bob Example' });
@@ -330,7 +330,7 @@ test('someone else\'s page that is off is no page, signed in or not, and the pag
     const asked: string[] = [];
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
     await page.goto(`/${alice.handle}`);
-    await expect(page.getByRole('heading', { name: 'There is no page here' }), who).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'There’s no page at this address' }), who).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your page is off' }), who).toHaveCount(0);
     await expect(page.locator('.public-status'), who).toHaveText(unknownText);
     await expect(page, who).toHaveTitle('No page here');

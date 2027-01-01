@@ -1,7 +1,7 @@
 // The bar's one menu, behind the person's initials.
 
 import { useCallback, useRef, useState } from 'react';
-import { ChatIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SwitchIcon } from '../parts/icons.tsx';
+import { MoreIcon } from '../parts/icons.tsx';
 import { initials } from '../parts/people.ts';
 import { t, tx } from '../i18n/index.ts';
 import { HELP_PATH } from '../parts/Foot.tsx';
@@ -44,21 +44,20 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
     button.current?.focus();
   }, []);
   const name = user === null ? null : (me?.user.name ?? user);
-  const help: MenuEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
-  const steps: MenuEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
+  const help: MenuEntry = { key: 'help', label: t('Help'), href: HELP_PATH };
+  const steps: MenuEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), onSelect: onFirstSteps }] : [];
   // The person's own, also while they act for a page account.
-  const chat: MenuEntry[] = me?.plainChat ? [{ key: 'plain-chat', label: t('Plain chat'), title: t('Just talk with the AI of this server, without your board.'), icon: <ChatIcon size={14} />, href: PLAIN_CHAT, external: true }] : [];
+  const chat: MenuEntry[] = me?.plainChat ? [{ key: 'plain-chat', label: t('Plain chat'), title: t('Just talk with the AI of this server, without your board.'), href: PLAIN_CHAT, external: true }] : [];
   const person: MenuEntry[] =
     user === null
       ? []
       : [
-          ...(onSettings ? [{ key: 'settings', label: t('Settings'), icon: <SettingsIcon size={14} />, onSelect: onSettings }] : []),
+          ...(onSettings ? [{ key: 'settings', label: t('Settings'), onSelect: onSettings }] : []),
           ...(actor
             ? [
                 {
                   key: 'back',
                   label: t('Back to your own board'),
-                  icon: <SwitchIcon size={14} />,
                   disabled: busy,
                   stays: true,
                   onSelect: () => {
@@ -71,7 +70,6 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
           {
             key: 'sign-out',
             label: t('Sign out'),
-            icon: <SignOutIcon size={14} />,
             disabled: busy,
             stays: true,
             onSelect: () => {

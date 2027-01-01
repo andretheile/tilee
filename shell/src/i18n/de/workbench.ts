@@ -77,6 +77,7 @@ export const workbench = {
   'Set-up: {done} of {n} done': 'Einrichtung: {done} von {n} erledigt',
   '{done} of {n} done': '{done} von {n} erledigt',
   'Show the steps': 'Schritte zeigen',
+  'Set up': 'Einrichten',
   'Show the tile': 'Kachel zeigen',
   'Set-up in the tile’s menu brings the steps back.': 'Einrichtung im Menü der Kachel bringt die Schritte zurück.',
   'Set-up of {title}': 'Einrichtung von {title}',

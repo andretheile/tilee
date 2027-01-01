@@ -216,7 +216,6 @@ export const entry = {
   'Added: {name}. It signs you in on this board from now on.': 'Hinzugefügt: {name}. Er meldet dich ab jetzt bei diesem Board an.',
   'Add a passkey': 'Passkey hinzufügen',
   'Enter your password: adding a passkey asks for it every time.': 'Gib dein Passwort ein: Wer einen Passkey hinzufügt, wird jedes Mal danach gefragt.',
-  'So that you know it again, such as the device it is on.': 'Damit du ihn wiedererkennst, etwa das Gerät, auf dem er liegt.',
   'A passkey of yours no longer works here': 'Ein Passkey von dir funktioniert hier nicht mehr',
   'Passkeys of yours no longer work here': 'Passkeys von dir funktionieren hier nicht mehr',
   'You signed in with your password, which works as before. In {place}, you can add a new passkey and remove the old one.':

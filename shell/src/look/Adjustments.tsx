@@ -2,7 +2,6 @@
 // and corners, each only where the look leaves it open.
 
 import { useId } from 'react';
-import { WithHint } from '../parts/Hint.tsx';
 import { prefersDark } from '../parts/hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
@@ -81,9 +80,7 @@ function TodayAndChat({ theme, change }: Pick<AdjustmentsProps, 'theme' | 'chang
         />
       </div>
       <div>
-        <WithHint about={t('Chat button')} hint={t('On a phone it is at the foot of the screen either way.')}>
-          <h4 className="settings-heading">{t('Chat button')}</h4>
-        </WithHint>
+        <h4 className="settings-heading">{t('Chat button')}</h4>
         <Segmented
           label={t('Chat button')}
           value={layout.chat}

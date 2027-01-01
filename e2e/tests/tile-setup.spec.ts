@@ -285,6 +285,16 @@ test('a small tile: one line with the count, and the steps in a dialog', async (
   await expect(card(page).getByRole('button', { name: 'Show the steps' })).toBeFocused();
 });
 
+test('a set-up of one step is that step alone: no count, and its button says what it does', async ({ world }) => {
+  const manifest = { ...MANIFEST, connect: { command: './connect.py', title: 'Connect Example' }, setup: [{ id: 'signin', title: 'Your runs come from Example', does: 'connect' }] };
+  const { page } = await ready(world, 'one', { files: () => files(manifest) });
+  await page.goto('/');
+  await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
+  await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
+  await expect(card(page)).not.toContainText(/done|A few steps|Next step/);
+  await inBoth(page, 'setup-one', tile(page));
+});
+
 test('in German', async ({ world, server }) => {
   const { page, runner } = await ready(world, 'deu');
   await runner.putData('sync', { setup: { signin: true } });

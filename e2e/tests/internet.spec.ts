@@ -426,7 +426,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   const dialog = await openAgentSettings(page);
   const routinesChoice = dialog.getByRole('radiogroup', { name: 'Internet for Routines' });
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveText(
-    'Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.',
+    'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
   );
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveAttribute('data-fit', 'refuses');
   // "Your sites" it gives less of: a note, not a warning.
@@ -473,7 +473,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   // /web: the assistant at "off" will not start either, and says what to do.
   const panel = await openChat(page);
   await send(page, 'assistant', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.');
   // A run that did not start: the runner's sentence, readable, and a button to the settings.
   await send(page, 'assistant', 'What is new?');
   const notice = panel.locator('.chat-notice[data-notice="unavailable"]').last();

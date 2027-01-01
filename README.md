@@ -25,40 +25,40 @@ Tilee is a board of **tiles**. A tile is an app made for one situation in your l
 
 ![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
 
-**It runs where it is built.** An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. There is nothing to deploy and no hosting to look for: one server runs them all, [tilee.app](https://tilee.app) or one of your own.
+An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. One server runs all your tiles, [tilee.app](https://tilee.app) or one of your own.
 
-**One person builds, everyone uses.** Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
+Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
 
 ## What it does
 
 ### Tiles
 
-- **Ready-made or your own.** The gallery has starters (weather, calendar, to-do, shopping, budget, chores, birthdays, contracts, a photo slideshow and more), tiles that people on your server offered, and tiles from the [shared gallery](https://github.com/andretheile/tilee-gallery). Try one before you take it, use it as it is, or have your agent change it. Taking one needs no AI.
-- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model. You can write one yourself on the page, in Python, JavaScript or for the shell, and its tile shows what it prints.
+- The gallery has starters (weather, calendar, to-do, shopping, budget, chores, birthdays, contracts, a photo slideshow and more), tiles that people on your server offered, and tiles from the [shared gallery](https://github.com/andretheile/tilee-gallery). Try one before you take it, use it as it is, or have your agent change it. Taking one needs no AI.
+- A small script fetches a tile's fresh data on a schedule and uses no AI model. You can write one yourself on the page, in Python, JavaScript or for the shell, and its tile shows what it prints.
 - **Buttons that do something.** A tile can change something at a service, such as the volume of the music in the kitchen, once you allowed what its buttons may do.
-- **Files.** Give a tile a spreadsheet, a photo or a duty roster. You see what would change, and nothing is written until you say so.
-- **A way back.** Undo a change to a tile's contents for up to 30 days. Every version of a tile and of the board is in its history.
-- **Larger things.** A tile can stand on a program from PyPI, a long import that runs as a job, and a PostgreSQL database of your own.
+- Give a tile a spreadsheet, a photo or a duty roster. You see what would change, and nothing is written until you say so.
+- You can undo a change to a tile's contents for up to 30 days, and every version of a tile and of the board is in its history.
+- A tile can also stand on a program from PyPI, a long import that runs as a job, and a PostgreSQL database of your own.
 
 ### Your day and your assistant
 
 ![A clip with made-up data. A board opens on the sentence “Maya turns 30 today, and it stays dry until tonight.” A line in Today and a to-do are ticked off, and the Budget tile opens in a window. Then the same board goes through five looks.](docs/media/day.gif)
 
-- **Today** stands at the top: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
-- **Two chats.** The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
-- **Routines** let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
-- **What it knows about you** is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
-- **Away from the board** it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
+- Today stands at the top of the board: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
+- There are two chats. The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
+- Routines let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
+- What the assistant knows about you is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
+- Away from the board it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
 
 ![A clip with made-up data. The tile Notebook opens, and someone writes a note, “Emil’s birthday”, with two names in brackets, which become links. The graph shows it among the other notes and what the assistant noted. Pressing Emil, then Swimming, brings each to the middle with what is known about it, and from there the note about swimming opens.](docs/media/notebook.gif)
 
 ### Together
 
-- **Share one tile, not your board:** with one person by their handle, with a list of people, with everyone on your server, or by a public link. You choose who can look and who can tick and add.
-- **Ask the others.** "Who can drive on Saturday?" is answered with one press, and a yes can enter itself in the tile.
-- **Wish for a change.** Whoever has your tile says what is missing. Your builder makes it with one press of yours, you look at it first, and then everybody has it.
-- **See what changed.** A tile says "Mira added 3 things" since you last looked.
-- **What must fit.** Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
+- You share one tile and not your board: with one person by their handle, with a list of people, with everyone on your server, or by a public link. You choose who can look and who can tick and add.
+- A tile can ask the others. "Who can drive on Saturday?" is answered with one press, and a yes can enter itself in the tile.
+- Whoever has your tile can say what is missing. Your builder makes it with one press of yours, you look at it first, and then everybody has it.
+- A tile says "Mira added 3 things" since you last looked.
+- Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
 
 ![A clip with made-up people. Kim shares the tile “Daycare” with Grandma, who opens it on a phone. Nobody can collect Emil on Thursday, so Kim asks her. Grandma presses Yes, and her name stands in the tile on both screens.](docs/media/together.gif)
 
@@ -76,10 +76,10 @@ A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone o
 
 ![Two screens with made-up people, in which a stand-in plays the AI. On a computer, Kim has asked the chat which paint fits an old wooden door and has an answer in three steps; beside it is the list of Kim's conversations. On a phone, Alex begins one and chooses between two models: “Family AI”, on the PC in the study, and “Homework AI”, on the Mac mini.](docs/media/chat.png)
 
-- **A chat for the family,** at `/chat` behind your server's address. You ask, read, and go on later on another device. Everybody has conversations of their own, and on a phone it can stand on the home screen as an app beside the board. It only talks: it sees nothing of the board and does not look on the internet.
-- **The same AI on the board.** There it is the Assistant, does the routines and builds tiles as the Builder. When it searches the web for that, the search words go to Exa, a search service.
-- **Several models, with names of your own,** such as "Family AI" and "Homework AI", on as many computers as you like. You say who may use which, and people choose one for each conversation. With your key from OpenRouter you can add paid ones, with a monthly limit for each person.
-- **One line connects a computer.** You paste it into the terminal there. It fetches a model that fits the graphics card, or takes one that Ollama, LM Studio, vLLM or llama.cpp has there already. The computer calls your server, so nothing at home has to be opened.
+- A chat for the family, at `/chat` behind your server's address. You ask, read, and go on later on another device. Everybody has conversations of their own, and on a phone it can stand on the home screen as an app beside the board. It only talks: it sees nothing of the board and does not look on the internet.
+- On the board the same AI is the Assistant, does the routines and builds tiles as the Builder. When it searches the web for that, the search words go to Exa, a search service.
+- Several models, with names of your own, such as "Family AI" and "Homework AI", on as many computers as you like. You say who may use which, and people choose one for each conversation. With your key from OpenRouter you can add paid ones, with a monthly limit for each person.
+- To connect a computer you paste one line into the terminal there. It fetches a model that fits the graphics card, or takes one that Ollama, LM Studio, vLLM or llama.cpp has there already. The computer calls your server, so nothing at home has to be opened.
 
 **Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)).
 

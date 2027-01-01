@@ -337,10 +337,10 @@ describe('what the workspace can give (refusals first)', () => {
     expect(await said('sites', ['off', 'open'])).toBe('Claude cannot limit pages to your sites; it will have no web tools.');
     // Never more than asked: an agent whose search has no switch does not start a run at "off".
     expect(await said('off', ['search', 'open'])).toBe(
-      'Claude cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “search” or “open”.',
+      'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
     );
     // An agent whose web tools have no switch at all.
-    expect(await said('search', ['open'])).toBe('Claude cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “open”.');
+    expect(await said('search', ['open'])).toBe('Claude can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “open”.');
     for (const level of ALL_LEVELS) expect(await said(level, ALL_LEVELS)).toBe('');
   });
 
@@ -358,7 +358,7 @@ describe('what the workspace can give (refusals first)', () => {
     // An agent that cannot be as strict as asked: its runs will not start, and /web says what to do.
     await report({ internetLevels: ['open'] });
     expect(await command('/web search')).toBe(
-      `The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search} Claude cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “open”.`,
+      `The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search} Claude can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “open”.`,
     );
   });
 });

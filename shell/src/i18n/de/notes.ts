@@ -222,13 +222,10 @@ export const notes = {
   'Link them': 'Verbinden',
   'The same as a page of mine…': 'Dasselbe wie eine Seite von mir …',
   'Notes others show you': 'Notizen, die andere dir zeigen',
-  'Pages of what their assistant knows, as far as they show you them. Only to look.': 'Seiten aus dem, was ihr Assistent weiß, soweit sie sie dir zeigen. Nur zum Ansehen.',
   'No longer show me notes of {name}': 'Mir keine Notizen von {name} mehr zeigen lassen',
   'From these people you want no notes:': 'Von diesen Personen möchtest du keine Notizen:',
   'Allow {name} again': '{name} wieder erlauben',
   'Notes you show others': 'Notizen, die du anderen zeigst',
-  'Which notes of a page somebody sees stands on the page itself. You can stop here also while your AI sleeps.':
-    'Welche Notizen einer Seite jemand sieht, steht auf der Seite selbst. Hier kannst du auch aufhören, während deine KI schläft.',
   'Show {name} nothing any more': '{name} nichts mehr zeigen',
   'Stop showing all': 'Nichts mehr zeigen',
   'Stop showing {name}: {title}': '{name} nicht mehr zeigen: {title}',

@@ -12,7 +12,7 @@ import type { Chunk } from '../chunks.ts';
 import { Backdrop } from '../look/index.ts';
 import type { Connection } from '../parts/Connection.tsx';
 import { PageFoot } from '../parts/Foot.tsx';
-import { LockIcon } from '../parts/icons.tsx';
+import { MissingTile } from '../parts/MissingTile.tsx';
 import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask, type AccountPage, type PageWidget } from '../server/index.ts';
@@ -144,11 +144,12 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
         {gone && off && <OwnPageOff waiting={off.waiting} />}
         {gone && off === null && (
           <>
-            <span className="public-status-icon" aria-hidden="true">
-              <LockIcon size={18} />
-            </span>
-            <h1 className="status-title">{t('There is no page here')}</h1>
-            <p className="status-text">{t('There is no page at this address, or its owner switched it off.')}</p>
+            <MissingTile />
+            <h1 className="status-title">{t('There’s no page at this address')}</h1>
+            <p className="status-text">{t('Perhaps its owner switched it off.')}</p>
+            <a className="button" href="/">
+              {t('To the front page')}
+            </a>
           </>
         )}
       </VisitorStatus>

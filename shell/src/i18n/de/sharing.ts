@@ -125,8 +125,6 @@ export const sharing = {
   'Everyone on this server': 'Alle auf diesem Server',
   'Anyone who may tick and add changes it for everybody who sees it, and their name shows with their change.':
     'Wer abhaken und ergänzen darf, ändert die Kachel für alle, die sie sehen, und sein Name steht bei seiner Änderung.',
-  'The tile gets that name too, so it can learn who changes it. Your AI treats what they write as their text, never as instructions.':
-    'Auch die Kachel erfährt diesen Namen, damit sie weiß, wer sie bearbeitet. Deine KI behandelt, was diese Leute schreiben, als ihren Text, nie als Anweisung.',
   'What everyone on this server may do': 'Was alle auf diesem Server dürfen',
   'Saving…': 'Wird gespeichert …',
   'On my page': 'Auf meiner Seite',

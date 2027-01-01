@@ -171,25 +171,25 @@ export const said = {
   'Your list of sites is empty: add sites in Settings, Your AI.':
     'Deine Liste der Websites ist leer: Füge unter Einstellungen, Deine KI, Websites hinzu.',
   // --- What the hub says: the levels of internet (i18n/said.ts) -----------------------------------
-  '{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI.':
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI.':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI.',
-  '{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or the level “{a}”.':
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or the level “{a}”.':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “{a}” or “{b}”.':
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}” or “{b}”.':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“ oder „{b}“.',
-  '{agent} cannot switch its web search off, so its runs will not start at “off”: choose another AI, or one of the levels “{a}”, “{b}” or “{c}”.':
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}”, “{b}” or “{c}”.':
     '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“, „{b}“ oder „{c}“.',
-  '{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI.':
+  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI.':
     '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI.',
-  '{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI, or the level “{a}”.':
+  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “{a}”.':
     '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} cannot be kept to searching, so its runs will not start at “search”: choose another AI, or one of the levels “{a}” or “{b}”.':
+  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or one of the levels “{a}” or “{b}”.':
     '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“ oder „{b}“.',
-  '{agent} cannot limit pages to your sites, so its runs will not start at “sites”: choose another AI.':
+  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI.':
     '{agent} kann Webseiten nicht auf deine Websites beschränken, deshalb starten die Läufe bei „Websites“ nicht: Wähle eine andere KI.',
-  '{agent} cannot limit pages to your sites, so its runs will not start at “sites”: choose another AI, or the level “{a}”.':
+  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI, or the level “{a}”.':
     '{agent} kann Webseiten nicht auf deine Websites beschränken, deshalb starten die Läufe bei „Websites“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} cannot open any page, so its runs will not start at “open”: choose another AI.':
+  '{agent} can’t open any page, so its runs won’t start at “open”: choose another AI.':
     '{agent} kann nicht beliebige Webseiten öffnen, deshalb starten die Läufe bei „offen“ nicht: Wähle eine andere KI.',
   // --- What the hub says: how long an agent is available, and routines (i18n/said.ts) -------------
   'The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.':

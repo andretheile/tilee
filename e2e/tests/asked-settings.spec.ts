@@ -86,16 +86,32 @@ test('changes of the settings wait for a press, which sets exactly what the card
 
   await card.getByRole('button', { name: 'Change' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await expect(card).toHaveText('Sprache: Deutsch und Modell des Assistenten: sonnet');
-  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(card.getByRole('status')).toHaveText('Sprache: Deutsch und Modell des Assistenten: sonnet');
   expect(await models()).toEqual({ model: 'sonnet', effort: null });
   expect(await get(page, '/api/me')).toMatchObject({ language: 'de' });
   expect((await get(page, '/api/me')).timezone).not.toBe('Europe/Vienna');
   // It stays so after a reload, and the bell is quiet.
   await page.reload();
   await expect(page.getByTestId('asked-settings').nth(2)).toHaveAttribute('data-became', 'set');
+  await expect(page.getByTestId('asked-settings').nth(2).getByRole('button')).toHaveCount(0);
   expect((await get(page, '/api/notices')).notices.filter(({ kind }: { kind: string }) => kind === 'settings-proposal')).toEqual([]);
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
+});
+
+test('a change of the settings can be taken back where it was allowed', async ({ world }) => {
+  const { page } = await asking(world, 'askundo', {
+    'think harder': { asks: [[SETTINGS, { set: { 'thinking.assistant': 'high', timezone: 'Europe/Vienna' } }]], says: 'I suggest this.' },
+  });
+  const panel = await openChat(page);
+  const zone = (await get(page, '/api/me')).timezone;
+  await say(page, 'Please think harder');
+  const card = panel.getByTestId('asked-settings');
+  await card.getByRole('button', { name: 'Change' }).click();
+  await expect(card.getByRole('status')).toHaveText('Thinking level of the assistant: high and Time zone: Vienna');
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(card).toHaveText('Not changed: Thinking level of the assistant and Time zone');
+  expect((await get(page, '/api/agents/models')).settings.claude.assistant).toEqual({ model: null, effort: null });
+  expect((await get(page, '/api/me')).timezone).toBe(zone);
 });
 
 test('a key is typed into a field of the page and is nowhere in the chat', async ({ world, server }) => {
