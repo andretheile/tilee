@@ -373,6 +373,8 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
 
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
+
 ## Put off
 
 | What | Why not now | Look again when |
