@@ -23,7 +23,7 @@ fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
 
 /// The mail to Anna, who waited.
 fn is_ready() -> [String; 3] {
-    ["anna@example.org", "Your Tilee board is ready", "Your board on Tilee is ready now. Sign in at https://tilee.example to connect your AI and start."].map(str::to_owned)
+    ["anna@example.org", "Your Tilee board is ready", "Your board on Tilee is ready. Sign in at https://tilee.example and connect your AI."].map(str::to_owned)
 }
 
 impl Hub {

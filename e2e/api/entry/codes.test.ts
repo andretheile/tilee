@@ -46,17 +46,15 @@ describe('asking for a code', () => {
     // No link of any kind: a mail with a code signs nobody in.
     expect(mail!.text).toBe(
       [
-        'Hello,',
-        '',
-        'here is the code to confirm your e-mail address for Example:',
+        'Here is your code to confirm your e-mail address:',
         '',
         `    ${code.slice(0, 4)} ${code.slice(4)}`,
         '',
         'Enter it on the page where you asked for it. It works for 10 minutes.',
         '',
-        "If you didn't ask for it, you can ignore this e-mail.",
+        "If you didn't ask for it, ignore this e-mail.",
         '',
-        'Never give this code to anyone. Example will never ask you for it, not by phone, not in a chat and not by e-mail.',
+        'Never give this code to anyone. Example will never ask you for it.',
         '',
         "This address doesn't receive replies. Questions? Ask the person who invited you to Example.",
         '',
@@ -68,7 +66,7 @@ describe('asking for a code', () => {
     await asked('eva@example.org', { language: 'de' });
     const [mail] = await world.mailsTo('eva@example.org');
     expect(mail!.subject).toMatch(/^\d{4} \d{4} ist dein Code für Example$/);
-    expect(mail!.text).toContain('hier ist der Code, mit dem du deine E-Mail-Adresse für Example bestätigst:');
+    expect(mail!.text).toContain('Mit diesem Code bestätigst du deine E-Mail-Adresse:');
     expect(mail!.text).toContain('An diese Adresse kannst du nicht antworten.');
     expect(refusal(await ask(world.browser(), 'eva@example.org', { language: 'fr' }))[1]).toBe('invalid_language');
   });

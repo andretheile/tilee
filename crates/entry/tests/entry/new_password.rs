@@ -171,7 +171,7 @@ async fn a_link_gives_a_new_password_once() {
     world.has_passkey("1");
     world.links("1", "2026-12-24T08:01:00.000Z");
     assert_eq!(world.browser().chooses_with_link(PASSWORD).await.status, 200);
-    assert_eq!(world.mails().await, ["Anna@example.org: Your Tilee password was set anew"]);
+    assert_eq!(world.mails().await, ["Anna@example.org: Your Tilee password was changed"]);
 }
 
 #[tokio::test]

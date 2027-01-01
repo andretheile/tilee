@@ -196,7 +196,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await two.page.getByLabel('New password').fill('a much better password');
     await two.page.getByRole('button', { name: 'Set password and sign in' }).click();
     await expect(two.page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
-    expect((await nthMail(mail.relay, address, 5)).subject).toBe('Your Example password was set anew');
+    expect((await nthMail(mail.relay, address, 5)).subject).toBe('Your Example password was changed');
     await signOut(one.page);
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(one.page.getByRole('alert')).toHaveText('That passkey didn’t work. Try again or use your password.');

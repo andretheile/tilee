@@ -114,7 +114,7 @@ describe('the operator deletes one', () => {
     // Its place among the accounts is free, but a workspace that the server made stands until it is removed.
     expect(out[0]).toMatch(/place in MAX_ACCOUNTS is free; a workspace .* keeps its place in MAX_WORKSPACES until it is removed\.$/);
     await gone(world, 'quentin', 'quentinclub');
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('Your Example account @quentin and everything in it was deleted by the person who runs Example.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('The person who runs Example deleted your account @quentin and everything in it.');
   });
 
   it('that is suspended, of which the note of its suspension goes too', async () => {
@@ -144,7 +144,7 @@ describe('its workspace', () => {
     await runner.ended;
     expect((await world.api('GET', '/api/workspace/triggers', { token: 'quentin' })).status).toBe(401);
     expect(world.logged('account.deleted')).toEqual([expect.stringMatching(/@quentin\b/)]);
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('What your AI made and kept on the server is removed within 7 days.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('Your AI's files on the server are removed within 7 days.');
   });
 
   it('that does not answer is not waited for longer than for so long; one that is away not at all', async () => {

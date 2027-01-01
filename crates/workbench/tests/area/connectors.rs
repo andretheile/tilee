@@ -488,14 +488,8 @@ async fn a_secret_has_a_name_a_size_and_a_limited_number() {
     assert_eq!(set("KEY_7", 11_000).await.code(), (413, "secret_too_large"));
     assert_eq!(set("KEY_7", 200_000).await.code(), (413, "secret_too_large"));
     let refused = set("PATH", 40).await;
-    assert_eq!(
-        (refused.code(), refused.body["error"]["message"].as_str().unwrap()),
-        ((400, "invalid_name"), "PATH isn’t allowed as a name")
-    );
-    assert_eq!(
-        set("lower", 40).await.body["error"]["message"],
-        "Use 2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter"
-    );
+    assert_eq!((refused.code(), refused.body["error"]["message"].as_str().unwrap()), ((400, "invalid_name"), "PATH isn’t allowed as a name"));
+    assert_eq!(set("lower", 40).await.body["error"]["message"], "Use 2 to 64 capital letters, digits and underscores, such as WEATHER_API_KEY. Start with a letter");
 }
 
 #[tokio::test]
