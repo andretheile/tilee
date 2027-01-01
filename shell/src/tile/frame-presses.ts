@@ -71,7 +71,7 @@ export function frameMarks(): (talk: FrameTalk, message: Said<'board:mark'>) => 
     if (!pressedOn(frame) || (frame && cameInByItself(frame))) {
       refuse('no_press', NO_PRESS);
       now().onRuntimeError(
-        t('A mark was not set. The board sets a mark only right after the person looking pressed, tapped or typed in this tile. Set it in answer to what they do, in a click, change or submit handler.'),
+        t('A mark wasn’t set. The board sets a mark only right after the person looking pressed, tapped or typed in this tile. Set it in answer to what they do, in a click, change or submit handler.'),
         '',
       );
       return;
@@ -111,7 +111,7 @@ export function askOthers({ element, now, post }: FrameTalk, message: Said<'boar
   if (!frame || !pressedOn(frame)) {
     refuse('no_press', NO_PRESS_ASK);
     now().onRuntimeError(
-      t('A question was not opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.'),
+      t('A question wasn’t opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.'),
       '',
     );
     return;

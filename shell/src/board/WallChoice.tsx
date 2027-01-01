@@ -21,7 +21,7 @@ export function WallChoice() {
         about={t('Wall mode')}
         hint={
           <>
-            {t('For a tablet on the wall: only the tiles, all day. To leave it, press the screen, then the button that shows in the corner. Kept in this browser.')}{' '}
+            {t('For a tablet on the wall: only the tiles, all day. To leave, touch the screen, then press the button in the corner. This browser remembers it.')}{' '}
             <a href="/help/wall">{t('How to set it up')}</a>
           </>
         }
@@ -30,7 +30,7 @@ export function WallChoice() {
       </WithHint>
       <SwitchRow
         label={t('Black at night')}
-        hint={t('A touch shows the board for a minute. The page can only turn black: the light behind the screen stays on.')}
+        hint={t('A touch shows the board for a minute. The page can only turn black. The light behind the screen stays on.')}
         checked={night.on}
         onChange={(on) => change({ on })}
       />

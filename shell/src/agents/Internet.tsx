@@ -25,7 +25,7 @@ export function InternetHint({ noBuilder }: { noBuilder: boolean }) {
   const active = useKept(agents).value?.active;
   return (
     <>
-      <p>{t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}</p>
+      <p>{t('Strangers write the text on the web, and it can mislead a run that reads it. This level decides what such a run could send out. It can’t prevent it from being misled.')}</p>
       <p>{noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
       {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
     </>

@@ -581,7 +581,7 @@ for (const lang of ['en', 'de'] as const) {
     const run = (await asked) as Trigger & { run: string };
     expect(run.prompt).toContain(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
     await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'waits');
-    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you get a notification when the copy is ready.'));
+    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this. You’ll get a notification when it’s ready.'));
     await dialog.getByRole('button', { name: say(lang, 'Close'), exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
@@ -628,7 +628,7 @@ for (const lang of ['en', 'de'] as const) {
     expect(await owner.runner.prepareOffer('echo', { 'index.html': good, 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
     await owner.runner.runEvents(fix.run, [{ type: 'end', ok: true, text: '', error: null, commit: null }]);
     await expect(problems).toHaveCount(0);
-    await expect(dialog.getByText(say(lang, 'The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.'))).toBeVisible();
+    await expect(dialog.getByText(say(lang, 'The copy has changed since you saw it. This is the current one. Look at it again before you offer it.'))).toBeVisible();
     await expect(files.locator('details.code-file summary code')).toHaveText(['index.html', 'widget.json', 'example.json']);
     await files.locator('details[data-file="example.json"] summary').click();
     await expect(files.locator('details[data-file="example.json"] pre')).toHaveText('{ "hello": "made up" }');
@@ -660,7 +660,7 @@ for (const lang of ['en', 'de'] as const) {
     const update = dialog.getByTestId('copy-update');
     await expect(stage(update, 'copy')).toContainText(say(lang, 'A new copy, version {version}', { version: 2 }));
     await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.')]);
-    await expect(stage(update, 'server')).toContainText(say(lang, 'Copies people took keep their version until they say yes to this one.'));
+    await expect(stage(update, 'server')).toContainText(say(lang, 'Copies people took stay as they are until they take this version.'));
     // A server without the gallery's App: no third stage, and the button offers only.
     await expect(stage(update, 'everyone')).toHaveCount(0);
     const offerNext = update.getByRole('button', { name: say(lang, 'Offer version {version}', { version: 2 }) });
@@ -972,7 +972,7 @@ for (const [device, options] of Object.entries({
     const wide = Math.min(width, 760);
     expect([tile.x, tile.width]).toEqual([(width - wide) / 2, wide]);
     expect(tile.height).toBeGreaterThan(height * 0.7);
-    await expect(opened.getByText('This is example data. Nothing you change here is kept.')).toBeInViewport({ ratio: 1 });
+    await expect(opened.getByText('This is example data. Nothing you change here is saved.')).toBeInViewport({ ratio: 1 });
     await expect(opened.getByRole('button', { name: 'Add to my board' })).toBeInViewport({ ratio: 1 });
     // It is used at once, with the fields that its cover leaves out.
     const inside = opened.frameLocator('iframe');
@@ -1123,7 +1123,7 @@ test('the take of a changed entry is refused and shown again, its script step to
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   // Shown again: the new version, its new script, and why.
   await expect(dialog).toHaveAttribute('data-version', '2');
-  await expect(dialog.getByTestId('script-changed')).toHaveText('Its owner changed it since you looked at it, and nothing was taken. This is it as it is now: read it again.');
+  await expect(dialog.getByTestId('script-changed')).toHaveText('Its owner changed it since you looked at it, so nothing was taken. This is the current one. Read it again.');
   await expect(dialog.locator('pre.code-file-text')).toHaveText(changedScript);
   await page.waitForTimeout(800);
   // A take names the hash of the files its step showed.
@@ -1165,7 +1165,7 @@ test('one take at a time: while one waits every take button waits; a take the hu
   await expect(card(page, 'st_todo').getByRole('alert')).toHaveText('Another tile is being added to your board right now. Try again once it is there.');
   answer = { status: 429, json: { error: { code: 'too_many_takes', message: 'at most 60 takes an hour' } } };
   await card(page, 'st_todo').getByRole('button', { name: 'Add to my board' }).click();
-  await expect(card(page, 'st_todo').getByRole('alert')).toHaveText('You took many tiles in the last hour, the most there may be. Try again later.');
+  await expect(card(page, 'st_todo').getByRole('alert')).toHaveText('You took a lot of tiles in the last hour, so this has to wait. Try again later.');
 });
 
 test('Copies for others say when the hub judged too many copies in a minute, and tries again when asked', async ({ world }) => {

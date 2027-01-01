@@ -43,14 +43,14 @@ function ofBoardFile(problem: FileProblem, around: Around): PageProblem {
   if (problem.file === 'board.json') {
     return {
       key,
-      title: t('Your board could not be read'),
+      title: t('Your board couldn’t be read'),
       sentence: t('It shows no tiles until it is fixed.'),
-      action: fix(around, t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+      action: fix(around, t('My board can’t be read: board.json is missing or broken. Fix it so that my tiles show again.')),
     };
   }
   return {
     key,
-    title: t('Your board’s look could not be read'),
+    title: t('Your board’s look couldn’t be read'),
     sentence: t('It shows the standard look until you choose one in {place}.', { place: settingsPlace('look') }),
     action: { label: t('Choose a look'), run: () => openSettings('look') },
   };
@@ -62,7 +62,7 @@ function ofBrokenTile(name: string, problems: readonly FileProblem[], around: Ar
     key: keyOf(problems.map(occurrenceOf).join('\n')),
     title: t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(around.board, name, name) }),
     sentence: t('A file of it is broken.'),
-    action: fix(around, t('The tile {name} cannot be shown: one of its files is broken. Fix it so that the tile shows again.', { name })),
+    action: fix(around, t('The tile {name} can’t be shown: one of its files is broken. Fix it so that the tile shows again.', { name })),
   };
 }
 
@@ -72,7 +72,7 @@ function ofEndedShare(key: string, ref: string, { board }: Around): PageProblem 
   const isOnBoard = (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, ref);
   return {
     key,
-    title: ended ? endedSentence(ended) : t('A tile on your board is not shared with you'),
+    title: ended ? endedSentence(ended) : t('A tile on your board isn’t shared with you'),
     sentence: null,
     action: isOnBoard ? { label: t('Take it off my board'), run: () => void takeOffBoard(ref).catch(() => {}) } : null,
   };
@@ -135,7 +135,7 @@ function ofRefreshes(around: Around): PageProblem[] {
     if (type !== 'refresh' || status !== 'failed' || !widget || parseWidgetRef(widget)) return [];
     return {
       key: `page:refresh:${id}`,
-      title: t('The refresh of {tile} did not run', { tile: tileTitle(around.board, { widget, title: null }) }),
+      title: t('The refresh of {tile} didn’t run', { tile: tileTitle(around.board, { widget, title: null }) }),
       // Why it did not run: the runner's sentence in the page's language.
       sentence: message ? saidText(message, messageSaid) : null,
       action: show(around, widget),

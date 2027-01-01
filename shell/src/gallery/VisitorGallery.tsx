@@ -62,7 +62,6 @@ function VisitorGallery({ options, tokens }: { options: SigninOptions; tokens: T
       <main className="sub-main">
         <div className="sub-intro">
           <h1 className="sub-title">{title}</h1>
-          <p className="sub-lead">{t('Personal apps you can change until they fit.')}</p>
           <p className="sub-lead">{t('All tiles here show example data.')}</p>
           {full && (
             <p className="sub-lead" data-testid="accounts-left">
@@ -141,7 +140,7 @@ export function VisitorCard({ entry, cards, full }: { entry: VisitorEntry; cards
           navigate('/signup');
         }}
       >
-        {t('Sign up to take it')}
+        {t('Sign up to use it')}
       </button>
     );
   return (

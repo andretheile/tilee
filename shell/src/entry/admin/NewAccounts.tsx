@@ -72,7 +72,7 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
           <>
             <p>{registrationText(registration)}</p>
             {places && <p data-testid="places-text">{placesText(places)}</p>}
-            <p>{t('Only you see this note. It helps you remember whom you sent the link to.')}</p>
+            <p>{t('Only you see this note. It reminds you who the link is for.')}</p>
           </>
         }
       >

@@ -63,7 +63,6 @@
   li:is(.renew, .soon, .urgent, .expired) .state { color: var(--board-fg); }
   .date { text-align: right; white-space: nowrap; }
 
-  .empty .pill { justify-self: center; margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
@@ -87,8 +86,7 @@
   /* The strip needs room; smaller tiles drop it first, then the list, then the second line. */
   @media (max-width: 329px), (max-height: 229px) { .strip { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .empty span { display: none; }
-    .empty .pill { margin-top: 2px; }
+    ul, .more { display: none; }
     /* Room for a few lines instead of the list: the state, then the name and the date flow on. */
     .headline { display: block; }
     .headline .chip { display: inline-block; margin-right: 6px; }
@@ -101,6 +99,12 @@
   }
   /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it. */
   @media (pointer: coarse) { .add { position: relative; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
+  /* The next twelve months, with nothing in them. */
+  .t-blank .year { display: flex; height: 26px; margin-bottom: 8px; border-bottom: 1.5px solid color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); }
+  .t-blank .year b { flex: 1; height: 8px; align-self: flex-end; border-left: 1.5px solid color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); }
+  .t-blank .year b:last-child { border-right: 1.5px solid color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); }
+  .t-blank .t-row { min-height: 40px; }
+  .t-blank .date { flex: none; width: 64px; height: 20px; margin-left: auto; border: 1.5px dashed color-mix(in srgb, var(--board-muted) 55%, var(--board-surface)); border-radius: var(--t-radius); }
 </style>
 </head>
 <body>
@@ -117,8 +121,14 @@
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.papers}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="year"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    <div class="t-row"><i style="width: 55%"></i><span class="date"></span></div>
+    <div class="t-row"><i style="width: 40%"></i><span class="date"></span></div>
+  </div>
+  <span class="t-button t-cover">{{t.add}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
   <button class="pill t-button t-detail" id="add-empty" type="button">{{t.add}}</button>
 </div>
 
@@ -424,7 +434,8 @@
     focusRow(focusNext ?? focused);
     $('list').hidden = rows.length === 0;
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
     $('strip').hidden = rows.length === 0;
     if (!$('strip').hidden) drawStrip(rows, day);
     if (loaded) sayNow(rows, day);

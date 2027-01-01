@@ -82,13 +82,13 @@ export function UpdatePath({ tile, title, shown, prepared, entry, full, loading,
           <CopyView offer={prepared} title={title} changed={shown.changed > 0} working={working} folded={inChat} onFix={onFix} changes={prepared.changes ?? undefined} />
         </Stage>
         <Stage n={2} stage="server" state="open" title={t('Version {version} in this server’s gallery', { version })}>
-          <p className="share-hint">{t('Copies people took keep their version until they say yes to this one.')}</p>
+          <p className="share-hint">{t('Copies people took stay as they are until they take this version.')}</p>
           <ServerConsent offer={server} blocked={problems} problems={problems} />
         </Stage>
         {last && (
           <Stage n={3} stage="everyone" state="open" title={t('Version {version} in the gallery for everyone', { version: last.card.version })}>
             <LastCard card={last.card} text={text} onChange={setText} />
-            {last.proposal.state !== 'merged' && <p className="share-hint">{t('It takes the place of your proposal that has not ended yet.')}</p>}
+            {last.proposal.state !== 'merged' && <p className="share-hint">{t('It replaces your proposal that is still open.')}</p>}
             {text && <IdeaCardFields value={text} onChange={setText} nameFixed={last.card.nameFixed} />}
             <EveryoneConsent project={prepared.project} agreed={everyone} setAgreed={setEveryone} blocked={problems} />
           </Stage>

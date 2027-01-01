@@ -172,7 +172,7 @@ function ends() {
     notice = does === 'docker' && words.length === 0 ? null : { text: conversation.lastWords };
     return putsAway();
   }
-  const again = make('button', { type: 'button', class: 'first', onclick: () => void app.begin(gone ? '' : does, words) }, gone ? t('Set it up anew', 'Neu einrichten') : t('Try again', 'Nochmal versuchen'));
+  const again = make('button', { type: 'button', class: 'first', onclick: () => void app.begin(gone ? '' : does, words) }, gone ? t('Set it up anew', 'Neu einrichten') : t('Try again', 'Noch einmal versuchen'));
   const row = make('div', { class: 'row' });
   if (gone) {
     const file = t('You can delete the file of Tilee Server that you downloaded, too.', 'Auch die Datei von Tilee Server, die du heruntergeladen hast, kannst du löschen.');

@@ -64,13 +64,13 @@ export function ArrangeBar({ here }: ArrangeBarProps) {
       {inColumn && (choice || follow || dayOrderEnds) && (
         <div className="arrange-how">
           {choice}
-          {dayOrderEnds && <p>{t('You are changing your own order; today’s order ends.')}</p>}
+          {dayOrderEnds && <p>{t('You are changing your own order, so today’s order ends.')}</p>}
           {follow}
         </div>
       )}
       {!online && (
         <p className="arrange-offline" role="status">
-          {t('Your AI is offline: changes wait here and are not saved until it is back.')}
+          {t('Your AI is offline. Your changes are kept here and saved when it is back.')}
         </p>
       )}
       {online && arrangement.waits && <WaitingForWorkspace />}
@@ -105,19 +105,19 @@ function useHeightInView(narrow: boolean) {
 
 /** How the tiles are arranged here, in the bar's hint. */
 function howTo({ look, listed, inColumn, folder, arrangement }: ArrangeBarProps['here']): ReactNode {
-  if (arrangement.ofPage) return t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.");
+  if (arrangement.ofPage) return t("Each visitor sees the tiles they may see, in this order. The others are left out and the rest moves up. You decide who sees what in each tile’s share dialog.");
   if (listed) return t('Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
   if (inColumn) return t('Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
   if (folder) return t('Drag a tile to move it, its corner to resize it.');
   return (
     <>
       <span className="arrange-hint-pointer">
-        {t('Drag a tile to move it, its corner to resize it. Two of the same size change places; otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
+        {t('Drag a tile to move it, its corner to resize it. Two tiles of the same size change places. Otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
       </span>
       {/* On a touch screen (board.css): a swipe scrolls, so a tile is held first. */}
-      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it. Two of the same size change places; otherwise the others make room and close up again.')}</span>
+      <span className="arrange-hint-touch">{t('Hold a tile for a moment, then drag it to move it. Drag its corner to resize it. Two tiles of the same size change places. Otherwise the others make room and close up again.')}</span>
       {/* A look may have the day over the first tiles; arranging shows them where they are. */}
-      {look.dayColumns !== undefined && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
+      {look.dayColumns !== undefined && <> {t('In this look, today is the large tile at the top left. The tiles under it move down.')}</>}
     </>
   );
 }

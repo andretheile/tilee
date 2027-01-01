@@ -69,7 +69,7 @@ export function PeopleStep({ tile, title, owner, info }: StepProps) {
             {myName
               ? t('It would be given the name you chose, “{name}”, and an id of this tile alone, never your handle.', { name: myName })
               : t('It would be given the name you chose, and an id of this tile alone, never your handle.')}{' '}
-            {t('With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it shows only that someone is looking.')}
+            {t('With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it only shows that someone is looking.')}
           </p>
           {info.alsoShown && info.alsoShown.length > 0 && (
             <p className="people-step-text" data-testid="people-also-shown">
@@ -78,7 +78,7 @@ export function PeopleStep({ tile, title, owner, info }: StepProps) {
           )}
           {info.author && <p className="people-step-text">{authorSentence(info.author)}</p>}
           <p className="people-step-text people-step-later">
-            {t('You can change your answer at any time in {place}. What the tile kept in its data until then stays there.', { place: settingsPlace('people') })}
+            {t('You can change your answer at any time in {place}. What the tile has saved by then stays there.', { place: settingsPlace('people') })}
           </p>
         </div>
       </div>
@@ -124,7 +124,7 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
           <>
             <p>
               {t(
-                'It then knows those who said yes by the name they chose and an id of this tile alone, and which of them is looking, and it keeps marks that only each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with whatever it keeps in its data.',
+                'It then knows the people who agreed by the name they chose and an ID for this tile only, and which of them is looking. It also keeps marks that each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with everything it keeps in its data.',
               )}
             </p>
             <p>{t('Only the people you share it with by name, alone or on a list, and you.')}</p>

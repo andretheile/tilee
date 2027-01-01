@@ -13,8 +13,10 @@ import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';
 import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
+import { TILEE_FONTS, TILEE_TILE } from './looks/tilee.ts';
 import { tilePartsCss } from './parts.ts';
 import type { ThemeTokens } from './theme.ts';
+import { STANDARD_MIX } from './theme/paints.ts';
 import type { ThemeFile, ThemePattern, ThemeStyle } from './theme-file.ts';
 
 /** A setting of theme.json that a look may bring itself. */
@@ -94,6 +96,8 @@ export interface StyleLook {
    * what is about today, in the page and in the tiles (`--t-second` in `tile`).
    */
   print?: true;
+  /** Each tile has a colour of its own, from this mix until the person makes another (theme.json `paints`, theme/paints.ts). */
+  paints?: readonly string[];
   /** Pixels between its tiles (`--grid-gap` on the page), where it is not the tiles' own `--board-gap`. */
   gap?: number;
 }
@@ -102,6 +106,17 @@ export interface StyleLook {
 export const GRID_GAP = 16;
 
 export const STYLE_LOOKS: Record<ThemeStyle, StyleLook> = {
+  tilee: {
+    font: '"Rubik Tilee", "Rubik Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    fonts: TILEE_FONTS,
+    own: ['palette', 'accent', 'radius', 'background'],
+    tile: TILEE_TILE,
+    paints: STANDARD_MIX,
+    today: 'headline',
+    chat: 'bar',
+    adjusts: ['today', 'chat'],
+    gap: 6,
+  },
   day: { tile: DAY_TILE, today: 'headline', chat: 'bar', adjusts: ['today', 'chat'] },
   glaze: {
     font: '"Familjen Grotesk", "Familjen Grotesk Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
@@ -184,6 +199,7 @@ export function tileLook(tokens: ThemeTokens): string {
 /** What a tile is told of the look: the tokens that it may read, and the CSS that it is drawn with. */
 export function lookForTile(tokens: ThemeTokens): { theme: ThemeTokens; look: string } {
   const theme = { ...tokens };
+  delete theme.paints;
   delete theme.parts;
   delete theme.tileCss;
   return { theme, look: tileLook(tokens) };

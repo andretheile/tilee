@@ -41,7 +41,7 @@ type BoardActions = import('../../../../shell/src/tile/frame-messages.ts').Actio
 type BoardAsk = import('../../../../shell/src/rules/ask.ts').TileAsk;
 
 // The base's classes (BASE_CSS): t-figure, t-lead, t-muted, t-label, t-row, t-chip (with t-warn, t-urgent), t-now, t-check, t-meter, t-button,
-// t-primary, t-field, t-fade, t-empty, t-cover, t-detail; for an opened tile with pages t-app, t-menu, t-tabs, t-switch, t-popup (with t-danger), t-dialog, t-actions; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
+// t-primary, t-field, t-fade, t-empty, t-blank, t-cover, t-detail; for an opened tile with pages t-app, t-menu, t-tabs, t-switch, t-popup (with t-danger), t-dialog, t-actions; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
   readonly name: string;
   /** The language of the page the tile is on; fixed for the frame's life. */

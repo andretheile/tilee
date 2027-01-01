@@ -364,7 +364,7 @@ test('without a workspace: the question, the pages and the way to want none are 
   await windowOf(jonas.page).getByRole('textbox', { name: 'Name or handle' }).fill(`@${handle}`);
   await windowOf(jonas.page).getByRole('button', { name: 'Next' }).click();
   await windowOf(jonas.page).getByRole('button', { name: `Show @${handle}` }).click();
-  await expect(windowOf(jonas.page).getByRole('alert')).toHaveText('This person does not want to be shown notes by you.');
+  await expect(windowOf(jonas.page).getByRole('alert')).toHaveText('This person doesn’t want to be shown notes by you.');
   await shown.getByRole('button', { name: 'Allow Jonas Example again' }).click();
   await expect(shown).toHaveCount(0);
   await windowOf(jonas.page).getByRole('button', { name: `Show @${handle}` }).click();

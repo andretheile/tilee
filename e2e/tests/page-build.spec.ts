@@ -17,7 +17,7 @@ import { openSetting } from '../support/menu.ts';
 import { boardFiles, isSamePage, markPage, PASSWORD, pinned, skipFirstVisit, WRITER_HTML } from '../support/server.ts';
 
 const agent = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription' as const, expiresAt: null, detail: '' };
-const NOTICE = 'Tilee was updated. Reload this page to go on with the new version.';
+const NOTICE = 'Tilee was updated. Reload this page to use the new version.';
 
 let temp = '';
 test.beforeAll(() => {

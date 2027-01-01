@@ -26,18 +26,36 @@ board.fitRows(next, open, row, (n) => {   // row(item) returns the <li class="t-
 });
 ```
 
-`board.fitRows` shows at least one row, at most five on a phone, and three while the tile is folded and nothing can be measured. Call it each time the cover is drawn, and never count rows or pixels yourself: how high a row is depends on the look, the text size and the tile. The lead is a `t-figure` for a number and a `t-lead` for a line; both grow with the tile, and the look decides their size, weight and letters.
+`board.fitRows` shows at least one row, at most five on a phone, and three while the tile is folded and nothing can be measured. Call it each time the cover is drawn, and never count rows or pixels yourself: how high a row is depends on the look, the text size and the tile. The lead is a `t-figure` for a number and a `t-lead` for a line; both grow with the tile, and the look decides their size, weight and letters. It is what the tile would say aloud: "Parcel back to the post office, tomorrow", "Alex: bathroom". A number leads only where the tile is there for it, such as money, days or degrees. "4 open" over four rows that all show says nothing.
 
 A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 
 A tile with nothing to show sets the class `is-empty` on its `<body>` where it draws its empty state, and takes it away when it has something again. The board then shows the tile collapsed to its title and a muted "Nothing yet", until it has something, unless the user chose otherwise or the board says something under its title (a failed refresh, a missing secret, a running job). When it says so depends on who fills the tile:
 
-- **The person fills it** (a list, a log, a set of dates): while nothing was ever stored (`data === null`) it stays open and invites with a short line, such as "No tasks yet. Open it to add your first task." Used and emptied, it says it is empty: `document.body.classList.toggle('is-empty', data !== null && items.length === 0)`. An emptied list stores `{ "items": [] }`, never `null`. `examples/todo` does it so.
+- **The person fills it** (a list, a log, a set of dates): while nothing was ever stored (`data === null`) it stays open and asks for the first thing, as below. Used and emptied, it says it is empty: `document.body.classList.toggle('is-empty', data !== null && items.length === 0)`. An emptied list stores `{ "items": [] }`, never `null`. `examples/todo` does it so.
 - **A script, a routine or you fill it:** it is empty while nothing has come yet, and when what came holds nothing: `document.body.classList.toggle('is-empty', !data || data.items.length === 0)`. It is a bar until the first refresh. `examples/weather` does it so.
 - Set it for nothing else: not while it loads (before the first `onData`), not for a fault (data it cannot read says so, open).
 - A "nothing now" that is worth a line is no empty tile: "All done", "Nothing in the coming 60 days", "Done for today" stay on the cover.
 
-Its empty state is an element of class `t-empty`: a `<strong>` title and a line that names the first step. Opened, the base shows it in the upper third of the sheet, so say there what to do: "Add a task below." where the add field is, or "It appears after the first refresh." for a tile a script fills. A cover's invitation needs no field: a press on the cover opens the tile.
+Its empty state is an element of class `t-empty`. In a tile that the person fills it has three parts:
+
+```html
+<div class="t-empty" id="empty" hidden>
+  <strong class="t-lead">What must not be forgotten?</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="t-row"><span class="t-check"></span><i style="width: 70%"></i></div>
+    <div class="t-row"><span class="t-check"></span><i style="width: 45%"></i></div>
+  </div>
+  <span class="t-button t-cover">Add a task</span>
+  <span class="t-detail">Add a task below.</span>
+</div>
+```
+
+- **A question that only this tile would ask**, in the words of the person's life: "Whose birthday must you not miss?", "What does your meter say today?". Never "No birthdays yet" or "Get started".
+- **The tile as it will be, still blank** (`t-blank`): its own rows, boxes, calendar leaves or bars with nothing in them, and an `<i>` for each line to write on. It is the same form the filled tile has, thin as on ruled paper: no icon in the middle, no grey bars, which look like loading. What has no room leaves whole, and only the cover shows it.
+- **One button that says what it does.** On the cover it is a `<span>`: a press anywhere opens the tile. Opened, say there what to do, where the field is.
+
+Someone who may only look (`board.readOnly`) sees neither the blank form nor the button: give them a plain title, such as "Nothing here yet.". A tile that a script fills has nothing to ask: a `<strong>` and a line such as "It appears after the first refresh." are enough.
 
 Your page hides it once there is something: `<div class="t-empty" id="empty" hidden>` and `$('empty').hidden = items.length > 0`. The base only gives it its form, and `is-empty` hides nothing in the page. Seen: "No week yet" under a full week, in every tile whose page forgot it.
 

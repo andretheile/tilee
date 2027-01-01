@@ -27,7 +27,7 @@ export function useRoutineRun() {
 }
 
 function runError(error: unknown): string {
-  if (error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)) return t('Your AI is offline, so the routine cannot run now.');
+  if (error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)) return t('Your AI is offline, so the routine can’t run now.');
   if (error instanceof HubError && error.code === 'routine_running') return t('A routine is running already. Try again when it is done.');
   return errorSentence(error);
 }

@@ -114,7 +114,7 @@ function ActionsWait({ more, onOpen }: { more: boolean; onOpen: (() => void) | u
   return (
     <div className="tile-refresh-error tile-retrying" role="note" data-testid="tile-actions-wait">
       <SwitchIcon size={12} />
-      <p>{more ? t('This tile asks for more than you allowed. Its buttons wait for your yes.') : t('The buttons of this tile wait for your yes.')}</p>
+      <p>{more ? t('This tile asks for more than you allowed. Its buttons work again once you allow it.') : t('The buttons of this tile work once you allow them.')}</p>
       {onOpen && (
         <button type="button" className="button button-small" aria-haspopup="dialog" onClick={onOpen}>
           {t('Look and allow')}

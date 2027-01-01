@@ -71,7 +71,7 @@ describe('the papers starter on a board', () => {
         rows: [...document.querySelectorAll('#list li')].map((li) => [li.className, li.querySelector('.name').firstChild.textContent, li.querySelector('.state').textContent, li.querySelector('.date').textContent]),
         dots: document.querySelectorAll('#strip .dot').length,
       }));
-      assert.equal(view.headline, 'RenewPassport (Tom)');
+      assert.equal(view.headline, 'RenewPassport (Alex)');
       assert.equal(view.sub, 'Valid until 15 Jan 2027, renewing takes about 8 weeks');
       assert.deepEqual(view.rows.slice(0, 3), [
         ['fine', 'Bank card', 'Runs out in 34 days', 'Dec 2026'],
@@ -96,8 +96,8 @@ describe('the papers starter on a board', () => {
       // 30 days from today at the latest; the inspection starts too late to be said yet. Midnight in
       // Berlin is 23:00 UTC the day before.
       assert.deepEqual(lines, [
-        { text: 'Bank card (Tom): start renewing now', from: '2026-12-09T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-10' },
-        { text: 'Passport (Tom): start renewing now', from: '2026-11-19T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-20' },
+        { text: 'Bank card (Alex): start renewing now', from: '2026-12-09T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-12-10' },
+        { text: 'Passport (Alex): start renewing now', from: '2026-11-19T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z', due: '2026-11-20' },
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       assert.deepEqual(await board.problems(), []);

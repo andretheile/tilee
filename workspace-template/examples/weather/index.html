@@ -64,14 +64,16 @@
   .icon .fog { fill: none; stroke: var(--board-muted); stroke-width: 1.8; stroke-linecap: round; }
   .icon .bolt { fill: var(--board-accent); }
 
-  .empty .icon { width: 40px; height: 40px; }
+  /* A day's temperatures, still to come. */
+  .t-blank .curve { height: 100%; max-height: 110px; fill: none; stroke: color-mix(in srgb, var(--board-muted) 45%, var(--board-surface)); stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .curve path { vector-effect: non-scaling-stroke; }
   /* "blank": no forecast to draw (none yet, or one it cannot read); only then the empty state shows. */
   body.blank > :not(.empty) { display: none; }
   body:not(.blank) > .empty { display: none; }
 
   @media (max-height: 300px) { .days { display: none; } }
   @media (max-height: 160px) { .chart { display: none; } body { justify-content: center; } }
-  @media (max-height: 110px) { .meta, .hilo, .empty span, .empty .icon { display: none; } .current .icon { width: 32px; height: 32px; } }
+  @media (max-height: 110px) { .meta, .hilo, .empty span, .t-blank { display: none; } .current .icon { width: 32px; height: 32px; } }
   @media (max-width: 300px) { .side { display: none; } }
 </style>
 </head>
@@ -94,8 +96,10 @@
 </section>
 <section class="days t-detail" id="days"></section>
 <div class="empty t-empty" id="empty">
-  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" id="empty-icon"></svg>
-  <strong id="empty-title">No forecast yet</strong>
+  <strong class="t-lead" id="empty-title">No forecast yet</strong>
+  <div class="t-blank" aria-hidden="true">
+    <svg class="curve" viewBox="0 0 320 90" preserveAspectRatio="none"><path d="M0 62C40 50 70 16 120 16s70 52 120 56 60-14 80-20"/><path d="M0 89h320"/></svg>
+  </div>
   <span id="empty-text">It appears after the first refresh.</span>
 </div>
 <script>
@@ -172,7 +176,6 @@
     // cannot read is a fault, which says so and is not empty.
     document.body.classList.toggle('is-empty', loaded && data === null);
     if (!ok) {
-      $('empty-icon').innerHTML = icon('partly');
       $('empty-title').textContent = data == null ? 'No forecast yet' : 'Cannot read this forecast';
       $('empty-text').textContent = data == null ? 'It appears after the first refresh.' : 'The data does not have the expected shape.';
       return;

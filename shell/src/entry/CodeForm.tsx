@@ -167,7 +167,7 @@ export function CodeForm(props: CodeFormProps) {
       </label>
       {/* A code's mail may land in the spam folder: the page says to look there. */}
       <p className="auth-note" data-testid="code-mail-hint">
-        {t('The mail can take a minute. If it is not there, look in your spam folder.')}
+        {t('The mail can take a minute. If it isn’t there, look in your spam folder.')}
       </p>
       <FormError message={failed ? mailMessage(failed, 'code', app) : null} />
       {notice && !failed && (

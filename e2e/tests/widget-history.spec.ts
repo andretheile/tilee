@@ -45,7 +45,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
   await expect(dialog).toBeVisible();
   // The commits that changed widgets/version/, not the one of the echo widget alone.
-  await expect(dialog.locator('.commit-message')).toHaveText(['Show version 3', 'Show version 2', 'Initial board']);
+  await expect(dialog.locator('.commit-message')).toHaveText(['Show version 3', 'Show version 2', 'First version']);
   await expect(dialog.locator('.commit-meta time')).toHaveText(['just now', '2 hours ago', '3 days ago']);
   await expect(dialog.locator('[data-current] .commit-message')).toHaveText('Show version 3');
   await expect(dialog.locator('[data-current] .badge')).toHaveText('Current');
@@ -102,7 +102,7 @@ test('the board\'s history shows which widgets each commit changed, and brings a
   await expect(page.locator(pinned('linker'))).toHaveCount(0);
 
   const panel = await boardHistory(page);
-  await expect(panel.locator('.commit-message')).toHaveText(['Remove the linker', 'Show version 3', 'Show version 2', 'Change the echo widget', 'Initial board']);
+  await expect(panel.locator('.commit-message')).toHaveText(['Remove the linker', 'Show version 3', 'Show version 2', 'Change the echo widget', 'First version']);
   await expect(panel.locator(`[data-sha="${echo.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Echo');
   await expect(panel.locator(`[data-sha="${removal.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Linker');
   await expect(panel.locator(`[data-sha="${first.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Echo, Linker, Version, Weather');
@@ -142,7 +142,7 @@ test('a failed restore says why, as the board\'s restore does', async ({ world }
   await oldest.hover();
   await oldest.getByRole('button', { name: /^Restore the version from/ }).click();
   await oldest.getByRole('button', { name: 'Restore this version' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText(/^Could not restore the version from .+: a change arrived meanwhile; nothing was restored$/);
+  await expect(dialog.getByRole('alert')).toHaveText(/^Couldn’t restore the version from .+: a change arrived meanwhile; nothing was restored$/);
   await expect(dialog.locator('.commit')).toHaveCount(3);
 });
 

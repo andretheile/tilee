@@ -30,7 +30,7 @@ export function Offers() {
             {t('Offered from other servers')}
           </h2>
           <p className="sub-text">
-            {t('Anybody may offer you a tile and choose any name, so look at the address. If you take it, your server fetches it from theirs, and they learn that you took it.')}
+            {t('Anybody can offer you a tile and choose any name, so check the address. If you take it, your server fetches it from theirs, and they learn that you took it.')}
           </p>
           <ul className="rows">
             {offers.map((offer) => (
@@ -44,7 +44,7 @@ export function Offers() {
           <h2 id="far-away" className="sub-heading">
             {t('Not here at the moment')}
           </h2>
-          <p className="sub-text">{t('You took these tiles, and their servers have not sent them. They come back by themselves.')}</p>
+          <p className="sub-text">{t('You took these tiles, and their servers haven’t sent them. They come back by themselves.')}</p>
           <ul className="rows">
             {away.map((share) => (
               <ReceivedRow key={`${share.server.name}/${share.share}`} share={share} />

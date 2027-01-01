@@ -20,13 +20,13 @@ const read = async (): Promise<Secrets> => {
 export async function setSecret(name: string, value: string): Promise<void> {
   const stored = valueToStore(name, value);
   const body = await encryptSecretValue(stored, name, await runnerKey(read));
-  await done(await askOnce('PUT /api/secrets/{name}', { name, body }), () => t('It could not be stored.'), noAnswer);
+  await done(await askOnce('PUT /api/secrets/{name}', { name, body }), () => t('It couldn’t be stored.'), noAnswer);
   void secrets.again();
 }
 
 /** Resolves once it is gone. */
 export async function deleteSecret(name: string): Promise<void> {
-  await done(await askOnce('DELETE /api/secrets/{name}', { name }), () => t('It could not be deleted.'), noAnswer);
+  await done(await askOnce('DELETE /api/secrets/{name}', { name }), () => t('It couldn’t be deleted.'), noAnswer);
   void secrets.again();
 }
 
@@ -62,7 +62,7 @@ export function secretErrorText(error: unknown, deleting = false): string {
 }
 
 /** The one sentence every value field carries. */
-export const valueNote = (): string => t('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.');
+export const valueNote = (): string => t('This is encrypted on this page. The server can’t read it, and nobody can see it here again.');
 
 /**
  * What is the case with the workspace, and what to do; null when keys can be set now. `wakes`: it
@@ -75,16 +75,16 @@ export function secretsNotice({ available, reason, publicKey, workspace: { onlin
     const own = ownMachine === true;
     if (reason === 'not_protected') {
       return own
-        ? t('Your AI runs on your own computer and has not said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.')
-        : t('This server needs an update before it can keep keys: it does not keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.');
+        ? t('Your AI runs on your own computer and hasn’t said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.')
+        : t('This server needs an update before it can keep keys: it doesn’t keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.');
     }
-    if (own) return online ? t('Your own computer has not said yet whether it can keep keys. It says so when it connects.') : t('Your AI is offline. Your keys show here once it is back.');
+    if (own) return online ? t('Your own computer hasn’t said yet whether it can keep keys. It says so when it connects.') : t('Your AI is offline. Your keys show here once it is back.');
     return online
       ? t('This server needs an update before it can keep keys. Ask your administrator.')
       : t('Your AI is offline. Your keys show here once it is back.');
   }
-  if (!online && wakes) return t('Your AI is waking. The list may be a moment old; what you set or delete now waits until it is awake.');
-  if (!online) return t('Your AI is offline. The list may be old; you can set or delete a key once it is back.');
+  if (!online && wakes) return t('Your AI is waking up. The list may be a moment old. What you set or delete now is saved when it is awake.');
+  if (!online) return t('Your AI is offline. The list may be old. You can set or delete a key once it is back.');
   if (!publicKey) return t('Your AI is starting. You can set keys in a moment.');
   return null;
 }

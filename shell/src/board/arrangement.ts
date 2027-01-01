@@ -13,7 +13,7 @@ const onBoard = edits<PinnedEntry[]>({
   name: 'layout',
   put: (pinned) => askOnce('PUT /api/layout', { body: { pinned } }),
   of: ({ board }) => board.pinned,
-  notMade: (reason) => t('The new arrangement was not saved. {reason}', { reason }),
+  notMade: (reason) => t('The new arrangement wasn’t saved. {reason}', { reason }),
 });
 
 /** The public page's own arrangement; null has it follow the board. */
@@ -21,7 +21,7 @@ const onPage = edits<PinnedTile[] | null>({
   name: 'page',
   put: (pinned) => askOnce('PUT /api/layout', { body: { page: pinned && { pinned } } }),
   of: ({ board }) => board.page?.pinned ?? null,
-  notMade: (reason) => t("The page's arrangement was not saved. {reason}", { reason }),
+  notMade: (reason) => t("The page's arrangement wasn’t saved. {reason}", { reason }),
 });
 
 /** Saves where everything on the board stands. */

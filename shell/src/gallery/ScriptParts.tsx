@@ -16,11 +16,11 @@ export function scriptSentence({ by, gallery, contacts }: Source): string {
   if (gallery && !by.name) {
     return contacts.length > 0
       ? t('This tile brings a script by someone outside this server. It runs for you and contacts {hosts}.', { hosts })
-      : t('This tile brings a script by someone outside this server. It runs for you; no address it contacts can be read from it.');
+      : t('This tile brings a script by someone outside this server. It runs for you, and we can’t tell which addresses it contacts.');
   }
   return contacts.length > 0
     ? t('This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: by.name, hosts })
-    : t('This tile brings a script by {name}. It runs for you; no address it contacts can be read from it.', { name: by.name });
+    : t('This tile brings a script by {name}. It runs for you, and we can’t tell which addresses it contacts.', { name: by.name });
 }
 
 /** `gets`: the secrets it asks for that the person has set; null when the page could not learn which. */
@@ -29,7 +29,7 @@ export function ScriptNotes({ of: { contacts, wantsSecrets }, gets }: { of: Sour
     <ul className="script-notes" data-testid="script-notes">
       <li>
         {contacts.length > 0
-          ? t('These addresses are what could be read in the script’s text: while it runs, it can put together others and contact them too.')
+          ? t('These are the addresses in the script’s text. While it runs, it can put together others and contact them too.')
           : t('While it runs, it can put addresses together and contact them.')}
       </li>
       <li>{t('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.')}</li>

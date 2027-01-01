@@ -71,7 +71,7 @@ const viewerFiles = (owner: string) => ({
 const item = (text: string, done = false) => ({ id: text, text, done });
 const LIST = { items: [item('Milk'), item('Bread'), item('Apples')] };
 const frameOf = (page: Page, widget: string): FrameLocator => page.frameLocator(`${pinned(widget)} iframe`);
-const WAITING = 'Your changes are waiting for the network. Keep this page open.';
+const WAITING = 'The network is down. Keep this page open, and your changes will be saved.';
 
 type Stored = { items: { text: string; done: boolean }[] };
 async function stored<T = Stored>(page: Page, widget: string): Promise<T> {
@@ -266,7 +266,7 @@ test('a share withdrawn while changes wait: the person is told', async ({ world,
   await expect(tile.getByTestId('tile-changes-wait')).toBeVisible();
   expect(await apiCall(alice.page, server, 'DELETE', `/api/lists/${list}/members/${bob.handle}`)).toBe(200);
   await online(bob.page);
-  await expect(bob.page.locator('.edit-notice')).toHaveText('Your last changes in “Tasks” were not saved. The tile is no longer shared with you.');
+  await expect(bob.page.locator('.edit-notice')).toHaveText('Your last changes in “Tasks” weren’t saved. The tile is no longer shared with you.');
   expect(await ticked(alice.page, 'todo')).toEqual(['- Milk', '- Bread', '- Apples']);
 });
 
@@ -284,7 +284,7 @@ test('what waits is never sent for another account, and the person is told', asy
   await page.context().clearCookies();
   await page.context().addCookies(await eve.page.context().cookies());
   await online(page);
-  await expect(page.locator('.edit-notice')).toContainText('this browser was signed out before they could be sent');
+  await expect(page.locator('.edit-notice')).toContainText('because this browser was signed out first');
   await expect(page.getByRole('button', { name: 'Account: Eve Example' })).toBeVisible();
   expect(await ticked(eve.page, 'todo')).toEqual(['- Milk', '- Bread', '- Apples']);
 
@@ -299,7 +299,7 @@ test('what waits is never sent for another account, and the person is told', asy
   await expect(page.locator(pinned('todo')).getByTestId('tile-changes-wait')).toBeVisible();
   await page.context().clearCookies();
   await online(page);
-  await expect(page.getByTestId('changes-lost')).toContainText('this browser was signed out before they could be sent');
+  await expect(page.getByTestId('changes-lost')).toContainText('because this browser was signed out first');
 });
 
 test('signing out sends first what waits', async ({ world, server }) => {
@@ -312,7 +312,7 @@ test('signing out sends first what waits', async ({ world, server }) => {
   await page.getByRole('button', { name: 'Account: Alice Example' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   // It says why nothing happens yet.
-  await expect(page.getByText('Your last changes still wait for the network. This goes on by itself as soon as they are saved.')).toBeVisible();
+  await expect(page.getByText('Your last changes haven’t been saved yet because the network is down. This continues as soon as they are.')).toBeVisible();
   await online(page);
   await expect(async () => {
     await page.clock.fastForward(1000);

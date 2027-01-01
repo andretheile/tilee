@@ -39,7 +39,7 @@ function StepRow({ step }: { step: CheckStep }) {
   // What came back is the runner's own words, in the page's language by their code,
   // the English as it came for a code the page does not know.
   const came = saidText(step.got, step.gotSaid);
-  const got = unseen ? t('Not seen: {got}. This step decided nothing.', { got: came }) : calm ? t('the search did not work: {got}', { got: came }) : came;
+  const got = unseen ? t('Not seen: {got}. This step decided nothing.', { got: came }) : calm ? t('the search didn’t work: {got}', { got: came }) : came;
   return (
     <tr
       data-ok={step.ok && !unseen ? '' : undefined}
@@ -48,7 +48,7 @@ function StepRow({ step }: { step: CheckStep }) {
       data-not-done={notDone ? '' : undefined}
     >
       <th scope="row">
-        <span className="separation-step-ok" aria-label={unseen ? t('not seen') : notDone ? t('not done#step') : step.ok ? t('as expected') : calm ? t('did not work') : t('not as expected')}>
+        <span className="separation-step-ok" aria-label={unseen ? t('not seen') : notDone ? t('not done#step') : step.ok ? t('as expected') : calm ? t('didn’t work') : t('not as expected')}>
           {unseen || notDone || calm ? <span className="separation-dot" aria-hidden="true" /> : step.ok ? <CheckIcon size={11} /> : <AlertIcon size={11} />}
         </span>
         <span>

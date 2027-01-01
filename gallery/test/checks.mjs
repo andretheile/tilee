@@ -121,6 +121,7 @@ export function layoutProblemsInPage() {
     let box = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
     let scrollsY = false;
     let cut = null;
+    let aside = false;
     for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
       if (a !== el || !(el instanceof SVGElement)) {
@@ -131,6 +132,11 @@ export function layoutProblemsInPage() {
           // Shortened on purpose: the box shows "…". From here on the box itself is what must fit.
           box = { left: ar.left, right: ar.right, top: Math.max(box.top, ar.top), bottom: Math.min(box.bottom, ar.bottom) };
           continue;
+        }
+        // A row of the blank form (t-blank) that has no room stands beside it whole, where nobody sees it.
+        if (a.classList.contains('t-blank') && box.left >= ar.right) {
+          aside = true;
+          break;
         }
         if (clipX && (box.left < ar.left - 1 || box.right > ar.right + 1)) {
           cut = `cut off at the side by ${a.tagName.toLowerCase()}${a.id ? '#' + a.id : ''}`;
@@ -144,6 +150,7 @@ export function layoutProblemsInPage() {
         }
       }
     }
+    if (aside) continue;
     if (!cut && (box.left < -1 || box.right > W + 1)) cut = 'outside the frame at the side';
     if (!cut && !scrollsY && (box.top < -1 || box.bottom > H + 1)) cut = 'outside the frame at the top or bottom';
     if (cut) problems.push(`${describe(node, text)} is ${cut}`);

@@ -36,7 +36,7 @@ export function Removals({ removals }: { removals: readonly WorkspaceRemoval[] }
 function removalReason(reason: string): string {
   if (reason === 'invalid_job') return t("The provisioner's removals are off (PROVISION_REMOVE).");
   if (reason === 'no_provisioner') return t('No provisioner removed it.');
-  return t('The provisioner could not remove it ({code}).', { code: reason });
+  return t('The provisioner couldn’t remove it ({code}).', { code: reason });
 }
 
 /** A workspace of a deleted account that waits for the administrator: its command, and "Removed". */

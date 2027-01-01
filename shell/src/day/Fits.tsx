@@ -97,15 +97,15 @@ function FitProposal({ info }: { info: FitRuleInfo }) {
     );
   }
   return (
-    <div className="routine-proposal" data-state="waiting" data-rule={info.id} role="group" aria-label={t('Rule “{rule}”: waiting for you', { rule: rule.say })}>
+    <div className="routine-proposal" data-state="waiting" data-rule={info.id} role="group" aria-label={t('Allow the rule “{rule}”?', { rule: rule.say })}>
       <p className="routine-proposal-head">
         <FitsIcon size={13} />
         <span>
           <strong>{rule.say}</strong>
           <br />
           {replaced
-            ? t('{app} can check this by itself, without AI, in place of your rule “{rule}”.', { app, rule: replaced.rule.say })
-            : t('{app} can check this by itself, without AI, and say in Today when something does not fit.', { app })}
+            ? t('{app} can check this by itself, without AI, instead of your rule “{rule}”.', { app, rule: replaced.rule.say })
+            : t('{app} can check this by itself, without AI, and tell you in Today when something doesn’t fit.', { app })}
         </span>
       </p>
       <Reading info={info} />
@@ -153,7 +153,7 @@ export function FitsPanel() {
     <div className="settings-body routines-panel">
       {rules && onHub && (
         <p className="dialog-notice" role="status">
-          {t("You have no AI yet. You tell your assistant a rule, and it works with your AI.")}
+          {t("You have no AI yet. To make a rule, you tell it to your assistant, which needs your AI.")}
         </p>
       )}
       {!rules ? (
@@ -165,7 +165,7 @@ export function FitsPanel() {
       ) : rules.length === 0 ? (
         <div className="routines-empty">
           <p className="chat-empty-title">{t('No rules yet')}</p>
-          <p>{t('Tell your assistant in the chat what must fit, for example: every match has four cars. Its answer shows what the rule reads and what it finds today, and “Watch this” there switches it on.')}</p>
+          <p>{t('Tell your assistant in the chat what has to fit, for example that every match has four cars. Its answer shows what the rule reads and what it finds today. Press “Watch this” there to switch it on.')}</p>
         </div>
       ) : (
         <ul className="routine-list" aria-label={t('Your rules')}>
@@ -222,7 +222,7 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
         <p className="routine-given" data-testid="rule-result" data-state={last} data-more={last === 'failed' || last === 'skipped' ? '' : undefined}>
           {last === 'ok' ? <CheckIcon size={11} /> : last === 'none' ? null : <AlertIcon size={11} />}
           <span>
-            <Lines texts={!on ? [t('Switched off: it is not checked.')] : result ? resultTexts(result, rule, tiles) : [t('It has not been checked yet.')]} />
+            <Lines texts={!on ? [t('Switched off: it isn’t checked.')] : result ? resultTexts(result, rule, tiles) : [t('It hasn’t been checked yet.')]} />
           </span>
         </p>
         <Doubts info={info} />
@@ -251,13 +251,13 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
           </button>
           {confirming && (
             <AskFirst about={t('Delete {title}?', { title: rule.say })} yes={t('Delete')} busy={busy} onYes={() => void act(() => deleteRule(id))} onNo={() => setConfirming(false)}>
-              {t('Delete “{title}”? This cannot be undone. To stop it for a while, switch it off.', { title: rule.say })}
+              {t('Delete “{title}”? This can’t be undone. To stop it for a while, switch it off.', { title: rule.say })}
             </AskFirst>
           )}
         </div>
       </div>
       <div className="routine-actions">
-        <label className="switch" title={on ? t('On: it is checked whenever something changes') : t('Off: it is not checked')}>
+        <label className="switch" title={on ? t('On: it is checked whenever something changes') : t('Off: it isn’t checked')}>
           <input type="checkbox" role="switch" aria-label={t('Watch “{rule}”', { rule: rule.say })} checked={on} disabled={busy} onChange={() => void act(() => switchRule(id, !on))} />
           <span aria-hidden="true" />
         </label>

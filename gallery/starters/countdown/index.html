@@ -68,7 +68,7 @@
   @media (min-width: 460px) { .weeks { display: inline; } }
   @media (max-height: 260px) { .bar { display: none; } }
   @media (max-height: 170px) {
-    ul, .more, .when, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    ul, .more, .when, body:not(.blank) .foot { display: none; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 0; }
@@ -82,6 +82,8 @@
     button.text { align-self: stretch; }
     span.text { line-height: 44px; }
   }
+  .t-blank .count { color: var(--board-muted); line-height: 1.3; }
+  .t-blank .bar { display: block; margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -95,9 +97,13 @@
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.milestones}}"></ul>
 <div class="empty t-empty" id="empty">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="big"><span class="count t-figure">– – –</span><span class="unit">{{t.blankDays}}</span></div>
+    <div class="bar t-meter"></div>
+  </div>
+  <span class="t-button t-cover">{{t.setDate}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 <div class="foot t-detail">
@@ -276,7 +282,8 @@
     document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
     $('add').hidden = !s.date;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
     if (loaded) sayNow(s.date ? s.milestones : [], day);
     if (!s.date) {
       $('list').replaceChildren();

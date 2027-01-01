@@ -88,7 +88,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
   const panel = await boardHistory(page);
-  await expect(panel.locator('.commit-message')).toHaveText(['Show version 3', 'Add the version widget', 'Initial board']);
+  await expect(panel.locator('.commit-message')).toHaveText(['Show version 3', 'Add the version widget', 'First version']);
   await expect(panel.locator('.commit-meta time')).toHaveText(['just now', '2 hours ago', '3 days ago']);
   await expect(panel.locator('[data-current] .badge')).toHaveText('Current');
 

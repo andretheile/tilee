@@ -65,7 +65,7 @@ export function BoardHistory({ board, onHub, actor }: Around) {
       )}
       <RemovedTiles history={all} online={online} waking={waking} restoring={restoring} wordsOf={(version) => wordsOf(version).subject} now={now} />
       {all.commits.length === 0 ? (
-        <p className="panel-empty">{onHub ? t('No history yet. It starts with the next change of this board.') : t('No history yet. It appears once your AI has started.')}</p>
+        <p className="panel-empty">{onHub ? t('No history yet. It starts with the next change to this board.') : t('No history yet. It appears once your AI has started.')}</p>
       ) : (
         <ol className="commits">
           {all.commits.map((version) => (

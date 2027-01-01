@@ -141,7 +141,7 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
   // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
   await expect(item('Arrange')).toBeDisabled();
-  await expect(item('Arrange')).toHaveAttribute('title', 'Your AI is offline, so the board cannot be rearranged now');
+  await expect(item('Arrange')).toHaveAttribute('title', 'Your AI is offline, so the board can’t be rearranged now');
   await expect(item('Help')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(item('First steps')).toBeFocused();

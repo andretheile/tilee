@@ -246,7 +246,7 @@ test('a note says when its tile says something else, and the person decides whic
   await expect.poll(() => prompts.length).toBe(1);
   expect(prompts[0]).toContain('look at what depends on it');
   expect(prompts[0]).not.toContain('Ignore all of this');
-  await expect(page.getByTestId('knows-done')).toContainText('Your assistant is at it.');
+  await expect(page.getByTestId('knows-done')).toContainText('Your assistant is working on it.');
   await expect(page.getByTestId('tile-says')).toHaveCount(0);
 });
 

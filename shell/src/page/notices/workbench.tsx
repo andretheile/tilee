@@ -6,7 +6,7 @@ import { openSettings, tileTitle, type WordsOf } from './words.ts';
 
 export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 'table-grant' | 'tile-run' | 'storage-over'> = {
   'project-request': (notice) => ({
-    title: notice.change === 'add' ? t('A project waits for your yes: {name}', { name: notice.title }) : t('An update of {name} waits for your yes', { name: notice.title }),
+    title: notice.change === 'add' ? t('Allow the project {name}?', { name: notice.title }) : t('Allow the update of {name}?', { name: notice.title }),
     sentence: null,
     action: { label: t('Open Projects'), run: () => openSettings('projects') },
   }),
@@ -20,7 +20,7 @@ export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 
   },
   'table-grant': (notice) => ({
     title: t('The assistant asks to write to the table {table}', { table: notice.table }),
-    sentence: t('Say yes or no in the database settings.'),
+    sentence: t('You can decide in the database settings.'),
     action: { label: t('Open Database'), run: () => openSettings('database', '[data-testid="assistant-tables"]') },
   }),
   'tile-run': ({ tile, connector, state }, { board, opens }) => {
@@ -28,7 +28,7 @@ export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 
     const title = tileTitle(board, tile);
     const connectorId = board.widgets[widget]?.runsAt?.connectorId;
     return {
-      title: state === 'changed' ? t('{tile} changed: allow it at home again', { tile: title }) : t('{tile} waits for your yes to run at home', { tile: title }),
+      title: state === 'changed' ? t('{tile} has changed. Allow it at home again?', { tile: title }) : t('Allow {tile} to run at home?', { tile: title }),
       sentence: t('It runs at your connector “{connector}”.', { connector }),
       action: {
         label: t('Look at it'),

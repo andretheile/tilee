@@ -565,7 +565,7 @@ test('the worker’s server (no mail, no Telegram, invitations, workspaces made 
   expect(seen.account).toContain('A board on');
   expect(seen.account).toContain('starts with an invitation');
   expect(seen.account).toContain('ask the person who runs');
-  expect(seen.own).toContain('running it on your own computer is not offered here');
+  expect(seen.own).toContain('running it on your own computer isn’t offered here');
   expect(seen.own).not.toContain('Run it on your own computer');
   expect(seen.sharing).toContain('Show my page');
   // Neither of the operator's texts: none linked where help ends, nor at the foot, which has the language switch alone.

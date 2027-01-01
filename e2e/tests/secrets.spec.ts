@@ -51,7 +51,7 @@ test.describe('secrets', () => {
     const traffic = await recordTraffic(page);
     await page.goto('/');
     const dialog = await openSecrets(page);
-    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/The value is encrypted on this page\. The server passes it on and cannot read it/);
+    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/This is encrypted on this page\. The server can’t read it/);
     const wanted = dialog.locator('[data-state="wanted"][data-name="WEATHER_API_KEY"]');
     await expect(wanted).toContainText('Needed by Weather');
     await expect(dialog.locator('[data-state="wanted"][data-name="STRAVA_CLIENT_ID"]')).toContainText('Needed by Strava');
@@ -152,7 +152,7 @@ test.describe('secrets', () => {
     const dialog = await openSecrets(page);
     await expect(dialog.locator('[data-state="set"][data-name="WEATHER_API_KEY"]').getByRole('button', { name: 'Replace' })).toBeVisible();
     await runner.disconnect();
-    await expect(dialog.getByTestId('secrets-notice')).toHaveText('Your AI is offline. The list may be old; you can set or delete a key once it is back.');
+    await expect(dialog.getByTestId('secrets-notice')).toHaveText('Your AI is offline. The list may be old. You can set or delete a key once it is back.');
     await expect(dialog.locator('[data-state="set"][data-name="WEATHER_API_KEY"]')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Replace' })).toHaveCount(0);
     await expect(dialog.locator('.settings-content input')).toHaveCount(0);
@@ -181,12 +181,12 @@ test.describe('secrets', () => {
     await tile.hover();
     await tile.getByRole('button', { name: 'Collapse Weather' }).click();
     await expect(tile.locator('.tile-mark')).toBeVisible();
-    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather can’t load: a key is missing');
     await page.keyboard.press('Escape');
     await tile.getByRole('button', { name: 'Expand Weather' }).click();
     await expect(tile.locator('.tile-mark')).toHaveCount(0);
     await page.goto('/gallery');
-    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather can’t load: a key is missing');
     await page.goto('/');
     await tile.getByRole('button', { name: 'Enter key' }).click();
     await expect(page.locator('dialog.settings-dialog [data-state="wanted"][data-name="WEATHER_API_KEY"]')).toBeVisible();
@@ -337,7 +337,7 @@ test.describe('connecting a service', () => {
     await page.goto('/');
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
-    await expect(dialog.getByText('The connection did not finish')).toBeVisible();
+    await expect(dialog.getByText('The connection didn’t finish')).toBeVisible();
     await expect(dialog).toContainText('not a plain https address');
     await expect(dialog.getByRole('link')).toHaveCount(0);
     expect(status).toBe(403);
@@ -410,6 +410,6 @@ test.describe('push addresses', () => {
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Create address' }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('“Fresh” is not finished yet. You can make a push address when the builder has finished the tile.');
+    await expect(dialog.getByRole('alert')).toHaveText('“Fresh” isn’t finished yet. You can make a push address when the builder has finished the tile.');
   });
 });

@@ -6,10 +6,10 @@
   "refresh": { "command": "./refresh.mjs", "every": "30m" },
   "en": {
     "title": "Weather",
-    "description": "The weather now, the next 24 hours and the week. From Open-Meteo, a free forecast service that needs no key. Set the place at the top of refresh.mjs."
+    "description": "The weather now, the next 24 hours and the week. Tell the builder where you live, and it sets the place. The forecast is from Open-Meteo, which is free and needs no key."
   },
   "de": {
     "title": "Wetter",
-    "description": "Das Wetter jetzt, die nächsten 24 Stunden und die Woche. Von Open-Meteo, einem freien Wetterdienst ohne Schlüssel. Den Ort stellst du oben in refresh.mjs ein."
+    "description": "Das Wetter jetzt, die nächsten 24 Stunden und die Woche. Sag dem Builder, wo du wohnst, dann stellt er den Ort ein. Die Vorhersage kommt von Open-Meteo, kostenlos und ohne Schlüssel."
   }
 }

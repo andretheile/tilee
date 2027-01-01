@@ -125,7 +125,7 @@ test.describe('switched on', () => {
     const dialog = await openSetting(page, 'Mailbox');
     const body = dialog.locator('.mailbox-settings');
     // Claude Code's way first, then Codex's line; with Codex signed in, the form is open.
-    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude brings your mail/, 'ChatGPT does not bring your mail. Connect your mailbox here.']);
+    await expect(body.locator('.mailbox-vendor')).toHaveText([/^Claude brings your mail/, 'ChatGPT doesn’t bring your mail. Connect your mailbox here.']);
     const form = body.locator('form.mailbox-form');
     await expect(form).toBeVisible();
     await expect(form.getByLabel('Provider')).toHaveValue('gmail');

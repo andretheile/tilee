@@ -176,7 +176,7 @@ export function entryName(spot: SettingsSpot, state: NameState | null = null): s
 
 /** What "Your name in tiles" is, said in the settings and where its answers are. */
 export const peopleLead = (): string =>
-  t('A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.');
+  t('When a tile wants to know the people it is shared with, it asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile saved while it showed your name stays there even if you change your mind.');
 
 /** What of an entry to show first, beside what its address says: a project's card under Projects, or the step that gives up a workspace of one's own. */
 export type SettingsFocus = 'leave-workspace' | { project: string } | null;

@@ -71,7 +71,7 @@ describe('the problems that only the page knows', () => {
       problem('widgets/notes/index.html', 'missing'),
       problem('widgets/plants/data.json', 'too long'),
     ]);
-    expect(titles(at)).toEqual(['Your board could not be read', 'Something is wrong in “Plants”', 'The tile “notes” can’t be shown']);
+    expect(titles(at)).toEqual(['Your board couldn’t be read', 'Something is wrong in “Plants”', 'The tile “notes” can’t be shown']);
   });
 
   it('say nothing of a workspace that never came', () => {

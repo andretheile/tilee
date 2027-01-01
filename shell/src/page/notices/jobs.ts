@@ -31,7 +31,7 @@ export const jobNotices: WordsOf<'job-request' | 'job-failed' | 'job-done'> = {
     const request = around.jobs?.requests.find(({ id }) => id === notice.request);
     return {
       title: t('The builder asks to start {job}', { job: request?.title || jobOf(around, notice).title }),
-      sentence: t('On the tile “{tile}”. Nothing runs until you start it.', { tile: tileTitle(around.board, notice.tile) }),
+      sentence: t('On the tile “{tile}”. It only runs if you start it.', { tile: tileTitle(around.board, notice.tile) }),
       action: { label: t('Start'), stays: true, run: () => startRequested(notice.request, request?.input ?? undefined) },
       errorText: jobErrorText,
     };

@@ -38,7 +38,7 @@ export function PlaceButton({ widgetRef, title, ownerName, size, board, onHub }:
   // An edit of the board wakes a sleeping workspace, or runs directly on the hub.
   const online = canReach(board.workspace) || onHub;
   const waiting = busy && isWaking(board.workspace);
-  const offline = t('Your AI is offline, so your board cannot change now');
+  const offline = t('Your AI is offline, so your board can’t change now');
   const act = (action: () => Promise<void>) => {
     setBusy(true);
     void action().finally(() => setBusy(false));

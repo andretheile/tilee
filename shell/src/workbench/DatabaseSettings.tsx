@@ -22,7 +22,7 @@ const REASONS: Record<NoDatabase, () => string> = {
   not_protected: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
   no_database: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
   workspace_offline: () => t('Your AI is offline. You see what is in the database once it is back.'),
-  unavailable: () => t('The database did not answer just now. Try again in a moment.'),
+  unavailable: () => t('The database didn’t answer just now. Try again in a moment.'),
 };
 
 export function DatabaseSettings() {
@@ -131,10 +131,10 @@ function Tables({ tables, present, busy, onAgain }: { tables: NonNullable<Databa
         <div className="routines-empty database-empty">
           <p>
             {!present
-              ? t('No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.')
+              ? t('No database yet. It is made the first time the builder or a tile’s script uses it. Until then it stores nothing.')
               : noBuilder
                 ? t('No tables yet. The scripts of tiles make them.')
-                : t('Ask the builder for what you want to keep over time, such as every run with its records; its scripts make the tables.')}
+                : t('Tell the builder what you want to keep over time, such as every run with its records. Its scripts make the tables.')}
           </p>
         </div>
       ) : (

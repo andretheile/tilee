@@ -11,8 +11,8 @@ export const parts = {
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   unproven: 'nicht nachgewiesen',
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
-  'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
-  '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
+  'The server isn’t reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
+  '{app} was updated. Reload this page to use the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
   Connecting: 'Verbindet',
   Live: 'Live',
   Reconnecting: 'Verbindet neu',
@@ -24,7 +24,7 @@ export const parts = {
   // --- Jobs on a tile and in the chat (Jobs) -------------------------------------------------------
   'Waiting for your AI…': 'Warte auf deine KI …',
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
-  'More…': 'Mehr…',
+  'More…': 'Mehr …',
   'Published by {source}, {version}': 'Veröffentlicht von {source}, {version}',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'An invisible character, or one that changes the direction of text': 'Ein unsichtbares Zeichen oder eins, das die Richtung des Textes ändert',
@@ -49,11 +49,11 @@ export const parts = {
   'Not possible yet': 'Noch nicht möglich',
   // --- Language ------------------------------------------------------------------------------------
   // Shown on a page that is in English, when the German texts did not come; it needs its German for the catalog to be complete.
-  'The German texts could not be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
+  'The German texts couldn’t be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es noch einmal oder lade die Seite neu.',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The server is restarting. Your change is not saved yet; it is sent when the server is back.':
+  'The server is restarting. Your change isn’t saved yet. It is sent when the server is back.':
     'Der Server startet neu. Deine Änderung ist noch nicht gespeichert; sie wird gesendet, sobald er wieder da ist.',
-  'It could not be written.': 'Es ließ sich nicht schreiben.',
+  'It couldn’t be written.': 'Es ließ sich nicht schreiben.',
   // --- Open registration & Workspace settings ---
   '1 to {max} characters.': '1 bis {max} Zeichen.',
   'At most {max} characters. Left empty, the folder has its cover tile’s name.': 'Höchstens {max} Zeichen. Leer gelassen heißt der Ordner wie seine Vorderseiten-Kachel.',
@@ -64,7 +64,7 @@ export const parts = {
   'Hosts it may no longer reach: {hosts}': 'Hosts, die es nicht mehr erreichen darf: {hosts}',
   '{host} means every address that ends in .{domain}, whoever runs it: what the code sends there, anyone with a site under that name can receive.':
     '{host} heißt jede Adresse, die auf .{domain} endet, wer immer sie betreibt: Was der Code dorthin schickt, kann jeder empfangen, der unter diesem Namen eine Seite hat.',
-  'Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and cannot read your keys and passwords, your sign-ins or other projects’ folders.':
+  'Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and can’t read your keys and passwords, your sign-ins or other projects’ folders.':
     'Sobald er läuft, kann dieser Code die Tabellen deiner Kacheln (und die deiner anderen Projekte) und deine Dateien lesen und ändern, und der Assistent führt seine Befehle für dich aus. Er läuft als eigener Benutzer und kann deine Schlüssel und Passwörter, deine Anmeldungen und die Ordner anderer Projekte nicht lesen.',
   'Every package the lock names (in all: {n})': 'Jedes Paket, das das Lock nennt (insgesamt: {n})',
   'Package: {name} {version}': 'Paket: {name} {version}',

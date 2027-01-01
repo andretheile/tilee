@@ -33,6 +33,10 @@
   .coming { display: grid; }
   .coming li { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--board-border); }
   .more { font-size: var(--t-s); }
+  /* The empty cover: today and the days after, with nobody in them yet. */
+  .t-blank .half i { width: 62%; margin: 15px 0 10px; }
+  .t-blank .next { display: grid; grid-template-columns: 5.2em 24% 24%; align-items: center; gap: 22px; padding: 6px 0; border-top: 1px solid var(--board-border); }
+  .t-blank .next b { color: var(--board-muted); font-weight: 400; white-space: nowrap; }
 
   /* Opened: the month, a row a day. */
   .page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -142,7 +146,6 @@
   }
   @media (max-height: 240px) { .coming li:nth-child(n + 3) { display: none; } }
   @media (max-height: 200px) { .coming, .more { display: none; } }
-  @media (max-height: 170px) { #empty span, #empty svg { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     .cover { display: none; }
@@ -180,9 +183,15 @@
 </div>
 
 <div class="t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16V20H4zM4 10.5h16M8 3.5v4M16 3.5v4"/><path d="M8.5 15.5l2.2 2.2 4.8-4.8"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="pair"><div class="half"><span>{{t.brings}}</span><i></i></div><div class="half"><span>{{t.collects}}</span><i></i></div></div>
+    <div class="next"><b></b><i></i><i></i></div>
+    <div class="next"><b></b><i></i><i></i></div>
+    <div class="next"><b></b><i></i><i></i></div>
+  </div>
+  <span class="t-button t-cover">{{t.addPerson}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
   <button class="t-button t-primary t-detail edit" id="start" type="button">{{t.addPerson}}</button>
 </div>
 <div class="error t-detail" id="error" role="status" hidden></div>
@@ -1510,7 +1519,12 @@
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (empty) {
+      const weekdays = [1, 2, 3, 4, 5].map((n) => plus(today(), n)).filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() % 6 > 0);
+      document.querySelectorAll('.t-blank .next b').forEach((b, i) => { b.textContent = shortDay(weekdays[i]); });
+    }
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
     renderCover();
     renderMonth();
     if (loaded) sayNow();

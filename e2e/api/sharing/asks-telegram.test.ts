@@ -99,7 +99,7 @@ describe('a question to somebody whose chat is paired', () => {
   it('is in the language of the one who is asked, and says when the first yes is entered in the tile', async () => {
     await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } });
     await asking.ask('alice', ['bob', 'carol'], { answers: ['Ja', 'Nein'], change: DRIVES });
-    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Ist deins das erste Ja, wird dein Name in die Kachel eingetragen.');
+    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Wenn du als Erstes Ja sagst, kommt dein Name in die Kachel.');
   });
 });
 
@@ -253,7 +253,7 @@ describe('a prepared question in the chat of the person for whom it was prepared
   it('stands after the answer with everything that it would send, and goes by that person’s press alone', async () => {
     const { id, got } = await preparedThere({ until: '2027-01-06T18:00', change: DRIVES });
     expect(got.text).toBe(
-      'Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Bob, Carol.\nAnswers: Yes, No.\nSettled when: One says yes. Ends Wed 6 Jan, 18:00.\nThe first yes is entered: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board.',
+      'Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Bob, Carol.\nAnswers: Yes, No.\nWhen is it decided? As soon as one person says yes. Ends Wed 6 Jan, 18:00.\nThe first “yes” goes into the tile: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board.',
     );
     expect(got.buttons).toEqual([[{ text: 'Ask 2 people', callback_data: `ask:${id}:1` }, { text: 'No', callback_data: `ask:${id}:0` }]]);
     expect(await asking.phone('bob')).toEqual([]);

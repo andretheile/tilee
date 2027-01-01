@@ -79,13 +79,13 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add, body.read-only .settle { display: none; }
-  body.blank .head, body.blank .sub, body.blank .scroll { display: none; }
+  body.blank .top, body.blank .scroll { display: none; }
   body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
 
   /* Smaller tiles: first the expenses, then the balances, then everything but the next payment. */
   @media (max-height: 300px) { #expenses-part, body:not(.blank) .add.quiet { display: none; } }
   @media (max-height: 200px) { #balances-part, .sub, .by { display: none; } }
-  @media (max-height: 170px) { body:not(.blank) .foot, .empty span, .empty svg, h3 { display: none; } }
+  @media (max-height: 170px) { body:not(.blank) .foot, h3 { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; gap: 2px; }
     body:not(.blank) .head, .scroll, .foot { display: none; }
@@ -98,6 +98,8 @@
     .settle { position: relative; }
     .settle::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
   }
+  .t-blank .transfer { min-height: 36px; }
+  .t-blank .money { margin-left: auto; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -112,9 +114,14 @@
   <section id="expenses-part" class="t-detail"><h3 class="t-label">{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
 </div>
 <div class="empty t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M3 19c0-3 2.2-5 5-5s5 2 5 5M13.5 19c.2-2.4 1.4-4 3.2-4 1.9 0 3.3 1.6 3.3 4"/></svg>
-  <strong id="empty-title">{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="transfer"><i style="width: 26%"></i><span class="arrow">→</span><i style="width: 22%"></i><span class="money">–</span></div>
+    <div class="transfer"><i style="width: 20%"></i><span class="arrow">→</span><i style="width: 28%"></i><span class="money">–</span></div>
+    <div class="transfer"><i style="width: 30%"></i><span class="arrow">→</span><i style="width: 18%"></i><span class="money">–</span></div>
+  </div>
+  <span class="t-button t-cover">{{t.addPerson}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="foot t-detail">
   <button class="add t-button" id="add-expense" type="button">{{t.addExpense}}</button>
@@ -320,7 +327,8 @@
     // The board shows its bar only once something was stored and emptied; fresh, the tile shows its invitation.
     document.body.classList.toggle('is-empty', empty && board.data !== null);
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
 
     $('head').textContent = !loaded ? '' : transfers.length ? plural(T.toSettle, transfers.length) : T.allSquare;
     const spent = expenses.reduce((sum, e) => sum + (cents(e.amount) > 0 ? cents(e.amount) : 0), 0);

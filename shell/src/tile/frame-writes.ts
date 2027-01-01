@@ -91,7 +91,7 @@ export function frameWrites(): FrameWrites {
         // when the widget swallows the refusal.
         talk.now().onRuntimeError(
           t(
-            'A change was not saved. The board did not save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.',
+            'A change wasn’t saved. The board didn’t save this change: a tile saves only right after the person looking at it clicked, tapped or typed in it. Save in answer to what they do, in a click, change, input or submit handler.',
           ),
           '',
         );

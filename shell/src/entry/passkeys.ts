@@ -46,7 +46,7 @@ const REFUSED: Record<PasskeyRefusal, () => string> = {
 
 /** What to tell the person when a passkey could not be used or added, in their language. */
 export function passkeyErrorText(error: unknown): string {
-  if (cancelled(error)) return t('The passkey was not used: it was cancelled, or the device took too long.');
+  if (cancelled(error)) return t('The passkey wasn’t used: it was cancelled, or the device took too long.');
   if (error instanceof WebAuthnError) {
     switch (error.code) {
       case 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED':

@@ -49,7 +49,7 @@ export function AssistantSwitch({ on, onChange, busy }: SwitchProps) {
   return (
     <SwitchRow
       label={t('Also when the assistant wants to tell me something')}
-      hint={t('Such as a cancelled train or a reminder you asked for. It stands on the board too.')}
+      hint={t('Such as a cancelled train or a reminder you asked for. It is on the board too.')}
       checked={on}
       disabled={busy}
       onChange={onChange}

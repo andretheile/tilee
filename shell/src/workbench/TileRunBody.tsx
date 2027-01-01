@@ -67,7 +67,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
     <>
       <About run={run} connector={connector} />
       {run.digest === null ? (
-        <p className="first-step-reason">{t('The files of this tile have not arrived yet. You can allow it once they are here.')}</p>
+        <p className="first-step-reason">{t('The files of this tile haven’t arrived yet. You can allow it once they are here.')}</p>
       ) : (
         <Files files={run.files} />
       )}
@@ -112,14 +112,14 @@ function About({ run: { state, approved, reason, refresh }, connector: name }: {
       <p className="tile-setup-lead">
         {state === 'approved'
           ? t('This tile’s script runs on your connector “{name}”, in your home network. You allowed it {when}.', { name, when: relativeTime(approved!.at, now) })
-          : t('This tile’s script runs on your connector “{name}”, in your home network. Nothing of it runs there before you allow it here.', { name })}
+          : t('This tile’s script runs on your connector “{name}”, in your home network, once you allow it here.', { name })}
       </p>
       {state === 'changed' && (
         <p className="dialog-notice" role="status" data-testid="tile-run-changed">
-          {t('Its files changed since you allowed it. The script stands still until you allow these files.')}
+          {t('Its files have changed since you allowed it. The script stops until you allow these files.')}
         </p>
       )}
-      {state === 'refused' && reason && <p className="first-step-reason">{t('This tile’s script does not run: {reason}', { reason: reasonText(reason) })}</p>}
+      {state === 'refused' && reason && <p className="first-step-reason">{t('This tile’s script doesn’t run: {reason}', { reason: reasonText(reason) })}</p>}
       {refresh && (
         <dl className="job-definition" data-testid="tile-run-command">
           <div>
@@ -168,7 +168,7 @@ function OneFile({ file }: { file: TileRun['files'][number] }) {
       </summary>
       {open &&
         (file.text === null ? (
-          <p className="field-hint tile-run-binary">{t('This file is not text, so it cannot be shown here.')}</p>
+          <p className="field-hint tile-run-binary">{t('This file isn’t text, so it can’t be shown here.')}</p>
         ) : (
           <pre className="code-file-text" tabIndex={0} aria-label={file.path}>
             <ShownText text={file.text} />
@@ -251,18 +251,18 @@ function TakeBack({ at, busy, onTakeBack }: { at: string; busy: string | null; o
   return (
     <div className="tile-run-withdraw">
       <button type="button" className="button button-small" disabled={busy !== null} aria-expanded={asking} onClick={() => setAsking(true)} title={fullTime(at)}>
-        {t('Take back the yes')}
+        {t('Stop allowing this')}
       </button>
       {asking && (
         <AskFirst
-          about={t('Take back the yes?')}
+          about={t('Stop allowing this?')}
           yes={t('Take it back')}
           busy={busy === 'withdraw'}
           waits={busy !== null}
           onYes={() => void onTakeBack().then((gone) => gone && setAsking(false))}
           onNo={() => setAsking(false)}
         >
-          {t('Take back the yes? Nothing of this tile runs at your connector until you allow it again.')}
+          {t('Stop allowing this? Nothing of this tile runs at your connector until you allow it again.')}
         </AskFirst>
       )}
     </div>

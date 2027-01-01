@@ -89,7 +89,7 @@ function Conversation(props: Omit<ConversationProps, 'attachments' | 'lateSince'
       <div className="chat-log">
         {failed ? (
           <div className="chat-empty" role="alert">
-            <p>{t('The chat could not be loaded. Check your connection, or reload the page.')}</p>
+            <p>{t('The chat couldn’t be loaded. Check your connection, or reload the page.')}</p>
             <button type="button" className="button" onClick={retry}>
               {t('Try again')}
             </button>

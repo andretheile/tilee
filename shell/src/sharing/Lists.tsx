@@ -71,7 +71,7 @@ function CreateList({ full }: { full: boolean }) {
     >
       <input
         className="input"
-        placeholder={full ? t('You have {n} lists, the most there can be', { n: LISTS_PER_USER }) : t('New list, such as Family')}
+        placeholder={full ? t('You have {n} lists, which is the most.', { n: LISTS_PER_USER }) : t('New list, such as Family')}
         aria-label={t('Name of a new list')}
         maxLength={40}
         value={name}
@@ -82,7 +82,7 @@ function CreateList({ full }: { full: boolean }) {
         {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
         {t('Create list')}
       </button>
-      <Hint about={t('Your lists')}>{t('A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.')}</Hint>
+      <Hint about={t('Your lists')}>{t('A list is a group of people, such as your family. Share a tile with a list, and everyone on it sees it. Only you see what the list is called and who is on it.')}</Hint>
       {error && (
         <p className="form-error inline-form-error" role="alert">
           {error}

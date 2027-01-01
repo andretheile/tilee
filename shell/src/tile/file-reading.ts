@@ -41,17 +41,17 @@ export function unsureWords({ names, count }: Unsure): string {
 function failureText(why: IntakeFailure | undefined): string {
   switch (why) {
     case 'fence':
-      return t('A tile cannot read files by itself here yet: this server needs an update first. Ask your administrator.');
+      return t('A tile can’t read files by itself here yet: this server needs an update first. Ask your administrator.');
     case 'file':
-      return t('The file could not be opened.');
+      return t('The file couldn’t be opened.');
     case 'time':
-      return t('The tile took longer than a minute to read it, so it was stopped.');
+      return t('The tile took longer than a minute to read it, so the board stopped it.');
     case 'size':
-      return t('What the tile read is more than a tile can hold.');
+      return t('The tile read more than it can hold.');
     case 'busy':
       return t('Other files are still being read. Try again in a moment.');
     case 'changed':
-      return t('The tile kept changing while it read the file. Try again in a moment.');
+      return t('The tile kept changing while it was reading the file. Try again in a moment.');
     case 'away':
       return t('Nothing came back. Try again in a moment.');
     default:
@@ -62,14 +62,14 @@ function failureText(why: IntakeFailure | undefined): string {
 /** Why there is no proposal, or null while it is read and when there is one. */
 export function readingWords({ name, reading, error }: FileReading): string | null {
   const file = quoted(name);
-  if (error !== null) return t('“{file}” was not read. {reason}', { file, reason: errorSentence(error) });
+  if (error !== null) return t('“{file}” wasn’t read. {reason}', { file, reason: errorSentence(error) });
   switch (reading?.state) {
     case 'same':
       return t('The tile holds everything from “{file}” already.', { file });
     case 'refused':
-      return t('The tile does not know what to do with “{file}”. It says: “{said}”', { file, said: quoted(reading.said ?? '') });
+      return t('The tile doesn’t know what to do with “{file}”. It says: “{said}”', { file, said: quoted(reading.said ?? '') });
     case 'failed':
-      return t('“{file}” was not read. {reason}', { file, reason: failureText(reading.why) });
+      return t('“{file}” wasn’t read. {reason}', { file, reason: failureText(reading.why) });
     default:
       return null;
   }

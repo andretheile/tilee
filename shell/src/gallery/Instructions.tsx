@@ -9,7 +9,7 @@ import { ShownText } from '../parts/ShownText.tsx';
 import type { TileUpdatePlaybook } from '../server/index.ts';
 
 const reachSentence = () =>
-  t('Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.');
+  t('Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They can’t widen any of that.');
 
 interface Following {
   /** Whether the box is ticked that lets the assistant follow them: never by itself. */

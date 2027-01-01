@@ -9,13 +9,13 @@ export const TEXT_MAX = 8000;
 
 /** One line while a message waits, for the server or then for the workspace: calm, and never a status code. */
 export const waitingFor = (what: 'server' | 'workspace'): string =>
-  what === 'server' ? t('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.') : t('The server is back. Your message goes as soon as your AI is back too.');
+  what === 'server' ? t('The server is restarting. Your message hasn’t been sent yet. It goes out as soon as the server is back.') : t('The server is back. Your message goes out as soon as your AI is back too.');
 
 /** Why a message did not go; `agent` is the name of the AI that answers, null while none does. */
 export function sendErrorText(error: unknown, agent: string | null): string {
   if (error instanceof UnreachableError) return waitingFor('server');
   // The message waited for the workspace's wake, which failed.
-  if (notWoken(error)) return t('Your AI could not be woken, so your message was not sent. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI couldn’t be woken, so your message wasn’t sent. Try again in a moment.');
   if (!(error instanceof HubError)) return t("Can't reach the server. Check your connection.");
   switch (error.code) {
     case 'queue_full':

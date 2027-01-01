@@ -29,7 +29,7 @@ export function ProposedLook({ proposed: { look, en, de, credit, after, moved, c
       <p className="field-hint">{t('The lowest contrast of any text is {light} to 1 in light and {dark} to 1 in dark.', { light: ratio(contrast.light), dark: ratio(contrast.dark) })}</p>
       {moved.length > 0 && (
         <>
-          <p className="field-hint">{t('So that everything reads, some colours are shown in another shade than they were chosen:')}</p>
+          <p className="field-hint">{t('Some colours are shown in another shade so that everything can be read:')}</p>
           <ul className="look-moved">
             {moved.map(({ field, from, to }) => (
               <li key={field}>

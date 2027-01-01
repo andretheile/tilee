@@ -859,50 +859,6 @@
   gap: 8px;
 }
 
-.stepper {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0 0 18px;
-  padding: 0;
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  list-style: none;
-}
-
-.stepper li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.stepper li + li::before {
-  width: 14px;
-  height: 1px;
-  margin-right: 2px;
-  background: var(--board-border);
-  content: '';
-}
-
-.stepper [data-state='on'] {
-  color: var(--board-fg);
-}
-
-.stepper [data-state='on'] .stepper-n {
-  background: var(--board-accent);
-  color: var(--board-accent-fg);
-  box-shadow: none;
-}
-
-.stepper [data-state='done'] .stepper-n {
-  background: color-mix(in srgb, var(--board-success) 16%, transparent);
-  color: var(--board-success);
-  box-shadow: none;
-}
-
 /* The workspace's strip. */
 .ws {
   display: grid;
@@ -1089,27 +1045,16 @@
   margin-left: auto;
 }
 
-.first-steps-count {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-}
-
 .first-steps-body {
   display: grid;
   gap: 14px;
   padding: 4px 16px 16px;
 }
 
-.first-steps-lead,
-.first-steps .first-steps-list {
+.first-steps-lead {
   max-width: 72ch;
 }
 
-/*
- * A step with something to look at beside its words (.first-step-beside: the words, then that). On a
- * wide card each has its half; on a narrow one there are the words alone.
- */
 .first-steps-body {
   container: first-steps / inline-size;
 }
@@ -1119,13 +1064,10 @@
  * three in a row and small, by their pictures and names (each card's name says the rest), so that the
  * board that shows the look can be seen below them.
  */
-.first-steps .first-steps-list:has(.first-step-looks) {
-  max-width: none;
-}
-
-/* The First steps card shows the next step alone: its count says which one it is. */
 .first-steps .first-step {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   padding: 0;
   border-top: 0;
 }
@@ -1171,10 +1113,6 @@
     padding-top: 12px;
   }
 
-  .first-steps-lead + .first-steps-list {
-    margin-top: -4px;
-  }
-
   .first-steps-help {
     margin-top: -10px;
   }
@@ -1187,7 +1125,7 @@
   }
 }
 
-/* Small phones: the card's title, its count and "Hide" keep one row in German too. */
+/* Small phones: the card's title and "Hide" keep one row in German too. */
 @media (max-width: 399px) {
   .first-steps-bar {
     gap: 6px;
@@ -1200,52 +1138,272 @@
 }
 
 /*
- * What the suggested tiles look like (ArriveExamples.tsx), on a piece of the board of their own. With a
- * dashed edge and without a tile's shadow, as they are examples and no tiles of the person's.
+ * The first step is no card (SuggestTiles.tsx): its sentences stand on the page as large as the day's line, and the tiles
+ * they come to where the board will have them. "Hide" stays at the upper right.
  */
-.arrive-examples {
-  gap: 8px;
-  min-width: 0;
-  padding: 10px 12px 12px;
-  border-radius: calc(var(--board-radius) * 0.8);
-  background: var(--board-bg);
+:root .board-page .first-steps[data-view='tiles'][data-view] {
+  position: relative;
+  margin-top: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-.arrive-examples-title {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
+:root .board-page .first-steps[data-view='tiles'][data-view]::before {
+  content: none;
 }
 
-.arrive-examples-tiles {
+:root .board-page .first-steps[data-view='tiles'] > .first-steps-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root .board-page .first-steps[data-view='tiles'] > .first-steps-bar > .tile-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.first-steps[data-view='tiles'] > .first-steps-body {
+  padding: 0;
+}
+
+.first-sentences {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 
-.arrive-example {
+.first-words {
+  display: grid;
+  gap: 8px;
+  font-size: calc(clamp(22px, 2cqi, 28px) * var(--fs));
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+/* Beside "Hide". */
+.first-words > p:first-child {
+  padding-right: 88px;
+}
+
+/* A gap: what is in it is chosen from a list, as large as the sentence. */
+.first-gap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.first-gap > select {
+  -webkit-appearance: none;
+  appearance: none;
+  field-sizing: content;
+  max-width: 100%;
+  padding: 0 30px 0 8px;
+  border: 0;
+  border-bottom: 2px solid currentcolor;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background: color-mix(in srgb, currentcolor 8%, transparent);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* The list itself, which some systems draw with the page's letters. */
+.first-gap option {
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+}
+
+.first-gap > svg {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+/* And one that takes any number: a dashed word is a gap still, a filled one is in the sentence. */
+.first-topics {
+  display: inline;
+}
+
+.first-topic {
+  margin: 0 6px 6px 0;
+  padding: 0 10px;
+  border: 2px dashed color-mix(in srgb, currentcolor 45%, transparent);
+  border-radius: var(--radius-m);
+  background: none;
+  color: var(--board-muted);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.first-topic:hover {
+  border-color: currentcolor;
+  color: var(--board-fg);
+}
+
+.first-topic[aria-pressed='true'] {
+  border-color: var(--board-accent);
+  border-style: solid;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+}
+
+.first-steps .first-sentences > .first-step-actions {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.first-tiles-note {
+  margin: 8px 0;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+/* As the board's own tiles stand, but for their edge. */
+.first-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gap, var(--board-gap));
+}
+
+.first-tile {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 164px;
+  height: 276px;
   min-width: 0;
   overflow: hidden;
-  border: 1px dashed color-mix(in srgb, var(--board-muted) 60%, var(--board-border));
-  border-radius: calc(var(--board-radius) * 0.7);
+  border: 2px dashed color-mix(in srgb, var(--board-fg) 55%, var(--board-surface));
+  border-radius: var(--board-radius);
   background: var(--board-surface);
+  color: var(--board-fg);
 }
 
-.arrive-example-name {
-  overflow: hidden;
-  padding: 8px 14px 4px;
-  font-size: var(--fs-s);
+.first-tile-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 14px;
   font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+/* The whole tile takes the press. */
+.first-tile-bar::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+
+.first-tile:has(input:focus-visible) {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+.first-tile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.arrive-example-cover {
+.first-tile-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+}
+
+.first-tile:not([data-out]) .first-tile-mark {
+  background: var(--board-fg);
+  color: var(--board-surface);
+  border-color: var(--board-fg);
+}
+
+.first-tile-cover {
   position: relative;
   min-height: 0;
+}
+
+/* Left out: it stands without its colour and says what it is for. */
+.first-tile[data-out] {
+  background: none;
+  border-color: color-mix(in srgb, var(--board-fg) 30%, transparent);
+}
+
+.first-tile[data-out] > .first-tile-cover {
+  visibility: hidden;
+}
+
+.first-tile-about {
+  position: absolute;
+  top: 44px;
+  right: 14px;
+  left: 14px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+@container first-steps (max-width: 899px) {
+  .first-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container first-steps (max-width: 559px) {
+  .first-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .first-tile {
+    height: 232px;
+  }
+
+  .first-tile[data-out] {
+    height: auto;
+  }
+
+  .first-tile[data-out] > .first-tile-cover {
+    display: none;
+  }
+
+  .first-tile-about {
+    position: static;
+    padding: 0 14px 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .first-gap > select,
+  .first-topic {
+    min-height: 44px;
+  }
 }
 
 .first-steps-help {
@@ -1633,16 +1791,6 @@
 @media (max-width: 480px) {
   .onb-card {
     padding: 22px 18px 18px;
-  }
-
-  /* No connecting lines on a phone: a line that wraps would start with one. */
-  .stepper {
-    gap: 6px 12px;
-    font-size: var(--fs-s);
-  }
-
-  .stepper li + li::before {
-    display: none;
   }
 
   .onb-foot > .button,

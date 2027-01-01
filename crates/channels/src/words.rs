@@ -37,7 +37,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
     let (text, opens) = match text("/kind") {
         "routine-proposed" => {
             let routine = text("/routine/title");
-            (say(format!("{routine} waits for your yes"), format!("{routine} wartet auf dein Ja")), "/settings/routines".into())
+            (say(format!("Allow the routine “{routine}”?"), format!("Die Routine „{routine}“ erlauben?")), "/settings/routines".into())
         }
         "routine-wants" => {
             let routine = text("/routine/title");
@@ -45,10 +45,10 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "routine-change" => {
             let routine = text("/routine/title");
-            (say(format!("A change of {routine} waits for your yes"), format!("Eine Änderung in {routine} wartet auf dein Ja")), "/settings/routines".into())
+            (say(format!("Allow the change to {routine}?"), format!("Die Änderung in {routine} erlauben?")), "/settings/routines".into())
         }
         // What it changes stays on the board. The entry in the bell leads to the answer that proposed it.
-        "settings-proposal" => (say("A change of your settings waits for your yes".into(), "Eine Änderung deiner Einstellungen wartet auf dein Ja".into()), "/?notices".into()),
+        "settings-proposal" => (say("Allow the change to your settings?".into(), "Die Änderung deiner Einstellungen erlauben?".into()), "/?notices".into()),
         "job-request" => {
             let job = text("/job");
             (say(format!("The builder asks to start {job}"), format!("Der Builder bittet, {job} zu starten")), of_tile())
@@ -56,9 +56,9 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         "project-request" => {
             let name = text("/title");
             let said = if is("/change", "add") {
-                say(format!("A project waits for your yes: {name}"), format!("Ein Projekt wartet auf dein Ja: {name}"))
+                say(format!("Allow the project {name}?"), format!("Das Projekt {name} erlauben?"))
             } else {
-                say(format!("An update of {name} waits for your yes"), format!("Eine Aktualisierung von {name} wartet auf dein Ja"))
+                say(format!("Allow the update of {name}?"), format!("Die Aktualisierung von {name} erlauben?"))
             };
             (said, "/settings/projects".into())
         }
@@ -78,14 +78,14 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "tile-run" => {
             let said = if is("/state", "changed") {
-                say(format!("{title} changed: allow it at home again"), format!("{title} hat sich geändert: Erlaube sie zu Hause noch einmal"))
+                say(format!("{title} has changed. Allow it at home again?"), format!("{title} hat sich geändert. Zu Hause wieder erlauben?"))
             } else {
-                say(format!("{title} waits for your yes to run at home"), format!("{title} wartet auf dein Ja, um zu Hause zu laufen"))
+                say(format!("Allow {title} to run at home?"), format!("Darf {title} zu Hause laufen?"))
             };
             (said, "/settings/connectors".into())
         }
         // Neither what it changes nor the name of the file leaves the board. The answer is given in the bell.
-        "proposed-data" => (say(format!("A change of {title} waits for your yes"), format!("Eine Änderung in {title} wartet auf dein Ja")), "/?notices".into()),
+        "proposed-data" => (say(format!("Allow the change to {title}?"), format!("Die Änderung in {title} erlauben?")), "/?notices".into()),
         "signin" => {
             let agent = agents::label(text("/agent")).unwrap_or_default();
             let said = if facts["ended"] == true {
@@ -113,7 +113,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
             let (name, wished) = (text("/wish/with/name"), text("/wish/text"));
             (say(format!("{name} wishes: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
         }
-        "built" => (say(format!("The new version of {title} waits for your yes"), format!("Die neue Version von {title} wartet auf dein Ja")), of_tile()),
+        "built" => (say(format!("Give the others the new version of {title}?"), format!("Den anderen die neue Version von {title} geben?")), of_tile()),
         _ => return None,
     };
     Some(Told { tile, text, opens })
@@ -145,19 +145,19 @@ mod tests {
         let (bell, german) = (all_in("page/notices"), all_in("i18n/de"));
         let (routine, tile) = (json!({ "id": "r", "title": "{routine}" }), json!({ "widget": "plants", "title": "{tile}" }));
         let cases = [
-            (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "{routine} waits for your yes", "/settings/routines"),
+            (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "Allow the routine “{routine}”?", "/settings/routines"),
             (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} asks for more", "/settings/routines"),
-            (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "A change of {tile} waits for your yes", "/settings/routines"),
-            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "A change of your settings waits for your yes", "/?notices"),
+            (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "Allow the change to {tile}?", "/settings/routines"),
+            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "Allow the change to your settings?", "/?notices"),
             (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder asks to start {job}", "/widget/plants"),
-            (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "A project waits for your yes: {name}", "/settings/projects"),
-            (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "An update of {name} waits for your yes", "/settings/projects"),
+            (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "Allow the project {name}?", "/settings/projects"),
+            (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "Allow the update of {name}?", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "setting": "{setting}", "label": null, "by": "builder" }), "The builder suggests a value for “{setting}”", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "label": { "en": "{setting}" }, "by": "assistant" }), "The assistant suggests a value for “{setting}”", "/settings/projects"),
             (json!({ "kind": "table-grant", "table": "{table}" }), "The assistant asks to write to the table {table}", "/settings/database"),
-            (json!({ "kind": "tile-run", "tile": tile, "state": "changed" }), "{tile} changed: allow it at home again", "/settings/connectors"),
-            (json!({ "kind": "tile-run", "tile": tile, "state": "waits" }), "{tile} waits for your yes to run at home", "/settings/connectors"),
-            (json!({ "kind": "proposed-data", "tile": tile }), "A change of {tile} waits for your yes", "/?notices"),
+            (json!({ "kind": "tile-run", "tile": tile, "state": "changed" }), "{tile} has changed. Allow it at home again?", "/settings/connectors"),
+            (json!({ "kind": "tile-run", "tile": tile, "state": "waits" }), "Allow {tile} to run at home?", "/settings/connectors"),
+            (json!({ "kind": "proposed-data", "tile": tile }), "Allow the change to {tile}?", "/?notices"),
             (json!({ "kind": "signin", "agent": "codex", "ended": true }), "Your sign-in to {agent} has ended", "/settings/agent-sign-in"),
             (json!({ "kind": "signin", "agent": "codex", "ended": false }), "Your sign-in to {agent} ends soon", "/settings/agent-sign-in"),
             (json!({ "kind": "terms", "state": "changed" }), "The terms of use of this server have changed", "/"),
@@ -174,7 +174,7 @@ mod tests {
                 "/widget/plants",
             ),
             (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} wishes: {text}", "/widget/plants"),
-            (json!({ "kind": "built", "tile": tile }), "The new version of {tile} waits for your yes", "/widget/plants"),
+            (json!({ "kind": "built", "tile": tile }), "Give the others the new version of {tile}?", "/widget/plants"),
         ];
         for (facts, english, opens) in cases {
             let said = |language| one(&facts, language).unwrap().text.replace("ChatGPT", "{agent}");

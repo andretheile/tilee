@@ -122,7 +122,7 @@ export function Consent(props: ConsentProps) {
           <div className="dialog-notice authorize-warning" role="note" id={ids.warning} data-testid="authorize-warning">
             <WarningIcon size={14} />
             <p>
-              {t('Go on only if you started this yourself, just now, in this app. It keeps what you allow here until you remove it in {place}, and what it reads, the tiles others share with you too, goes to the company behind the app.', {
+              {t('Go on only if you just started this yourself in this app. It keeps what you allow here until you remove it in {place}. What it reads goes to the company behind the app, including tiles others share with you.', {
                 place: settingsPlace('apps'),
               })}
             </p>

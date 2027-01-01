@@ -15,6 +15,9 @@ page loads them from here and from no other site.
 - atkinson-tilee.woff2 and atkinson-tilee-ext.woff2: Atkinson Tilee, changed copies of files of the
   npm package @fontsource-variable/atkinson-hyperlegible-next, version 5.3.1 (https://fontsource.org),
   with fewer signs and weights. lines_fonts.py beside them makes them. The licence below is theirs too.
+- rubik-tilee.woff2 and rubik-tilee-ext.woff2: Rubik Tilee, changed copies of files of the npm package
+  @fontsource-variable/rubik, version 6.0.1 (https://fontsource.org), with fewer signs and weights.
+  tilee_fonts.py beside them makes them. The licence below is theirs too.
 - tilee-blocks.woff2: Tilee Blocks, drawn by tilee_blocks.py beside it. It is part of Tilee and under
   Tilee's own licence (LICENSE), not under the one below.
 
@@ -23,6 +26,7 @@ Familjen Grotesk: Copyright 2021 The Familjen Grotesk Project Authors (https://g
 Besley: Copyright 2020 The Besley Project Authors (https://github.com/indestructible-type/Besley)
 Libre Franklin: Copyright 2020 The Libre Franklin Project Authors (https://github.com/googlefonts/Libre-Franklin)
 Atkinson Hyperlegible Next: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
+Rubik: Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

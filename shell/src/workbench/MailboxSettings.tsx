@@ -36,10 +36,10 @@ const VENDOR_MAIL: Readonly<Record<AgentName, boolean>> = {
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */
 function mailboxNotice({ available, reason, publicKey, workspace: { online } }: MailboxStands, wakes: boolean): string | null {
   if (!available) {
-    if (reason === 'not_protected') return t('This server needs an update before it can keep a mailbox: it does not yet keep it out of your AI’s reach. Ask your administrator.');
-    return online ? t('This server has not said whether it can keep a mailbox, which means it needs an update. Ask your administrator.') : t('Your AI is offline. Its mailbox shows here once it is back.');
+    if (reason === 'not_protected') return t('This server needs an update before it can keep a mailbox: it doesn’t yet keep it out of your AI’s reach. Ask your administrator.');
+    return online ? t('This server hasn’t said whether it can keep a mailbox, which means it needs an update. Ask your administrator.') : t('Your AI is offline. Its mailbox shows here once it is back.');
   }
-  if (!online && wakes) return t('Your AI is waking. What you do here waits for it a moment.');
+  if (!online && wakes) return t('Your AI is waking up. What you do here happens in a moment.');
   if (!online) return t('Your AI is offline. You can connect, test or remove the mailbox once it is back.');
   if (!publicKey) return t('Your AI is starting. The mailbox can be connected in a moment.');
   return null;
@@ -126,7 +126,7 @@ function Vendors({ agents }: { agents: readonly AgentName[] }) {
               </a>
             </>
           ) : (
-            t('{agent} does not bring your mail. Connect your mailbox here.', { agent: AGENT_SERVICES[name] })
+            t('{agent} doesn’t bring your mail. Connect your mailbox here.', { agent: AGENT_SERVICES[name] })
           )}
         </p>
       ))}

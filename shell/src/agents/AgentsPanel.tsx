@@ -70,7 +70,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
           {waking ? (
             // It was asleep, and wakes now; what is started here waits for it.
             <>
-              <SpinnerIcon size={13} /> {t('Your AI is waking. What you start here waits for it a moment.')}
+              <SpinnerIcon size={13} /> {t('Your AI is waking up. What you start now happens in a moment.')}
             </>
           ) : (
             <>
@@ -83,7 +83,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
       {!all ? (
         <LoadingRows />
       ) : noWorkspace ? null : installed.length + missing.length === 0 ? (
-        <p className="agents-empty">{t('The AIs you can connect show here in a moment.')}</p>
+        <p className="agents-empty">{t('The AIs you can connect appear here in a moment.')}</p>
       ) : (
         <ul className="agent-list" aria-label={t('Your AIs')}>
           {installed.map((name) => (

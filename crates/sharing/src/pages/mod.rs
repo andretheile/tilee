@@ -20,7 +20,7 @@ use tilee_kit::{Answer, By, Caller, Deleting, Everyone, Refusal, Routes, Suspend
 use tilee_rules::board;
 use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
-use tilee_rules::theme::Theme;
+use tilee_rules::theme::{ForPage, Theme};
 use tilee_storage::{Profile, Visitor, pages};
 use tilee_tiles::Backdrop;
 
@@ -101,11 +101,16 @@ impl Sight {
         self.tiles.values().filter_map(|tile| tile.manifest.embed.as_ref()).map(|embed| embed.host()).collect()
     }
 
+    /// The look as the visitor's page gets it, who learns of no tile that they do not see.
+    fn theme(&self) -> ForPage<'static> {
+        self.theme.for_visitors(|name| self.tiles.contains_key(name))
+    }
+
     /// Another one whenever the visitor would see something else. The addresses do not count: they are others each time.
     fn mark(&self) -> Answer<String> {
         let tiles: Vec<_> = self.tiles.iter().map(|(name, tile)| (name, &tile.manifest, &tile.look.revision, &tile.look.site)).collect();
         let picture = self.picture.as_ref().map(|picture| &picture.version);
-        Ok(secrets::hash(&serde_json::to_string(&(&self.whose, &self.page, self.theme.for_visitors(), &self.layout, tiles, picture))?))
+        Ok(secrets::hash(&serde_json::to_string(&(&self.whose, &self.page, self.theme(), &self.layout, tiles, picture))?))
     }
 }
 

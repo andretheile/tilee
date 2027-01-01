@@ -227,7 +227,7 @@ test('with the keyboard, "Use it without my name" leaves the person unnamed, and
   await carol.page.goto('/settings/your-name-in-tiles');
   const row = carol.page.locator('.people-row[data-widget="chores"]');
   await expect(row).toHaveAttribute('data-answer', 'no');
-  expect(await readHint(carol.page, 'Your name in tiles')).toContain('stays there after a no');
+  expect(await readHint(carol.page, 'Your name in tiles')).toContain('stays there even if you change your mind');
   await row.getByRole('button', { name: 'Show my name' }).click();
   await expect(row).toHaveAttribute('data-answer', 'yes');
   await carol.page.goto('/shared');

@@ -188,7 +188,7 @@ test.describe('the view a tile is shown in', () => {
     }
   });
 
-  test("puts an opened tile's empty state in the upper third, and a cover's in the middle", async ({ page: browser }) => {
+  test("puts an opened tile's empty state at the top, where its contents will begin, and gives a cover's the whole of it", async ({ page: browser }) => {
     const empty = page(
       'html, body { height: 100%; margin: 0; } body { display: flex; flex-direction: column; }',
       '<div class="t-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg><strong>No birthdays yet</strong><span>Add the first one.</span></div>',
@@ -200,8 +200,7 @@ test.describe('the view a tile is shown in', () => {
       })()`);
     const open = await TileFrame.open(browser, empty, { view: 'open' });
     const opened = await where(open);
-    // 15vh of the frame's 300 pixels.
-    expect(opened.top).toBeCloseTo(45, 0);
+    expect(opened.top).toBeCloseTo(8, 0);
     expect(opened.middle).toBeLessThan(100);
     expect(opened.icon).toBe(48);
     expect(await open.styles(['.t-empty', 'max-width'])).toEqual(['416px']);

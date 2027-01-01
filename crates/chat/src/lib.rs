@@ -422,7 +422,7 @@ impl Chat {
     /// that they could ask it for.
     pub fn welcomes(&self, own: &Own<'_>, agent: Agent) -> Answer<()> {
         let mut greeting = Message::notice(Conversation::Builder, Notice::Welcome, say!("welcome.greeting", agent = agent.label()), own.now());
-        greeting.suggests([say!("welcome.weather"), say!("welcome.todo"), say!("welcome.colours")]);
+        greeting.suggests([say!("welcome.freezer"), say!("welcome.cake"), say!("welcome.colours")]);
         self.say(own, None, &[greeting])
     }
 

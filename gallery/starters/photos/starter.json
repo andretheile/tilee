@@ -8,13 +8,13 @@
   "setup": [{ "id": "add", "does": "connect" }],
   "en": {
     "title": "Photos",
-    "description": "A slideshow of an iCloud shared album. Read by its link. New photos appear by themselves; of a large album it shows 20 a day, and every photo comes round. The link is kept as a key; whoever sees the tile sees its photos.",
+    "description": "The photos of an iCloud shared album, one after the other. New ones appear by themselves. If the album is large, you see 20 a day until every photo has had its turn. Nobody gets to see the link, but everyone you share the tile with sees the photos.",
     "connect": "Connect an album",
     "steps": { "add": "Connect your album: the link of an iCloud shared album" }
   },
   "de": {
     "title": "Fotos",
-    "description": "Eine Diashow aus einem geteilten iCloud-Album. Gelesen über seinen Link. Neue Fotos erscheinen von selbst; von einem großen Album zeigt sie 20 am Tag, und jedes Foto kommt an die Reihe. Der Link wird als Schlüssel aufbewahrt; wer die Kachel sieht, sieht ihre Fotos.",
+    "description": "Die Fotos aus einem geteilten iCloud-Album, eins nach dem anderen. Neue erscheinen von selbst. Ist das Album groß, siehst du 20 am Tag, bis jedes Foto dran war. Den Link bekommt niemand zu sehen, die Fotos aber alle, mit denen du die Kachel teilst.",
     "connect": "Album verbinden",
     "steps": { "add": "Dein Album verbinden: der Link eines geteilten iCloud-Albums" }
   }

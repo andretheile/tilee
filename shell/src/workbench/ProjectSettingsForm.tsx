@@ -22,7 +22,7 @@ import { isConsent, SettingRow } from './SettingRow.tsx';
 /** What the hub said of each value that does not fit, by the settings' names. */
 const refusedFields = (failure: unknown) => (failure instanceof HubError && failure.code === 'invalid_settings' ? ((failure.details.fields ?? {}) as Record<string, string>) : null);
 
-const saveError = (failure: unknown) => (Object.keys(refusedFields(failure) ?? {}).length > 0 ? t('Nothing was saved: a value does not fit its setting.') : errorSentence(failure));
+const saveError = (failure: unknown) => (Object.keys(refusedFields(failure) ?? {}).length > 0 ? t('Nothing was saved: a value doesn’t fit its setting.') : errorSentence(failure));
 
 /** The settings with what the person typed; read again when the list's word on them changes (a save in another tab, an update). */
 function useSettings(project: string, summary: ProjectSettingsSummary) {
@@ -165,7 +165,7 @@ function Rows({ form, now: { settings, package: its }, requiredFirst }: { form: 
       {ordered.length > 0 && <div className="project-settings-rows">{ordered.map(row)}</div>}
       {consent.length > 0 && (
         <section className="project-settings-consent" data-testid="project-settings-consent" aria-label={t('Health data')}>
-          <WithHint about={t('Health data')} hint={t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}>
+          <WithHint about={t('Health data')} hint={t('Only you can turn these on, and only here. Neither the builder nor the assistant can do it for you.')}>
             <p className="field-label">{t('Health data')}</p>
           </WithHint>
           {consent.map(row)}

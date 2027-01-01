@@ -34,9 +34,9 @@ export const askAssistant = (around: Surroundings, set: SetKey, text: string): P
 const SAID: Record<Done['what'], () => string> = {
   changed: () => t('That is what its notes say now.'),
   deleted: () => t('It no longer finds this in its notes.'),
-  kept: () => t('It stays. You are not asked about it again.'),
+  kept: () => t('It stays. You won’t be asked about it again.'),
   right: () => t('The note stays as it is.'),
-  asked: () => t('Your assistant is at it. You can see in the chat what it does.'),
+  asked: () => t('Your assistant is working on it. You can see in the chat what it does.'),
 };
 
 /** After a change to the notes of `set`: what it means for the conversation that goes on, a new one, and the way back. */

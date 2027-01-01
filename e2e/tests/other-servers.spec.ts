@@ -66,7 +66,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   const confirm = dialog.getByTestId('far-confirm');
   await expect(confirm.getByRole('heading', { name: 'Share with somebody on another server?' })).toBeFocused();
   await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look, and change nothing', /^mira\.test unproven/]);
-  await expect(confirm).toContainText('Whoever runs mira.test can read what is in this tile too.');
+  await expect(confirm).toContainText('The person who runs mira.test can read what is in this tile too.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: 'Name or handle' })).toBeFocused();
@@ -82,7 +82,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   await mira.page.goto('/');
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'To-do' });
   await expect(notice).toContainText('Anna Example offers you “To-do”', COMES);
-  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test cannot prove that it runs an unchanged Tilee.`);
+  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test can’t prove that it runs an unchanged Tilee.`);
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await expect(mira.page.locator(`article.tile[data-widget="${ref}"]`)).toHaveCount(0);
   await offers(mira.page).getByRole('button', { name: 'Take “To-do”' }).click();
@@ -156,7 +156,7 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   const field = dialog.getByRole('textbox', { name: 'Name or handle' });
   await field.fill('@mira@nobody.test');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('That server did not answer as a Tilee that shares with others.');
+  await expect(dialog.getByRole('alert')).toContainText('That server didn’t answer as a Tilee that shares with others.');
 
   await field.fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
@@ -164,11 +164,11 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   internet.plug('mira', false);
   try {
     await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-    await expect(row(dialog, address)).toContainText('Their server has yet to hear of it');
+    await expect(row(dialog, address)).toContainText('Their server hasn’t heard about it yet');
   } finally {
     internet.plug('mira', true);
   }
-  await expect(row(dialog, address)).toContainText('Has not answered yet', { timeout: 40_000 });
+  await expect(row(dialog, address)).toContainText('Hasn’t answered yet', { timeout: 40_000 });
   await mira.page.goto('/shared');
   await expect(offers(mira.page).getByRole('listitem')).toContainText(['To-do']);
 });

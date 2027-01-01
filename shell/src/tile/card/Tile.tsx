@@ -1,5 +1,6 @@
 import type { BoardResponse } from '../../server/index.ts';
 import { hasOwnPage, parseWidgetRef, type ThemeTokens } from '../../shared/index.ts';
+import { usePaint } from '../../parts/paint.ts';
 import { shownTitle } from '../names.ts';
 import { phoneSwitch } from '../now-lines.ts';
 import { newsSwitch } from '../TileNews.tsx';
@@ -29,12 +30,13 @@ export function Tile({ name, board, tokens, folder = null, onSecrets, onProjects
   const at = onBoard(name, folder, standing);
   const info = board.widgets[name];
   const ref = parseWidgetRef(name);
+  const { paint } = usePaint(tokens, at.paintAs ?? name);
   if (!ref) {
-    if (!info) return <MissingTile name={name} board={board} at={at} />;
-    if (info.manifest.kind === 'memory') return <MemoryTile name={name} board={board} at={at} />;
+    if (!info) return <MissingTile name={name} board={board} at={at} paint={paint} />;
+    if (info.manifest.kind === 'memory') return <MemoryTile name={name} board={board} at={at} paint={paint} />;
     return <OwnTile name={name} board={board} info={info} tokens={tokens} at={at} folder={folder} onSecrets={onSecrets} onProjects={onProjects} />;
   }
-  if (!info?.shared) return <NotSharedTile name={name} board={board} at={at} />;
+  if (!info?.shared) return <NotSharedTile name={name} board={board} at={at} paint={paint} />;
   const { manifest, revision, url, embed, site, people, shared } = info;
   return (
     <SharedTile

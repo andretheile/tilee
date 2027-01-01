@@ -37,9 +37,9 @@ export function LicenceLine({ licence }: { licence: Licence | null | undefined }
 
 function History({ r }: { r: RepositoryRequest }) {
   if (r.fromCommit === r.commit) return <p className="field-hint">{t('The version stays as it is; only the hosts change.')}</p>;
-  if (r.history === 'rewritten') return <p className="form-error">{t('The new version does not continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.')}</p>;
+  if (r.history === 'rewritten') return <p className="form-error">{t('The new version doesn’t continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.')}</p>;
   if (r.history === 'gone') return <p className="form-error">{t('The current version is no longer in the repository: its history was rewritten or the repository was replaced.')}</p>;
-  if (r.history === 'unknown') return <p className="form-error">{t('More than 1,000 changes lie between them, or the history was rewritten: they were not counted.')}</p>;
+  if (r.history === 'unknown') return <p className="form-error">{t('More than 1,000 changes lie between them, or the history was rewritten: they weren’t counted.')}</p>;
   const subjects = r.subjects ?? [];
   return (
     <details className="project-subjects">
@@ -100,7 +100,7 @@ function OfRepository({ r }: { r: RepositoryRequest }) {
       )}
       {r.kind === 'update' && <History r={r} />}
       {r.kind === 'add' && r.fetchSecret === null && <LicenceLine licence={r.licence} />}
-      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It is fetched only after your yes, with your key: what it holds and its licence are shown once it is there.')}</p>}
+      {r.kind === 'add' && r.fetchSecret && <p className="field-hint">{t('It is fetched only after you allow it, with your key. What it holds and its licence appear here after that.')}</p>}
       {r.fileCount !== undefined && r.bytes !== undefined && <p className="field-hint">{t('{files} files, {mb} MB', { files: String(r.fileCount), mb: mb(r.bytes) })}</p>}
       {r.locks && r.locks.length > 0 && <p className="field-hint">{t('Its packages come from: {files}', { files: r.locks.join(', ') })}</p>}
       {/* Exact versions without hashes are not exact files. */}
@@ -133,7 +133,7 @@ function OfRepository({ r }: { r: RepositoryRequest }) {
           )}
         </details>
       )}
-      {r.kind === 'update' && r.fromCommit !== r.commit && !r.lockDiff && <p className="field-hint">{t('What will be installed does not change.')}</p>}
+      {r.kind === 'update' && r.fromCommit !== r.commit && !r.lockDiff && <p className="field-hint">{t('What will be installed doesn’t change.')}</p>}
     </>
   );
 }
@@ -146,7 +146,7 @@ function OfPackages({ r }: { r: PackagesRequest }) {
       {r.kind === 'add' ? <FromPyPI count={r.packages.length} /> : <PackageChanges r={r} />}
       <PackagesList packages={r.packages} />
       {r.kind === 'update' && r.lockSha256 !== r.fromLockSha256 && (
-        <p className="field-hint">{t('Until your yes the packages in use stay; if the new ones cannot be installed, those stay in use.')}</p>
+        <p className="field-hint">{t('Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.')}</p>
       )}
     </>
   );
@@ -175,7 +175,7 @@ export function ProjectRequestCard({ r, busy = false, onAnswer }: { r: ProjectRe
       {r.kind === 'add' && <Reach />}
       <Hosts hosts={r.hosts} before={r.kind === 'update' ? r.currentHosts : undefined} />
       {r.source === 'repository' && r.fetchSecret && <p className="field-hint">{readWith(r.fetchSecret)}</p>}
-      {r.source === 'packages' && r.take && <p className="field-hint">{t('You said yes to it when you took “{title}” from the gallery.', { title: r.take.title })}</p>}
+      {r.source === 'packages' && r.take && <p className="field-hint">{t('You agreed to it when you took “{title}” from the gallery.', { title: r.take.title })}</p>}
       {r.purpose && <p className="field-hint">{purposeWords(r.source === 'packages' ? r.take : null, r.purpose)}</p>}
       {waits && (
         <div className="project-actions">

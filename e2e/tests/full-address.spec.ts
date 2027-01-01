@@ -15,7 +15,7 @@ test('the account menu names the account as other servers know it, and with that
   const menu = await accountMenu(page);
   await expect(menu.locator('.menu-handle')).toHaveText(`@${handle}`);
   await expect(menu.locator('.menu-address')).toHaveText(address);
-  await expect(menu.locator('.menu-address')).toHaveAttribute('title', 'This account’s name on other servers. It is not an e-mail address.');
+  await expect(menu.locator('.menu-address')).toHaveAttribute('title', 'This account’s name on other servers. It isn’t an e-mail address.');
 
   const stranger = await world.anonymous();
   await stranger.goto('/');

@@ -40,7 +40,7 @@ export function SleepChoice({ sleep, onChange }: { sleep: WorkspaceStatus['sleep
       />
       {failed && (
         <p className="field-hint" role="alert">
-          {t('Your choice could not be saved. Try again in a moment.')}
+          {t('Your choice couldn’t be saved. Try again in a moment.')}
         </p>
       )}
     </section>

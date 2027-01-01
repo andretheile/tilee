@@ -20,8 +20,8 @@
     "whyRedirect": "its server sent it on to an address that is not https, or too often.",
     "whyTooLarge": "the file is larger than 4 MB.",
     "whyNotCalendar": "the address answers with something that is not a calendar, such as a web page.",
-    "emptyTitle": "No calendar yet",
-    "emptyText": "Add your calendar with “Add a calendar” at the top of the tile: its private iCal address and a name. Where the address is:",
+    "emptyTitle": "What’s on this week?",
+    "emptyText": "“Add a calendar” at the top of the tile asks for its private iCal address and a name.",
     "emptyReadOnly": "Nothing to show yet.",
     "helpGoogleName": "Google Calendar:",
     "helpGoogle": "Settings, the calendar, “Secret address in iCal format”.",
@@ -44,7 +44,8 @@
     "couldNotSave": "Could not save: {reason}",
     "more": "+ {n} more",
     "nowAt": "{title} at {time}",
-    "next": "Coming up"
+    "next": "Coming up",
+    "emptyWhere": "Where you find the address:"
   },
   "de": {
     "calendars": "Kalender",
@@ -67,8 +68,8 @@
     "whyRedirect": "Sein Server hat ihn an eine Adresse weitergeleitet, die nicht https ist, oder zu oft.",
     "whyTooLarge": "Die Datei ist größer als 4 MB.",
     "whyNotCalendar": "Die Adresse antwortet mit etwas, das kein Kalender ist, etwa einer Webseite.",
-    "emptyTitle": "Noch kein Kalender",
-    "emptyText": "Füg deinen Kalender mit „Kalender hinzufügen“ oben an der Kachel hinzu: seine private iCal-Adresse und einen Namen. Wo die Adresse steht:",
+    "emptyTitle": "Was steht diese Woche an?",
+    "emptyText": "„Kalender hinzufügen“ oben an der Kachel fragt nach der privaten iCal-Adresse und einem Namen.",
     "emptyReadOnly": "Noch nichts zu zeigen.",
     "helpGoogleName": "Google Kalender:",
     "helpGoogle": "Einstellungen, der Kalender, „Privatadresse im iCal-Format“.",
@@ -91,6 +92,7 @@
     "couldNotSave": "Konnte nicht speichern: {reason}",
     "more": "+ {n} weitere",
     "nowAt": "{title} um {time}",
-    "next": "Als Nächstes"
+    "next": "Als Nächstes",
+    "emptyWhere": "Hier steht die Adresse:"
   }
 }

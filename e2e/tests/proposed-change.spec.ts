@@ -157,7 +157,7 @@ test('the tile changed meanwhile: nothing is taken over, and it can be read agai
   const card = chat.getByTestId('proposed-change').first();
   await expect(card.getByRole('button', { name: 'Take it over: Medication plan' })).toBeVisible();
   await put('Aspirin', 'Magnesium');
-  await expect(card.locator('.routine-proposal-head')).toHaveText('Medication plan: This tile changed since. Read it again?');
+  await expect(card.locator('.routine-proposal-head')).toHaveText('Medication plan: This tile has changed since. Read it again?');
   await expect(card.getByRole('button')).toHaveText(['Read it again', 'No']);
   await expect(list).toHaveText(['Aspirin', 'Magnesium']);
   await shot(page, 'card-changed');
@@ -305,7 +305,7 @@ for (const width of [360, 390]) {
     await page.goto('/');
     await expect(list).toHaveText(['Aspirin', 'Ibuprofen', 'Eisen']);
     await page.locator(pinned('echo')).getByRole('button', { name: 'Mehr zu Medication plan' }).tap();
-    await expect(page.getByRole('menuitem', { name: 'Aus einer Datei…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Aus einer Datei …' })).toBeVisible();
     await shot(page, 'menu-de');
   });
 }

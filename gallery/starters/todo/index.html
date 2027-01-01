@@ -8,11 +8,11 @@
   body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .count.t-muted { font-size: var(--t-s); }
-  /* The cover: how many are open, as many of them as fit, each ticked off with a press, and how many more;
+  /* The cover: what has a day soon first, then the rest, as many as fit, each ticked off with a press, and how many more;
      opened, every task with its delete button, the field to add one and "Clear done". */
   #first { flex: none; overflow: visible; }
+  #first:empty { display: none; }
   /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
-  :root[data-view='cover'] #empty-hint { display: none; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
   /* The one line of a frame at most 100 px high: how many are open, then what. */
   .tiny { display: none; flex: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -25,6 +25,9 @@
   /* The day of a task that has one, under its text. */
   .due { display: block; color: var(--board-muted); font-size: var(--t-s); }
   li.late .due { color: var(--board-danger); font-weight: 600; }
+  /* On the cover the next thing with a day leads, in the size of a tile's lead. */
+  li.lead { padding-bottom: 12px; }
+  li.lead .check { margin-top: 2px; }
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
   .delete, .day {
     flex: none; opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
@@ -49,7 +52,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
   @media (max-height: 170px) { .bar, .by, .more, .due { display: none; } li { padding: 4px 0; } }
-  @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
+  @media (max-height: 120px) { .add { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     ul { display: none; }
@@ -65,6 +68,7 @@
     .delete { margin-right: -12px; }
     .link { min-height: 44px; }
   }
+  .t-blank .t-row { min-height: 36px; align-items: center; }
 </style>
 </head>
 <body>
@@ -76,7 +80,16 @@
 <ul class="t-cover" id="first" aria-label="{{t.tasks}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.tasks}}"></ul>
-<div class="empty t-empty" id="empty" hidden><strong id="empty-title">{{t.nothingToDo}}</strong><span class="t-cover" id="empty-invite" hidden>{{t.openToAdd}}</span><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="empty t-empty" id="empty" hidden>
+  <strong class="t-lead" id="empty-title">{{t.nothingToDo}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="t-row"><span class="t-check"></span><i style="width: 75%"></i></div>
+    <div class="t-row"><span class="t-check"></span><i style="width: 50%"></i></div>
+    <div class="t-row"><span class="t-check"></span><i style="width: 65%"></i></div>
+  </div>
+  <span class="t-button t-cover">{{t.addTask}}</span>
+  <span class="t-detail" id="empty-hint">{{t.addBelow}}</span>
+</div>
 <div class="by t-muted t-detail" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
 <form class="add t-detail" id="add" autocomplete="off">
@@ -103,12 +116,15 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
-  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
+  const COVER = document.documentElement.dataset.view === 'cover';
+  if (COVER) $('count').className = 'count t-lead';
   const CALENDAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5"/><path d="M2.5 6.75h11M5.25 1.75v3M10.75 1.75v3"/></svg>';
 
   // A day is "YYYY-MM-DD"; days compare as they are written.
   const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
   const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  /** The day `n` days after this one. */
+  const daysOn = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const shortDate = (s) => new Intl.DateTimeFormat(board.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
 
   let stored = [];   // the list as the board last delivered it
@@ -136,12 +152,12 @@
   const remove = (id) => (list) => list.filter((i) => i.id !== id);
   const clearDone = (list) => list.filter((i) => !i.done);
 
-  /** One task, ticked off with a press; with its day's and its delete button in the opened tile's list (`full`). */
-  function row(item, full = true) {
+  /** One task, ticked off with a press; with its day's and its delete button in the opened tile's list (`full`), or as what the cover leads with (`lead`). */
+  function row(item, full = true, lead = false) {
     const li = document.createElement('li');
     const due = item.done ? null : (item.due ?? null);
     const now = today();
-    li.className = ['t-row', item.done && 'done', due && due < now && 'late'].filter(Boolean).join(' ');
+    li.className = ['t-row', lead && 'lead', item.done && 'done', due && due < now && 'late'].filter(Boolean).join(' ');
     const check = document.createElement('button');
     check.type = 'button';
     check.className = 'check t-check';
@@ -152,11 +168,16 @@
     check.addEventListener('click', () => change(setDone(item.id, !item.done)));
     const text = document.createElement('span');
     text.className = 'text';
-    text.textContent = item.text;
+    if (lead) {
+      const words = document.createElement('span');
+      words.className = 't-lead';
+      words.textContent = item.text;
+      text.append(words);
+    } else text.textContent = item.text;
     if (due) {
       const when = document.createElement('span');
       when.className = 'due';
-      when.textContent = due === now ? T.dueToday : fill(due < now ? T.overdue : T.due, { date: shortDate(due) });
+      when.textContent = due === now ? T.dueToday : due === daysOn(now, 1) ? T.dueTomorrow : fill(due < now ? T.overdue : T.due, { date: shortDate(due) });
       text.append(when);
     }
     const day = document.createElement('button');
@@ -187,7 +208,9 @@
     const done = items.filter((i) => i.done).length;
     const open = items.length - done;
     const todo = items.filter((i) => !i.done);
-    board.fitRows($('first'), todo, (item) => row(item, false), (n) => {
+    // What has its day within a week comes first, and leads.
+    const soon = todo.filter((i) => i.due && i.due <= daysOn(today(), 6)).sort((a, b) => a.due.localeCompare(b.due));
+    board.fitRows($('first'), [...soon, ...todo.filter((i) => !soon.includes(i))], (item, at) => row(item, false, at === 0 && soon.length > 0), (n) => {
       $('more').hidden = n === 0;
       $('more').textContent = fill(T.more, { n });
     });
@@ -204,15 +227,15 @@
       $('tiny').append(b, `: ${todo.map((i) => i.text).join(', ')}`);
       $('tiny').title = fill(T.open, { n: open });
     } else $('tiny').textContent = items.length ? T.allDone : '';
-    $('bar').hidden = items.length === 0;
-    $('count').textContent = fill(T.open, { n: open });
+    // On the cover the rows say what is open; it counts nothing, and says when all is done.
+    $('bar').hidden = items.length === 0 || (COVER && open > 0);
+    $('count').textContent = COVER ? T.allDone : fill(T.open, { n: open });
     $('clear').hidden = done === 0 || board.readOnly;
     $('clear').textContent = fill(T.clearDone, { n: done });
     $('list').hidden = items.length === 0;
     $('empty').hidden = !loaded || items.length > 0;
-    $('empty-title').textContent = fresh ? T.noTasks : T.nothingToDo;
-    $('empty-invite').hidden = !fresh || board.readOnly === true;
-    $('empty-hint').textContent = board.readOnly ? T.listEmpty : T.addBelow;
+    $('empty-title').textContent = board.readOnly ? T.listEmpty : fresh ? T.noTasks : T.nothingToDo;
+    $('empty-hint').hidden = board.readOnly === true;
     const by = board.by;   // who changed the list last
     $('by').hidden = !(by && by.name) || board.byMe;
     $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';

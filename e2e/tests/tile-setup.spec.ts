@@ -79,7 +79,7 @@ test('two steps: data that is not as described is nothing done; the first done t
   await expect(steps(card(page)).nth(0)).toHaveAttribute('data-next', '');
   await expect(steps(card(page)).nth(0)).toContainText('Next step');
   await expect(steps(card(page)).nth(1)).toHaveAttribute('data-state', 'blocked');
-  await expect(steps(card(page)).nth(1)).toContainText('Possible once the step before is done.');
+  await expect(steps(card(page)).nth(1)).toContainText('You can do this after the step before.');
   await expect(steps(card(page)).nth(1).getByRole('button')).toHaveCount(0);
   for (const bad of ['setup', [{ signin: true }], { setup: ['signin'] }, { setup: { signin: true, import: 1 } }]) {
     await runner.putData('sync', bad);
@@ -93,7 +93,7 @@ test('two steps: data that is not as described is nothing done; the first done t
   const dialog = page.getByRole('dialog', { name: 'Connect Example' });
   await expect(dialog).toBeVisible();
   expect(await runner.waitForTrigger('connect-start')).toMatchObject({ widget: 'sync' });
-  await expect(dialog.getByText('The connection did not finish')).toBeVisible();
+  await expect(dialog.getByText('The connection didn’t finish')).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   // The connect script wrote that the sign-in is done.
@@ -181,11 +181,11 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
   const line = card(page).locator('.tile-setup-project');
   await expect(line).toHaveText(/The packages for this tile are being installed\./);
   await expect(steps(card(page)).nth(0)).toHaveAttribute('data-state', 'blocked');
-  await expect(steps(card(page)).nth(0)).toContainText('Possible once the program for this tile is ready.');
+  await expect(steps(card(page)).nth(0)).toContainText('You can do this once the program for this tile is ready.');
   await expect(steps(card(page)).nth(0).getByRole('button')).toHaveCount(0);
 
   expect((await report('failed', 'pip could not install example-sync 1.0.0')).status).toBe(200);
-  await expect(line).toHaveText(/The program for this tile could not be set up: pip could not install example-sync 1\.0\.0/);
+  await expect(line).toHaveText(/The program for this tile couldn’t be set up: pip could not install example-sync 1\.0\.0/);
   await inBoth(page, 'setup-project-failed', tile(page));
   await line.getByRole('button', { name: 'Open the projects in the settings' }).click();
   const settings = page.locator('dialog.settings-dialog');
@@ -283,6 +283,16 @@ test('a small tile: one line with the count, and the steps in a dialog', async (
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(card(page).getByRole('button', { name: 'Show the steps' })).toBeFocused();
+});
+
+test('a set-up of one step is that step alone: no count, and its button says what it does', async ({ world }) => {
+  const manifest = { ...MANIFEST, connect: { command: './connect.py', title: 'Connect Example' }, setup: [{ id: 'signin', title: 'Your runs come from Example', does: 'connect' }] };
+  const { page } = await ready(world, 'one', { files: () => files(manifest) });
+  await page.goto('/');
+  await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
+  await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
+  await expect(card(page)).not.toContainText(/done|A few steps|Next step/);
+  await inBoth(page, 'setup-one', tile(page));
 });
 
 test('in German', async ({ world, server }) => {

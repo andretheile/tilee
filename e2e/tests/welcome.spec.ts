@@ -22,7 +22,7 @@ function gate(): { wait: Promise<void>; open: () => void } {
 const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.setItem(key, 'shown'), firstStepsKey(handle));
 
 const GREETING = "ChatGPT is connected and builds your board here. Tell it what you'd like to see, in your own words.";
-const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
+const SUGGESTIONS = ['A list of what’s in the freezer', 'Whose turn it is to bring cake', 'Make the colours warmer'];
 
 test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board begins with the First steps; the chat greets with suggestions', async ({ browser, server, world }) => {
   const handle = uniqueHandle('wanda');
@@ -257,13 +257,13 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
     // The first load on the phone: the first step, and no chat over it.
     const card = page.getByTestId('first-steps');
     const chat = page.getByRole('complementary', { name: 'Chat' });
-    await expect(card.getByText('Step 1 of 2')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Keep these 3' })).toBeVisible();
     await page.waitForTimeout(500);
     await expect(chat).toHaveCount(0);
 
     // At their end the steps lead to the builder, with the greeting and its suggestions.
     await card.getByRole('button', { name: 'Skip' }).click();
-    await expect(card.getByText('Step 2 of 2')).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Choose your look' })).toBeVisible();
     await card.getByRole('button', { name: 'Skip' }).click();
     await expect(card.getByRole('heading', { name: 'Your AI is connected' })).toBeVisible();
     await expect(chat).toHaveCount(0);
@@ -291,7 +291,7 @@ test('after the sign-in the First steps come first, on a phone and on a wide scr
     await signIn(wide, server, handle);
     const desk = await wide.newPage();
     await desk.goto('/');
-    await expect(desk.getByTestId('first-steps').getByText('Step 1 of 2')).toBeVisible();
+    await expect(desk.getByTestId('first-steps').getByRole('button', { name: 'Keep these 3' })).toBeVisible();
     await desk.getByTestId('first-steps').getByRole('button', { name: 'Hide' }).click();
     await desk.waitForTimeout(500);
     await expect(desk.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
@@ -325,7 +325,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     await fitsWidth(page);
     // A new account has chosen no look yet: /welcome shows the standard look, light also on a dark
     // system, its card light and its words dark.
-    await expect(page.locator('html')).toHaveAttribute('data-style', 'day');
+    await expect(page.locator('html')).toHaveAttribute('data-style', DEFAULT_THEME.style);
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
     const colours = await page.locator('.onb-card').evaluate((card) => {
       const lum = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).reduce((sum, v) => sum + Number(v), 0);

@@ -21,7 +21,7 @@ export function TileRunCard({ title, changed, onNotNow, ...at }: CardProps) {
   const { ref, compact } = useCompact();
   const headingId = useId();
   const [dialog, setDialog] = useState(false);
-  const heading = changed ? t('Changed: allow it at home again') : t('Runs at home: waits for your yes');
+  const heading = changed ? t('Changed: allow it at home again') : t('Allow this tile to run at home?');
   const data = { 'aria-labelledby': headingId, 'data-testid': 'tile-run', 'data-state': changed ? 'changed' : 'waits' };
   if (compact) {
     return (

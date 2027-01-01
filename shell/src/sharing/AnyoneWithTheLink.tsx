@@ -11,7 +11,7 @@ import { createPublicLink, revokePublicLink } from './shares.ts';
 export function AnyoneWithTheLink({ tile, link, steps }: { tile: string; link: PublicLink | null; steps: Steps }) {
   return (
     <section className="dialog-part" aria-labelledby="share-public">
-      <WithHint about={t('Anyone with the link')} hint={<p>{t('They never change it, and never see who did. Search engines are asked to stay away. Revoking the link stops it at once.')}</p>}>
+      <WithHint about={t('Anyone with the link')} hint={<p>{t('They can’t change it or see who did. Search engines are asked to stay away. Revoking the link stops it at once.')}</p>}>
         <h3 id="share-public" className="dialog-part-title">
           {t('Anyone with the link')}
         </h3>
@@ -24,7 +24,7 @@ export function AnyoneWithTheLink({ tile, link, steps }: { tile: string; link: P
           {t('Create public link')}
         </button>
       )}
-      <p className="share-hint">{t('Whoever has the link sees this tile without signing in.')}</p>
+      <p className="share-hint">{t('Anyone with the link can see this tile without signing in.')}</p>
     </section>
   );
 }

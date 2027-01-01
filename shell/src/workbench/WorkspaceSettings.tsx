@@ -30,7 +30,7 @@ export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
   const asking = asked === 'revoke' && value?.hasToken === false ? null : asked;
   const step = usePasswordStep('workspace', () => ({ action: asking ?? undefined }));
   const managed = useAction();
-  if (!offersOwn) return <p className="share-hint settings-body">{t('This server sets this up itself: there is nothing to do here.')}</p>;
+  if (!offersOwn) return <p className="share-hint settings-body">{t('This server sets this up itself. You don’t have to do anything here.')}</p>;
   if (!value) return <LoadingRows />;
   const busy = step.busy || managed.busy !== null;
   const error = step.error ?? managed.error;
@@ -86,7 +86,7 @@ function statusText({ mode, online, lastSeen }: WorkspacePairing, now: number): 
   if (mode === 'hub') return t('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.');
   const runs = mode === 'byo' ? t('Your AI runs on your own computer.') : t('Your AI runs on this server.');
   if (online) return runs;
-  return `${runs} ${lastSeen ? t('It is offline, last seen {when}.', { when: relativeTime(lastSeen, now) }) : t('It has not connected yet.')}`;
+  return `${runs} ${lastSeen ? t('It is offline, last seen {when}.', { when: relativeTime(lastSeen, now) }) : t('It hasn’t connected yet.')}`;
 }
 
 function Stands({ pairing: value }: { pairing: WorkspacePairing }) {
@@ -97,14 +97,14 @@ function Stands({ pairing: value }: { pairing: WorkspacePairing }) {
       <p data-testid="workspace-status">{statusText(value, now)}</p>
       {handover && (
         <p className="field-hint" data-testid="workspace-handover">
-          {t('Your board waits for your computer, which takes it over when it first connects. Until then the board stays as it was, and changes to it are not saved.')}
+          {t('Your board stays as it was until your computer connects for the first time. Until then, changes to it aren’t saved.')}
         </p>
       )}
       {handover && handoverNotHeld.length > 0 && <HandoverWaits notHeld={handoverNotHeld} triesLeft={handoverTriesLeft} />}
       {handoverLeft && <HandoverLeft left={handoverLeft} />}
       {mode === 'provisioned' && request && (
         <p className="field-hint">
-          {t('Your AI’s place on this server is being set up. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(request.endsAt) })}
+          {t('Your AI’s place on this server is being set up. If that doesn’t work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(request.endsAt) })}
         </p>
       )}
     </div>

@@ -1,16 +1,17 @@
-// The shape of the page's controls (DESIGN.md): every button is a pill, one of a few pages or choices
+// The shape of the page's controls (DESIGN.md): every button of a look has the same corners, one of a few pages or choices
 // stands on a slab, and a dialog's foot ends on the right with what closes it, also when that is alone.
 
 import type { Locator, Page } from '@playwright/test';
 import { boardFiles, expect, test } from '../support/server.ts';
 import { openSetting, tileMenuEntry } from '../support/menu.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 
 /** The corner of each of these, as a share of its height: 0.5 and more is a pill. */
 const roundness = (parts: Locator) =>
   parts.evaluateAll((elements) =>
     elements.filter((el) => el.getClientRects().length > 0).map((el) => {
       const corner = parseFloat(getComputedStyle(el).borderTopLeftRadius);
-      return { what: el.textContent?.trim(), share: corner / el.getBoundingClientRect().height };
+      return { what: el.textContent?.trim(), corner, share: corner / el.getBoundingClientRect().height };
     }),
   );
 
@@ -20,15 +21,17 @@ async function pills(page: Page, parts: string): Promise<void> {
   expect(found.filter((one) => one.share < 0.5)).toEqual([]);
 }
 
-test('buttons are pills on the sign-in page, in the gallery and among the lists, whose pages stand on a slab', async ({ world }) => {
+test('buttons have the corners of the tiles in the standard look, as on the sign-in page, and are pills in Calm; the pages of the lists stand on a slab', async ({ world }) => {
   const visitor = await world.anonymous();
   await visitor.goto('/');
   await expect(visitor.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  await pills(visitor, '.button');
+  await expect(visitor.locator('html')).toHaveAttribute('data-style', DEFAULT_THEME.style);
+  const standard = await roundness(visitor.locator('.button'));
+  const tiles = await visitor.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--board-radius')));
+  expect(new Set(standard.map((one) => one.corner))).toEqual(new Set([tiles]));
 
-  // The standard's look: a board that names an earlier style keeps that style's own corners.
   const { page, runner } = await world.user('shapes', { viewport: { width: 1280, height: 900 } });
-  await runner.commit('Without a look', { ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1 }) });
+  await runner.commit('In Calm', { ...boardFiles(1), 'theme.json': JSON.stringify(themeBase('day')) });
   await page.goto('/gallery');
   await expect(page.locator('article.gallery-card').first()).toBeVisible();
   await pills(page, '.button, .back-link');

@@ -2195,7 +2195,7 @@ a.menu-item {
   box-shadow: inset 0 0 0 1.5px var(--board-border);
 }
 
-/* The next step stands out: the accent, as the step that is on in the stepper of /welcome. */
+/* The next step stands out, in the accent. */
 .first-step[data-next] {
   border-top-color: var(--board-accent);
 }

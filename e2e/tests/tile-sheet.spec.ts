@@ -228,7 +228,8 @@ test('an empty tile opened says so in the upper third of the sheet, not in the m
     return (box.y + box.height / 2 - frame.y) / frame.height;
   };
   expect(await share()).toBeLessThan(1 / 3);
-  expect(await share()).toBeGreaterThan(0.1);
+  // Where the first row would be: below the tile's own space, never under the sheet's head.
+  expect(await share()).toBeGreaterThan(0.05);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/opened-empty-390.png`, animations: 'disabled' });
   await s.getByRole('button', { name: 'Close Birthdays' }).tap();
   await expect(s).toHaveCount(0);

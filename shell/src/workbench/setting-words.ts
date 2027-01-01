@@ -27,13 +27,13 @@ export function problemOf(setting: DeclaredSetting, value: string): string | nul
       return t('A whole number, such as 10.');
     }
     default:
-      return t('This value does not fit this setting.');
+      return t('This value doesn’t fit this setting.');
   }
 }
 
 /** The line about a setting's last change, or where its value comes from. */
 export function changeLine({ from, change }: ProjectSetting): string | null {
-  if (from === null) return t('Not set yet: the project’s programs do not start until it is.');
+  if (from === null) return t('Not set yet: the project’s programs don’t start until it is.');
   if (!change) return null;
   const date = formatDate(change.at, { day: 'numeric', month: 'short' });
   switch (change.how) {
@@ -74,7 +74,7 @@ export function nothingToSet({ state, problem, settings }: ProjectSettings): str
     case 'repository':
       return t('Settings are read only for a project of packages, not for a repository.');
     case 'refused':
-      return problem ? t('The package declares its settings in a way that is not accepted here, so none of them count: {why}', { why: problem }) : t('The package declares its settings in a way that is not accepted here, so none of them count.');
+      return problem ? t('The package declares its settings in a way that isn’t accepted here, so none of them count: {why}', { why: problem }) : t('The package declares its settings in a way that isn’t accepted here, so none of them count.');
     case 'declared':
       return settings.length === 0 ? t('This project has no settings.') : null;
   }

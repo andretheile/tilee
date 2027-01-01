@@ -1,7 +1,7 @@
 // A tile as it stands on a page: its bar, the strips under it, what others changed in it, and its body. What is in each of
 // them, the kinds of tiles say (OwnTile.tsx, SharedTile.tsx and those beside them).
 
-import type { DOMAttributes, ReactNode, Ref } from 'react';
+import type { CSSProperties, DOMAttributes, ReactNode, Ref } from 'react';
 import { t } from '../../i18n/index.ts';
 import { TileNewsLine } from '../TileNews.tsx';
 import type { Standing } from './standing.ts';
@@ -24,6 +24,8 @@ interface TileCardProps extends BarSays {
   /** What a screen reader calls it, where that is more than what its bar says. */
   label?: string;
   className?: string;
+  /** Its colour, in a look that gives each tile one (parts/paint.ts). */
+  paint?: CSSProperties;
   state?: 'ok' | 'error' | 'not-shared';
   /** What else the look tells it by. */
   data?: Readonly<Record<`data-${string}`, string | undefined>>;
@@ -49,7 +51,7 @@ interface TileCardProps extends BarSays {
   children: ReactNode;
 }
 
-export function TileCard({ name, at, title, label, className, state = 'ok', data, articleRef, drag, field, menu, strips, hasNews = false, alert, fit, bodyRef, lineBody, windows, children, ...bar }: TileCardProps) {
+export function TileCard({ name, at, title, label, className, paint, state = 'ok', data, articleRef, drag, field, menu, strips, hasNews = false, alert, fit, bodyRef, lineBody, windows, children, ...bar }: TileCardProps) {
   const { zone, folderCover, line, onOpen } = at;
   const shownTitle = folderCover?.name ?? title;
   const collapsed = at.collapse?.collapsed === true;
@@ -57,6 +59,7 @@ export function TileCard({ name, at, title, label, className, state = 'ok', data
     <article
       ref={articleRef}
       className={className ? `tile ${className}` : 'tile'}
+      style={paint}
       data-widget={name}
       data-zone={zone}
       data-state={state}
@@ -108,7 +111,7 @@ function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
 export function ChangesWait() {
   return (
     <p className="tile-needs-workspace" role="status" data-testid="tile-changes-wait">
-      {t('Your changes are waiting for the network. Keep this page open.')}
+      {t('The network is down. Keep this page open, and your changes will be saved.')}
     </p>
   );
 }

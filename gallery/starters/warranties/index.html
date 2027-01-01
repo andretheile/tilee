@@ -72,7 +72,7 @@
 
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 170px) {
-    .lists, #first, .more, .empty span, .empty svg, body:not(.blank) .foot { display: none; }
+    .lists, #first, .more, body:not(.blank) .foot { display: none; }
     .sub { white-space: normal; }
   }
   @media (max-height: 100px) {
@@ -84,6 +84,15 @@
   @media (max-width: 260px) { .shop { display: none; } }
   /* A finger (manual/phone.md): what it presses is at least 44 px high. */
   @media (pointer: coarse) { button.row, .fold { min-height: 44px; align-content: center; } }
+  /* A receipt, torn off at its foot. */
+  .t-blank .receipt {
+    --line: color-mix(in srgb, var(--board-muted) 50%, var(--board-surface));
+    max-width: 210px; height: 100%; max-height: 118px; display: grid; align-content: space-evenly; padding: 4px 16px 12px;
+    border: 1.5px solid var(--line); border-bottom: 0;
+    position: relative;
+  }
+  .t-blank .receipt svg { position: absolute; left: -1.5px; bottom: -4px; width: 210px; height: 7px; fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .t-blank .receipt div { display: flex; justify-content: space-between; }
 </style>
 </head>
 <body>
@@ -103,9 +112,17 @@
   <ul id="expired" hidden></ul>
 </div>
 <div class="empty t-empty" id="empty" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
-  <strong>{{t.emptyTitle}}</strong>
-  <span id="empty-text">{{t.emptyText}}</span>
+  <strong class="t-lead" id="empty-title">{{t.emptyTitle}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="receipt">
+      <svg viewBox="0 0 210 7"><path d="M.75 0l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6l7 6l7-6"/></svg>
+      <div><i style="width: 50%"></i><i style="width: 18%"></i></div>
+      <div><i style="width: 35%"></i><i style="width: 18%"></i></div>
+      <div><i style="width: 42%"></i><i style="width: 18%"></i></div>
+    </div>
+  </div>
+  <span class="t-button t-cover">{{t.add}}</span>
+  <span class="t-detail" id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="foot t-detail">
   <button class="add t-button" id="add" type="button">{{t.add}}</button>
@@ -333,7 +350,8 @@
     $('lists').hidden = rows.length === 0;
     focusRow(focusNext ?? focused);
     $('empty').hidden = !empty;
-    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-title').textContent = board.readOnly ? T.emptyReadOnly : T.emptyTitle;
+    $('empty-text').hidden = board.readOnly === true;
     if (loaded) sayNow(returns, day);
   }
 
