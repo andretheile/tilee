@@ -16,7 +16,11 @@ export const talk = {
   'What is it about?': 'Worum geht’s?',
   'This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.':
     'Dieser Chat kann nur reden: Er sieht nichts von deinem Board, ändert keine Kacheln und schaut nicht ins Internet.',
+  'This chat only talks: it does not look on the internet.': 'Dieser Chat kann nur reden: Er schaut nicht ins Internet.',
   'There is no AI for you here': 'Hier gibt es keine KI für dich',
+  'Which AI answers here?': 'Welche KI antwortet hier?',
+  'Connect a computer with a graphics card, or add a paid model with a key. Everyone here can talk with it then.':
+    'Verbinde einen Computer mit Grafikkarte oder nimm ein bezahltes Modell mit einem Schlüssel. Dann können alle hier mit ihr reden.',
   'This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.':
     'Dieser Chat arbeitet mit der KI dieses Servers, und dein Konto darf sie nicht nutzen. Ändern kann das, wer den Server betreibt.',
   // --- Eine Unterhaltung ---

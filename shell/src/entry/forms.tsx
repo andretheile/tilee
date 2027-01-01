@@ -30,9 +30,9 @@ export function messageFor(error: unknown): string {
         return t('This invite is for a different handle.');
       // The server takes no new accounts, or has no room for one.
       case 'registration_closed':
-        return t("New boards can't be made on this server right now. Ask the person who sent you the link.");
+        return t("New accounts can't be made on this server right now. Ask the person who sent you the link.");
       case 'no_places_left':
-        return t("There's no room for a new board on this server right now. Ask the person who sent you the link.");
+        return t("There's no room for a new account on this server right now. Ask the person who sent you the link.");
       case PASSWORD_TOO_SHORT:
         return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
     }

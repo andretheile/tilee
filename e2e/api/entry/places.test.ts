@@ -45,11 +45,11 @@ describe('the places', () => {
     expect((await accept(world, codeOf((await world.invites()).body.link))).status).toBe(201);
     await world.tokenFor('anna');
     await world.admin('revoke-token', 'anna');
-    expect((await world.places()).places.used).toBe(4);
+    expect((await world.places()).places?.used).toBe(4);
     await world.pass(91 * DAY_MS);
     await world.session('ruth');
     const { places, invitations } = await world.places();
-    expect([places.used, invitations]).toEqual([4, []]);
+    expect([places?.used, invitations]).toEqual([4, []]);
   });
 
   it('made fewer than are used, none is left, and only the accepting that would go beyond them is refused', async () => {

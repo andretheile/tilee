@@ -5,6 +5,7 @@ import { closeLogin, runs, signIn, whenConnected } from '../../agents/index.ts';
 import { held } from '../../parts/held.ts';
 import { ask, HubError, kept, whenFirstUp, type FirstVisitChoice } from '../../server/index.ts';
 import { hasSignIn, type AgentName } from '../../shared/index.ts';
+import { account } from '../account.ts';
 
 /** The first visit and the account's workspace. */
 export const firstVisit = kept('GET /api/onboarding');
@@ -43,7 +44,10 @@ export function followFirstVisit(): void {
     }
     if (!decided) {
       decided = true;
-      if (value.state === 'agent') welcome.set({ connected: null });
+      if (value.state !== 'agent') return;
+      welcome.set({ connected: null });
+      // Where the server just got boards, this answer may have given the account its workspace: how it was until then is old.
+      void account.load();
       return;
     }
     // Finished elsewhere (another tab, another device): this page goes to the board, unless it is in the middle of a

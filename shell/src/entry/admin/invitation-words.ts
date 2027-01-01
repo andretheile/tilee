@@ -20,7 +20,7 @@ export function registrationText(registration: Registration): string {
     case 'invite':
       return t('Only people with an invitation can make an account.');
     case 'closed':
-      return t('Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.');
+      return t('Nobody can make a new account now, not even with an invitation. People who have an account can still sign in.');
   }
 }
 
@@ -42,7 +42,7 @@ export function errorText(error: unknown): string {
       case 'no_places_left':
         return t('No place is left: a waiting invitation must be withdrawn first.');
       case 'registration_closed':
-        return t('Invitations are switched off on this server. People who have a board can still sign in.');
+        return t('Invitations are switched off on this server. People who have an account can still sign in.');
       case 'invitation_ended':
         return t('That invitation was used or ran out meanwhile.');
       case 'not_admin':

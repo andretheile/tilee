@@ -3,6 +3,7 @@
 // types just now.
 
 import { call, copies, day, gigabytes, isLater, language, listen, make, moment, outside, pictured, shortMoment, size, t } from './kit.js';
+import { hasBoards } from './setup.js';
 
 const settingsOnPage = (state, entry) => `${state.url}/settings/${entry}`;
 const admins = (state) => (state.settings.ADMINS ?? '').split(/[, ]+/).filter(Boolean);
@@ -40,7 +41,8 @@ function toDo(app) {
   if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer, so nobody gets in from outside.', 'Tailscale kennt diesen Rechner nicht mehr, also kommt niemand von außen herein.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
   if (state.reached === 'no') says(t('From here, nobody seems to get in at the moment.', 'Von hier aus gesehen kommt gerade niemand herein.'), app.button(t('Look why', 'Nachsehen, warum'), 'check'));
   if (state.newest) says(t(`Version ${state.newest} is out. Updating makes a backup first.`, `Version ${state.newest} ist da. Vor dem Aktualisieren wird gesichert.`), app.button(t('Update', 'Aktualisieren'), 'update'));
-  if (state.runs === 'yes' && !state.makes) says(t('The part that makes and wakes workspaces does not run.', 'Der Teil, der Arbeitsbereiche macht und weckt, läuft nicht.'), app.button(t('Restart', 'Neu starten'), 'restart'));
+  if (state.models?.length === 0 && !hasBoards(state)) says(t('The chat has no AI yet, so nobody gets an answer there.', 'Der Chat hat noch keine KI, also bekommt dort niemand eine Antwort.'), make('button', { type: 'button', onclick: () => app.goes('ai') }, t('Choose one', 'Eine wählen')));
+  if (state.runs === 'yes' && !state.makes && hasBoards(state)) says(t('The part that makes and wakes workspaces does not run.', 'Der Teil, der Arbeitsbereiche macht und weckt, läuft nicht.'), app.button(t('Restart', 'Neu starten'), 'restart'));
   if (state.ends) {
     says(
       t(`The way in ends on ${day(state.ends)}. At Tailscale, press the three dots beside “tilee” and choose “Disable key expiry”.`, `Der Zugang endet am ${day(state.ends)}. Drücke bei Tailscale auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“.`),
@@ -82,7 +84,7 @@ function overview(app) {
     make(
       'dl',
       { class: 'facts' },
-      state.people && fact(t('People', 'Personen'), t(`${people(state).length}, of them awake: ${awake}`, `${people(state).length}, davon wach: ${awake}`)),
+      state.people && fact(t('People', 'Personen'), hasBoards(state) ? t(`${people(state).length}, of them awake: ${awake}`, `${people(state).length}, davon wach: ${awake}`) : String(people(state).length)),
       state.disk.size > 0 && fact(t('Room', 'Platz'), free(state.disk.free, state.disk.size)),
       state.memory.size > 0 && fact(t('Memory', 'Speicher'), free(state.memory.free / 1024, state.memory.size / 1024)),
       last && fact(t('Last backup', 'Letzte Sicherung'), shortMoment(last.at)),
@@ -141,7 +143,7 @@ function peopleTab(app) {
           'div',
           { class: 'row' },
           app.button(t('Link for a new password', 'Link für ein neues Passwort'), 'password', [one.handle]),
-          !isSuspended && app.button(t('Enter an AI key', 'KI-Schlüssel eintragen'), 'ai', [one.handle]),
+          !isSuspended && hasBoards(state) && app.button(t('Enter an AI key', 'KI-Schlüssel eintragen'), 'ai', [one.handle]),
           !isAdmin && (isSuspended ? app.button(t('Let in again', 'Wieder hereinlassen'), 'unsuspend', [one.handle]) : app.button(t('Suspend', 'Sperren'), 'suspend', [one.handle])),
         ),
       ),
@@ -170,9 +172,12 @@ function ai(app) {
       make('p', {}, make('strong', {}, model.name ?? t('Its model is still on the way', 'Sein Modell ist noch unterwegs')), make('span', {}, [where(model), model.everyone ? t('for everybody', 'für alle') : t('for some', 'für einige'), !model.there && t('not there now', 'gerade nicht da')].filter(Boolean).join(', '))),
     );
   const hasOne = models.some((model) => model.on === 'computer');
+  const none = hasBoards(state)
+    ? t('Everybody connects an AI of their own on the page, in Settings, Your AI. Or the server has one for all of them.', 'Alle verbinden auf der Seite eine eigene KI, in den Einstellungen unter Deine KI. Oder der Server hat eine für alle.')
+    : t('The chat has no AI yet, so nobody gets an answer there.', 'Der Chat hat noch keine KI, also bekommt dort niemand eine Antwort.');
   return [
     make('h1', {}, title),
-    state.models && (models.length > 0 ? make('ul', { class: 'rows' }, models.map(row)) : make('p', { class: 'lead' }, t('Everybody connects an AI of their own on the page, in Settings, Your AI. Or the server has one for all of them.', 'Alle verbinden auf der Seite eine eigene KI, in den Einstellungen unter Deine KI. Oder der Server hat eine für alle.'))),
+    state.models && (models.length > 0 ? make('ul', { class: 'rows' }, models.map(row)) : make('p', { class: 'lead' }, none)),
     app.bringsAi &&
       make(
         'section',
@@ -182,7 +187,7 @@ function ai(app) {
         make('div', { class: 'row' }, app.button(hasOne ? t('Choose another model', 'Ein anderes Modell wählen') : t('Set it up', 'Einrichten'), 'computer', ['set'], { class: !hasOne && 'first' }), hasOne && app.button(t('Take it away', 'Wegnehmen'), 'computer', ['remove'])),
       ),
     make('p', { class: 'hint' }, t('Another computer, or a provider for everybody, is set up on the page: ', 'Einen anderen Rechner oder einen Anbieter für alle richtest du auf der Seite ein: '), outside(settingsOnPage(state, 'server-ai'), t('Settings, Server AI', 'Einstellungen, Server AI'))),
-    make('p', { class: 'hint' }, t('A key for one person is entered at People.', 'Einen Schlüssel für eine einzelne Person trägst du unter Personen ein.')),
+    hasBoards(state) && make('p', { class: 'hint' }, t('A key for one person is entered at People.', 'Einen Schlüssel für eine einzelne Person trägst du unter Personen ein.')),
   ];
 }
 
@@ -200,7 +205,7 @@ function backupsTab(app) {
     make(
       'p',
       { class: 'hint' },
-      t(`Each holds everybody's boards, files and data. They are in ${folder}.`, `Jede enthält die Boards, Dateien und Daten von allen. Sie sind in ${folder}.`),
+      t(`Each holds the files and data of everybody. They are in ${folder}.`, `Jede enthält die Dateien und Daten von allen. Sie sind in ${folder}.`),
       ' ',
       state?.copies?.place ? t('Let nobody else read them.', 'Lass sie sonst niemanden lesen.') : t('Copy them to another disk too, and let nobody else read them.', 'Kopiere sie auch auf eine andere Platte, und lass sie sonst niemanden lesen.'),
     ),
@@ -359,6 +364,8 @@ const SWITCHES = [
   ['PAGES', () => t('Public pages', 'Öffentliche Seiten'), () => t('Everybody can make a page of their own that anybody can open.', 'Alle können eine eigene Seite machen, die jeder öffnen kann.')],
   ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Kacheln lassen sich mit Leuten auf einem anderen Tilee teilen.')],
 ];
+/** Those of a Tilee that is the plain chat alone. */
+const ON_THE_CHAT = ['PASSKEYS'];
 const megabytes = (budget) => {
   const [, count, unit] = /^(\d+)([mg])/i.exec(budget ?? '12g') ?? [null, '12', 'g'];
   return Number(count) * (unit.toLowerCase() === 'g' ? 1024 : 1);
@@ -369,12 +376,14 @@ function settings(app) {
   const field = (id, name, hint, control) => make('div', { class: 'field' }, make('label', { for: id }, name), control, hint && make('p', { class: 'hint', id: `${id}-hint` }, hint));
   const input = (id, more) => make('input', { id, 'aria-describedby': `${id}-hint`, autocomplete: 'off', ...more });
   const total = state.memory.size / 1024;
+  const withBoards = hasBoards(state);
+  const switches = withBoards ? SWITCHES : SWITCHES.filter(([name]) => ON_THE_CHAT.includes(name));
   const before = {
     APP_NAME: state.settings.APP_NAME ?? '',
     ADMINS: admins(state).join(','),
     MAX_WORKSPACES: state.settings.MAX_WORKSPACES ?? '8',
     PROVISION_MEMORY_BUDGET: (megabytes(state.settings.PROVISION_MEMORY_BUDGET) / 1024).toFixed(1),
-    ...Object.fromEntries(SWITCHES.map(([name]) => [name, /^(on|true|1|yes)$/i.test(state.settings[name] ?? '') ? 'on' : 'off'])),
+    ...Object.fromEntries(switches.map(([name]) => [name, /^(on|true|1|yes)$/i.test(state.settings[name] ?? '') ? 'on' : 'off'])),
   };
   const shown = [...people(state), ...admins(state).filter((handle) => !people(state).some((one) => one.handle === handle)).map((handle) => ({ handle }))];
   const switched = ([name, title, about]) => {
@@ -389,9 +398,8 @@ function settings(app) {
   const now = () => ({
     APP_NAME: form.elements.APP_NAME.value.trim(),
     ADMINS: [...form.querySelectorAll('[name="ADMINS"]:checked')].map((one) => one.value).join(','),
-    MAX_WORKSPACES: form.elements.MAX_WORKSPACES.value,
-    PROVISION_MEMORY_BUDGET: form.elements.PROVISION_MEMORY_BUDGET.value,
-    ...Object.fromEntries(SWITCHES.map(([name]) => [name, form.elements[name].checked ? 'on' : 'off'])),
+    ...(withBoards && { MAX_WORKSPACES: form.elements.MAX_WORKSPACES.value, PROVISION_MEMORY_BUDGET: form.elements.PROVISION_MEMORY_BUDGET.value }),
+    ...Object.fromEntries(switches.map(([name]) => [name, form.elements[name].checked ? 'on' : 'off'])),
   });
   const changed = () => Object.entries(now()).filter(([name, value]) => value !== before[name] && !state.cannot.includes(name));
   const save = make('button', { type: 'submit', class: 'first', disabled: true }, t('Save', 'Speichern'));
@@ -406,14 +414,14 @@ function settings(app) {
       shown.map((one) => make('label', { class: 'tick' }, make('input', { type: 'checkbox', name: 'ADMINS', value: one.handle, checked: admins(state).includes(one.handle) }), called(one))),
       make('p', { class: 'hint' }, t('They invite people and see all accounts on the page.', 'Sie laden Leute ein und sehen auf der Seite alle Konten.')),
     ),
-    field('places', t('Places', 'Plätze'), t('So many people can have a workspace here.', 'So viele Leute können hier einen Arbeitsbereich haben.'), input('places', { name: 'MAX_WORKSPACES', type: 'number', min: '1', max: '999', step: '1', required: true, value: before.MAX_WORKSPACES })),
-    field(
+    withBoards && field('places', t('Places', 'Plätze'), t('So many people can have a workspace here.', 'So viele Leute können hier einen Arbeitsbereich haben.'), input('places', { name: 'MAX_WORKSPACES', type: 'number', min: '1', max: '999', step: '1', required: true, value: before.MAX_WORKSPACES })),
+    withBoards && field(
       'memory',
       t('Memory for workspaces, in GB', 'Speicher für Arbeitsbereiche, in GB'),
       t(`Each one that is awake takes up to 1.5 GB. This computer has ${gigabytes(total)} for Docker.`, `Jeder, der wach ist, nimmt bis zu 1,5 GB. Dieser Rechner hat ${gigabytes(total)} für Docker.`),
       input('memory', { name: 'PROVISION_MEMORY_BUDGET', type: 'number', min: '1.5', max: String(Math.max(1.5, Math.floor(total * 10) / 10, Number(before.PROVISION_MEMORY_BUDGET))), step: '0.1', required: true, value: before.PROVISION_MEMORY_BUDGET }),
     ),
-    make('div', { class: 'switches' }, SWITCHES.map(switched)),
+    make('div', { class: 'switches' }, switches.map(switched)),
     make('div', { class: 'row save' }, save, make('p', { class: 'hint' }, t('Tilee starts anew with that, which takes some seconds.', 'Tilee startet damit neu, das dauert einige Sekunden.'))),
   );
   form.addEventListener('input', () => {
@@ -441,7 +449,7 @@ function settings(app) {
       'section',
       {},
       make('h2', {}, t('Remove Tilee', 'Tilee entfernen')),
-      make('p', { class: 'hint' }, t('Deletes the server and everybody’s boards and data from this computer. It asks first, and can make a backup before.', 'Löscht den Server und die Boards und Daten aller von diesem Rechner. Es fragt vorher und kann erst sichern.')),
+      make('p', { class: 'hint' }, t('Deletes the server and everybody’s data from this computer. It asks first, and can make a backup before.', 'Löscht den Server und die Daten aller von diesem Rechner. Es fragt vorher und kann erst sichern.')),
       make('div', { class: 'row' }, app.button(t('Remove Tilee completely', 'Tilee ganz entfernen'), 'remove', [], { class: 'danger' })),
     ),
   ];

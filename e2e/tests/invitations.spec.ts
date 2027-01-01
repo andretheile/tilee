@@ -291,7 +291,7 @@ test('with every place taken, and with registration closed, the entry says so', 
     const page = await context.newPage();
     const dialog = await openNewAccounts(page);
     await expect(dialog.getByTestId('invitations-closed')).toHaveText(
-      'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.',
+      'Nobody can make a new account now, not even with an invitation. People who have an account can still sign in.',
     );
     await expect(dialog.getByRole('button', { name: 'Create invitation' })).toHaveCount(0);
     // The open one stays listed and can be withdrawn; its link cannot be used meanwhile.
@@ -302,7 +302,7 @@ test('with every place taken, and with registration closed, the entry says so', 
     await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('late');
     await visitor.getByLabel('Password').fill(PASSWORD);
     await visitor.getByRole('button', { name: 'Create my board' }).click();
-    await expect(visitor.getByRole('alert')).toHaveText("New boards can't be made on this server right now. Ask the person who sent you the link.");
+    await expect(visitor.getByRole('alert')).toHaveText("New accounts can't be made on this server right now. Ask the person who sent you the link.");
     await visitor.close();
     const row = dialog.locator('.inv', { hasText: 'Made before' });
     await row.getByRole('button', { name: 'Withdraw the invitation for Made before' }).click();

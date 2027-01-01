@@ -2,7 +2,9 @@
 //! anybody.
 //!
 //! Every way ends in [`Joining::join`], which makes the account and signs its person in. An invitation makes one with a
-//! workspace that the server runs, for which it held a place; the board of anybody else is on the hub.
+//! workspace that the server runs, for which it held a place; the board of anybody else is on the hub. While the server is
+//! the plain chat alone nobody has a board, and whoever is invited gets their workspace once there are boards and they open
+//! theirs (first_visit.rs).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +23,7 @@ use tilee_storage::Profile;
 use tilee_workspaces::{Making, Mode, Workspaces};
 
 use crate::entry::{Entry, SignedIn, Way, too_many, too_many_codes};
+use crate::first_visit;
 use crate::invitations::tell_operators;
 use crate::store::joining::{self, HeldBack, Limit, Limits, NewAddress, NewInvitation, NewPerson, NewWorkspace};
 use crate::store::{self, Outcome, Refusal as Refused};
@@ -178,7 +181,7 @@ impl Joining {
         if let Some(problem) = Problem::of(everyone, handle, code)? {
             return Err(problem.into());
         }
-        if invite.is_some() && self.gives_workspaces() {
+        if invite.is_some() && self.workspaces.making().for_the_invited() {
             let places = self.workspaces.making().places(everyone)?;
             if places.used >= places.total {
                 let message = "this server has no place left for a new workspace (MAX_WORKSPACES); ask the person who sent you the invitation";
@@ -193,7 +196,7 @@ impl Joining {
     /// that says who they are.
     pub fn join(&self, everyone: &Everyone<'_>, person: NewPerson, code: Option<&str>, provider: Option<&str>) -> Answer<SignedIn> {
         let invite = self.may_join(everyone, &person.handle, code)?;
-        let workspace = (invite.is_some() && self.gives_workspaces()).then_some(NewWorkspace { places: None, onboarding: true, job: None });
+        let workspace = (invite.is_some() && self.workspaces.making().for_the_invited()).then_some(NewWorkspace { places: None, onboarding: true, job: None });
         let account = with_a_number(&self.entry.kit, person, provider, |person| match &invite {
             Some(invite) => joining::accept(everyone, &invite.code, person, workspace.as_ref()),
             None => joining::register(everyone, person, self.accounts, self.persons),
@@ -202,15 +205,13 @@ impl Joining {
             self.workspaces.make(everyone, &account)?;
         }
         if invite.is_some() {
+            if !self.entry.kit.settings.boards {
+                first_visit::put_off(everyone, &account.id)?;
+            }
             self.entry.tell_operators(everyone);
         }
         let way = if invite.is_some() { Way::Invitation } else { Way::Open };
         self.entry.begin_session(everyone, &account.id, way)?.ok_or_else(|| Refusal::impossible("a new account cannot be signed in to"))
-    }
-
-    /// Whether the server makes a workspace for those who are invited.
-    fn gives_workspaces(&self) -> bool {
-        self.workspaces.making().mode != Mode::Byo
     }
 }
 
@@ -221,7 +222,7 @@ pub fn add_person(kit: &Kit, everyone: &Everyone<'_>, handle: &str, name: &str, 
         return Err(problem.into());
     }
     let code = hash(&random_secret());
-    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false, anew: false };
+    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: None, listed: false, anew: false };
     joining::invite(everyone, &invitation)?.map_err(|_| Refusal::impossible("a server for tests has room for everybody"))?;
     let person = NewPerson {
         id: String::new(),

@@ -115,7 +115,7 @@ test('a sign-in added in Settings with the password signs in from the sign-in pa
     await settings.getByRole('button', { name: 'Continue with Example ID' }).click();
     // Through the provider and back to the same entry.
     await expect(page).toHaveURL(/\/settings\/sign-ins$/);
-    await expect(settings.getByText('Added: Example ID. You can sign in with it on this board from now on.')).toBeVisible();
+    await expect(settings.getByText('Added: Example ID. You can sign in with it here from now on.')).toBeVisible();
     await expect(settings.getByTestId('sign-in').filter({ hasText: 'Example ID' })).toContainText('Not used yet');
     await picture(page, 'settings-sign-ins');
     expect((await nthMail(sso.mail.relay, address, 2)).subject).toContain('Example');
@@ -191,7 +191,7 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await row.getByRole('button', { name: 'Remove Example ID' }).click();
     await expect(row.getByText('Remove the sign-in with Example ID? It no longer signs you in.')).toBeVisible();
     await row.getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(row.getByRole('alert')).toHaveText('This is the last way into your board, so it stays. Add another sign-in first.');
+    await expect(row.getByRole('alert')).toHaveText('This is the last way into your account, so it stays. Add another sign-in first.');
     await expect(settings.getByTestId('sign-in')).toHaveCount(1);
 
     // A first password is set right above it, confirmed the same way; the sign-in stays, and may go now.
