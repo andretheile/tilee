@@ -22,6 +22,8 @@ pub(crate) struct Places {
     pub all: usize,
     /// For short questions alone, beside those.
     pub beside: usize,
+    /// How many tokens all of them have together.
+    pub room: usize,
 }
 
 /// What is asked, as far as its turn depends on it.
@@ -30,8 +32,10 @@ pub(crate) struct Asks {
     pub account: Arc<str>,
     /// Somebody waits for the answer, and reads it as it comes.
     pub is_read: bool,
-    /// It takes little of what the model reads at once, so that it fits beside a long one.
+    /// It takes little of what the model reads at once, and may go beside a long one.
     pub is_short: bool,
+    /// How many tokens it is, guessed with caution, so that the answer has room in it too.
+    pub tokens: usize,
 }
 
 /// How long it is until somebody's turn: how many other people come before them. None once it is their turn.
@@ -76,7 +80,7 @@ pub(crate) struct Ticket {
 
 impl Default for Queue {
     fn default() -> Self {
-        Self(Mutex::new(Now { places: Places { all: 1, beside: 0 }, last: 0, waits: Vec::new(), goes: Vec::new() }))
+        Self(Mutex::new(Now { places: Places { all: 1, beside: 0, room: 0 }, last: 0, waits: Vec::new(), goes: Vec::new() }))
     }
 }
 
@@ -158,7 +162,16 @@ impl Now {
                 first = Some((due, n, is_beside));
             }
         }
-        first.map(|(_, n, is_beside)| (n, is_beside))
+        // Two that do not fit together take the room from each other again and again, and both are many times slower. So the
+        // next one waits until there is room, and nobody goes before it meanwhile, or that might never be.
+        let (_, n, is_beside) = first?;
+        let has = self.goes.iter().map(|goes| self.size(&goes.asks)).sum::<usize>();
+        (self.goes.is_empty() || has + self.size(&self.waits[n].asks) <= self.places.room).then_some((n, is_beside))
+    }
+
+    /// How much of the room this takes. However long a conversation is guessed to be, it fits where nothing is beside it.
+    fn size(&self, asks: &Asks) -> usize {
+        asks.tokens.min(self.places.room / self.places.all)
     }
 
     /// How many other people come before this one: those who wait for the same place and go first, and who has it now.
@@ -167,7 +180,10 @@ impl Now {
         let is_before = |of: &&Waits| (!is_short || self.is_short(&of.asks)) && of.due(at) < waits.due(at);
         let mut others: HashSet<&str> = self.waits.iter().filter(is_before).map(|of| &*of.asks.account).collect();
         // One of those who have a place has to be done first. With several nobody knows who that will be.
-        let mut have = self.goes.iter().filter(|goes| goes.is_beside == is_short).map(|goes| &*goes.asks.account);
+        let is_same = |goes: &&Goes| goes.is_beside == is_short;
+        // Where nobody has a place of its kind, it waits for the room that the others have.
+        let is_for_room = !self.goes.iter().any(|goes| is_same(&goes));
+        let mut have = self.goes.iter().filter(|goes| is_for_room || is_same(goes)).map(|goes| &*goes.asks.account);
         others.remove(&*waits.asks.account);
         if let Some(has) = have.find(|has| *has != &*waits.asks.account && !others.contains(has)) {
             others.insert(has);
@@ -188,8 +204,8 @@ impl Waits {
 mod tests {
     use super::*;
 
-    const ONE: Places = Places { all: 1, beside: 0 };
-    const BESIDE: Places = Places { all: 1, beside: 1 };
+    const ONE: Places = Places { all: 1, beside: 0, room: 100 };
+    const BESIDE: Places = Places { all: 1, beside: 1, room: 100 };
 
     /// Whoever asks in a test: what they read is written with a question mark, and a short one with two.
     struct Asked {
@@ -198,9 +214,13 @@ mod tests {
     }
 
     fn asks(queue: &Arc<Queue>, places: Places, what: &str) -> Asked {
+        asks_much(queue, places, what, 1)
+    }
+
+    fn asks_much(queue: &Arc<Queue>, places: Places, what: &str, tokens: usize) -> Asked {
         let account = what.trim_end_matches('?').into();
         let (tells, before) = watch::channel(None);
-        Asked { ticket: queue.joins(places, Asks { account, is_read: what.ends_with('?'), is_short: what.ends_with("??") }, tells), before }
+        Asked { ticket: queue.joins(places, Asks { account, is_read: what.ends_with('?'), is_short: what.ends_with("??"), tokens }, tells), before }
     }
 
     fn stand<const N: usize>(all: [&Asked; N]) -> [Before; N] {
@@ -245,9 +265,29 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn what_does_not_fit_beside_the_others_waits_until_it_does() {
+        let queue = Arc::default();
+        let build = asks_much(&queue, BESIDE, "ben", 500);
+        let chat = asks_much(&queue, BESIDE, "anna??", 10);
+        assert_eq!(stand([&build, &chat]), [None, Some(1)]);
+        drop(build);
+        let build = asks_much(&queue, BESIDE, "ben", 95);
+        assert_eq!(stand([&chat, &build]), [None, Some(1)]);
+        // Short ones that come after it go first for a while, and then no longer.
+        let second = asks_much(&queue, BESIDE, "carl??", 10);
+        assert_eq!(stand([&second, &build]), [None, Some(1)]);
+        tokio::time::advance(PATIENCE).await;
+        drop(second);
+        let late = asks_much(&queue, BESIDE, "dora??", 10);
+        assert_eq!(stand([&chat, &build, &late]), [None, Some(1), Some(1)]);
+        drop(chat);
+        assert_eq!(stand([&build, &late]), [None, Some(1)]);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn an_account_has_one_answer_at_a_time() {
         let queue = Arc::default();
-        let two = Places { all: 2, beside: 0 };
+        let two = Places { all: 2, beside: 0, room: 200 };
         let [first, second, third] = [(); 3].map(|()| asks(&queue, two, "anna"));
         let ben = asks(&queue, two, "ben");
         assert_eq!(stand([&first, &second, &third, &ben]), [None, Some(1), Some(1), None]);
