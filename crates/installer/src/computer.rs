@@ -2,10 +2,10 @@
 //! three systems stand beside each other here, and everything but the start of a process is the same code on each, so
 //! that all of it is compiled and tested on one.
 //!
-//! Docker comes from Docker itself: Docker Desktop on a Mac, Docker Engine on Linux. On Windows it is in a small Linux of
-//! Tilee's own (`own_linux`), or in a Docker Desktop that has a Tilee from before. What is run with an administrator's rights
-//! is a short script (below), which the system asks the person for with its own window. On a Mac it first checks that the
-//! download is signed by Docker, Inc.
+//! Docker comes from Docker itself: Docker Desktop on a Mac and on Windows, Docker Engine on Linux. Where somebody tries it, it
+//! is in a small Linux of Tilee's own on Windows (`own_linux`). What is run with an administrator's rights is a short script
+//! (below), which the system asks the person for with its own window. On a Mac and on Windows it first checks that the download
+//! is signed by Docker, Inc.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -183,8 +183,14 @@ impl Computer {
     }
 
     /// Before the first start of a Docker Desktop that was installed here a moment ago: it starts with the computer, as a
-    /// server has to, and keeps its own window with its tour and its sign-in to itself. What is set already stays.
+    /// server has to, and keeps its own window with its tour and its sign-in to itself. What is set already stays. The Linux in
+    /// Windows that Docker works in would greet the person in a window of its own too, and holds that for done now.
     pub async fn quiets_docker(&self) -> Result<()> {
+        if self.system == System::Windows {
+            let greeted = ["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/v", "OOBEComplete", "/t", "REG_DWORD", "/d", "1", "/f"];
+            // Without it there is a window more, and nothing else is different.
+            let _ = said(command(of_windows("reg.exe")).args(greeted)).await;
+        }
         let Some(file) = self.settings_of_docker() else { return Ok(()) };
         changes(&file, |settings| {
             for (name, value) in QUIET {
@@ -285,18 +291,19 @@ impl Computer {
         Ok(())
     }
 
-    /// Where Docker's own installer is; Linux has a script in its place, and Windows has `own_linux`.
-    pub fn download(&self) -> Option<&'static str> {
+    /// Where Docker's own installer is; Linux has a script in its place.
+    pub fn download(&self) -> &'static str {
         match (self.system, std::env::consts::ARCH) {
-            (System::Mac, "aarch64") => Some("https://desktop.docker.com/mac/main/arm64/Docker.dmg"),
-            (System::Mac, _) => Some("https://desktop.docker.com/mac/main/amd64/Docker.dmg"),
-            (System::Linux, _) => Some("https://get.docker.com/"),
-            (System::Windows, _) => None,
+            (System::Mac, "aarch64") => "https://desktop.docker.com/mac/main/arm64/Docker.dmg",
+            (System::Mac, _) => "https://desktop.docker.com/mac/main/amd64/Docker.dmg",
+            (System::Windows, "aarch64") => "https://desktop.docker.com/win/main/arm64/Docker%20Desktop%20Installer.exe",
+            (System::Windows, _) => "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe",
+            (System::Linux, _) => "https://get.docker.com/",
         }
     }
 
     /// Installs what was downloaded to `file`, in whose folder there is nothing else, with an administrator's rights.
-    pub async fn install(&self, file: &Path) -> Result<()> {
+    pub async fn install(&self, file: &Path) -> Result<Installed> {
         let folder = file.parent().context("the download's folder")?;
         let person = self.person().await?;
         match self.system {
@@ -306,14 +313,19 @@ impl Computer {
                 let line = format!("/bin/sh {} {} {}", quoted(&script.to_string_lossy()), quoted(&file.to_string_lossy()), quoted(&person));
                 // AppleScript's own quotes around the shell's.
                 let line = line.replace('\\', r"\\").replace('"', "\\\"");
-                said(command("/usr/bin/osascript").arg("-e").arg(format!("do shell script \"{line}\" with administrator privileges"))).await.map(drop)
+                said(command("/usr/bin/osascript").arg("-e").arg(format!("do shell script \"{line}\" with administrator privileges"))).await?;
+                Ok(Installed::Yes)
             }
             System::Linux => {
                 let script = folder.join("install.sh");
                 tokio::fs::write(&script, INSTALL_ON_LINUX).await?;
-                said(command("pkexec").arg("/bin/sh").arg(&script).arg(file).arg(&person)).await.map(drop)
+                said(command("pkexec").arg("/bin/sh").arg(&script).arg(file).arg(&person)).await?;
+                Ok(Installed::Yes)
             }
-            System::Windows => bail!("Docker is not installed this way on Windows"),
+            System::Windows => Ok(match as_administrator(&of_windows("powershell.exe"), INSTALL_ON_WINDOWS, &[&file.to_string_lossy(), &person]).await? {
+                RESTART => Installed::AfterRestart,
+                _ => Installed::Yes,
+            }),
         }
     }
 
@@ -612,6 +624,40 @@ const ENTRY: &str = "Docker Desktop";
 
 /// Windows' own number for "restart to finish".
 pub(crate) const RESTART: i32 = 3010;
+/// The installer, who uses Docker, and where to write what happened. Docker's small machine needs a part of Windows
+/// (WSL 2) that comes with the first restart.
+const INSTALL_ON_WINDOWS: &str = r#"param([string]$Installer, [string]$Person, [string]$Log)
+$ErrorActionPreference = 'Stop'
+Start-Transcript -Path $Log | Out-Null
+try {
+  $signed = Get-AuthenticodeSignature -LiteralPath $Installer
+  if ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch 'O="?Docker,? Inc') {
+    Write-Output "The download is not signed by Docker: $($signed.Status) $($signed.SignerCertificate.Subject)"
+    exit 1
+  }
+  $restart = $false
+  $wsl = Join-Path ([Environment]::SystemDirectory) 'wsl.exe'
+  & $wsl --status | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    & $wsl --install --no-distribution
+    $restart = $true
+  }
+  $ended = Start-Process -FilePath $Installer -ArgumentList 'install', '--quiet', '--accept-license', '--backend=wsl-2' -Wait -PassThru
+  if ($ended.ExitCode -notin 0, 3010, 1641) {
+    Write-Output "Docker's installer ended with $($ended.ExitCode)"
+    exit 1
+  }
+  if ($ended.ExitCode -ne 0) { $restart = $true }
+  try { Add-LocalGroupMember -Group docker-users -Member $Person } catch { }
+  if ($restart) { exit 3010 }
+  exit 0
+} catch {
+  Write-Output "$_"
+  exit 1
+} finally {
+  Stop-Transcript | Out-Null
+}
+"#;
 
 #[cfg(test)]
 mod tests {

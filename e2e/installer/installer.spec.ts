@@ -1,7 +1,8 @@
-// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
-// the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none or on
-// Windows from a small Linux, the images of these files (INSTALLER_IMAGES) or of the newest release, and what a person
-// sees: on Windows the program's own window, elsewhere its page in a browser. README.md says how to run it.
+// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on the
+// computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, or on Windows
+// in a small Linux (TILEE_OWN_LINUX=on), the images of these files (INSTALLER_IMAGES) or of the newest release, and
+// what a person sees: on Windows the program's own window, elsewhere its page in a browser. README.md says how to run
+// it.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
