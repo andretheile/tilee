@@ -13,6 +13,7 @@ import { BackIcon, CloseIcon } from '../parts/icons.tsx';
 import { SettingsShellContext } from '../parts/settings-foot.tsx';
 import { identities } from '../entry/index.ts';
 import { focusByPage } from '../parts/focus.ts';
+import { isEditable } from '../parts/shortcut.ts';
 import { t } from '../i18n/index.ts';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { entryName, entryOf, isLeaving, type SettingsFocus, type SettingsSpot, type ShownEntry } from '../words/settings-place.ts';
@@ -43,14 +44,6 @@ function useHere(board: BoardResponse): Here {
   useKept(kept('GET /api/routines'));
   useKept(kept('GET /api/projects'));
   return useHereWith(board);
-}
-
-/** Whether a key press goes into something that takes text, where `/` is a character. */
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  return target instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(target.type);
 }
 
 interface OpenedProps {
@@ -183,7 +176,7 @@ export function SettingsWindow({ frame, contents, board, asked, focus, onChoose,
     },
     onBeside: close,
     onKeyDown: (event) => {
-      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)) {
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditable(event.target)) {
         event.preventDefault();
         list.box.current?.focus();
       }

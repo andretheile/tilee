@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use rustix::fs::Mode;
 use serde::{Deserialize, Serialize};
+use tilee_rules::projects::MAX;
 
 use super::{HomeUser, Role, say, share};
 use crate::agents::CLIS;
@@ -22,8 +23,8 @@ use crate::volumes::REPO;
 use crate::wire::borrowed;
 
 /// One user for each project, and one for the commands of each that the runner runs for an agent.
-pub const PROJECTS: [&str; 4] = ["project1", "project2", "project3", "project4"];
-const COMMANDS: [&str; 4] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
+pub const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
+pub const COMMANDS: [&str; MAX] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
 /// As whom the script of a tile does an action, one at a time each.
 pub const ACTIONS: [&str; 2] = ["action1", "action2"];
 /// As whom a tile's own reader of a file runs.

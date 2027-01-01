@@ -250,11 +250,6 @@
   font-size: var(--fs-s);
 }
 
-:root[data-style='atelier'] .passkey-confirm p {
-  font-size: var(--fs-m);
-  line-height: 1.45;
-}
-
 /* A file given to the person reads as a database row does: its name set, its place quiet. */
 :root[data-style='atelier'] .given-file {
   background: var(--board-surface);

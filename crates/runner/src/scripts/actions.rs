@@ -8,17 +8,15 @@
 //! One that cannot run now is refused: nothing that a person pressed happens later.
 
 use std::convert::Infallible;
-use std::fmt::Display;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_log::Log;
 use tilee_net::Net;
-use tilee_rules::manifest::{Acting, NOT_AGREED};
+use tilee_rules::manifest::{Acting, ActionFailed, ActionFailure as Why};
 use tilee_rules::text::trim;
 use tilee_rules::triggers::ActionRun;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -62,18 +60,6 @@ struct Inner {
     stand_ins: StandIns,
     hub: Hub,
     log: Log,
-}
-
-/// Why an action did not run, or came to nothing.
-#[derive(Debug, Serialize)]
-struct Failed {
-    code: &'static str,
-    /// For whoever builds the tile.
-    message: String,
-}
-
-fn failed(code: &'static str, message: impl Display) -> Failed {
-    Failed { code, message: message.to_string() }
 }
 
 /// A seat, for as long as this is held. What it reached is closed after that.
@@ -121,12 +107,12 @@ impl Actions {
         let Inner { hub, log, .. } = &*self.0;
         let begun = Instant::now();
         let ran = self.run(&asked).await;
-        let how = ran.as_ref().map_or_else(|failed| failed.code, |_| "done");
+        let how = ran.as_ref().map_or_else(|failed| failed.code.to_string(), |_| "done".to_owned());
         // Nothing of what the tile gave, or got.
         log.info("action.ran", &[("widget", &asked.widget), ("name", &asked.action), ("how", &how), ("ms", &begun.elapsed().as_millis())]);
         let (body, answer) = match ran {
             Ok(answer) => (json!({ "answer": answer }), Answer::yes()),
-            Err(failed) => (json!({ "error": failed }), Answer::failed(failed.code.to_owned())),
+            Err(failed) => (json!({ "error": failed }), Answer::failed(how)),
         };
         let path = format!("{ANSWERS}/{id}");
         if let Err(failure) = ANSWERING.with(|| hub.post(&path, &body), |_, _| {}).await {
@@ -135,14 +121,12 @@ impl Actions {
         answer
     }
 
-    async fn run(&self, ActionRun { widget: tile, action, input, agreed, ms }: &ActionRun) -> Result<Value, Failed> {
+    async fn run(&self, ActionRun { widget: tile, action, input, agreed, ms }: &ActionRun) -> Result<Value, ActionFailed> {
         let starter = &self.0.starter;
         let limit = Duration::from_millis((*ms).into()).min(LONGEST);
         let ends = Instant::now() + limit;
-        let seated = timeout(limit.min(WAITS), self.seat()).await.map_err(|_| failed("busy", "other actions are running; try again"))?;
-        let acting = declared::acting(&starter.repository, tile, action, agreed).await;
-        // Its own words come behind the tile's name.
-        let Acting { script, hosts } = acting.map_err(|why| failed(if why.ends_with(NOT_AGREED) { "not_agreed" } else { "not_startable" }, why))?;
+        let seated = timeout(limit.min(WAITS), self.seat()).await.map_err(|_| Why::Busy.with("other actions are running; try again"))?;
+        let Acting { script, hosts } = declared::acting(&starter.repository, tile, action, agreed).await?;
         seated.gate.only(hosts.to_vec(), MOVED);
         let user = User::Action(seated.seat);
         let launch = Launch {
@@ -156,7 +140,7 @@ impl Actions {
             more: if starter.launcher.users.are_apart() { Whose::Tile(seated.seat).variables(self.0.stand_ins.authority.as_deref()) } else { [].into() },
         };
         let Started { running: Running { input: mut to, out, errors, mut program }, mut given, .. } =
-            starter.launcher.start(launch).await.map_err(|why| failed("not_startable", why))?;
+            starter.launcher.start(launch).await.map_err(|why| Why::NotStartable.with(why))?;
         let errors = errors_of(errors);
         let says = tokio::spawn(all_of(out));
         let mut asks = serde_json::to_vec(&json!({ "action": action, "input": input })).unwrap_or_default();
@@ -178,20 +162,20 @@ impl Actions {
         let errors = last_lines(&given.taken_out_of(&String::from_utf8_lossy(&rest(errors).await)));
         let told = |how: String| if errors.is_empty() { how } else { format!("{errors} ({how})") };
         match exit {
-            _ if is_over_time => return Err(failed("too_slow", told(format!("it did not end within {} seconds", ms / 1000)))),
-            Err(error) => return Err(failed("failed", error)),
+            _ if is_over_time => return Err(Why::TooSlow.with(told(format!("it did not end within {} seconds", ms / 1000)))),
+            Err(error) => return Err(Why::Failed.with(error)),
             Ok(0) => {}
-            Ok(exit @ ..0) => return Err(failed("failed", told(format!("ended by {}", signal(exit))))),
-            Ok(exit) => return Err(failed("failed", told(format!("exited with code {exit}")))),
+            Ok(exit @ ..0) => return Err(Why::Failed.with(told(format!("ended by {}", signal(exit))))),
+            Ok(exit) => return Err(Why::Failed.with(told(format!("exited with code {exit}")))),
         }
         let said = rest(says).await;
         if said.len() as u64 > SAID {
-            return Err(failed("too_large", "it printed more than 1 MB"));
+            return Err(Why::TooLarge.with("it printed more than 1 MB"));
         }
         let said = given.taken_out_of(&String::from_utf8_lossy(&said));
         match trim(&said) {
             "" => Ok(Value::Null),
-            said => serde_json::from_str(said).map_err(|error| failed("bad_answer", format!("what it printed is not one JSON value ({error})"))),
+            said => serde_json::from_str(said).map_err(|error| Why::BadAnswer.with(format!("what it printed is not one JSON value ({error})"))),
         }
     }
 

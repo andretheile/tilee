@@ -43,6 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         test: [Docker Desktop]
+        copy: [1, 2]
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -74,21 +75,24 @@ jobs:
           if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
           powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
           echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
-      - run: |
+      - timeout-minutes: 25
+        run: |
           cat > look.sh <<'L'
           while sleep 8; do
             if wsl.exe --list --quiet | grep -q Tilee; then
               date
+              powershell -Command "\$s = Get-CimInstance Win32_OperatingSystem; 'free MB ' + [int](\$s.FreePhysicalMemory/1024) + ' disk GB ' + [int]((Get-PSDrive C).Free/1GB) + ' ' + [int]((Get-PSDrive D -ErrorAction SilentlyContinue).Free/1GB)"
               wsl.exe -d Tilee -u root --exec sh -c 'ip -brief addr 2>/dev/null || ip addr | grep inet; ip route; docker ps --all --format "{{.Names}} {{.Status}}"; tail -n 6 /var/log/tilee-docker.log'
               powershell -Command "Get-NetTCPConnection -State Listen -LocalPort 4400,4401 -ErrorAction SilentlyContinue | ForEach-Object { \$_.LocalAddress + ' ' + \$_.LocalPort + ' ' + (Get-Process -Id \$_.OwningProcess).ProcessName }"
             fi
           done
           L
-          MSYS_NO_PATHCONV=1 WSL_UTF8=1 bash look.sh > look.log 2>&1 &
+          MSYS_NO_PATHCONV=1 WSL_UTF8=1 bash look.sh 2>&1 | sed -u 's/^/LOOK /' &
+          looks=$!
           ended=0
           pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep "$TEST" || ended=$?
           cat e2e/installer/test-results/*/error-context.md || true
-          cat look.log
+          kill $looks || true
           exit $ended
         env:
           TEST: ${{ matrix.test }}
@@ -112,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: tried ${{ matrix.test }}
+          name: tried ${{ matrix.test }} ${{ matrix.copy }}
           path: e2e/installer/test-results/
           if-no-files-found: ignore
           retention-days: 3

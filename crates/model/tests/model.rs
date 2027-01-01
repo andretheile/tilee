@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Run, RunKind, Tuning};
-use tilee_model::{Models, OfferChanged};
+use tilee_model::{Conversation, Models, OfferChanged, Piece, RunWaits, Speaker};
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Asked, Reply, Web};
 use tokio::time::sleep;
@@ -42,7 +42,7 @@ fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) ->
 }
 
 impl Hub {
-    /// A hub with the accounts anna, ben and carl. The key of a run is made of its account's name.
+    /// A hub with the accounts anna, ben and carl. The key of a run is made of its account's name, and of its own behind a dot.
     async fn new(service: &Web, more: &[(&str, &str)]) -> Self {
         let (data, log) = (tempfile::tempdir().unwrap(), Arc::default());
         let at = format!("http://{}", service.address);
@@ -57,7 +57,10 @@ impl Hub {
         let routes = models.routes(|key| async move {
             match key.trim_start_matches("bm_") {
                 "over" => Err(Refusal::unknown("invalid_key", "its run has ended")),
-                account => Ok((Caller::new(account, By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true)), None)),
+                key => {
+                    let (account, run) = key.split_once('.').unwrap_or((key, "r"));
+                    Ok((Caller::new(account, By::Run(Run { id: run.into(), kind: RunKind::Assistant }), |_| Ok(true)), None))
+                }
             }
         });
         Self { router: routes.serve(&kit), kit, models, log, data }
@@ -137,6 +140,45 @@ async fn an_account_has_one_answer_at_a_time_and_keeps_nobody_waiting() {
     ended.sort_by_key(|(_, at)| *at);
     assert_eq!(ended.iter().position(|(key, _)| *key == "bm_ben"), Some(1), "{ended:?}");
     assert!(began.elapsed() >= BEAT * 3);
+}
+
+#[tokio::test]
+async fn a_short_question_of_a_person_goes_beside_what_an_agent_asks() {
+    let service = service(|asked| {
+        let is_agent = String::from_utf8_lossy(&asked.body).contains("secret list");
+        Reply::Slowly(if is_agent { vec![(MOMENT, HELLO), (Duration::from_secs(60), DONE)] } else { vec![(MOMENT, HELLO), (MOMENT, DONE)] })
+    })
+    .await;
+    for (beside, goes) in [("0", false), ("1", true)] {
+        let hub = Hub::new(&service, &[("MODEL_BESIDE", beside)]).await;
+        let mut agent = hub.sends("bm_anna", hello().to_string()).await.into_body().into_data_stream();
+        assert_eq!(agent.next().await.unwrap().unwrap(), HELLO);
+        let asks = async |text: String| {
+            let conversation = Conversation { before: "Be kind.".into(), lines: vec![(Speaker::Person, text)], thinks: false, most: None };
+            // The turn goes with it.
+            hub.models.speaks(&"ben".into(), None, &conversation).await.unwrap().piece().await.unwrap().unwrap()
+        };
+        assert_eq!(asks("Hello?".into()).await, if goes { Piece::Says("Hello".into()) } else { Piece::Waits(1) });
+        // A long one needs the room that the agent has.
+        assert_eq!(asks("x".repeat(60_000)).await, Piece::Waits(1));
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_waits_is_said_to_until_its_turn_comes() {
+    let service = service(|_| Reply::Slowly(vec![(MOMENT * 4, HELLO), (MOMENT, DONE)])).await;
+    let hub = Hub::new(&service, &[]).await;
+    let told = Arc::<Mutex<Vec<_>>>::default();
+    let keeps = Arc::clone(&told);
+    hub.kit.on(move |RunWaits { account, run, before }: &RunWaits| keeps.lock().unwrap().push((format!("{account}.{run}"), *before)));
+    let asks = async |key: &str, after: u32| {
+        sleep(MOMENT * after).await;
+        assert_eq!(hub.asks(key).await.0, 200);
+    };
+    tokio::join!(asks("bm_anna.1", 0), asks("bm_ben.1", 1), asks("bm_ben.2", 2));
+    let of = |run: &str| told.lock().unwrap().iter().filter(|(told, _)| told == run).map(|(_, before)| *before).collect::<Vec<_>>();
+    // The first went at once. Ben waits for her, and then for himself.
+    assert_eq!([of("anna.1"), of("ben.1"), of("ben.2")], [vec![], vec![Some(1), None], vec![Some(1), Some(0), None]]);
 }
 
 #[tokio::test]

@@ -18,12 +18,12 @@ tilee-kit.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true
 tilee-stand-ins.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tower-service = "0.3"
 
 [lints]

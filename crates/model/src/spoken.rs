@@ -5,13 +5,17 @@ use std::borrow::Cow;
 
 use serde_json::{Value, json};
 use tilee_kit::Answer;
+use tokio::select;
+use tokio::sync::watch;
 
-use crate::broke_off;
 use crate::offer::Needs;
-use crate::said::Said;
+use crate::queue::Before;
+use crate::said::{Comes, Said};
+use crate::{BYTES_A_TOKEN, broke_off};
 
-/// A cautious guess at how much text one token is: fewer bytes than of any European language.
-const BYTES_A_TOKEN: usize = 3;
+/// A conversation is a short one as long as it takes no more than this part of what the model reads at once. Beside it there
+/// is room for nearly everything that an agent works with, and a model that has too little for both lets one wait.
+const SHORT: u32 = 6;
 /// No event of an answer is as long.
 const EVENT_MOST: usize = 1024 * 1024;
 /// The open models that think before every answer and can only be asked for how much, by a part of their names. Told not to think at
@@ -41,6 +45,10 @@ pub struct Conversation {
 /// Something of an answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Piece {
+    /// It is not its turn yet: so many other people come before, or none where it waits for something else of its own account.
+    Waits(usize),
+    /// It is its turn, and the model reads what was said.
+    Reads,
     /// It thinks. What it thinks is not said.
     Thinks,
     Says(String),
@@ -48,7 +56,7 @@ pub enum Piece {
 
 /// An answer that is on its way. Whoever drops it gives up the turn, and the program that has the model stops.
 pub struct Spoken {
-    said: Said,
+    stage: Stage,
     /// What came of an event that is not whole yet.
     came: Vec<u8>,
     is_over: bool,
@@ -57,7 +65,24 @@ pub struct Spoken {
     was_too_long: bool,
 }
 
+enum Stage {
+    /// For its turn, and then for the answer to begin.
+    Waits {
+        comes: Comes,
+        before: watch::Receiver<Before>,
+        /// Somebody was told that it is not its turn.
+        is_told: bool,
+    },
+    Says(Said),
+}
+
 impl Conversation {
+    /// Whether it may go beside a long answer.
+    pub(crate) fn is_short(&self, needs: &Needs) -> bool {
+        let text = self.before.len() + self.lines.iter().map(|(_, text)| text.len()).sum::<usize>();
+        needs.context.is_some_and(|context| u32::try_from(text / BYTES_A_TOKEN).is_ok_and(|tokens| tokens <= context / SHORT))
+    }
+
     /// What the model is asked for it. Nothing while nobody knows how much that reads.
     pub(crate) fn asked(&self, needs: &Needs) -> Option<Value> {
         let answer = needs.answer();
@@ -115,8 +140,8 @@ fn in_turn(lines: &[(Speaker, String)]) -> Vec<(Speaker, Cow<'_, str>)> {
 }
 
 impl Spoken {
-    pub(crate) fn new(said: Said) -> Self {
-        Self { said, came: Vec::new(), is_over: false, has_ended: false, was_too_long: false }
+    pub(crate) fn new(comes: Comes, before: watch::Receiver<Before>) -> Self {
+        Self { stage: Stage::Waits { comes, before, is_told: false }, came: Vec::new(), is_over: false, has_ended: false, was_too_long: false }
     }
 
     /// The next piece, or `None` after the last. Nothing is lost when this is dropped while it waits.
@@ -134,7 +159,25 @@ impl Spoken {
             if self.is_over {
                 return Ok(None);
             }
-            match self.said.answer.piece().await {
+            let said = match &mut self.stage {
+                Stage::Says(said) => said,
+                Stage::Waits { comes, before, is_told } => select! {
+                    biased;
+                    Ok(()) = before.changed() => match *before.borrow_and_update() {
+                        Some(others) => {
+                            *is_told = true;
+                            return Ok(Some(Piece::Waits(others)));
+                        }
+                        None if *is_told => return Ok(Some(Piece::Reads)),
+                        None => continue,
+                    },
+                    said = comes => {
+                        self.stage = Stage::Says(said?);
+                        continue;
+                    }
+                },
+            };
+            match said.answer.piece().await {
                 Ok(Some(more)) if self.came.len() + more.len() <= EVENT_MOST => self.came.extend_from_slice(&more),
                 Ok(None) if self.has_ended => self.is_over = true,
                 _ => return Err(broke_off()),

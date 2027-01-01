@@ -1,7 +1,8 @@
 // The list of the settings' entries, each under its heading, with the search over them and over what stands in them.
 
 import { useId, useRef, useState } from 'react';
-import { ChevronIcon, LeaveIcon, SearchIcon } from '../parts/icons.tsx';
+import { ChevronIcon, LeaveIcon } from '../parts/icons.tsx';
+import { SearchField } from '../parts/SearchField.tsx';
 import { isOfInputMethod } from '../parts/shortcut.ts';
 import { searchWords } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
@@ -107,28 +108,20 @@ export function EntryList({ list, here, chosen, marked, onOpen, onAsk }: EntryLi
 
 function Search({ list, controls, onFirst, onDown }: { list: EntriesListed; controls: string; onFirst: () => void; onDown: () => void }) {
   return (
-    <label className="settings-search">
-      <SearchIcon size={14} />
-      <input
-        ref={list.box}
-        className="input"
-        type="text"
-        role="searchbox"
-        aria-label={t('Search the settings')}
-        aria-controls={controls}
-        placeholder={t('Search')}
-        autoComplete="off"
-        spellCheck={false}
-        value={list.query}
-        onChange={(event) => list.search(event.target.value)}
-        onKeyDown={(event) => {
-          const does = event.key === 'Enter' ? onFirst : event.key === 'ArrowDown' ? onDown : null;
-          if (!does || isOfInputMethod(event.nativeEvent)) return;
-          event.preventDefault();
-          does();
-        }}
-      />
-    </label>
+    <SearchField
+      ref={list.box}
+      className="settings-search"
+      label={t('Search the settings')}
+      aria-controls={controls}
+      query={list.query}
+      onSearch={list.search}
+      onKeyDown={(event) => {
+        const does = event.key === 'Enter' ? onFirst : event.key === 'ArrowDown' ? onDown : null;
+        if (!does || isOfInputMethod(event.nativeEvent)) return;
+        event.preventDefault();
+        does();
+      }}
+    />
   );
 }
 

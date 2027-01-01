@@ -45,6 +45,8 @@ export const agents = {
   '{where}, switched off now': '{where}, gerade ausgeschaltet',
   '{where}, not ready yet': '{where}, noch nicht bereit',
   'Used up until {date}': 'Aufgebraucht bis {date}',
+  'One moment, {n} person is before you.|One moment, {n} people are before you.': 'Einen Moment, {n} Person ist vor dir dran.|Einen Moment, {n} Personen sind vor dir dran.',
+  'One moment, something else of yours comes first.': 'Einen Moment, etwas anderes von dir ist zuerst dran.',
   'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
     'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
   'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':

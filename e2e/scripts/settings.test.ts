@@ -203,7 +203,10 @@ describe('the settings the hub reads, and the compose files', () => {
     const context = Number(/const CONTEXT: u64 = ([\d_]+);/.exec(hubs)![1]!.replaceAll('_', ''));
     expect(text).toContain(`LLAMA_ARG_KV_UNIFIED_PER_SLOT: \${MODEL_CONTEXT:-${context}}\n`);
     expect(hubs).toContain('env.count("MODEL_AT_ONCE", 1, 1000, 1)');
-    expect(text).toContain('LLAMA_ARG_N_PARALLEL: ${MODEL_AT_ONCE:-1}\n');
+    expect(text).toContain(`      MODEL_AT_ONCE: \${MODEL_AT_ONCE:-1}\n      MODEL_CONTEXT: \${MODEL_CONTEXT:-${context}}\n`);
+    // A place more than that for the short answer beside them, in the same room.
+    expect(text).toContain('--parallel $$((MODEL_AT_ONCE + 1)) --ctx-size $$((MODEL_AT_ONCE * MODEL_CONTEXT))\n');
+    expect(composeEnvironment('compose.model.yaml').get('MODEL_BESIDE')).toBe('1');
     // compose.yaml passes the address from .env, for a model on another machine; here it is this one.
     expect(composeEnvironment('compose.model.yaml').get('MODEL_URL')).toBe('http://board-model:8080');
     expect(text).toContain('\n    networks:\n      - model\n\nnetworks:\n  model:\n    name: board-model\n    internal: true\n');

@@ -105,7 +105,7 @@ impl Chat {
             listed => say!("chat.model.choices", choices = listed),
         };
         let chosen = settings::chosen(own, agent, kind)?;
-        let default = if has_only_these { models.names.first().cloned() } else { kind.default_of(agent).model };
+        let default = models.without_choice(agent, kind);
         let says = |code: &str, model: &str| one_of(code, kind.as_str(), [("model", models.called(model).into())]);
         let says_own = |code: &str| one_of(code, kind.as_str(), [("agent", agent.label().into())]);
         Ok(match command.wanted() {

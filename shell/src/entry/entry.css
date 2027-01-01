@@ -421,17 +421,6 @@
   margin-top: 2px;
 }
 
-.passkey-confirm p {
-  margin: 6px 0;
-}
-
-.passkey-confirm-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .passkey-add {
   display: flex;
   flex-direction: column;
@@ -625,15 +614,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
-  margin: 0;
-}
-
-.app-grant-confirm {
-  display: grid;
-  gap: 8px;
-}
-
-.app-grant-confirm .field-hint {
   margin: 0;
 }
 
@@ -1507,6 +1487,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.inv-text > .secret-confirm {
+  margin-top: 8px;
 }
 
 .inv-confirm {

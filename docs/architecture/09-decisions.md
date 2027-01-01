@@ -277,7 +277,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Only the server's own models.** Subscriptions are signed in to in a workspace, and their vendors have chat apps of their own. Whoever may use several of the server's chooses one for each conversation, and each question says which.
 
-**It costs** a place in the queue for a model: a question in the plain chat and a run of the same account take turns there.
+**It costs** a place in the queue for a model, where a long conversation and a run of the same account take turns ([28](#28-a-short-question-does-not-wait-for-a-tile)).
 
 ## 25. OpenCode 2 works with the open models
 
@@ -321,7 +321,25 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** the whole copy every night, as an encrypted file has nothing in common with the one before it. A program such as restic sends only what changed, but its copies open only with that program, and a broken part can take several of them with it. At the size of a household's Tilee the whole copy is cheap enough.
 
-## 28. On Windows Tilee Server brings its own Linux
+## 28. A short question does not wait for a tile
+
+**Question.** A family has one model on one graphics card. A tile takes it minutes, in a dozen answers one after the other, and the longest of them writes the whole tile. Somebody else opens the plain chat in between and asks what to cook. How long may they wait?
+
+**Decided.** Not at all, if their conversation is short. The program with the model has one more place for such a question and writes two answers at the same time, each somewhat slower. And where somebody does wait, those who sit there and read go before what an agent does by itself, and each is told how many people are before them.
+
+**Measured** with one build and three people who chat, on a card with 16 GB ([report](../../eval/REPORT-2027-01-01.md)): the longest that one of them waited for a first word fell from 183 seconds to 22, and the tile was done no later. A second place beside the build gave most people their first word within a second or two, but the build took a fifth longer and every answer came at a third of its speed, so there is one.
+
+**Why both answers share one memory.** What a model remembers of a conversation is most of what it takes on a card beside its own size. Two places with a memory each would halve how much a build can read, for a second answer that is seldom there. llama.cpp lets all places take from one. Should it ever be full, it lets the newest wait and goes on with it afterwards, and nothing breaks off.
+
+**Why only short ones.** A long conversation takes the card for itself while it is read, and a build beside it would stand still. What is short is guessed from its length before anything is asked, since the model's own count would come too late.
+
+**Why an agent is not passed by for ever.** On a busy evening there is always one more question. So a step that has waited for two minutes goes before whatever came after it.
+
+**Why people and not questions are counted.** One person's agent can have several requests waiting, and "6 before you" would be wrong as soon as one account has one turn. It is said of nobody who they are, only how many.
+
+**It costs** the computer at home a newer `tilee-ai`, which says that it has the place. With an older one, or with a program of one's own that cannot say how many it has, answers follow one another as before, and the order and the count are there all the same.
+
+## 30. On Windows Tilee Server brings its own Linux
 
 **Question.** On a Windows computer the server ran in Docker Desktop. That only runs while somebody is signed in, opens its window when it likes, has terms of its own, and a person who knows nothing of Docker has to look after it. How does a Tilee run there without it?
 

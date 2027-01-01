@@ -17,8 +17,8 @@ use crate::refusal::{About as _, Refusal, Result};
 const NFT: &str = "/usr/sbin/nft";
 /// A project's port at the runner's proxy is this and its number, and that of an action's user is the other and its
 /// number. They lie below the range that the kernel gives out for connections that go away from here.
-const PROXY: u16 = 4600;
-const PROXY_FOR_ACTIONS: u16 = 4610;
+pub const PROXY_FOR_PROJECTS: u16 = 4600;
+pub const PROXY_FOR_ACTIONS: u16 = 4610;
 /// What is no public address, which the runner checks as well before it hands one to the mail helper.
 const CLOSED_V4: &str = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, \
      192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4";
@@ -60,7 +60,7 @@ pub fn for_a_workspace() -> Result<()> {
         rules.push(format!("tcp sport {} ct direction reply meta skuid != {runner} counter drop", one_of(&ports)));
         vec![(OUT, rules)]
     };
-    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: to_the_proxy(uids(&PROJECTS)?, PROXY) })?;
+    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: to_the_proxy(uids(&PROJECTS)?, PROXY_FOR_PROJECTS) })?;
     set(Table { name: "board-actions", keeps: "the users of actions to the proxy", chains: to_the_proxy(uids(&ACTIONS)?, PROXY_FOR_ACTIONS) })?;
 
     // The runner looks the name of a mail server up and hands the helper the address that it checked.

@@ -52,7 +52,7 @@ function shown(page: EventStream): unknown[] {
   return page.events
     .filter((e) => e.event === 'chat')
     .map((e) => e.data as ChatEvent)
-    .map((e) => ('message' in e ? ['message', e.message.role, e.message.text] : 'event' in e ? [e.event.type, 'text' in e.event ? e.event.text : e.event.label] : ['run', e.run.status]));
+    .map((e) => ('message' in e ? ['message', e.message.role, e.message.text] : 'event' in e ? [e.event.type, e.event.type === 'text' ? e.event.text : e.event.type === 'activity' ? e.event.label : e.event.before] : ['run', e.run.status]));
 }
 
 /** A batch of a run's events of about `bytes` bytes: text and activity lines, ending with `end` when asked. */

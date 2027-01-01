@@ -11,7 +11,7 @@ use tilee_ai::engine::Asker;
 use tilee_ai::hub::{Hub, NotDone, Over, Tells};
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Everyone, Kit, Log, Run, RunKind, Tuning};
-use tilee_model::{Models, ShownOn};
+use tilee_model::{Conversation, Models, Piece, ShownOn, Speaker};
 use tilee_net::{Answer, Ask, Net, Parts, Url, header};
 use tilee_rules::agents::ServedName;
 use tilee_rules::computer::{Code, ComputerToken, Does};
@@ -50,7 +50,7 @@ fn model() -> ServedName {
 }
 
 fn serving() -> Does {
-    Does::Serving { model: model(), context: 65_536 }
+    Does::Serving { model: model(), context: 65_536, beside: 1 }
 }
 
 impl World {
@@ -155,6 +155,25 @@ async fn an_agent_is_answered_by_the_computer_at_home() {
     world.is(&serving()).await;
     let (status, said) = world.hears().await;
     assert!(status == StatusCode::BAD_REQUEST && said.contains("available context size"), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_question_is_answered_beside_a_long_answer() {
+    let moment = Duration::from_millis(10);
+    let engine = engine(move |asked| {
+        let is_agent = String::from_utf8_lossy(&asked.body).contains("\"Hi\"");
+        Reply::Slowly(vec![(moment, WORD), (if is_agent { Duration::from_secs(3600) } else { moment }, DONE)])
+    })
+    .await;
+    let world = World::new().await;
+    let _program = world.connects(&engine, serving()).await;
+    world.is(&serving()).await;
+    let mut agent = world.asks().await;
+    while !agent.piece().await.unwrap().is_some_and(|piece| piece.starts_with(b"data")) {}
+    // Also where both are of the same account.
+    let conversation = Conversation { before: "Be kind.".into(), lines: vec![(Speaker::Person, "Is anybody there?".into())], thinks: false, most: None };
+    let mut spoken = world.models.speaks(&"anna".into(), None, &conversation).await.unwrap();
+    assert_eq!(timeout(SOON, spoken.piece()).await.unwrap().unwrap(), Some(Piece::Says("Hello".into())));
 }
 
 #[tokio::test(flavor = "multi_thread")]
