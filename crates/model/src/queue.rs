@@ -133,7 +133,7 @@ impl Now {
         }
         for waits in &self.waits {
             let before = self.before(waits, at);
-            waits.before.send_if_modified(|told| std::mem::replace(told, Some(before)) != Some(before));
+            waits.before.send_if_modified(|told| told.replace(before) != Some(before));
         }
     }
 

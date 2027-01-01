@@ -7,7 +7,7 @@ import { KEY, ModelStandIn } from '../api/support/model-stand-in.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { menuEntry, openSetting } from '../support/menu.ts';
-import { fitsWidth } from '../support/page.ts';
+import { fitsWidth, openChat } from '../support/page.ts';
 import { createAccount, expect, PASSWORD, serverWorld, signIn, test as base, type World } from '../support/server.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -285,15 +285,16 @@ test('whoever waits for the model sees how many people are before them, in the c
 
   // A build asks the model as well, as the agent in a workspace does.
   const { runner, page } = await world.user('will', { name: 'Will Example' });
+  await runner.connect();
   await runner.reportAgents({ server: { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' } });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  const chat = page.getByRole('complementary', { name: 'Chat' });
+  const chat = await openChat(page);
+  await chat.getByRole('tab', { name: 'Builder' }).click();
   await chat.getByRole('textbox', { name: 'Message to the builder' }).fill('A list of things to do');
   await page.keyboard.press('Enter');
   const run = await runner.waitForTrigger('agent-run');
   const builds = page.request.post('/api/model/v1/chat/completions', {
-    headers: { authorization: `Bearer ${(run.servedModel as { key: string }).key}` },
+    headers: { authorization: `Bearer ${run.servedModel!.key}` },
     data: { model: 'org/glimmer:30b', stream: true, messages: [{ role: 'user', content: 'Build it' }] },
   });
   const live = chat.locator('.chat-working');
