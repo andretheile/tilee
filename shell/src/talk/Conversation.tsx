@@ -2,7 +2,7 @@
 // beginning of a new one, which also says what this chat is and is not.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { whereNow, whoReads, whyAway } from '../agents/index.ts';
+import { whereNow, whoIsBefore, whoReads, whyAway } from '../agents/index.ts';
 import { CheckIcon, ChevronIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
 import { hasBoards } from '../parts/has-boards.ts';
 import { fullTime } from '../parts/hooks.ts';
@@ -198,10 +198,14 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function Writes({ writes: { state, text } }: { writes: TalkAnswer }) {
+function Writes({ writes: { state, text, before } }: { writes: TalkAnswer }) {
+  const says = () => {
+    if (before !== undefined) return whoIsBefore(before);
+    return state === 'thinks' ? t('Thinking…') : t('One moment…');
+  };
   return (
     <div className="talk-line" data-role="answer" data-writes="">
-      {text ? <Markdown text={text} writing /> : <p className="talk-waits">{state === 'thinks' ? t('Thinking…') : t('One moment…')}</p>}
+      {text ? <Markdown text={text} writing /> : <p className="talk-waits">{says()}</p>}
     </div>
   );
 }

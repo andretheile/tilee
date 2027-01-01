@@ -1,5 +1,6 @@
 // The run that goes: the answer as it is written, what the AI does, and the way to stop it.
 
+import { whoIsBefore } from '../agents/index.ts';
 import { CheckIcon, SpinnerIcon, StopIcon } from '../parts/icons.tsx';
 import { Markdown } from '../parts/Markdown.tsx';
 import { t } from '../i18n/index.ts';
@@ -37,9 +38,10 @@ interface Props {
   titleOf: (tile: string) => string;
 }
 
-export function LiveRun({ run: { id, routine, text, activity, activitySaid, agent }, isStopping, onStop, titleOf }: Props) {
+export function LiveRun({ run: { id, routine, text, activity, activitySaid, agent, before }, isStopping, onStop, titleOf }: Props) {
   const says = () => {
     if (isStopping) return t('Stopping…');
+    if (before !== undefined) return whoIsBefore(before);
     if (activity.length > 0) return t('Working…');
     return routine ? t('The routine “{title}” is starting…', { title: routine.title }) : t('{agent} is starting…', { agent: runAgentLabel(agent) });
   };

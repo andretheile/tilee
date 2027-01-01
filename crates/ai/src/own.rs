@@ -77,6 +77,12 @@ impl Program {
         }
     }
 
+    /// How many short questions it answers at the same time as a long one, without being told to. Ollama and llama.cpp answer one
+    /// after the other then, and LM Studio says nothing of it.
+    pub fn beside(self) -> u8 {
+        u8::from(self == Self::Vllm)
+    }
+
     /// Where it says which models it has.
     fn lists(self) -> &'static str {
         match self {
