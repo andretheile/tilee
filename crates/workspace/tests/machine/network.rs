@@ -45,8 +45,9 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
 #[test]
 #[ignore = "needs root"]
 fn the_computers_internal_services_answer_nobody() {
-    // The first of them is the name server too, as on some clouds.
-    let container = Start { before: "echo nameserver 169.254.169.254 > /etc/resolv.conf", ..Start::default() }.container();
+    // The first of them is the name server too, as on some clouds. On a computer with systemd that file is a link into /run.
+    let before = "rm -f /etc/resolv.conf; echo nameserver 169.254.169.254 > /etc/resolv.conf";
+    let container = Start { before, ..Start::default() }.container();
     let to = |address: &str| {
         let (ip, _) = address.rsplit_once(':').unwrap();
         container.sh(&format!("ip address replace {} dev lo", ip.trim_matches(['[', ']'])));
