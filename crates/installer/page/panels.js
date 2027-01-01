@@ -34,7 +34,7 @@ function whatDockerDoes({ byItself, withWindow }) {
 function toDo(app) {
   const { state } = app.known;
   const todo = [];
-  const says = (text, action) => todo.push(make('li', {}, make('p', {}, text), action));
+  const says = (text, ...actions) => todo.push(make('li', {}, make('p', {}, text), ...actions));
   if (state.runs === 'no') says(t('The server is there and does not work. The logs say why.', 'Der Server ist da und arbeitet nicht. Die Protokolle sagen, warum.'), app.button(t('Restart', 'Neu starten'), 'restart'));
   if (state.awaits) says(t(`You have no account there yet, ${state.awaits}.`, `Du hast dort noch kein Konto, ${state.awaits}.`), app.button(t('Show my link', 'Meinen Link zeigen'), 'own'));
   if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer, so nobody gets in from outside.', 'Tailscale kennt diesen Rechner nicht mehr, also kommt niemand von außen herein.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
@@ -47,7 +47,15 @@ function toDo(app) {
       outside('https://login.tailscale.com/admin/machines', t('Open Tailscale', 'Tailscale öffnen'), { class: 'button' }),
     );
   }
-  if (app.desktop && !isInBackground(app.desktop)) says(whatDockerDoes(app.desktop), app.button(t('Keep it in the background', 'Im Hintergrund halten'), 'docker', ['background']));
+  if (app.desktop && !isInBackground(app.desktop)) {
+    says(whatDockerDoes(app.desktop), app.button(t('Keep it in the background', 'Im Hintergrund halten'), 'docker', ['background']), app.canLeaveDesktop && app.button(t('Do without it', 'Ohne Docker Desktop'), 'move'));
+  }
+  if (app.hasLeftOne) {
+    says(
+      t('Your Tilee moved out of Docker Desktop, and what it was before is still there. Once you have seen that everything is here, delete it.', 'Dein Tilee ist aus Docker Desktop umgezogen, und was vorher war, liegt noch dort. Wenn du gesehen hast, dass hier alles da ist, lösche es.'),
+      app.button(t('Delete it there', 'Dort löschen'), 'left'),
+    );
+  }
   if (!app.desktop && !app.dockerStarts) says(t('Docker does not start with this computer. In Docker Desktop, under Settings, General, switch on “Start Docker Desktop when you sign in to your computer”.', 'Docker startet nicht mit diesem Rechner. Schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein.'));
   if (state.disk.size > 0 && state.disk.free < 10) says(t(`Docker has only ${gigabytes(state.disk.free)} of room left.`, `Docker hat nur noch ${gigabytes(state.disk.free)} Platz.`));
   const last = app.backups?.files[0];
@@ -437,6 +445,14 @@ function settings(app) {
       make('h2', {}, t('This program', 'Dieses Programm')),
       make('p', { class: 'hint' }, `Tilee Server ${app.program}. `, isOld && t(`Version ${newest} is out: `, `Version ${newest} ist da: `), isOld && outside('https://tilee.app/selfhost', t('Download it', 'Herunterladen'))),
     ),
+    app.canLeaveDesktop &&
+      make(
+        'section',
+        {},
+        make('h2', {}, 'Docker Desktop'),
+        make('p', { class: 'hint' }, t('Your Tilee runs in it, and only while somebody is signed in. It can move into a small Linux of its own instead, which starts with this computer and shows no window.', 'Dein Tilee läuft darin, und nur, solange jemand angemeldet ist. Es kann stattdessen in ein kleines eigenes Linux umziehen, das mit diesem Rechner startet und kein Fenster zeigt.')),
+        make('div', { class: 'row' }, app.button(t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'), 'move')),
+      ),
     make(
       'section',
       {},
@@ -449,10 +465,10 @@ function settings(app) {
 
 /** Each tab's name, what it draws, and which of the facts it needs: it is drawn anew when one of those is another. */
 export const PANELS = {
-  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop] },
+  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop, app.canLeaveDesktop, app.hasLeftOne] },
   people: { name: () => t('People', 'Personen'), draw: peopleTab, of: ({ known: { state } }) => [state.people, state.workspaces, state.settings.ADMINS, state.runs, state.url] },
   ai: { name: () => t('AI', 'KI'), draw: ai, of: ({ known: { state } }) => [state.models, state.runs, state.url] },
   backups: { name: () => t('Backups', 'Sicherungen'), draw: backupsTab, of: (app) => [app.backups, app.known.state?.runs, app.known.state?.copies] },
   logs: { name: () => t('Logs', 'Protokolle') },
-  settings: { name: () => t('Settings', 'Einstellungen'), draw: settings, of: ({ known: { state } }) => [state.settings, state.cannot, (state.people ?? []).map((one) => [one.handle, one.name]), state.memory.size, state.newest, state.version] },
+  settings: { name: () => t('Settings', 'Einstellungen'), draw: settings, of: ({ canLeaveDesktop, known: { state } }) => [canLeaveDesktop, state.settings, state.cannot, (state.people ?? []).map((one) => [one.handle, one.name]), state.memory.size, state.newest, state.version] },
 };

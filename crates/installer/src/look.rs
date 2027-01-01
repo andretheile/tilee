@@ -123,6 +123,13 @@ impl Look {
         self.again.notify_one();
     }
 
+    /// Looks at another Docker from now on, in which the Tilee is that was in this one.
+    pub fn follows(&self) {
+        *locked(&self.logs) = None;
+        self.gone.notify_waiters();
+        self.looks_again();
+    }
+
     /// Lets go of everything that is part of a Tilee: it is deleted.
     pub fn lets_go(&self) {
         *locked(&self.logs) = None;

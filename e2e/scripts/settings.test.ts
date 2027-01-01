@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.ipv6.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file

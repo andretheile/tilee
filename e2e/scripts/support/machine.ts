@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ROOT, tmpDir } from './docker.ts';
 
 const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'sleep', 'ss'];
-const SCRIPTS = ['backup', 'copies', 'official-build', 'up', 'update-workspaces', 'ws'];
+const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'up', 'update-workspaces', 'ws'];
 
 const FRESH = {
   docker: '28.5.2',
@@ -90,6 +90,7 @@ export class Machine {
     fs.mkdirSync(path.join(this.#dir, 'bin'));
     fs.mkdirSync(this.folder);
     fs.mkdirSync(path.join(this.#release, 'scripts'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'compose.ipv6.yaml'), path.join(this.#release, 'compose.ipv6.yaml'));
     for (const script of ['server', 'lib.sh', 'subnets.sh']) fs.copyFileSync(path.join(ROOT, 'scripts', script), path.join(this.#release, 'scripts', script));
     const standIn = (file: string) =>
       fs.writeFileSync(file, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(import.meta.dirname, 'fake-machine.cjs'))})(${JSON.stringify(path.basename(file))}, ${JSON.stringify(this.#dir)});\n`, { mode: 0o755 });

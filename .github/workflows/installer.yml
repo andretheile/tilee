@@ -1,6 +1,7 @@
 # The installers of the ready server for macOS, Windows and Linux (crates/installer; docker/README.md, "The
 # Server, without a terminal"): built each on its own system, and tried there from the first click to a board, with
-# Docker installed by the installer itself (e2e/installer/README.md).
+# Docker installed by the installer itself (e2e/installer/README.md). On Windows also with a Tilee that is in Docker
+# Desktop, and moves out of it.
 #
 # On a pull request that touches them, and by hand, there also with what the newest release has published. release.yml calls it for a version tag: there it only builds,
 # and that workflow signs the files and puts them on the release's page.
@@ -13,6 +14,7 @@ on:
     branches: [main, dev]
     paths:
       - '.github/workflows/installer.yml'
+      - 'compose.ipv6.yaml'
       - 'crates/installer/**'
       - 'crates/setup/**'
       - 'docker/server.Dockerfile'
@@ -168,6 +170,7 @@ jobs:
           - { system: macOS, runner: macos-15-intel, from: macos-15-intel, file: Tilee-Server-Mac.dmg }
           - { system: Windows, runner: windows-2025, from: windows-2025, file: Tilee-Server-Windows.exe }
           - { system: Linux, runner: ubuntu-24.04, from: ubuntu-24.04, file: Tilee-Server-Linux-amd64.deb }
+          - { system: Windows with Docker Desktop, runner: windows-2025, from: windows-2025, file: Tilee-Server-Windows.exe, earlier: v0.6.17 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -191,6 +194,14 @@ jobs:
         with:
           name: images-to-try
           path: images
+      # The last one that sets Tilee up in Docker Desktop.
+      - if: matrix.earlier
+        run: |
+          curl --fail --silent --show-error --location --create-dirs --output "earlier/$FILE" "https://github.com/$GITHUB_REPOSITORY/releases/download/$EARLIER/$FILE"
+          echo "INSTALLER_EARLIER=$(cygpath -w "$PWD/earlier/$FILE")" >> "$GITHUB_ENV"
+        env:
+          FILE: ${{ matrix.file }}
+          EARLIER: ${{ matrix.earlier }}
       # As the page /selfhost links to them, and without signing in.
       - if: inputs.published
         run: curl --fail --silent --show-error --location --create-dirs --output "installer/$FILE" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$FILE"
@@ -214,7 +225,7 @@ jobs:
           sudo apt-get install --yes ./installer/Tilee-Server-Linux-amd64.deb
           printf 'polkit.addRule(function (action, subject) { return polkit.Result.YES; });\n' | sudo tee /etc/polkit-1/rules.d/00-nobody-is-here.rules
           echo "INSTALLER=/usr/bin/tilee-server" >> "$GITHUB_ENV"
-      - name: A Windows without Docker Desktop
+      - name: A Windows without Docker
         if: runner.os == 'Windows'
         run: |
           powershell -Command "Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled"
@@ -223,31 +234,49 @@ jobs:
           # So that the test can click in the program's own window (installer.spec.ts).
           powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
           echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
-      - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep-invert 'earlier release'
+      - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep "$TEST"
         env:
+          TEST: ${{ matrix.earlier && 'Docker Desktop' || 'clicks alone' }}
           INSTALLER_IMAGES: ${{ !inputs.published && 'images/images.tar.gz' || '' }}
       - name: The Docker it has now, and what runs in it
         if: ${{ !cancelled() }}
+        env:
+          WSL_UTF8: 1
+          # So that Git's shell leaves a path in the small Linux as it is.
+          MSYS_NO_PATHCONV: 1
         run: |
           PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin:/c/Program Files/Docker/Docker/resources/bin"
+          if wsl.exe -d Tilee -u root --exec true; then docker() { wsl.exe -d Tilee -u root --exec docker "$@"; }; fi
           docker version || true
           docker info --format '{{.OperatingSystem}}, {{.KernelVersion}}' || true
           docker ps || true
           case "$RUNNER_OS" in
             macOS) cat "$HOME/Library/Group Containers/group.com.docker/settings-store.json" || true ;;
-            Windows) cat "$APPDATA/Docker/settings-store.json" || true; reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' || true ;;
+            Windows)
+              wsl.exe --list --verbose || true
+              powershell -Command "Get-ScheduledTask 'Tilee Server' | Get-ScheduledTaskInfo" || true
+              cat "$APPDATA/Docker/settings-store.json" || true
+              ;;
           esac
       - name: What Docker says
         if: failure()
+        env:
+          WSL_UTF8: 1
+          # So that Git's shell leaves a path in the small Linux as it is.
+          MSYS_NO_PATHCONV: 1
         run: |
           case "$RUNNER_OS" in
             macOS) tail -n 80 "$HOME/Library/Containers/com.docker.docker/Data/log/host/"*.log || true ;;
-            Windows) tail -n 80 "$LOCALAPPDATA/Docker/log/host/"*.log || true; wsl.exe --status || true ;;
+            Windows)
+              wsl.exe -d Tilee -u root --exec tail -n 80 /var/log/tilee-docker.log || true
+              tail -n 80 "$LOCALAPPDATA/Docker/log/host/"*.log || true
+              wsl.exe --status || true
+              ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: tried-on-${{ matrix.runner }}
+          name: tried-on-${{ matrix.system }}
           path: |
             e2e/installer/test-results/
             pictures/
@@ -276,7 +305,7 @@ jobs:
           RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
           mkdir installer
           cp target/x86_64-pc-windows-msvc/release/tilee-server.exe installer/Tilee-Server-Windows.exe
-      # As in "A Windows without Docker Desktop" above.
+      # As in "A Windows without Docker" above.
       - run: |
           powershell -Command "Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled"
           docker="$(command -v docker || true)"

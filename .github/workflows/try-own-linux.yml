@@ -1,11 +1,10 @@
-# For a while only, on a branch: what is uncertain about a small Linux of Tilee's own on Windows. Nothing here belongs to a
-# release.
+# For a while only, on a branch: the tests of installer.yml that concern Windows, without waiting for a Mac. Nothing here
+# belongs to a release.
 name: Try a Linux of its own
 
 on:
   push:
     branches: [claude/project-thread-ubpr4y]
-    paths: [.github/workflows/try-own-linux.yml]
 
 permissions:
   contents: read
@@ -15,95 +14,114 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux:
-    name: A small Linux that stays
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: e2e/journeys/images.hcl
+          targets: hub,provisioner,server,workspace
+          load: true
+          provenance: false
+      - run: |
+          for part in hub provisioner server workspace; do docker tag "tilee-$part:journeys" "board-$part:latest"; done
+          docker save board-hub:latest board-provisioner:latest board-server:latest board-workspace:latest | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-to-try
+          path: images.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  program:
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
       run:
-        shell: pwsh
+        shell: bash
     steps:
-      - name: The Linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: |
+          RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
+          mkdir out
+          cp target/x86_64-pc-windows-msvc/release/tilee-server.exe out/Tilee-Server-Windows.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program
+          path: out/*
+          retention-days: 1
+
+  try:
+    name: ${{ matrix.test }}
+    needs: [images, program]
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [clicks alone, Docker Desktop, earlier release]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24.24.0
+      - run: pnpm exec playwright install --only-shell chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: installer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-to-try
+          path: images
+      - run: |
+          curl --fail --silent --show-error --location --create-dirs --output earlier/Tilee-Server-Windows.exe "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.17/Tilee-Server-Windows.exe"
+          echo "INSTALLER_EARLIER=$(cygpath -w "$PWD/earlier/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
+          powershell -Command "Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled"
+          docker="$(command -v docker || true)"
+          if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
+          powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
+          echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
+      - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts --grep "$TEST"
+        env:
+          TEST: ${{ matrix.test }}
+          INSTALLER_IMAGES: ${{ matrix.test != 'earlier release' && 'images/images.tar.gz' || '' }}
+      - if: ${{ !cancelled() }}
+        env:
+          WSL_UTF8: 1
+          MSYS_NO_PATHCONV: 1
         run: |
-          $ErrorActionPreference = 'Stop'
-          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled
-          & wsl.exe --status; if ($LASTEXITCODE -ne 0) { & wsl.exe --install --no-distribution }
-          & wsl.exe --version
-          $from = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64'
-          $all = (Invoke-WebRequest "$from/latest-releases.yaml").Content; if ($all -is [byte[]]) { $all = [Text.Encoding]::UTF8.GetString($all) }
-          $name = [regex]::Match($all, 'file: (alpine-minirootfs-[\d.]+-x86_64\.tar\.gz)').Groups[1].Value
-          $root = "$env:RUNNER_TEMP\root.tar.gz"
-          curl.exe --fail --silent --show-error --location --output $root "$from/$name"
-          "$name $((Get-FileHash $root -Algorithm SHA256).Hash.ToLower())"
-          New-Item -Force -ItemType Directory "$env:LOCALAPPDATA\Tilee Server" | Out-Null
-          $env:WSL_UTF8 = '1'
-          & wsl.exe --import Tilee "$env:LOCALAPPDATA\Tilee Server\linux" $root --version 2
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          & wsl.exe -d Tilee -u root --exec /bin/cat /etc/apk/repositories
-          & wsl.exe -d Tilee -u root --exec /sbin/apk add --no-cache docker docker-cli-compose
-          @'
-          #!/bin/sh
-          # One at a time; whoever comes second waits for the first to end, and takes over.
-          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-          exec 9>/run/tilee.lock
-          flock 9
-          echo "begins: $(date)" >>/var/log/tilee.log
-          timeout 300 apk upgrade --no-cache >>/var/log/tilee.log 2>&1 || echo "no upgrade: $?" >>/var/log/tilee.log
-          rm -f /run/docker.pid /run/docker/containerd/containerd.pid
-          echo "docker: $(date)" >>/var/log/tilee.log
-          exec dockerd --log-level warn >>/var/log/tilee.log 2>&1 9>&-
-          '@ | & wsl.exe -d Tilee -u root --exec /bin/sh -c 'tr -d "\r" > /usr/local/bin/starts && chmod 755 /usr/local/bin/starts && cat /usr/local/bin/starts'
-          "[interop]`nenabled=false`nappendWindowsPath=false" | & wsl.exe -d Tilee -u root --exec /bin/sh -c 'tr -d "\r" > /etc/wsl.conf; cat /etc/wsl.conf'
-          & wsl.exe --terminate Tilee
-      - name: The task, as an administrator makes it for somebody
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $person = "$env:USERDOMAIN\$env:USERNAME"
-          $does = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wsl.exe" -Argument '-d Tilee -u root --exec /usr/local/bin/starts'
-          $who = New-ScheduledTaskPrincipal -UserId $person -LogonType S4U
-          $how = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
-          $when = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)))
-          Register-ScheduledTask -TaskName 'Tilee Server' -Action $does -Principal $who -Settings $how -Trigger $when | Format-List TaskName, State
-          $service = New-Object -ComObject Schedule.Service; $service.Connect()
-          $task = $service.GetFolder('\').GetTask('Tilee Server')
-          "before: $($task.GetSecurityDescriptor(4))"
-          $sid = (New-Object Security.Principal.NTAccount $person).Translate([Security.Principal.SecurityIdentifier]).Value
-          $task.SetSecurityDescriptor("D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;$sid)", 0)
-          "after: $($task.GetSecurityDescriptor(4))"
-          schtasks.exe /query /tn 'Tilee Server' /xml
-      - name: Started by somebody without an administrator's rights
-        run: |
-          $env:WSL_UTF8 = '1'
-          "UAC: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA)"
-          function Limited($line) {
-            $out = "$env:RUNNER_TEMP\out-$(Get-Random).txt"; Set-Content "$env:RUNNER_TEMP\limited.cmd" "$line > $out 2>&1`r`necho ended %ERRORLEVEL% >> $out"
-            runas.exe /trustlevel:0x20000 "$env:RUNNER_TEMP\limited.cmd" | Out-Null
-            foreach ($n in 1..60) { Start-Sleep 1; if ((Test-Path $out) -and (Select-String -Quiet 'ended' $out)) { break } }
-            Get-Content $out
-          }
-          Limited 'whoami /groups | findstr /i "Administrators Mandatory"'
-          Limited 'schtasks.exe /run /tn "Tilee Server"'
-          $begun = Get-Date
-          foreach ($n in 1..60) { & wsl.exe -d Tilee -u root --exec docker version --format '{{.Server.Version}}' 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
-          "answers after $([int]((Get-Date) - $begun).TotalSeconds) s"
-          Limited 'wsl.exe -d Tilee -u root --exec docker info --format "{{.OperatingSystem}} {{.ServerVersion}} {{.Driver}}"'
-          Limited 'schtasks.exe /query /tn "Tilee Server" /v /fo list'
-          & wsl.exe -d Tilee -u root --exec cat /var/log/tilee.log
-          Get-Process | Where-Object { $_.ProcessName -match '^wsl|vmmem|conhost' } | Format-Table ProcessName, Id, SessionId, MainWindowTitle
-          "this session: $((Get-Process -Id $PID).SessionId)"
-      - name: A port for the home network, over the sixth protocol, with the way through before the Linux and after it
-        run: |
-          $env:WSL_UTF8 = '1'
-          & wsl.exe -d Tilee -u root --exec docker run --quiet --detach --restart unless-stopped --name web --publish '[::]:8088:80' nginx:alpine
-          & wsl.exe -d Tilee -u root --exec docker ps
-          $own = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress
-          function Asks($where) { curl.exe --silent --max-time 5 --output NUL --write-out "$where %{http_code}`n" "http://${where}:8088/" }
-          function Shows { Asks 'localhost'; Asks '127.0.0.1'; Asks '[::1]'; Asks $own; Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess }
-          Start-Sleep 5; 'no way through'; Shows
-          netsh interface portproxy add v4tov6 listenaddress=0.0.0.0 listenport=8088 connectaddress=::1 connectport=8088
-          Start-Sleep 3; 'everywhere, after the Linux'; Shows
-          & wsl.exe --shutdown; Start-Sleep 90
-          'everywhere, before the Linux'; Shows
-          & wsl.exe -d Tilee -u root --exec wget -q -O - http://127.0.0.1:8088/ | Select-Object -First 3
-          "in the Linux: $LASTEXITCODE"
-          & wsl.exe -d Tilee -u root --exec netstat -ltn
+          PATH="$PATH:/c/Program Files/Docker/Docker/resources/bin"
+          wsl.exe --list --verbose || true
+          powershell -Command "Get-ScheduledTask 'Tilee Server' | Get-ScheduledTaskInfo" || true
+          for docker in "wsl.exe -d Tilee -u root --exec docker" docker; do
+            $docker version || true
+            $docker ps --all || true
+            $docker volume ls || true
+            for one in board-hub board-provisioner; do $docker logs --tail 40 "$one" || true; done
+          done
+          wsl.exe -d Tilee -u root --exec tail -n 80 /var/log/tilee-docker.log || true
+          netsh.exe interface portproxy show all || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: tried ${{ matrix.test }}
+          path: e2e/installer/test-results/
+          if-no-files-found: ignore
+          retention-days: 3
