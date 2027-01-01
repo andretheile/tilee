@@ -180,7 +180,7 @@ impl Models {
         let run = if let By::Run(run) = caller.by { Some(run) } else { None };
         // Its person waits for what the assistant says, and not for each step of a tile that is built.
         let is_read = matches!(run, Some(Run { kind: RunKind::Assistant, .. }));
-        let asks = Asks { account: Arc::clone(&caller.account), is_read, is_short: false };
+        let asks = Asks { account: Arc::clone(&caller.account), is_read, is_short: false, tokens: body.to_string().len() / BYTES_A_TOKEN };
         let comes = async move {
             let tells = watch::Sender::default();
             let (mut before, mut waiting) = (tells.subscribe(), run.map(|Run { id, .. }| Waiting { kit: &self.0.kit, account: caller.account, run: id, is_told: false }));
@@ -204,7 +204,7 @@ impl Models {
         let (this, asks, model) = (self.clone(), Arc::clone(account), model.map(str::to_owned));
         let offer = self.0.kit.look_at_all(move |everyone| this.offered(everyone, &asks, model.as_deref())).await?;
         let body = conversation.asked(&offer.needs).ok_or_else(away)?;
-        let asks = Asks { account: Arc::clone(account), is_read: true, is_short: conversation.is_short(&offer.needs) };
+        let asks = Asks { account: Arc::clone(account), is_read: true, is_short: conversation.is_short(&offer.needs), tokens: conversation.tokens() };
         let (this, tells) = (self.clone(), watch::Sender::default());
         let before = tells.subscribe();
         Ok(Spoken::new(Box::pin(async move { this.answers(asks, &offer, here, body, tells).await }), before))
@@ -300,7 +300,7 @@ impl Program {
         let (all, beside) = (env.count("MODEL_AT_ONCE", 1, 1000, 1)?, env.count("MODEL_BESIDE", 0, 1000, 0)?);
         let (Ok(context), Ok(all), Ok(beside)) = (context.try_into(), all.try_into(), beside.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
-        Ok(Some(Self { serves: (name, context), net: net.clone(), at, key, places: Places { all, beside } }))
+        Ok(Some(Self { serves: (name, context), net: net.clone(), at, key, places: Places { all, beside, room: all.saturating_mul(context as usize) } }))
     }
 }
 

@@ -254,7 +254,7 @@ node eval/share.mjs --server <llama-server> --model <file.gguf> --way today --wa
 | `today` | One answer after the other, in the order in which they were asked for: how it was up to 0.6.18 |
 | `first` | The same, but whoever chats goes before the next step of a build |
 | `aside` | And there is a second place for short questions beside the build |
-| `aside-512` | The same, and the model reads in smaller pieces, so that an answer stands still for less long while the other question is read. This is what Tilee does |
+| `aside-512` | The same, and the model reads in smaller pieces, so that an answer stands still for less long while the other question is read, and two are asked at the same time only where there is room for both. This is what Tilee does |
 | `aside-2` | With two such places |
 
 | Scene | What happens |

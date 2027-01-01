@@ -329,7 +329,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Measured** with one build and three people who chat, on a card with 16 GB ([report](../../eval/REPORT-2027-01-01.md)): the longest that one of them waited for a first word fell from 183 seconds to 22, and the tile was done no later. A second place beside the build gave most people their first word within a second or two, but the build took a fifth longer and every answer came at a third of its speed, so there is one.
 
-**Why both answers share one memory.** What a model remembers of a conversation is most of what it takes on a card beside its own size. Two places with a memory each would halve how much a build can read, for a second answer that is seldom there. llama.cpp lets all places take from one. Should it ever be full, it lets the newest wait and goes on with it afterwards, and nothing breaks off.
+**Why both answers share one memory.** What a model remembers of a conversation is most of what it takes on a card beside its own size. Two places with a memory each would halve how much a build can read, for a second answer that is seldom there. llama.cpp lets all places take from one.
+
+**Both have to fit into it.** When that memory was full, llama.cpp stopped one answer, went on with the other and read the first one anew, again and again: nothing broke off, but one answer of a build took seven minutes. So the hub guesses how long each is, and a question goes beside a build only where there is room for both. Otherwise it waits for the build's next pause, as it did before.
 
 **Why only short ones.** A long conversation takes the card for itself while it is read, and a build beside it would stand still. What is short is guessed from its length before anything is asked, since the model's own count would come too late.
 

@@ -18,14 +18,15 @@ import { parseArgs } from 'node:util';
 
 /**
  * How questions come to the model. `places`: how many answers it writes at once. `aside`: how many of these places are for
- * people who chat alone. `chatsFirst`: who chats goes before the steps of a build that wait.
+ * people who chat alone. `chatsFirst`: who chats goes before the steps of a build that wait. `ifItFits`: two are asked at
+ * the same time only where the model has room for both.
  */
 const WAYS = {
   // One after the other, in the order in which they came.
   today: { places: 1, aside: 0, chatsFirst: false },
   first: { places: 1, aside: 0, chatsFirst: true },
   aside: { places: 2, aside: 1, chatsFirst: true },
-  'aside-512': { places: 2, aside: 1, chatsFirst: true, batch: 512 },
+  'aside-512': { places: 2, aside: 1, chatsFirst: true, batch: 512, ifItFits: true },
   'aside-2': { places: 3, aside: 2, chatsFirst: true },
 };
 
@@ -61,16 +62,19 @@ function text(tokens, seed) {
   return words.join(' ').replaceAll(' .', '.');
 }
 
+/** How many tokens a conversation is, as far as it is made of the text above. */
+const wordsIn = (messages) => messages.reduce((sum, { content }) => sum + content.split(/\s+/).length, 0);
+
 /** Who waits for the model, and who has it. */
 class Waiting {
-  constructor({ places, aside, chatsFirst }) {
-    Object.assign(this, { free: places - aside, aside, chatsFirst, line: [] });
+  constructor({ places, aside, chatsFirst, ifItFits }, context) {
+    Object.assign(this, { free: places - aside, aside, chatsFirst, line: [], room: ifItFits ? context : Infinity, used: 0 });
   }
 
-  /** A chat leaves the place beside first, and a build the one that it had. */
-  ends(wasAside) {
+  ends(wasAside, tokens) {
     if (wasAside) this.aside++;
     else this.free++;
+    this.used -= tokens;
     this.calls();
   }
 
@@ -80,24 +84,26 @@ class Waiting {
       const at = chat >= 0 && (this.aside > 0 || this.chatsFirst) ? chat : 0;
       const one = this.line[at];
       if (!one) return;
+      if (this.used > 0 && this.used + one.tokens > this.room) return;
       const isAside = one.chats && this.aside > 0;
       if (isAside) this.aside--;
       else if (this.free > 0) this.free--;
       else return;
+      this.used += one.tokens;
       this.line.splice(at, 1);
       one.goes(isAside);
     }
   }
 
-  async with(chats, does) {
+  async with(chats, tokens, does) {
     const isAside = await new Promise((goes) => {
-      this.line.push({ chats, goes });
+      this.line.push({ chats, tokens, goes });
       this.calls();
     });
     try {
       return await does(isAside);
     } finally {
-      this.ends(isAside);
+      this.ends(isAside, tokens);
     }
   }
 }
@@ -171,7 +177,7 @@ async function ask(origin, messages, tokens) {
 
 async function play(origin, way, scene, { context, small }) {
   const size = (tokens) => Math.max(8, Math.round(tokens * small));
-  const waiting = new Waiting(way);
+  const waiting = new Waiting(way, context);
   const [began, events] = [performance.now(), []];
   const since = () => Math.round(performance.now() - began);
   let building = scene.builds.length;
@@ -183,7 +189,7 @@ async function play(origin, way, scene, { context, small }) {
     const messages = [{ role: 'system', content: text(before, number + 1) }, { role: 'user', content: 'Build a tile for this.' }];
     for (const [step, tokens] of steps.entries()) {
       const asked = since();
-      const { said, ...got } = await waiting.with(false, async () => ({ waited: since() - asked, ...(await ask(origin, messages, size(tokens))) }));
+      const { said, ...got } = await waiting.with(false, wordsIn(messages) + size(tokens), async () => ({ waited: since() - asked, ...(await ask(origin, messages, size(tokens))) }));
       events.push({ who: `build ${number + 1}`, step, asked, ...got });
       messages.push({ role: 'assistant', content: said || '.' }, { role: 'user', content: `The tool says: ${text(size(RESULT), 100 * number + step)}` });
     }
@@ -198,7 +204,7 @@ async function play(origin, way, scene, { context, small }) {
     for (let question = 0; building > 0; question++) {
       messages.push({ role: 'user', content: `Question ${question + 1}: ${text(25, 1000 * number + question)}?` });
       const asked = since();
-      const { said, ...got } = await waiting.with(true, async (isAside) => ({ isAside, waited: since() - asked, ...(await ask(origin, messages, size(ANSWER))) }));
+      const { said, ...got } = await waiting.with(true, wordsIn(messages) + size(ANSWER), async (isAside) => ({ isAside, waited: since() - asked, ...(await ask(origin, messages, size(ANSWER))) }));
       events.push({ who: `person ${number + 1}`, step: question, asked, ...got });
       messages.push({ role: 'assistant', content: said || '.' });
       await sleep(READS_MS * small);
@@ -210,7 +216,7 @@ async function play(origin, way, scene, { context, small }) {
 }
 
 const middle = (numbers) => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)];
-const seconds = (ms) => (ms === undefined ? '–' : (ms / 1000).toFixed(1));
+const seconds = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(1) : '–');
 
 function sums({ builds, events }) {
   const chats = events.filter((event) => event.who.startsWith('person'));
