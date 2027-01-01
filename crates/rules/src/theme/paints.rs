@@ -122,7 +122,7 @@ impl Paints {
     /// The same without the names of tiles that are not `shown`; `None` when that leaves nothing.
     pub fn without_hidden(&self, shown: impl Fn(&str) -> bool) -> Option<Self> {
         let of: BTreeMap<_, _> = self.of.iter().filter(|(name, _)| shown(name)).map(|(name, number)| (name.clone(), *number)).collect();
-        (self.mix.is_some() || !of.is_empty()).then(|| Self { mix: self.mix, of })
+        (self.mix.is_some() || !of.is_empty()).then_some(Self { mix: self.mix, of })
     }
 }
 

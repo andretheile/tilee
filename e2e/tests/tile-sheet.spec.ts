@@ -632,8 +632,10 @@ test("every window of the sheet's More menu opens alone over the sheet, and clos
   // Its head holds the menu, full screen and close; Share is in the menu with the other windows.
   const entries = await tileMenuWindows(sheet(page));
   expect(entries).toContain('Share');
+  // The tile's colour is chosen on the board, where its neighbours are seen with it (the next test).
+  expect(entries).toContain('Colour…');
   const actions: { name: string; open: () => Promise<void> }[] = [
-    ...entries.map((entry) => ({
+    ...entries.filter((entry) => entry !== 'Colour…').map((entry) => ({
       name: entry,
       open: async () => {
         await (await tileMenuEntry(sheet(page), entry, { exact: true })).click();
@@ -653,6 +655,23 @@ test("every window of the sheet's More menu opens alone over the sheet, and clos
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(chatPanel(page)).toBeVisible();
   await openDialogs(page, 1);
+});
+
+test("the tile's colour, chosen in the sheet's More menu, is chosen on the board, which keeps the focus at the tile", async ({ world }) => {
+  const { page } = await board(world, 'sheetcolour');
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await (await tileMenuEntry(sheet(page), 'Colour…', { exact: true })).click();
+  const colours = page.getByRole('dialog', { name: 'Colour of “Note”' });
+  await expect(colours).toBeVisible();
+  // The sheet has closed.
+  await openDialogs(page, 1);
+  const before = await page.locator(pinned('note')).evaluate((tile) => getComputedStyle(tile).backgroundColor);
+  await colours.getByRole('radio').last().click();
+  await expect(page.locator(pinned('note'))).not.toHaveCSS('background-color', before);
+  await page.keyboard.press('Escape');
+  await openDialogs(page, 0);
+  await expect(titleButton(page)).toBeFocused();
 });
 
 test("a press on a free spot of a cover opens the tile at its normal size, also of a tile without marks; one on the cover's button or field does not", async ({ world }) => {

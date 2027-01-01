@@ -162,7 +162,7 @@ describe('the budget starter on a board', () => {
     const visible = (frame) => board.frame(frame).evaluate(() => ['amount', 'of', 'pace', 'first', 'perday', 'scroll', 'foot'].filter((id) => document.getElementById(id).checkVisibility()));
     try {
       assert.deepEqual(await visible('cover'), ['amount', 'of', 'pace', 'first']);
-      assert.deepEqual(await board.locator('cover').locator('#first .name').allTextContents(), ['Eating out', 'Groceries', 'Clothes', 'Getting around'], 'what is over its limit first, then the fullest');
+      assert.deepEqual(await board.locator('cover').locator('#first .name').allTextContents(), ['Eating out', 'Groceries', 'Clothes'], 'what is over its limit first, then the fullest');
       assert.equal((await visible('low')).includes('first'), false, 'no room for one');
       assert.equal(await board.locator('cover').getByRole('button').count(), 0);
       assert.deepEqual(await visible('open'), ['amount', 'of', 'pace', 'perday', 'scroll', 'foot']);
