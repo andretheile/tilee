@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      max-parallel: 6
     runs-on: windows-2025
     timeout-minutes: 35
     defaults:
@@ -48,6 +49,15 @@ jobs:
           $env:WSL_UTF8 = '1'
           $head = @{ Authorization = "Bearer $env:TOKEN"; Accept = 'application/vnd.github+json' }
           $before = @{}
+          $kept = [System.Collections.Generic.List[string]]::new()
+          $missed = 0
+          function Says($context, $text) {
+            if ($text.Length -gt 138) { $text = $text.Substring(0, 138) }
+            try {
+              Invoke-RestMethod -ErrorAction Stop -TimeoutSec 10 -Method Post -Headers $head -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/statuses/$env:GITHUB_SHA" -Body (@{ state = 'success'; context = $context; description = $text } | ConvertTo-Json) | Out-Null
+              $true
+            } catch { $false }
+          }
           while ($true) {
             $os = Get-CimInstance Win32_OperatingSystem
             $c = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
@@ -57,13 +67,27 @@ jobs:
             $top = ''; $most = 0
             foreach ($p in Get-Process) { $now[$p.Id] = $p.CPU; $used = $p.CPU - $before[$p.Id]; if ($before.Count -and $used -gt $most) { $most = $used; $top = $p.ProcessName } }
             $count = $now.Count; $before = $now
-            $has = (wsl.exe --list --quiet) -contains 'Tilee'
             $runs = ''
-            if ($has) { $runs = ((wsl.exe -d Tilee -u root --exec docker ps --format '{{.Names}}') -replace 'board-', '') -join ',' }
+            if (Test-Path "$env:LOCALAPPDATA\Tilee Server\linux\used") {
+              $ps = Start-Process wsl.exe -ArgumentList '-d Tilee -u root --exec docker ps --format {{.Names}}' -NoNewWindow -PassThru -RedirectStandardOutput ps.txt
+              if ($ps.WaitForExit(8000)) { $runs = ((Get-Content ps.txt) -replace 'board-', '') -join ',' } else { $ps.Kill(); $runs = 'WSL DOES NOT ANSWER' }
+            }
             $text = "C $c D $d mem $([int]($os.FreePhysicalMemory/1024)) virt $([int]($os.FreeVirtualMemory/1024)) vhdx $([math]::Round($disk.Length/1GB, 1)) procs $count $top $([int]$most)s $runs"
             Write-Output "LOOK $(Get-Date -Format o) $text"
-            if ($text.Length -gt 138) { $text = $text.Substring(0, 138) }
-            Invoke-RestMethod -TimeoutSec 10 -Method Post -Headers $head -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/statuses/$env:GITHUB_SHA" -Body (@{ state = 'success'; context = "look $env:COPY"; description = $text } | ConvertTo-Json) | Out-Null
+            if (-not (Says "look $env:COPY" $text)) {
+              # Cut off. What it is like now is said once somebody can be reached again.
+              $missed++
+              $net = Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Select-Object -First 1
+              $gate = Test-Connection -Quiet -Count 1 $net.NextHop
+              $cards = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' } | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ' '
+              $name = [bool](Resolve-DnsName api.github.com -Type A -QuickTimeout)
+              $kept.Add("$(Get-Date -Format HH:mm:ss) gate $($net.NextHop) $gate dns $name $cards | $text")
+              if ($missed -eq 6) { Start-Process wsl.exe -ArgumentList '--shutdown' -NoNewWindow; $kept.Add("$(Get-Date -Format HH:mm:ss) put WSL out") }
+            } elseif ($kept.Count) {
+              $n = 0
+              foreach ($line in $kept) { $n++; foreach ($part in 0, 138) { if ($line.Length -gt $part) { Says "out $env:COPY" $line.Substring($part, [math]::Min(138, $line.Length - $part)) | Out-Null } } }
+              $kept.Clear(); $missed = 0
+            } else { $missed = 0 }
             Start-Sleep 12
           }
           L
