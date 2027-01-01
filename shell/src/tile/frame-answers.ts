@@ -255,6 +255,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
         ...(does && does.starts.length > 0 ? { starts: does.starts } : {}),
       });
       started = true;
+      actions.begins();
       tellNote(openNote, element()?.contentWindow);
       sendFonts(tokens.style, post);
     };

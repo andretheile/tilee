@@ -376,6 +376,29 @@ describe('what a tile does outside of itself', () => {
     expect(act.mock.calls.map(([tile]) => tile)).toEqual(['list', 'list']);
   });
 
+  it('changes nothing as it is opened, whose press looks like one in it', async () => {
+    vi.useFakeTimers();
+    const act = answers();
+    const frame = open({}, does('ready'), { run: act });
+    cameIn = true;
+    frame.press();
+    await frame.start();
+    frame.says(run(1, 'volume', { percent: 100 }));
+    vi.advanceTimersByTime(500);
+    frame.says(run(2, 'volume', { percent: 100 }));
+    expect(frame.since()).toMatchObject([{ id: 1, code: 'no_press' }, { id: 2, code: 'no_press' }]);
+    // By then the person may have pressed in it, which looks the same. And a press that is surely in it counts at once.
+    vi.advanceTimersByTime(100);
+    frame.says(run(3, 'volume', { percent: 40 }));
+    const other = open({}, does('ready'), { run: act });
+    await other.start();
+    cameIn = false;
+    other.press();
+    other.says(run(4, 'volume', { percent: 50 }));
+    await settled();
+    expect([...frame.since(), ...other.since()]).toMatchObject([{ id: 3, ok: true }, { id: 4, ok: true }]);
+  });
+
   it('does nothing it does not have, nor with values that are none, nor where nobody may press', async () => {
     const act = answers();
     const frame = open({}, does('ready'), { run: act });

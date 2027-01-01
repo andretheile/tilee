@@ -105,4 +105,4 @@ flowchart LR
 ```
 
 - **A stage fetches, GitHub never pushes.** GitHub holds no key of any server. A program on the stage's machine sees that a commit passed its checks, makes a backup, switches, and goes back if the hub does not come up healthy ([deployments](../deployments.md)).
-- **A release is signed.** The images of the hub, the workspace, the provisioner and the ready server are built, tried as whole Tilees, and only then signed and published. The signature stands in a public log. Whoever would rather builds their own.
+- **A release is signed.** The images of the hub, the workspace, the provisioner and the ready server are built, tried as whole Tilees, and only then signed and published. The signature stands in a public log. Tilee Server starts no other image of the ready server than one with that signature. Whoever would rather builds their own.

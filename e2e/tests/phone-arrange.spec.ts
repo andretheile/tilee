@@ -324,6 +324,22 @@ async function finger(page: Page) {
   };
 }
 
+/** Waits until the page no longer glides on from a swipe: a finger that comes down meanwhile stops it, and drags nothing. */
+const stands = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let y = window.scrollY;
+        let since = performance.now();
+        const look = (now: number) => {
+          if (window.scrollY !== y) [y, since] = [window.scrollY, now];
+          if (now - since > 150) done();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+
 const row = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
 const middleOf = async (page: Page, name: string) => {
   const { x, y, height } = (await row(page, name).boundingBox())!;
@@ -370,6 +386,7 @@ test('on a phone: a row that is held, or taken by its grip, is dragged to its pl
   await touch.move(from, { x: from.x, y: from.y - 160 });
   await touch.up();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
+  await stands(page);
   expect(await column(page)).toEqual(order);
 
   // Escape ends the drag and not the arranging.
@@ -378,6 +395,7 @@ test('on a phone: a row that is held, or taken by its grip, is dragged to its pl
   await touch.down(held.x, held.y);
   await page.waitForTimeout(450);
   await touch.move(held, { x: held.x, y: held.y + 150 });
+  await expect.poll(() => column(page)).not.toEqual(order);
   await page.keyboard.press('Escape');
   await expect.poll(() => column(page)).toEqual(order);
   await touch.up();

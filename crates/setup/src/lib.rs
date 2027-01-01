@@ -7,11 +7,17 @@
 //! it does not know. A question of a new kind is only asked of an installer that said that it can answer it, with a setting
 //! that it starts the program with, as `TILEE_BRINGS_AI` says it of [`Question::Ai`].
 //!
+//! The two that run on somebody's own computer also find Windows' programs here ([`of_windows`]).
+//!
 //! `scripts/server` is no Rust. It is held to this by `docs/test-vectors/setup.json`, which has each form once.
+
+mod windows;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+pub use windows::of_windows;
 
 /// What the ready server's program says when it is started with `TILEE_TALK=1`, each as one line of JSON.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

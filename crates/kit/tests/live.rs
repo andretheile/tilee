@@ -198,6 +198,21 @@ async fn it_ends_with_the_right_that_opened_it() {
     assert_eq!(ben.next().await, None);
 }
 
+/// Time passes here while nobody has anything to do, and a look into the files does not count as that: so it is real.
+#[tokio::test]
+async fn a_session_with_a_new_secret_comes_back_a_moment_later() {
+    let data = tempfile::tempdir().unwrap();
+    let env: Env = [("DATA_DIR", data.path().to_str().unwrap())].into_iter().collect();
+    let kit = Arc::new(Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap());
+    let of = |session: &str| Caller::new("anna", By::Session { person: "anna".into(), session: session.into() }, |_| Ok(false));
+    let mut here = Reader::of(kit.live.open().of(&of("here"))).await;
+    let mut elsewhere = Reader::of(kit.live.open().of(&of("elsewhere"))).await;
+    kit.end_those_before_renewal(&"anna".into(), "here").await;
+    assert_eq!(elsewhere.next().await, None);
+    assert!(here.is_quiet().await, "its answer with the new secret is on the way");
+    assert_eq!(here.next().await, None);
+}
+
 #[test]
 fn a_part_of_the_hub_can_hear_everything() {
     let live = Live::new();
