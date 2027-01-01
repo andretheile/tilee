@@ -211,7 +211,7 @@ function StoppedPreview({ why, title, onShowAgain }: { why: 'navigated' | 'keybo
     <div className="gallery-plain preview-stopped" data-stopped="keyboard">
       <span>{title}</span>
       <p className="preview-stopped-line" role="status" data-testid="frame-stopped">
-        <KeyboardIcon size={13} /> {t('It took the keyboard by itself, so the board stopped it.')}
+        <KeyboardIcon size={13} /> {t('Stopped, because it took the keyboard by itself.')}
       </p>
       <button type="button" className="button button-small" onClick={onShowAgain}>
         {t('Show it again')}

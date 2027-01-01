@@ -85,7 +85,7 @@ test('a handle nobody has is told in the window and shares nothing; words that a
     if (request.url().includes('/people/')) asked.push(request.method());
   });
   const dialog = await openShare(mira.page);
-  const said = 'Nobody here has that handle. Ask them for it: it starts with @.';
+  const said = 'Nobody here has that handle. Ask them for it. It starts with @.';
   // A stranger's name: she does not know them, so it is not looked up, and nothing is suggested.
   await field(dialog).fill('Theo Example');
   await expect(dialog.locator('.share-suggestion')).toHaveCount(0);

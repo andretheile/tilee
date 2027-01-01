@@ -166,7 +166,7 @@ test('an expired code, and a code used already in another tab', async ({ browser
       route.fulfill({ status: 410, contentType: 'application/json', body: JSON.stringify({ error: { code: 'code_expired', message: 'the code has expired' }, reason: 'time' }) }),
     );
     await typeAndEnter(page, code);
-    await expect(page.getByRole('alert')).toHaveText('That code has expired. Ask for a new one: it only takes a moment.');
+    await expect(page.getByRole('alert')).toHaveText('That code has expired. Ask for a new one.');
     await page.unroute('**/api/codes/current/verify');
     await page.getByRole('button', { name: 'Send a new code' }).focus();
     await page.keyboard.press('Enter');
@@ -181,7 +181,7 @@ test('an expired code, and a code used already in another tab', async ({ browser
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     await other.getByLabel('Code from the e-mail').focus();
     await typeAndEnter(other, fresher);
-    await expect(other.getByRole('alert')).toHaveText('This code was used already.');
+    await expect(other.getByRole('alert')).toHaveText('That code has already been used.');
     // Loaded again, that tab goes on where the browser is.
     await other.reload();
     await expect(other.getByRole('heading', { name: 'Create your board' })).toBeVisible();
@@ -336,7 +336,7 @@ test('adding an address from the hint in the notices: the password, the code, co
     await page.keyboard.press('Enter');
     const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
     await expect(hint.locator('.notice-title')).toHaveText('Add e-mail address');
-    await expect(hint.locator('.notice-sentence')).toHaveText('With one, you can set a new password yourself if you forget yours.');
+    await expect(hint.locator('.notice-sentence')).toHaveText('So you can reset your password yourself if you forget it.');
     await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Signing in' });
@@ -474,11 +474,11 @@ test.describe('mail being down', () => {
         await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
         await expect(page.getByRole('link', { name: 'How we use your address' })).toHaveCount(0);
         await typeAndEnter(page, 'someone@example.org');
-        await expect(page.getByRole('alert')).toHaveText("We can't send e-mails right now. Please try again in a few minutes.");
+        await expect(page.getByRole('alert')).toHaveText('We can’t send emails right now. Try again in a few minutes.');
         await page.goto('/forgot');
         await expect(page.getByLabel('Your e-mail address')).toBeFocused();
         await typeAndEnter(page, 'someone@example.org');
-        await expect(page.getByRole('alert')).toHaveText("We can't send e-mails right now. Please try again in a few minutes.");
+        await expect(page.getByRole('alert')).toHaveText('We can’t send emails right now. Try again in a few minutes.');
         await fitsWidth(page);
       } finally {
         await context.close();

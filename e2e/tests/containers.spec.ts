@@ -1253,7 +1253,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const panel = await openChat(page);
       await panel.getByRole('tab', { name: 'Assistant' }).click();
       await panel.getByLabel('Files to attach').setInputFiles({ name: 'Läufe November.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-      const chip = panel.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file');
+      const chip = panel.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file');
       await expect(chip).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
       await expect(await ask(page, 'assistant', 'What does it say? [fake:say ok]')).toHaveText('ok');
       await expect(panel.locator('.chat-msg[data-role="user"]').last().locator('.chat-msg-file')).toContainText('Läufe November.csv');

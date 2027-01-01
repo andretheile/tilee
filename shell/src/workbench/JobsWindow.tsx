@@ -88,7 +88,7 @@ function JobsPopover({ ref, at, title, tile, all, onClose, onEscape }: PopoverPr
         ))}
       </ul>
       {(why || other) && !waiting && (
-        <p className="jobs-popover-note">{why ?? t('Another job is running; one runs at a time.')}</p>
+        <p className="jobs-popover-note">{why ?? t('Only one job can run at a time, and another one is running.')}</p>
       )}
       {waiting && (
         <p className="jobs-popover-note" role="status" data-testid="job-waiting-wake">

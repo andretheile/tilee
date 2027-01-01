@@ -88,7 +88,7 @@ const TEXTS: Record<SettingsSpot, SpotText> = {
     words: () => t('Telegram mail email messages push alerts reminder remind phone device#search'),
   },
   secrets: {
-    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('This is encrypted on this page. The server can’t read it, and nobody can see it here again.')}`,
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('This is encrypted in your browser. Even the server can’t read it, and nobody can look at it here again.')}`,
     words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.

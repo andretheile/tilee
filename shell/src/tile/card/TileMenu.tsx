@@ -77,7 +77,7 @@ function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Comm
       ...command(t('Also send its Today lines to my phone'), <PhoneIcon size={14} />, phone.toggle, {
         checked: phone.on,
         rare: true,
-        title: t('Each line this tile says in Today comes to your phone when its time begins: to your Telegram chat and as a notification on your devices, wherever you set them up.'),
+        title: t('What this tile says in Today also goes to your phone at the right time: on Telegram and as a notification, depending on what you’ve set up.'),
       }),
     },
     news && {
@@ -85,7 +85,7 @@ function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Comm
       ...command(t('Say what others changed'), <UsersIcon size={14} />, news.toggle, {
         checked: news.on,
         rare: true,
-        title: t('A line under the title says how many things others have changed since you last looked. Only you see it.'),
+        title: t('Shows under the title how much others have changed since you last looked. Only you see it.'),
       }),
     },
   ].filter((entry) => entry !== undefined);
@@ -120,7 +120,7 @@ export function TileMenu(props: TileMenuProps) {
     places.map((entry) => ({ ...entry, run: () => button.current && withFocus(entry.run)(button.current) })),
   ].filter((group) => group.length > 0);
   // A day's limit held a line of it back: said under its notes.
-  const lines = phone?.on && phone.held ? [...notes, t('The phone has reached today’s limit. Further lines from this tile stay on the board.')] : notes;
+  const lines = phone?.on && phone.held ? [...notes, t('Today’s limit for your phone is reached. Anything else this tile says stays on the board.')] : notes;
   if (groups.length === 0 && lines.length === 0 && !published) return null;
   const menu = (
     <div className="tile-menu" data-open={at ? '' : undefined}>

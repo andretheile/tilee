@@ -27,7 +27,7 @@ export function stateSentence(playbook: PlaybookInfo, reachable: boolean): strin
 export function takenSentence(playbook: PlaybookInfo): string | null {
   const taken = playbook.taken;
   if (!taken) return null;
-  const from = t('From the gallery shared with everyone, reviewed there, version {version}.', { version: taken.version });
+  const from = t('From the gallery for everyone, reviewed there, version {version}.', { version: taken.version });
   if (taken.edited) return `${from} ${t('Your builder has changed them since, so they are your own now.')}`;
   if (taken.stopped === 'hidden') return `${from} ${t('An administrator of this server hid the tile they came with, so they were switched off.')}`;
   if (taken.stopped === 'dropped') return `${from} ${t('The gallery took the tile they came with away, so they were switched off.')}`;
@@ -38,7 +38,7 @@ export function takenSentence(playbook: PlaybookInfo): string | null {
 /** Why the switch cannot be turned on now, or null when it can. */
 export function cannotSwitchOn(playbook: PlaybookInfo, reachable: boolean): string | null {
   if (playbook.taken?.hidden) return t('An administrator of this server hides the tile they came with, so they can’t be switched on.');
-  if (playbook.text === null) return t('Something is wrong with these instructions, so they can’t be switched on. Ask your builder to write them again.');
+  if (playbook.text === null) return t('These instructions aren’t written correctly, so you can’t switch them on. Ask your builder to rewrite them.');
   if (!reachable) return t('Your AI is offline. You can switch them on again once it is back.');
   return null;
 }

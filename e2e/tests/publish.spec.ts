@@ -141,6 +141,6 @@ test('a source publishes a site: its tile shows it, the next publish replaces it
   await openSetting(page, G('Publishing'));
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: G('Publishing') })).toBeVisible();
-  await expect(dialog.locator('.source-row[data-name="budget-repo"]').getByTestId('source-last')).toContainText(G('It is on your board now.'));
+  await expect(dialog.locator('.source-row[data-name="budget-repo"]').getByTestId('source-last')).toContainText(G('It’s on your board now.'));
   expect((await api(page, server.url, 'PUT', '/api/me', { language: 'en' })).status).toBe(200);
 });

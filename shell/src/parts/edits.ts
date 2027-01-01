@@ -81,7 +81,7 @@ export function edits<T>({ name, put, of, notMade }: Kind<T>): Edit<T> {
         return await put(mine.value);
       } catch (error) {
         if (!(error instanceof UnreachableError)) throw error;
-        const message = () => t('The server is restarting. Your change isn’t saved yet. It is sent when the server is back.');
+        const message = () => t('The server is restarting. Your change will be saved when it’s back.');
         sayOverBoard({ about: name, message, tone: 'info' });
         await whenBack();
         if (pending.get() !== mine) return null;

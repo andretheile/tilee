@@ -96,7 +96,7 @@ test('a preview that takes the keyboard gets nothing typed into the gallery\'s s
   await page.goto('/gallery');
   // The one that grabs at once is stopped as soon as it can take the keyboard.
   await touch(page.locator(`article.gallery-card[data-entry="${id}"]`).frameLocator('iframe'));
-  await expect(page.locator(`article.gallery-card[data-entry="${id}"] [data-stopped="keyboard"]`)).toContainText('It took the keyboard by itself, so the board stopped it.');
+  await expect(page.locator(`article.gallery-card[data-entry="${id}"] [data-stopped="keyboard"]`)).toContainText('Stopped, because it took the keyboard by itself.');
   const search = page.getByRole('searchbox', { name: 'Search the gallery' });
   await search.click();
   await page.keyboard.type('my private words', { delay: 40 });
@@ -160,7 +160,7 @@ test('the Share dialog\'s preview of a copy that takes the keyboard is stopped, 
   await moreWays(dialog);
   await expect(dialog.locator('.offer-preview iframe')).toHaveCount(1);
   await touch(dialog.frameLocator('.offer-preview iframe'));
-  await expect(dialog.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');
+  await expect(dialog.locator('[data-stopped="keyboard"]')).toContainText('Stopped, because it took the keyboard by itself.');
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('IFRAME');
   await expect(dialog.locator('iframe')).toHaveCount(0);
 });
@@ -222,7 +222,7 @@ test('the tile opened from its card that takes the keyboard by itself is stopped
   // The person goes on with the page's own keys: the tile takes the keyboard from the button, and is stopped.
   await opened.getByRole('button', { name: 'Start from this' }).hover();
   await opened.getByRole('button', { name: 'Start from this' }).focus();
-  await expect(opened.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');
+  await expect(opened.locator('[data-stopped="keyboard"]')).toContainText('Stopped, because it took the keyboard by itself.');
 });
 
 test('a preview beside others gets the pointer and the keyboard only after "Try it", one at a time, and loses them on a press elsewhere, on Tab out and out of sight', async ({ world }) => {
@@ -335,7 +335,7 @@ test('a widget on the board that takes the keyboard while the person types into 
   await page.waitForTimeout(300);
   const value = await input.inputValue();
   expect(atMostOneLost(value, typed), `"${value}"`).toBe(true);
-  await expect(tile.getByTestId('frame-stopped')).toContainText('It took the keyboard by itself, so the board stopped it.');
+  await expect(tile.getByTestId('frame-stopped')).toContainText('Stopped, because it took the keyboard by itself.');
   await expect(tile.locator('iframe')).toHaveCount(0);
   // What reached it: the person's own "a", and at most one character more, kept in its data.
   const got = String((await api(page, user.origin, 'GET', '/api/data/grabber')).body?.data?.got ?? '');

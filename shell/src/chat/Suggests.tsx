@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts';
 
 export function Suggests({ words, onPick }: { words: readonly string[]; onPick: (words: string) => void }) {
   return (
-    <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
+    <div className="chat-suggests" role="group" aria-label={t('Suggestions for your message')}>
       {words.map((one) => (
         <button key={one} type="button" className="chat-suggest" onClick={() => onPick(one)}>
           {one}

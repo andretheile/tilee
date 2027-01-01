@@ -206,7 +206,7 @@ function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
           ))}
           {dataVersion && (
             <li data-testid="update-data-version">
-              {t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', { version: formatNumber(dataVersion.to), now: formatNumber(dataVersion.from) })}
+              {t('This version already stored its data differently (version {version}, now {now}). It may not show your current data correctly.', { version: formatNumber(dataVersion.to), now: formatNumber(dataVersion.from) })}
             </li>
           )}
           <li>{t('It keeps its name, its place on the board, its data, its keys and who it is shared with.')}</li>

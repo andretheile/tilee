@@ -35,7 +35,7 @@ export function ShareLook({ look, onClose }: { look: OwnLook; onClose: () => voi
       <div className="dialog-body">
         <Head id={id} title={t('Share “{title}”', { title: ownLookTitle(look) })} lead={t('Others take a copy of the look. Your board, your tiles and your background picture aren’t in it.')} onClose={onClose} />
         <LookSamples look={look} theme={theme} />
-        {look.from && !look.from.changed ? <p className="share-hint">{t('This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.')}</p> : <Stages look={look} />}
+        {look.from && !look.from.changed ? <p className="share-hint">{t('You haven’t changed anything in this look yet. Change its colours, corners or font, then you can share it as yours.')}</p> : <Stages look={look} />}
       </div>
     </dialog>
   );

@@ -93,21 +93,21 @@ function errorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'too_many_logins':
-        return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
+        return t('Too many sign-in attempts. Wait 10 minutes, then try again.');
       case 'not_installed':
-        return t('This AI isn’t offered here.');
+        return t('This AI isn’t available here.');
       case 'not_waiting_for_code':
         return t('The sign-in isn’t waiting for a code right now.');
       case 'code_too_large':
         return t('That is too long to be a sign-in code. Copy only the code.');
       case 'unknown_login':
-        return t('This sign-in has ended. Start it again.');
+        return t('This sign-in has expired. Start again.');
       default:
         return errorSentence(error);
     }
   }
   if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 // --- what the hub says of it -----------------------------------------------------------------

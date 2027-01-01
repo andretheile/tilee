@@ -15,7 +15,7 @@ import { endSource, sources } from './sources.ts';
 
 /** What became of a source's last publish, in the page's words. */
 const OUTCOMES: Record<string, () => string> = {
-  taken: () => t('It is on your board now.'),
+  taken: () => t('It’s on your board now.'),
   stored: () => t('Its data was stored.'),
   waiting: () => t('It waits for your AI.'),
   not_yours: () => t('Refused: that name holds something this source didn’t publish.'),

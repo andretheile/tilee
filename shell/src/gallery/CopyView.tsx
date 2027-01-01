@@ -112,7 +112,7 @@ function OfferProject({ project }: { project: EntryProjectView }) {
         {t('It comes with your project {name}, as you have it now. Anyone who takes the tile sees this, and if they agree, it is set up for them.', { name: project.name })}
       </p>
       <MainPackage p={project} />
-      <p className="field-hint">{t('Packages from PyPI, each checked against its hash: {n} in all', { n: String(project.packages.length) })}</p>
+      <p className="field-hint">{t('Packages from PyPI, each one checked (by its hash): {n} in total', { n: String(project.packages.length) })}</p>
       <PackagesList packages={project.packages} />
       <Hosts hosts={project.hosts} />
       {project.purpose && <p className="field-hint">{t('What it is for, as others will read it: {purpose}', { purpose: project.purpose })}</p>}

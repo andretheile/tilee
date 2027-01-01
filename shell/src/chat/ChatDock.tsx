@@ -46,7 +46,7 @@ function ChatButton({ ref, news, prompt, onOpen }: { ref?: Ref<HTMLButtonElement
   const report = Object.keys(useHeld(reports)).length > 0;
   const shortcut = chatShortcutLabel();
   const words = news ? CHAT_NEWS[news]() : null;
-  const asks = prompt ? t('Ask, or say what to change') : null;
+  const asks = prompt ? t('Ask a question or say what to change') : null;
   const said = words ?? (report ? t('A message from a routine') : asks);
   const running = news === 'working';
   return (

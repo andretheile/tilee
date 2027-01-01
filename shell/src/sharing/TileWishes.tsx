@@ -45,7 +45,7 @@ function WaitingWish({ wish, more, onList }: { wish: TileWish; more: number; onL
       <p className="tile-ask-text">{wish.text}</p>
       <WishAnswers wish={wish} action={action} />
       <p className="tile-ask-note">
-        {canBuild(session.get()) && <>{t('You see the new version first. The others get it when you say so.')} </>}
+        {canBuild(session.get()) && <>{t('You see the new version first. The others get it when you release it.')} </>}
         <button type="button" className="link-button" aria-haspopup="dialog" onClick={onList}>
           {t('All wishes…')}
         </button>
@@ -62,7 +62,7 @@ export function WishAnswers({ wish, action: { busy, run } }: { wish: TileWish; a
     <div className="ask-answers" role="group" aria-label={t('Your answer')}>
       <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => (builds ? buildWish(wish) : settleWish(wish.id, 'in')), 'yes')}>
         {busy === 'yes' && <SpinnerIcon size={12} />}
-        {builds ? t('Have it built') : t('It is in the tile')}
+        {builds ? t('Have it built') : t('It’s in the tile')}
       </button>
       {wish.state === 'open' && (
         <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => settleWish(wish.id, 'declined'), 'no')}>
@@ -128,7 +128,7 @@ function Withheld({ tile, revision, withheld: { differs, goesBack, canGoBack }, 
     if (taken.length === 0) return { what: t('Changes to this tile are only for you until you give them to everybody.'), buttons: give(t('Everybody gets changes at once')) };
     return {
       what: t('Your builder has the wish'),
-      note: t('You see the new version first. The others get it when you say so.'),
+      note: t('You see the new version first. The others get it when you release it.'),
       buttons: (
         <>
           <button type="button" className="button button-small" onClick={() => toChat.open('builder')}>

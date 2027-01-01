@@ -94,7 +94,7 @@ function PreparedAskCard({ prepared }: { prepared: PreparedAsk }) {
       {stops && (
         <p className="routine-proposal-internet">
           <WarningIcon size={13} />
-          <span>{stops === 'time' ? t('The time is up. Press Change to set another.') : t('None of them can be asked now.')}</span>
+          <span>{stops === 'time' ? t('The time is up. Press Change to set another.') : t('You can’t ask any of them right now.')}</span>
         </p>
       )}
       <div className="routine-proposal-actions">

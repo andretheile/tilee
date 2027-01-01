@@ -14,11 +14,11 @@ function lookAtRoutine({ routine }: { routine: { id: string } }): NoticeAction {
 function proposedBy(by: Notice<'routine-proposed'>['by'], tile: string | null): string | null {
   switch (by) {
     case 'builder':
-      return tile ? t('A routine the builder proposed for the tile “{tile}”.', { tile }) : t('A routine the builder proposed.');
+      return tile ? t('Suggested by the builder, for the tile “{tile}”.', { tile }) : t('Suggested by the builder.');
     case 'assistant':
-      return tile ? t('A routine the assistant proposed for the tile “{tile}”.', { tile }) : t('A routine the assistant proposed.');
+      return tile ? t('Suggested by the assistant, for the tile “{tile}”.', { tile }) : t('Suggested by the assistant.');
     case null:
-      return tile && t('A routine for the tile “{tile}”.', { tile });
+      return tile && t('For the tile “{tile}”.', { tile });
   }
 }
 
@@ -31,13 +31,13 @@ export const dayNotices: WordsOf<Kind> = {
     action: lookAtRoutine(notice),
   }),
   'routine-wants': (notice) => ({
-    title: t('{routine} asks for more', { routine: notice.routine.title }),
+    title: t('{routine} wants to do more', { routine: notice.routine.title }),
     sentence: t('It has changed since you allowed it.'),
     action: lookAtRoutine(notice),
   }),
   'routine-change': (notice) => ({
     title: t('Allow the change to {tile}?', { tile: notice.routine.title }),
-    sentence: t('Until then the routine stays as it is.'),
+    sentence: t('Until then, the routine runs as before.'),
     action: lookAtRoutine(notice),
   }),
   'routine-failed': (notice) => ({
@@ -48,7 +48,7 @@ export const dayNotices: WordsOf<Kind> = {
   }),
   'routine-told': ({ routine, excerpt }) => ({
     title: excerpt ? t('{routine}: {excerpt}', { routine: routine.title, excerpt }) : t('{routine} has something for you', { routine: routine.title }),
-    sentence: t('From a routine you chose to be told about.'),
+    sentence: t('From a routine you asked to hear from.'),
     action: null,
   }),
   // A rule of the person's that says nothing any more: never as if all were well.
@@ -68,8 +68,8 @@ export const dayNotices: WordsOf<Kind> = {
       title: t('The instructions for “{title}” are off', { title }),
       sentence:
         notice.why === 'hidden'
-          ? t('An administrator of this server hid the tile they came with, so your assistant no longer follows them.')
-          : t('The gallery removed the tile they came with, so your assistant no longer follows them. You can switch them on again.'),
+          ? t('An administrator hid the tile they belong to. Your assistant no longer follows them.')
+          : t('The gallery removed the tile they belong to. Your assistant no longer follows them. You can switch them back on.'),
       action: { label: t('Look at them'), run: () => opens((close) => <PlaybookDialog widget={notice.tile.widget} title={title} onClose={close} />) },
     };
   },

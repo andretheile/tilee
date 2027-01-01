@@ -274,7 +274,7 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   await expect.poll(() => changed).toBe(200);
   dialog = await openRoutines(page);
   const again = dialog.getByRole('group', { name: 'Routine “News reader”: needs your answer' });
-  await expect(again.getByTestId('routine-wants-internet')).toContainText('This routine wants to open pages on your listed sites.');
+  await expect(again.getByTestId('routine-wants-internet')).toContainText('This routine wants to open the sites you’ve listed.');
   const change = again.locator('.routine-change[data-field="internet"]');
   await expect(change.locator('.routine-change-before')).toHaveText('Search');
   await expect(change.locator('.routine-change-after')).toHaveText('Search and your sites');

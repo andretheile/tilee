@@ -159,7 +159,7 @@ test('switching to German loads the catalog; when its request fails the page sta
   const address = `**/assets/${catalog()}`;
   await page.route(address, (route) => route.abort());
   await page.getByRole('button', { name: 'Deutsch' }).click();
-  await expect(page.getByTestId('language-trouble')).toHaveText('The German texts couldn’t be loaded. Check your connection and try again, or reload the page.');
+  await expect(page.getByTestId('language-trouble')).toHaveText('Couldn’t load the German texts. Check your connection and reload the page.');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.locator('input[name="handle"]')).toHaveValue('someone');

@@ -160,13 +160,13 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   await expect(window).toHaveAttribute('data-state', 'refused');
   await expect(window.getByRole('status')).toHaveText("The tile doesn’t know what to do with “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
   await expect(window.locator('b')).toHaveCount(0);
-  await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. The assistant can look at the file instead.');
+  await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. You can also give the file to the assistant.');
   await shot(page, 'refused');
   await window.getByRole('button', { name: 'Ask the assistant' }).click();
   await expect(window).toHaveCount(0);
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await expect(chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file')).toContainText('menu.xlsx');
-  await expect(chat.getByRole('textbox')).toHaveValue('Take this into the tile.');
+  await expect(chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file')).toContainText('menu.xlsx');
+  await expect(chat.getByRole('textbox')).toHaveValue('Put this in the tile.');
 
   await give('menu.xlsx');
   await runner.readForTile(await asked(2), { failed: 'time' });
@@ -209,7 +209,7 @@ test('closed too early it waits in the bell; a tile that changed since reads the
   await shot(page, 'bell');
 
   await call('PUT', '/api/data/echo', { name: 'Robin Sommer', codes: [...CODES, { id: 'FB', name: 'Course', from: '', to: '' }] });
-  await expect(notice).toContainText('This tile has changed since. Read it again?');
+  await expect(notice).toContainText('This tile has changed since then. Read it again?');
   await notice.getByRole('button', { name: 'Read it again: Duty roster' }).click();
   await expect(window).toHaveAttribute('data-state', 'reading');
   const again = await asked(2);

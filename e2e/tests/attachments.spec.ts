@@ -37,7 +37,7 @@ async function shot(page: Page, name: string, target?: Locator) {
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
-const chips = (page: Page) => page.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file');
+const chips = (page: Page) => page.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file');
 
 test('attached with the button: two files go to the hub with their chips, the agent gets them, and the message keeps them after a reload', async ({ world }) => {
   const { page, runner } = await ready(world, 'atb');
@@ -152,7 +152,7 @@ test('a workspace without a file space says why, and attaches nothing', async ({
   const { page } = await ready(world, 'atn', { usage: false });
   const panel = await openChat(page);
   await panel.getByRole('button', { name: 'Attach files' }).click();
-  await expect(panel.locator('.chat-attach-error')).toHaveText('You can attach files once this server is updated. Ask your administrator.');
+  await expect(panel.locator('.chat-attach-error')).toHaveText('You can’t attach files until this server is updated. Ask your administrator.');
   await expect(chips(page)).toHaveCount(0);
 });
 

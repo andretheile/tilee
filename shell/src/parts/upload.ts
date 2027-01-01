@@ -36,7 +36,7 @@ export function uploadFile(file: File, onProgress: (share: number) => void = () 
       }
       if (request.status === 201 && body) return resolve(body as Uploaded);
       const failure = (body as { error?: { code?: string; message?: string } } | null)?.error;
-      reject(new HubError(failure?.message ?? t('The server answered {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
+      reject(new HubError(failure?.message ?? t('The server answered with {status}', { status: String(request.status) }), failure?.code ?? 'error', request.status));
     };
     request.onerror = () => reject(new Error('unreachable'));
     request.onabort = () => reject(new DOMException('aborted', 'AbortError'));

@@ -29,7 +29,7 @@ const FIRST_TIME = '07:00';
 function unavailable(agents: Agents | null): string | null {
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
-  if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
+  if (agents.agents[agents.active]?.signedIn === false) return t('Reconnect your AI first.');
   return null;
 }
 

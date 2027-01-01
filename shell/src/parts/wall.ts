@@ -70,5 +70,5 @@ export const canStayAwake = 'wakeLock' in navigator;
 
 /** What to do where the page cannot keep the screen awake. */
 export function screenHint(): string {
-  return t('This browser can’t keep the screen awake: switch off the automatic lock in the device’s own settings.');
+  return t('This browser can’t keep the screen awake. Turn off auto-lock in your device’s settings.');
 }

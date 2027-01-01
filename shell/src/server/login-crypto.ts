@@ -139,9 +139,9 @@ async function encryptForRunner(
   runnerKey: LoginPublicJwk,
   options: EncryptOptions = {},
 ): Promise<EncryptedLoginCode> {
-  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in can’t go on: what came back can’t be used here. Try again.'));
+  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in didn’t work. Try again.'));
   const subtle = options.subtle ?? globalThis.crypto?.subtle;
-  if (!subtle) throw new EncryptionError(t('This browser can’t encrypt here: the page must be opened over https.'));
+  if (!subtle) throw new EncryptionError(t('This browser can’t encrypt here. Open the page over https.'));
   const encoder = new TextEncoder();
 
   const runner = await subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: runnerKey.x, y: runnerKey.y }, ECDH, false, []);

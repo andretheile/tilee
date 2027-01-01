@@ -189,7 +189,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
           {busy && waking ? waitingWord() : job.run ? t('Start again') : t('Start')}
         </button>
       </div>
-      {(why !== null || other) && <p className="first-step-reason">{why ?? t('Another job is running; one runs at a time.')}</p>}
+      {(why !== null || other) && <p className="first-step-reason">{why ?? t('Only one job can run at a time, and another one is running.')}</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}

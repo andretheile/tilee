@@ -332,7 +332,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       // The operator changes the text: it waits again, as changed.
       acceptance(server, olga, '0'.repeat(64));
       await page.reload();
-      await expect(noticeOf(await openNotices(page), 'terms').locator('.notice-title')).toHaveText('The terms of use of this server have changed');
+      await expect(noticeOf(await openNotices(page), 'terms').locator('.notice-title')).toHaveText('This server’s terms of use have changed');
       await page.keyboard.press('Escape');
 
       // Acting for a page account: no entry, the page account accepts nothing; back on her own board it is there.

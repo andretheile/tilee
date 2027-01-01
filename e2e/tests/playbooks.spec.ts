@@ -47,7 +47,7 @@ test('a tile’s instructions for the assistant: the window with what its assist
   // A tile without instructions says so.
   await (await tileMenuEntry(page.locator(pinned('version')), 'What “Version” knows')).click();
   const none = page.getByRole('dialog', { name: 'What “Version” knows' });
-  await expect(none.getByTestId('knows-instructions')).toContainText('None. Your builder writes them when a tile needs them.');
+  await expect(none.getByTestId('knows-instructions')).toContainText('None. Your builder writes one when a tile needs it.');
   await expect(none.getByTestId('playbook')).toHaveCount(0);
   await none.getByRole('button', { name: 'Close' }).click();
   const entry = await tileMenuEntry(page.locator(pinned('echo')), 'What “Echo” knows');

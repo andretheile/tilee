@@ -80,9 +80,9 @@ function Removal({ tileChat, isFolderChat, action: { busy, run }, onKeep }: { ti
   return (
     <AskFirst about={t('Remove this tile chat?')} yes={t('Remove')} busy={busy !== null} onYes={() => void run(() => removeTileChat(widget))} onNo={onKeep}>
       {telegramLink
-        ? t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there.', { title })
+        ? t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there yourself.', { title })
         : t('Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.', { title })}{' '}
-      {isFolderChat ? t('What it noted about you stays. A new chat of this folder will know it.') : t('What it noted about you stays. A new chat of this tile will know it.')}
+      {isFolderChat ? t('It keeps what it noted about you. A new chat of this folder will know it too.') : t('It keeps what it noted about you. A new chat of this tile will know it too.')}
     </AskFirst>
   );
 }
@@ -118,7 +118,7 @@ function ScopeChoice({ board, tileChat }: { board: BoardResponse; tileChat: Tile
       <button ref={button} type="button" className="chat-scope-button" aria-haspopup="menu" aria-expanded={open} aria-label={t('Chat about: {title}', { title })} onClick={() => setOpen((now) => !now)}>
         <span className="chat-scope-name">{title}</span>
         {tileChat && !isOnBoard(board, tileChat) && (
-          <span className="chat-scope-gone" title={t('This tile is no longer on your board. Its chat stays. If the tile comes back, the chat continues here.')}>
+          <span className="chat-scope-gone" title={t('This tile is no longer on your board. If it comes back, its chat continues here.')}>
             {t('not on the board')}
           </span>
         )}

@@ -225,7 +225,7 @@ test('a reset link sets a new password', async ({ page, server }) => {
   expect((await signIn('a much better password')).status).toBe(200);
   // The link worked once.
   await page.goto(link);
-  await expect(page.getByRole('heading', { name: "This link doesn't work" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
 });
 
 test("a second user cannot read the first user's board, data or widget documents", async ({ world, server }) => {

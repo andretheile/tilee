@@ -452,7 +452,7 @@ test('the search goes over the text of every page, in both languages, with a pre
   await title.click();
   await expect(hits).toHaveCount(0);
   await field.fill('xyzzy');
-  await expect(page.getByTestId('help-search').getByRole('status')).toHaveText('Nothing in the help has these words.');
+  await expect(page.getByTestId('help-search').getByRole('status')).toHaveText('No results in the help.');
 
   // In German, without its marks.
   await page.getByTestId('language-link').click();

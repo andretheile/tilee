@@ -13,13 +13,13 @@ export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] })
   const wild = hosts.filter((h) => h.startsWith('*.'));
   return (
     <>
-      <p className="field-hint">{hosts.length ? t('It may reach, over https only: {hosts}', { hosts: hosts.join(', ') }) : t('It may reach no host.')}</p>
+      <p className="field-hint">{hosts.length ? t('Sites it can reach, over https only: {hosts}', { hosts: hosts.join(', ') }) : t('It can’t reach any site.')}</p>
       {added.length > 0 && <p className="field-hint">{t('New hosts: {hosts}', { hosts: added.join(', ') })}</p>}
-      {removed.length > 0 && <p className="field-hint">{t('Hosts it may no longer reach: {hosts}', { hosts: removed.join(', ') })}</p>}
+      {removed.length > 0 && <p className="field-hint">{t('Sites it can no longer reach: {hosts}', { hosts: removed.join(', ') })}</p>}
       {/* A wildcard is every name under it, whoever holds them. */}
       {wild.map((h) => (
         <p key={h} className="field-hint project-caution">
-          {t('{host} means every address that ends in .{domain}, whoever runs it: what the code sends there, anyone with a site under that name can receive.', { host: h, domain: h.slice(2) })}
+          {t('{host} means every address that ends in .{domain}, no matter who owns it. Anyone with a site under that name can receive what the code sends there.', { host: h, domain: h.slice(2) })}
         </p>
       ))}
     </>
@@ -33,7 +33,7 @@ export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] })
 export function Reach() {
   return (
     <p className="field-hint project-reach">
-      {t('Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and can’t read your keys and passwords, your sign-ins or other projects’ folders.')}
+      {t('Once it runs, this code can read and change your files and the tables of your tiles and projects, and the assistant runs its commands for you. It can’t read your keys, passwords and sign-ins, or the folders of other projects.')}
     </p>
   );
 }
@@ -46,7 +46,7 @@ function pypiPage(p: PackageVersion): string {
 export function PackagesList({ packages }: { packages: PackageVersion[] }) {
   return (
     <details className="project-subjects">
-      <summary>{t('Every package the lock names (in all: {n})', { n: String(packages.length) })}</summary>
+      <summary>{t('All packages it names ({n})', { n: String(packages.length) })}</summary>
       <ul>
         {packages.map((p) => (
           <li key={p.name}>
@@ -80,8 +80,8 @@ export function FromPyPI({ count }: { count: number }) {
   return (
     <p className="field-hint">
       {count <= 1
-        ? t('It comes from PyPI as a ready-made package, checked against its hash before it is installed; nothing of it is built or run while it is installed.')
-        : t('It and {n} other package come from PyPI as ready-made packages, each checked against its hash before it is installed; nothing of them is built or run while they are installed.|It and {n} other packages come from PyPI as ready-made packages, each checked against its hash before it is installed; nothing of them is built or run while they are installed.', { n: count - 1 })}
+        ? t('It comes ready-made from PyPI and is checked before it’s installed (by its hash). None of it runs during installation.')
+        : t('It and {n} other package come ready-made from PyPI and are checked before they’re installed (by their hash). None of it runs during installation.|It and {n} other packages come ready-made from PyPI and are checked before they’re installed (by their hash). None of it runs during installation.', { n: count - 1 })}
     </p>
   );
 }

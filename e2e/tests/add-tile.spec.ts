@@ -76,7 +76,7 @@ test('the "+" beside the bell: the gallery, the builder\'s chat, what others sha
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   const list = page.getByTestId('taken-off');
-  await expect(list).toContainText('Every tile is on the board.');
+  await expect(list).toContainText('All your tiles are on the board.');
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -217,7 +217,7 @@ test('without the workspace nothing goes off or on the board, and each command s
   await runner.disconnect();
   const entry = await tileMenuEntry(page.locator(pinned('version')), 'Take off the board');
   await expect(entry).toBeDisabled();
-  await expect(entry).toHaveAttribute('title', 'Your AI is offline, so your board can’t change now');
+  await expect(entry).toHaveAttribute('title', 'Your AI is offline. You can change your board when it’s back');
   await page.keyboard.press('Escape');
   const list = await takenOff(page);
   await expect(list.getByRole('button', { name: 'Put back: Echo' })).toBeDisabled();

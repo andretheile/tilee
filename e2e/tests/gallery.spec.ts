@@ -74,7 +74,7 @@ const NOTE_FILES = {
   'example.json': '{ "text": "an example" }',
 };
 /** What the page says of a tile's page, as it says it. */
-const PAGE_SENTENCE = 'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.';
+const PAGE_SENTENCE = 'This tile comes from {name}, who may be able to see what you type into it. Only add it if you trust them.';
 
 /** The owner offers a prepared copy, as the dialog would; answers the entry's id. */
 async function offered(owner: Person, widget: string, files: Record<string, string>): Promise<string> {
@@ -203,7 +203,7 @@ test('the gallery is reached from an empty board and from the empty builder chat
     const empty = page.locator('.empty');
     await expect(empty.locator('.empty-title')).toHaveText(say(lang, 'Nothing here yet.'));
     await expect(empty.getByRole('button', { name: say(lang, 'Suggest tiles') })).toBeVisible();
-    await expect(empty.locator('.empty-text')).toHaveText([say(lang, 'or take one from {gallery}.', { gallery: say(lang, 'the gallery') }), say(lang, 'Or tell the builder what you’d like to see.')]);
+    await expect(empty.locator('.empty-text')).toHaveText([say(lang, 'or pick one from {gallery}.', { gallery: say(lang, 'the gallery') }), say(lang, 'Or tell the builder what you’d like to see.')]);
     await empty.getByRole('link', { name: say(lang, 'the gallery') }).click();
     await expect(page).toHaveURL(/\/gallery$/);
     await page.getByRole('link', { name: 'Empty board' }).click();
@@ -736,7 +736,7 @@ test('the offer cards under a builder\'s answer: each with its preview and the b
   const todoCard = offers.locator('.chat-offer[data-entry="st_todo"]');
   await todoCard.getByRole('button', { name: 'Take it as it is' }).click();
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === 'st_todo');
-  await expect(todoCard.getByRole('status')).toHaveText('It is on your board now.');
+  await expect(todoCard.getByRole('status')).toHaveText('It’s on your board now.');
   await expect(tallyCard.getByRole('button', { name: 'Start from this' })).toBeDisabled();
   await expect(offers.getByRole('button', { name: 'Build something new anyway' })).toBeDisabled();
   expect(prompts).toHaveLength(1);
@@ -1262,7 +1262,7 @@ test('an offer card whose entry is withdrawn stops its preview and says so; afte
   const habits = offers.locator('.chat-offer[data-entry="st_habits"]');
   await todo.getByRole('button', { name: 'Take it as it is' }).click();
   await viewer.runner.waitForTrigger('library-take', (t) => t.entry === 'st_todo');
-  await expect(todo.getByRole('status')).toHaveText('It is on your board now.');
+  await expect(todo.getByRole('status')).toHaveText('It’s on your board now.');
   await expect(habits.getByRole('button', { name: 'Take it as it is' })).toBeDisabled();
   await expect(habits.getByRole('button', { name: 'Start from this' })).toBeDisabled();
   await expect(offers.getByRole('button', { name: 'Build something new anyway' })).toBeDisabled();

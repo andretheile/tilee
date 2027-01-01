@@ -71,7 +71,7 @@ const viewerFiles = (owner: string) => ({
 const item = (text: string, done = false) => ({ id: text, text, done });
 const LIST = { items: [item('Milk'), item('Bread'), item('Apples')] };
 const frameOf = (page: Page, widget: string): FrameLocator => page.frameLocator(`${pinned(widget)} iframe`);
-const WAITING = 'The network is down. Keep this page open, and your changes will be saved.';
+const WAITING = 'You’re offline. Keep this page open, and your changes will still be saved.';
 
 type Stored = { items: { text: string; done: boolean }[] };
 async function stored<T = Stored>(page: Page, widget: string): Promise<T> {
@@ -312,7 +312,7 @@ test('signing out sends first what waits', async ({ world, server }) => {
   await page.getByRole('button', { name: 'Account: Alice Example' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   // It says why nothing happens yet.
-  await expect(page.getByText('Your last changes haven’t been saved yet because the network is down. This continues as soon as they are.')).toBeVisible();
+  await expect(page.getByText('You’re offline. Your last changes will be saved when you’re back online.')).toBeVisible();
   await online(page);
   await expect(async () => {
     await page.clock.fastForward(1000);

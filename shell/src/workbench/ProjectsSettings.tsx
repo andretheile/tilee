@@ -97,7 +97,7 @@ function ProjectItem({ project, busy, onRemove }: { project: Project; busy: bool
       {project.source === 'packages' ? (
         <>
           <MainPackage p={project} />
-          <p className="field-hint">{t('Packages from PyPI, each checked against its hash: {n} in all', { n: String(project.packages.length) })}</p>
+          <p className="field-hint">{t('Packages from PyPI, each one checked (by its hash): {n} in total', { n: String(project.packages.length) })}</p>
           {project.message && <p className="form-error">{project.message}</p>}
           <PackagesList packages={project.packages} />
         </>

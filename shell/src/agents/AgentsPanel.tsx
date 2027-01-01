@@ -74,7 +74,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onFirstSteps }: A
             </>
           ) : (
             <>
-              <PlugIcon size={13} /> {t('Your AI is offline. You can sign in and out once it is back.')}
+              <PlugIcon size={13} /> {t('Your AI is offline. You can sign in and out when it’s back.')}
             </>
           )}
         </p>

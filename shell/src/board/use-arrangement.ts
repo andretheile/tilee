@@ -154,7 +154,7 @@ export function useArrangement({ board, can, pages, narrow, inColumn, titleOf }:
     if (!ofPage) changes.current--;
     if (step.followed) followBoard();
     else staged.stage([...step.before]);
-    say(t('The last change is undone.'));
+    say(t('Last change undone.'));
   };
 
   const layoutOnItsWay = useLayoutOnItsWay();

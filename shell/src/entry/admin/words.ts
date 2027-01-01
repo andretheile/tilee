@@ -69,7 +69,7 @@ export function shortDay(iso: string): string {
  */
 function stillListedText(details: Record<string, unknown>): string {
   const machine = typeof details.machine === 'string' ? details.machine : null;
-  if (machine === null) return t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.');
+  if (machine === null) return t('The workspace is still on its machine. You can mark it as removed when it’s gone from there.');
   const reportedAt = typeof details.reportedAt === 'string' ? details.reportedAt : null;
   const listed = reportedAt
     ? t('The provisioner of the machine {machine} still lists this workspace (its last report: {when}). It can be marked removed once its report no longer names it.', { machine, when: fullTime(reportedAt) })

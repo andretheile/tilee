@@ -357,7 +357,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
   // A tile that cannot be shown, in a person's words: no file, no parser's words.
   const problem = noticeOf(panel, 'problem').filter({ hasText: 'The tile “broken” can’t be shown' });
   await expect(problem.locator('.notice-title')).toHaveText('The tile “broken” can’t be shown');
-  await expect(problem.locator('.notice-sentence')).toHaveText('A file of it is broken.');
+  await expect(problem.locator('.notice-sentence')).toHaveText('One of its files is broken.');
   await expect(panel).not.toContainText('widget.json');
   // Without accounts the hub keeps nothing put away: the problem goes when the file is right.
   await expect(problem.locator('.notice-dismiss')).toHaveCount(0);

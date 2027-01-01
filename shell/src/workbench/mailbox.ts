@@ -35,7 +35,7 @@ export const testMailbox = async (): Promise<Told | null> => answered(await askO
 
 /** The workspace forgets it. */
 export async function removeMailbox(): Promise<void> {
-  answered(await askOnce('DELETE /api/mailbox'), () => t('It couldn’t be removed.'));
+  answered(await askOnce('DELETE /api/mailbox'), () => t('Couldn’t remove it.'));
 }
 
 /** What to tell the person when a mailbox's sign-in, its test or its removal did not work, or did not get to the runner. */
@@ -66,5 +66,5 @@ export function mailboxErrorText(error: unknown): string {
     }
   }
   if (error instanceof Error) return error.message;
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }

@@ -122,5 +122,5 @@ test('more offers than anybody asked for do not fill the page, and a tile whose 
   await mira.page.goto('/');
   const tile: Locator = mira.page.locator(pinned(ref));
   await expect(tile).toContainText('“Gift 1” from Eve is unavailable right now');
-  await expect(tile).toContainText('It is on another server, which hasn’t sent it. It comes back by itself.');
+  await expect(tile).toContainText('It’s on another server, which isn’t sending it right now. It will come back by itself.');
 });

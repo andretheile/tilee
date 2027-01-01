@@ -221,7 +221,7 @@ test('somebody who signs in on a page from before an update, whose board\'s code
     await login.fill('vera');
     await page.locator('input[type="password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByText("Can't load this page")).toBeVisible();
+    await expect(page.getByText('Can’t load this page')).toBeVisible();
     await expect(page.locator('.outdated-banner')).toContainText(NOTICE);
     expect(asked.length).toBeGreaterThan(0);
 

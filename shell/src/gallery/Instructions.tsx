@@ -45,7 +45,7 @@ export function TakeInstructions({ text, version, ...following }: { text: string
       <h3 id="take-instructions" className="dialog-part-title">
         {t('Instructions for your assistant')}
       </h3>
-      <p className="share-hint">{t('From the gallery shared with everyone, reviewed there, version {version}.', { version })}</p>
+      <p className="share-hint">{t('From the gallery for everyone, reviewed there, version {version}.', { version })}</p>
       <p className="share-hint">{reachSentence()}</p>
       <WholeText text={text} testId="take-instructions-text" />
       <FollowBox {...following} without={t('Without the tick the tile comes with them switched off; you can switch them on later in its menu.')} />

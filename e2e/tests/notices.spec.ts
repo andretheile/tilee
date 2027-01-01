@@ -269,11 +269,11 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   // The tile that cannot be shown, with its folder's name; one sentence, one thing to do.
   const broken = problems.locator('.notice').filter({ hasText: 'can’t be shown' });
   await expect(broken.locator('.notice-title')).toHaveText('The tile “owes (Extra)” can’t be shown');
-  await expect(broken.locator('.notice-sentence')).toHaveText('A file of it is broken.');
+  await expect(broken.locator('.notice-sentence')).toHaveText('One of its files is broken.');
   await expect(broken.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   // The look: what the person sees, and where to choose one.
   const look = problems.locator('.notice').filter({ hasText: 'look couldn’t be read' });
-  await expect(look.locator('.notice-title')).toHaveText('Your board’s look couldn’t be read');
+  await expect(look.locator('.notice-title')).toHaveText('Your board’s look won’t load');
   await expect(look.locator('.notice-sentence')).toHaveText('It shows the standard look until you choose one in Settings, Look.');
   await expect(look.locator('.notice-action')).toHaveText('Choose a look');
   // The folder Extra takes its cover tile's name: the tile is named once.
@@ -292,17 +292,17 @@ test('problems in a person\'s words: a tile that cannot be shown with the one th
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/');
   panel = await openNotices(page);
-  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('The tile “{tile}” can’t be shown', { tile: 'owes (Extra)' }));
+  await expect(panel.locator('.notice-title').filter({ hasText: 'owes' })).toHaveText(G('“{tile}” can’t be shown', { tile: 'owes (Extra)' }));
   await expect(panel.getByRole('button', { name: G('Ask the builder to fix it') })).toBeVisible();
-  await expect(panel.getByText(G('It shows the standard look until you choose one in {place}.', { place: 'Einstellungen, Look' }))).toBeVisible();
+  await expect(panel.getByText(G('You’ll see the standard look until you choose another one in {place}.', { place: 'Einstellungen, Look' }))).toBeVisible();
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'en' })).toBe(200);
 
   // The board's own file broken: what the person sees, and the builder to fix it.
   await runner.edit({ ...troubled(), 'board.json': '{ "version": 1, "pinned": [' });
   await page.goto('/');
   panel = await openNotices(page);
-  const board = panel.locator('.notice').filter({ hasText: 'Your board couldn’t be read' });
-  await expect(board.locator('.notice-sentence')).toHaveText('It shows no tiles until it is fixed.', { timeout: 10_000 });
+  const board = panel.locator('.notice').filter({ hasText: 'Your board won’t open' });
+  await expect(board.locator('.notice-sentence')).toHaveText('It can’t show any tiles until this is fixed.', { timeout: 10_000 });
   await expect(board.locator('.notice-action')).toHaveText('Ask the builder to fix it');
   await expect(panel).not.toContainText('board.json');
 });
@@ -451,7 +451,7 @@ test.describe('with terms of use and an administrator', () => {
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Problems']);
       entry = noticeOf(panel, 'workspace-offline');
       await expect(entry.locator('.notice-title')).toHaveText('Your AI is offline');
-      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works. Scripts, answers and restores have to wait until it is back.');
+      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works. Scripts, answers and restores wait until your AI is back.');
       await expect(entry.locator('.notice-dot')).not.toHaveAttribute('data-dot', /.*/);
       await page.keyboard.press('Escape');
       await expect(bell(page)).not.toHaveAttribute('data-dot', /.*/);
@@ -474,7 +474,7 @@ test.describe('with terms of use and an administrator', () => {
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText([G('Problems')]);
       const over = noticeOf(panel, 'storage-over');
       await expect(over.locator('.notice-title')).toHaveText(G('Your space is full'));
-      await expect(over.locator('.notice-sentence')).toHaveText(G('Scripts that write files and jobs wait until you make room.'));
+      await expect(over.locator('.notice-sentence')).toHaveText(G('Jobs and scripts that write files wait until you free up some space.'));
       await expect(over.getByRole('button', { name: G('Open Database') })).toBeVisible();
       await expect(over.locator('.notice-dismiss')).toHaveAccessibleName(G('Dismiss “{title}”', { title: G('Your space is full') }));
       await expect(panel.getByTestId('notices-clear')).toHaveText(G('Clear all'));

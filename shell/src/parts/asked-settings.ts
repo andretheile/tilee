@@ -31,7 +31,7 @@ const LABELS: Record<AskedSetting, () => string> = {
   'mail.on': () => t('Mail from your board'),
   'mail.assistant': () => t('Mail when the assistant wants to tell you something'),
   'device.assistant': () => t('A notification when the assistant wants to tell you something'),
-  'device.waits': () => t('A notification when something waits for you'),
+  'device.waits': () => t('A notification when there’s something for you to do'),
   'device.asks': () => t('A notification for questions from people you share tiles with'),
 };
 

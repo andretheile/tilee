@@ -167,14 +167,14 @@ export function closeConnect(): void {
 function connectErrorText(error: unknown): string {
   if (error instanceof UnreachableError || error instanceof EncryptionError) return error.message;
   if (notWoken(error)) return notWokenSentence();
-  if (!(error instanceof HubError)) return t("Can't reach the server. Check your connection.");
+  if (!(error instanceof HubError)) return t('Can’t reach the server. Check your connection.');
   switch (error.code) {
     case 'workspace_offline':
       return offlineSentence(error);
     case 'workspace_not_protected':
       return t('This server needs an update before a tile can connect a service. Ask your administrator.');
     case 'too_many_connects':
-      return t('Too many connections were started. Wait 10 minutes, then try again.');
+      return t('Too many attempts. Wait 10 minutes, then try again.');
     case 'no_connect_script':
       return t('This tile has no connect script now. Ask the builder to add one.');
     case 'not_waiting_for_code':
@@ -183,7 +183,7 @@ function connectErrorText(error: unknown): string {
       return t('That is too long. Paste only what the site showed.');
     case 'unknown_connect':
     case 'connect_ended':
-      return t('This connection has ended. Start it again.');
+      return t('This connection has expired. Start again.');
     default:
       return errorSentence(error);
   }

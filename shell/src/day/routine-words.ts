@@ -29,13 +29,13 @@ export function errorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'routine_running':
-        return t('A routine is running already. Try again when it is done.');
+        return t('A routine is already running. Try again when it’s done.');
       case 'daily_limit':
         return t('Today’s routine runs are used up. Routines wait for tomorrow.');
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return t('Connect your AI again first.');
+        return t('Reconnect your AI first.');
       case 'not_approved':
         return t('Allow this routine first.');
       case 'on_event_needs_widget':
@@ -44,7 +44,7 @@ export function errorText(error: unknown): string {
         return errorSentence(error);
     }
   }
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 /** "07:00", "07:00 and 19:00", "07:00, 11:00, 15:00 and 19:00". */

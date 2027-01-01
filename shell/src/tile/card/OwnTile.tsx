@@ -259,7 +259,7 @@ function InPlaceOfPage({ name, title, board, info, shows, trouble, card }: InPla
 /** A page of another site, which the person allows first. */
 function OwnEmbed({ embed, title, server }: { embed: EmbedInfo; title: string; server: boolean }) {
   const [asks, setAsks] = useState(false);
-  if (!server) return <TileError heading={t('This server doesn’t show embeds')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
+  if (!server) return <TileError heading={t('This server doesn’t show other websites in tiles')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
   return (
     <>
       <EmbedBody embed={embed} title={title} owner onAllow={() => setAsks(true)} />

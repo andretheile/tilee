@@ -58,11 +58,11 @@ export function secretErrorText(error: unknown, deleting = false): string {
     }
   }
   if (error instanceof Error) return error.message;
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 /** The one sentence every value field carries. */
-export const valueNote = (): string => t('This is encrypted on this page. The server can’t read it, and nobody can see it here again.');
+export const valueNote = (): string => t('This is encrypted in your browser. Even the server can’t read it, and nobody can look at it here again.');
 
 /**
  * What is the case with the workspace, and what to do; null when keys can be set now. `wakes`: it

@@ -104,7 +104,7 @@ export function errorText(error: unknown): string {
     if (error.code === 'not_signed_in') return t('Connect this AI first.');
     return errorSentence(error);
   }
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 /** When a login ends, exactly enough to plan for: "in 9 days, on 4 December", "tomorrow", "in 5 hours". */

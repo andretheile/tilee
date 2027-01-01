@@ -41,17 +41,17 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "routine-wants" => {
             let routine = text("/routine/title");
-            (say(format!("{routine} asks for more"), format!("{routine} bittet um mehr")), "/settings/routines".into())
+            (say(format!("{routine} wants to do more"), format!("{routine} bittet um mehr")), "/settings/routines".into())
         }
         "routine-change" => {
             let routine = text("/routine/title");
             (say(format!("Allow the change to {routine}?"), format!("Die Änderung in {routine} erlauben?")), "/settings/routines".into())
         }
         // What it changes stays on the board. The entry in the bell leads to the answer that proposed it.
-        "settings-proposal" => (say("Allow the change to your settings?".into(), "Die Änderung deiner Einstellungen erlauben?".into()), "/?notices".into()),
+        "settings-proposal" => (say("Allow this change to your settings?".into(), "Die Änderung deiner Einstellungen erlauben?".into()), "/?notices".into()),
         "job-request" => {
             let job = text("/job");
-            (say(format!("The builder asks to start {job}"), format!("Der Builder bittet, {job} zu starten")), of_tile())
+            (say(format!("The builder wants to start {job}"), format!("Der Builder möchte {job} starten")), of_tile())
         }
         "project-request" => {
             let name = text("/title");
@@ -74,7 +74,7 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "table-grant" => {
             let table = text("/table");
-            (say(format!("The assistant asks to write to the table {table}"), format!("Der Assistent bittet, in die Tabelle {table} zu schreiben")), "/settings/database".into())
+            (say(format!("The assistant wants to write to the table {table}"), format!("Der Assistent möchte in die Tabelle {table} schreiben")), "/settings/database".into())
         }
         "tile-run" => {
             let said = if is("/state", "changed") {
@@ -89,14 +89,14 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         "signin" => {
             let agent = agents::label(text("/agent")).unwrap_or_default();
             let said = if facts["ended"] == true {
-                say(format!("Your sign-in to {agent} has ended"), format!("Deine Anmeldung bei {agent} ist abgelaufen"))
+                say(format!("You’ve been signed out of {agent}"), format!("Deine Anmeldung bei {agent} ist abgelaufen"))
             } else {
-                say(format!("Your sign-in to {agent} ends soon"), format!("Deine Anmeldung bei {agent} läuft bald ab"))
+                say(format!("You’ll soon be signed out of {agent}"), format!("Deine Anmeldung bei {agent} läuft bald ab"))
             };
             (said, "/settings/agent-sign-in".into())
         }
         "terms" if is("/state", "changed") => {
-            (say("The terms of use of this server have changed".into(), "Die Nutzungsbedingungen dieses Servers haben sich geändert".into()), "/".into())
+            (say("This server’s terms of use have changed".into(), "Die Nutzungsbedingungen dieses Servers haben sich geändert".into()), "/".into())
         }
         "terms" => (say("This server has terms of use".into(), "Dieser Server hat Nutzungsbedingungen".into()), "/".into()),
         "address" => (say("Add e-mail address".into(), "E-Mail-Adresse hinzufügen".into()), "/settings/e-mail-address".into()),
@@ -146,21 +146,21 @@ mod tests {
         let (routine, tile) = (json!({ "id": "r", "title": "{routine}" }), json!({ "widget": "plants", "title": "{tile}" }));
         let cases = [
             (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "Allow the routine “{routine}”?", "/settings/routines"),
-            (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} asks for more", "/settings/routines"),
+            (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} wants to do more", "/settings/routines"),
             (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "Allow the change to {tile}?", "/settings/routines"),
-            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "Allow the change to your settings?", "/?notices"),
-            (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder asks to start {job}", "/widget/plants"),
+            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "Allow this change to your settings?", "/?notices"),
+            (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder wants to start {job}", "/widget/plants"),
             (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "Allow the project {name}?", "/settings/projects"),
             (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "Allow the update of {name}?", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "setting": "{setting}", "label": null, "by": "builder" }), "The builder suggests a value for “{setting}”", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "label": { "en": "{setting}" }, "by": "assistant" }), "The assistant suggests a value for “{setting}”", "/settings/projects"),
-            (json!({ "kind": "table-grant", "table": "{table}" }), "The assistant asks to write to the table {table}", "/settings/database"),
+            (json!({ "kind": "table-grant", "table": "{table}" }), "The assistant wants to write to the table {table}", "/settings/database"),
             (json!({ "kind": "tile-run", "tile": tile, "state": "changed" }), "{tile} has changed. Allow it at home again?", "/settings/connectors"),
             (json!({ "kind": "tile-run", "tile": tile, "state": "waits" }), "Allow {tile} to run at home?", "/settings/connectors"),
             (json!({ "kind": "proposed-data", "tile": tile }), "Allow the change to {tile}?", "/?notices"),
-            (json!({ "kind": "signin", "agent": "codex", "ended": true }), "Your sign-in to {agent} has ended", "/settings/agent-sign-in"),
-            (json!({ "kind": "signin", "agent": "codex", "ended": false }), "Your sign-in to {agent} ends soon", "/settings/agent-sign-in"),
-            (json!({ "kind": "terms", "state": "changed" }), "The terms of use of this server have changed", "/"),
+            (json!({ "kind": "signin", "agent": "codex", "ended": true }), "You’ve been signed out of {agent}", "/settings/agent-sign-in"),
+            (json!({ "kind": "signin", "agent": "codex", "ended": false }), "You’ll soon be signed out of {agent}", "/settings/agent-sign-in"),
+            (json!({ "kind": "terms", "state": "changed" }), "This server’s terms of use have changed", "/"),
             (json!({ "kind": "terms", "state": "new" }), "This server has terms of use", "/"),
             (json!({ "kind": "address" }), "Add e-mail address", "/settings/e-mail-address"),
             (
@@ -170,7 +170,7 @@ mod tests {
             ),
             (
                 json!({ "kind": "ask-prepared", "prepared": { "routine": "{routine}", "text": "{text}" }, "tile": tile }),
-                "“{routine}” prepared a question: {text}",
+                "“{routine}” has prepared a question: {text}",
                 "/widget/plants",
             ),
             (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} wishes: {text}", "/widget/plants"),

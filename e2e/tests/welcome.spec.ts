@@ -145,7 +145,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await expect(chat).toHaveCount(0);
   // Opened by the person, it says why, without a greeting.
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  await expect(chat.getByText("The chat works with your own AI, and you haven't connected one yet.")).toBeVisible();
+  await expect(chat.getByText('To chat, you need an AI of your own. You haven’t connected one yet.')).toBeVisible();
   await expect(chat.getByRole('button', { name: 'Connect your AI' })).toBeVisible();
   await expect(chat.locator('[data-notice="welcome"]')).toHaveCount(0);
   const onboarding = await (await page.request.get('/api/onboarding')).json();
@@ -185,7 +185,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await expect(page.locator('.chat-state')).toHaveText('Your AI is still being set up. Try again in a moment.');
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await steps.getByRole('button', { name: 'Hide' }).click();
-  await expect(page.getByTestId('workspace-wait')).toHaveText('Your board is still being set up. It appears here in a moment.');
+  await expect(page.getByTestId('workspace-wait')).toHaveText('Your board is almost ready. It will show up here in a moment.');
 });
 
 test('closing the tab half way and coming back: the choice is kept, and a sign-in that runs shows again', async ({ server, world }) => {

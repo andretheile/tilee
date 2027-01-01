@@ -210,9 +210,9 @@ test('in German: the tile\'s History, the question with the data version, and Re
   const oldest = dialog.locator(`[data-sha="${first.sha}"]`);
   await oldest.hover();
   await oldest.getByRole('button', { name: /^Die Version vom .+ wiederherstellen$/ }).click();
-  await expect(oldest.getByText(G('Restore “{title}” to this version? The current version stays in the history.', { title: 'Version' }))).toBeVisible();
+  await expect(oldest.getByText(G('Go back to this version of “{title}”? The current one stays in the history.', { title: 'Version' }))).toBeVisible();
   await expect(oldest.getByTestId('data-version-note')).toHaveText(
-    G('This version expects its data in an older form (version {version}, now {now}). It may not show your current data correctly.', { version: '1', now: '2' }),
+    G('This version stored its data differently (version {version}, now {now}). It may not show your current data correctly.', { version: '1', now: '2' }),
   );
   await oldest.getByRole('button', { name: G('Restore this version') }).click();
   await expect(dialog.getByText(/^Die Version vom .+ ist wiederhergestellt\.$/)).toBeVisible();

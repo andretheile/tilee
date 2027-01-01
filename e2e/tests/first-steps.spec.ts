@@ -123,7 +123,7 @@ test('a registered person: two steps, then the offer: one AI picked, and the wor
     // The chat says what is true, and leads to the offer.
     await page.getByRole('button', { name: 'Chat', exact: true }).click();
     const chat = page.getByRole('complementary', { name: 'Chat' });
-    await expect(chat.getByTestId('chat-no-workspace')).toContainText("The chat works with your own AI, and you haven't connected one yet.");
+    await expect(chat.getByTestId('chat-no-workspace')).toContainText('To chat, you need an AI of your own. You haven’t connected one yet.');
     await expect(chat).not.toContainText('offline');
     await expect(chat).not.toContainText('Ask the builder');
     await expect(chat.getByText('What the assistant does')).toBeVisible();

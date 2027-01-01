@@ -32,7 +32,7 @@ const waits = (made: ProposedContents): boolean => made.state === 'open' || made
 
 /** "adds 2, changes 1, from “plan.jpg”". */
 export function proposedLine(made: ProposedContents): string {
-  return made.state === 'changed' ? t('This tile has changed since. Read it again?') : `${proposedWords(made.changes)}, ${source(made.from)}`;
+  return made.state === 'changed' ? t('This tile has changed since then. Read it again?') : `${proposedWords(made.changes)}, ${source(made.from)}`;
 }
 
 /** What became of one that waits no longer. */
@@ -82,7 +82,7 @@ export function ProposedThings({ made }: { made: ProposedContents }) {
           ))}
         </dl>
       )}
-      {more && <p className="field-hint">{t('This change doesn’t fit in one line. Look at it first.')}</p>}
+      {more && <p className="field-hint">{t('This change is too long for one line. Look at it first.')}</p>}
     </>
   );
 }
@@ -129,9 +129,9 @@ export function ProposedAnswers({ made, title, onLook, onDone }: AnswersProps) {
   const whole = toldWhole(made.changes);
   const said =
     undoing === 'changed'
-      ? t('Changed again since then, so it can no longer be undone here.')
+      ? t('Changed again since then, so you can’t undo it here any more.')
       : undoing === 'other' && made.state === 'taken'
-        ? t('The tile stores its data differently now. It may not show the old contents correctly.')
+        ? t('The tile now stores its data differently. It may not show the old contents correctly.')
         : null;
   return (
     <>
@@ -145,7 +145,7 @@ export function ProposedAnswers({ made, title, onLook, onDone }: AnswersProps) {
           )}
           {made.state === 'changed' && button('again', t('Read it again'), () => readProposedAgain(made), true)}
           {waits(made) && button('no', t('No'), () => closeProposed(made.id, 'no'))}
-          {made.undo && (undoing === 'other' ? button('undo', t('Put it back anyway'), () => undoProposed(made.id, true)) : button('undo', t('Undo'), () => undoProposed(made.id, false)))}
+          {made.undo && (undoing === 'other' ? button('undo', t('Bring it back anyway'), () => undoProposed(made.id, true)) : button('undo', t('Undo'), () => undoProposed(made.id, false)))}
         </div>
       )}
       {said && <p role="status">{said}</p>}
@@ -278,7 +278,7 @@ export function ProposedLook({ id, onClose }: { id: number; onClose: () => void 
           <LoadingRows />
         ) : (
           <>
-            <p className="field-hint">{t('This is how the tile would look. Nothing you press here is saved.')}</p>
+            <p className="field-hint">{t('This is how the tile would look. You can try it, but nothing is saved here.')}</p>
             <div className="tile gallery-preview" data-live="">
               <PreviewFrame url={url} name={ref_?.name ?? tile} example={shown.data} title={title} tokens={tokens} tryIn={null} live onEscape={() => ref.current?.close()} />
             </div>

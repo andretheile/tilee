@@ -12,13 +12,13 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'invalid_address':
-        return t("That doesn't look like an e-mail address. Check it for typos.");
+        return t('That doesn’t look like an email address. Is there a typo?');
       case 'too_many_codes':
         // Which limit: the invitation's, the account's, the code's sends, or the address's.
         if (error.details.limit === 'invitation') return t('This invitation has sent as many codes as it may for now. Try again tomorrow, or ask the person who sent it for a new one.');
         if (error.details.limit === 'account') return t("You've asked for several codes for your address today. Try again tomorrow.");
         if (error.details.limit === 'sends') return t('The code was sent as often as it can be. Use the newest e-mail, or ask for a new code.');
-        return t("We've already sent several codes to this address. Use the newest one, or wait an hour and try again.");
+        return t('We’ve already sent several codes to this address. Use the newest one, or try again in an hour.');
       case 'too_many_attempts':
         if (where === 'address' || where === 'account') return t('Too many codes were asked for from here. Wait an hour, then try again.');
         return t('Too many attempts from here. Wait 15 minutes, then try again.');
@@ -26,36 +26,36 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
         // From everybody together, so nothing that the person did.
         return t('Many people are asking for a code right now, more than this server can send. Try again in {n} minute.|Many people are asking for a code right now, more than this server can send. Try again in {n} minutes.', { n: Number(error.details.minutes ?? 60) });
       case 'mail_unavailable':
-        return t("We can't send e-mails right now. Please try again in a few minutes.");
+        return t('We can’t send emails right now. Try again in a few minutes.');
       case 'busy':
         if (error.status === 503) return t('Too many codes are waiting to be used right now. Try again in a few minutes.');
         return t('The server is busy checking other sign-ins. Try again in a moment.');
       case 'too_soon':
-        return t('Wait a moment before the code is sent again.');
+        return t('Wait a moment before you ask for another code.');
       case 'codes_off':
-        return t('This server sends no e-mails, so no code can be sent.');
+        return t('This server doesn’t send emails, so there’s no code.');
       case 'no_challenge':
-        return t('This page has expired. Enter your e-mail address again to get a new code.');
+        return t('This page has expired. Enter your email address again to get a new code.');
       case 'code_expired':
         return error.details.reason === 'tries'
           ? t('That code no longer works, because it was typed wrong too often. Ask for a new code.')
-          : t('That code has expired. Ask for a new one: it only takes a moment.');
+          : t('That code has expired. Ask for a new one.');
       case 'wrong_code': {
         const left = Number(error.details.triesLeft ?? 0);
         if (left <= 0) return t('That code no longer works, because it was typed wrong too often. Ask for a new code.');
         return t("That code isn't right. You have {n} more try.|That code isn't right. You have {n} more tries.", { n: left });
       }
       case 'already_verified':
-        return t('This code was used already.');
+        return t('That code has already been used.');
       case 'address_taken':
         return where === 'account' ? t('This address already belongs to another account on {app}.', { app }) : t('This address already has an account. Sign in instead.');
       case 'same_address':
-        return t('This is your address already.');
+        return t('This is already your address.');
       case 'bad_credentials':
         if (where === 'account') return t("That password isn't right.");
         break;
       case 'invalid_password':
-        return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
+        return t('Your password needs at least {n} characters.', { n: PASSWORD_MIN });
       case 'invalid_name':
         return t('That name can’t be used: up to 40 characters, without “@” or brackets.');
       // An open sign-up refused for lack of room (MAX_ACCOUNTS), at its

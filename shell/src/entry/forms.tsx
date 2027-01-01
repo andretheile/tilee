@@ -25,7 +25,7 @@ export function messageFor(error: unknown): string {
         // At most two passwords are checked at once; a moment later there is room again.
         return t('The server is busy checking other sign-ins. Try again in a moment.');
       case 'handle_taken':
-        return t('That handle is taken. Pick another one.');
+        return t('That handle is taken. Try another one.');
       case 'handle_mismatch':
         return t('This invite is for a different handle.');
       // The server takes no new accounts, or has no room for one.
@@ -34,7 +34,7 @@ export function messageFor(error: unknown): string {
       case 'no_places_left':
         return t("There's no room for a new account on this server right now. Ask the person who sent you the link.");
       case PASSWORD_TOO_SHORT:
-        return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
+        return t('Your password needs at least {n} characters.', { n: PASSWORD_MIN });
     }
   }
   // The page's sentence for any other code, else the hub's message.

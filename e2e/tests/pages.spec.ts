@@ -10,7 +10,7 @@ import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type W
 import { chooseInMenu, chooseToAdd, moreWays, openSetting, takenOff, takeOff, tileMenuEntry } from '../support/menu.ts';
 
 /** The step before another account's widget goes on the board, as the page says it. */
-const PAGE_SENTENCE = 'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.';
+const PAGE_SENTENCE = 'This tile comes from {name}, who may be able to see what you type into it. Only add it if you trust them.';
 const catalog: Record<string, string> = de;
 const say = (lang: 'en' | 'de', key: string, values: Record<string, string> = {}) =>
   (lang === 'de' ? (catalog[key] ?? `(no German for ${key})`) : key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
@@ -167,7 +167,7 @@ test('the page can have an arrangement of its own, and the owner looks at it as 
   // "Use the board's order" takes the page's own arrangement away.
   await chooseInMenu(alice.page, 'Arrange');
   await alice.page.getByRole('radio', { name: 'Page' }).check();
-  await alice.page.getByRole('button', { name: "Use the board's order" }).click();
+  await alice.page.getByRole('button', { name: 'Use the board’s order' }).click();
   await alice.runner.waitForTrigger('board-edit', (t) => t.page === null);
   await expect(cellOf('version')).toHaveAttribute('style', /--x: 5/);
 });
@@ -240,7 +240,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
 // page settings. Everyone else gets the answer of an unknown handle, and learns nothing from the
 // page: it asks only the visitor's own session, and only the owner's paths for the owner.
 
-const OFF_SENTENCE = 'Only you can see it. To everyone else, there is no page at this address.';
+const OFF_SENTENCE = 'Only you can see it. For everyone else, there’s no page at this address.';
 
 for (const lang of ['en', 'de'] as const) {
   test(`[${lang}] before another account's widget goes on the board, a step says who wrote its page and that a page can pass on what is put into it`, async ({ world, server }) => {

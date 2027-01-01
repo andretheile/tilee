@@ -180,7 +180,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await expect(one.page.getByTestId('passkey')).toHaveCount(1);
     await signOut(two.page);
     await two.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(two.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
+    await expect(two.page.getByRole('alert')).toHaveText('That passkey didn’t work. Try again or use your password.');
     expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example account');
 
     // Renamed.
@@ -199,7 +199,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     expect((await nthMail(mail.relay, address, 5)).subject).toBe('Your Example password was set anew');
     await signOut(one.page);
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(one.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
+    await expect(one.page.getByRole('alert')).toHaveText('That passkey didn’t work. Try again or use your password.');
     await two.page.goto('/settings/passkeys');
     await expect(two.page.getByRole('button', { name: 'Add a passkey' })).toBeVisible();
     await expect(two.page.getByRole('list', { name: 'Your passkeys' })).toHaveCount(0);
@@ -265,7 +265,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
     mail.server.admin('remove-passkeys', handle);
     await signOut(one.page, G('Sign in'));
     await one.page.getByRole('button', { name: G('Sign in with a passkey') }).click();
-    await expect(one.page.getByRole('alert')).toHaveText(G("That passkey didn't sign you in. Try again, or sign in with your password."));
+    await expect(one.page.getByRole('alert')).toHaveText(G('That passkey didn’t work. Try again or use your password.'));
   } finally {
     await one.context.close();
   }

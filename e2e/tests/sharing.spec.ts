@@ -246,11 +246,11 @@ test('a public link works without a session, follows the widget live, and stops 
   const again = await openShareDialog(alice.page, 'echo', 'Echo');
   await again.getByRole('button', { name: 'Revoke' }).click();
   await expect(again.getByRole('button', { name: 'Create public link' })).toBeVisible();
-  await expect(stranger.getByRole('heading', { name: "This link doesn't work" })).toBeVisible();
+  await expect(stranger.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
   await expect(stranger.locator('.tile-public')).toHaveCount(0);
   expect(await isSamePage(stranger)).toBe(true);
   await stranger.reload();
-  await expect(stranger.getByRole('heading', { name: "This link doesn't work" })).toBeVisible();
+  await expect(stranger.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
   await again.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveCount(0);
 });

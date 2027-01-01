@@ -209,7 +209,7 @@ function Taken({ action, card }: { action: TakeAction; card: React.RefObject<HTM
   }, [card]);
   return (
     <p ref={said} className="chat-suggestion-sent" role="status" tabIndex={-1}>
-      <CheckIcon size={12} /> {action === 'add' ? t('It is on your board now.') : t('It is on your board now, and the builder starts from it.')}
+      <CheckIcon size={12} /> {action === 'add' ? t('It’s on your board now.') : t('It is on your board now, and the builder starts from it.')}
     </p>
   );
 }

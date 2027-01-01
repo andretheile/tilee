@@ -68,13 +68,13 @@ export function passkeyErrorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'bad_passkey':
-        return t("That passkey didn't sign you in. Try again, or sign in with your password.");
+        return t('That passkey didn’t work. Try again or use your password.');
       case 'passkey_refused': {
         const reason = error.details.reason as PasskeyRefusal | undefined;
         return (reason && REFUSED[reason]?.()) ?? REFUSED.invalid();
       }
       case 'too_many_passkeys':
-        return t('An account has at most 10 passkeys. Remove one to add another.');
+        return t('You can have up to 10 passkeys. Remove one to add another.');
       case 'bad_credentials':
         return t("That password isn't right.");
       case 'no_challenge':
@@ -84,7 +84,7 @@ export function passkeyErrorText(error: unknown): string {
       case 'busy':
         return t('The server is busy. Try again in a moment.');
       case 'passkeys_off':
-        return t('This server offers no passkeys now. Sign in with your password.');
+        return t('This server isn’t offering passkeys right now. Use your password.');
       case 'not_found':
         return t('This passkey is gone already.');
       case 'invalid_name':

@@ -53,8 +53,8 @@ export function BoardHistory({ board, onHub, actor }: Around) {
       {!online && (
         <p className="panel-notice" data-tone="muted" role="status">
           {workspace.lastSeen
-            ? t('Your AI is offline (last seen {when}). You can restore once it is back.', { when: relativeTime(workspace.lastSeen, now) })
-            : t('Your AI is offline. You can restore once it is back.')}
+            ? t('Your AI is offline (last seen {when}). You can restore when it’s back.', { when: relativeTime(workspace.lastSeen, now) })
+            : t('Your AI is offline. You can restore when it’s back.')}
         </p>
       )}
       <RestoreNotice task={restore} commits={all.commits} />
@@ -65,7 +65,7 @@ export function BoardHistory({ board, onHub, actor }: Around) {
       )}
       <RemovedTiles history={all} online={online} waking={waking} restoring={restoring} wordsOf={(version) => wordsOf(version).subject} now={now} />
       {all.commits.length === 0 ? (
-        <p className="panel-empty">{onHub ? t('No history yet. It starts with the next change to this board.') : t('No history yet. It appears once your AI has started.')}</p>
+        <p className="panel-empty">{onHub ? t('No history yet. It starts with your next change.') : t('No history yet. It starts when your AI does.')}</p>
       ) : (
         <ol className="commits">
           {all.commits.map((version) => (
@@ -141,7 +141,7 @@ function Version({ version, state, words, changed, now, online, restoring, askin
         <Changed titles={changed} />
         {asking && state !== 'restoring' && (
           <div className="commit-confirm" role="group" aria-label={t('Confirm restore')}>
-            <p>{t('Restore the board to this version? The current version stays in the history.')}</p>
+            <p>{t('Go back to this version of the board? The current one stays in the history.')}</p>
             <div className="commit-confirm-actions">
               <button type="button" className="button button-primary" disabled={sending !== null || !online} data-waiting={sending === 'waits' ? '' : undefined} onClick={onRestore}>
                 {(sending === 'goes' || sending === 'waits') && <SpinnerIcon size={13} />}

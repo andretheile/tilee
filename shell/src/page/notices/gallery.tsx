@@ -9,13 +9,13 @@ const showProposal = (proposal: string): void => goTo('/gallery', `[data-proposa
 function outcomeOf({ state, title }: Notice<'proposal'>): string {
   switch (state) {
     case 'merged':
-      return t('“{title}” is in the gallery for everyone now', { title });
+      return t('“{title}” is now in the gallery for everyone', { title });
     case 'declined':
-      return t('Your proposal of “{title}” was declined', { title });
+      return t('Your suggestion “{title}” was declined', { title });
     case 'closed':
-      return t('Your proposal of “{title}” was closed', { title });
+      return t('Your suggestion “{title}” was closed', { title });
     case 'refused':
-      return t('Your proposal of “{title}” couldn’t be sent', { title });
+      return t('Your suggestion “{title}” couldn’t be sent', { title });
   }
 }
 
@@ -27,7 +27,7 @@ export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' |
   }),
   'proposal-failed': ({ proposal, title, has, tile }) => ({
     title: t('“{title}” couldn’t go to the gallery for everyone', { title }),
-    sentence: t('The gallery has version {version} of it already. Propose it again as the next version.', { version: formatNumber(has) }),
+    sentence: t('The gallery already has version {version}. Suggest it again as the next version.', { version: formatNumber(has) }),
     // It is proposed again where its tile is shared.
     action: { label: t('Look at it'), run: () => (tile ? showCopies(tile.widget) : showProposal(proposal)) },
   }),
@@ -37,19 +37,19 @@ export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' |
       title: t('A newer version of “{title}”', { title }),
       sentence:
         notice.to !== null
-          ? t('Version {version}. Your copy on the board stays as it is until you say yes.', { version: formatNumber(notice.to) })
-          : t('Your copy on the board stays as it is until you say yes.'),
-      action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog widget={notice.tile.widget} title={title} onClose={close} />) },
+          ? t('Version {version}. Your copy won’t change until you agree.', { version: formatNumber(notice.to) })
+          : t('Your copy won’t change until you agree.'),
+      action: { label: t('See the update'), run: () => opens((close) => <TileUpdateDialog widget={notice.tile.widget} title={title} onClose={close} />) },
     };
   },
   given: (notice, { board }) => ({
     title: t('New on your board: {title}', { title: tileTitle(board, notice.tile) }),
-    sentence: t('For your own notes, which you can link to each other. It is the last one on the board. If you don’t need it, take it off. It won’t come back by itself.'),
+    sentence: t('For your own notes, which you can link to each other. It’s at the bottom of your board. If you don’t need it, just take it off.'),
     action: { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
   }),
   'copy-ready': (notice, { board }) => ({
     title: t('Your copy of “{title}” is ready', { title: tileTitle(board, notice.tile) }),
-    sentence: t('With made-up data instead of yours. Look at it, then decide who may take it.'),
+    sentence: t('With made-up data instead of yours. Look it over, then decide who can have it.'),
     action: { label: t('Look at it'), run: () => showCopies(notice.tile.widget) },
   }),
 };

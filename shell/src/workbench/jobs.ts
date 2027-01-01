@@ -73,7 +73,7 @@ export function jobErrorText(error: unknown): string {
       case 'not_protected':
         return t('Jobs need an update of this server first. Ask your administrator.');
       case 'over_allowance':
-        return t('Your space for files and the database is full. Make room first.');
+        return t('Your space is full. Delete something first.');
       case 'unknown_job':
         return t('This job isn’t in the tile any more.');
       case 'job_changed':
@@ -81,10 +81,10 @@ export function jobErrorText(error: unknown): string {
       case 'request_expired':
         return t('This request waited more than 24 hours and has ended. Ask the builder again if you still want it.');
       case 'invalid_input':
-        return t('This answer isn’t one the job takes. Pick another, then start it.');
+        return t('The job doesn’t accept this answer. Pick another one, then start it.');
       default:
         return errorSentence(error);
     }
   }
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }

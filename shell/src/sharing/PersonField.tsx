@@ -54,7 +54,7 @@ function whyNot(error: unknown): string {
 }
 
 export function unknownSentence(): string {
-  return t('Nobody here has that handle. Ask them for it: it starts with @.');
+  return t('Nobody here has that handle. Ask them for it. It starts with @.');
 }
 
 interface PersonFieldProps {

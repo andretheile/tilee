@@ -30,7 +30,7 @@ export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
   const asking = asked === 'revoke' && value?.hasToken === false ? null : asked;
   const step = usePasswordStep('workspace', () => ({ action: asking ?? undefined }));
   const managed = useAction();
-  if (!offersOwn) return <p className="share-hint settings-body">{t('This server sets this up itself. You don’t have to do anything here.')}</p>;
+  if (!offersOwn) return <p className="share-hint settings-body">{t('This server sets this up by itself. You don’t have to do anything.')}</p>;
   if (!value) return <LoadingRows />;
   const busy = step.busy || managed.busy !== null;
   const error = step.error ?? managed.error;

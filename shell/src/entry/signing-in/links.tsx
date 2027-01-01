@@ -146,7 +146,7 @@ export function ResetPage({ code }: { code: string }) {
   if (link.kind === 'loading') return <AuthLayout title={t('Checking your link…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
-    return <LinkUnusable title={t("This link doesn't work")} text={t('It may have been used already, or it expired. Ask for a new one.')} />;
+    return <LinkUnusable title={t('This link doesn’t work')} text={t('It may have been used already, or it expired. Ask for a new one.')} />;
   }
 
   return (

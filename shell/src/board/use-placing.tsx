@@ -62,12 +62,12 @@ function onFolderPage({ layout, place }: Arrangement, titleOf: Options['titleOf'
     key: 'take-out',
     label: t('Take out of {folder}', { folder: name }),
     icon: <LeaveIcon size={14} />,
-    run: () => place(takeOutOfFolder(layout, tile), t('{title} is on the board again.', { title })),
+    run: () => place(takeOutOfFolder(layout, tile), t('{title} is back on the board.', { title })),
   };
   if (folder.cover !== tile)
     return [out, { key: 'cover', rare: true, label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, key, tile), t('{title} is the cover of “{folder}”.', { title, folder: name })) }];
   if (!folder.groupTitle) return [out];
-  return [out, { key: 'page-cover', rare: true, label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, key, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) }];
+  return [out, { key: 'page-cover', rare: true, label: t('Make the cover from its tiles'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, key, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) }];
 }
 
 export function usePlacing({ board, onHub, arrangement, can, online, pages, inColumn, folder: opened, titleOf }: Options): Placing {
@@ -96,7 +96,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
             icon: <ArrangeIcon size={14} />,
             rare: true,
             disabled: !online,
-            title: !online ? t('Your AI is offline, so the board can’t be rearranged now') : inColumn ? t('Move tiles up and down') : t('Move and resize tiles'),
+            title: !online ? t('Your AI is offline. You can arrange the board when it’s back') : inColumn ? t('Move tiles up and down') : t('Move and resize tiles'),
             run: arrangement.start,
           },
         ]
@@ -110,7 +110,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
             label: t('Take off the board'),
             icon: <RemoveIcon size={14} />,
             disabled: !online,
-            title: online ? t('Nothing in it is deleted. + brings it back.') : t('Your AI is offline, so your board can’t change now'),
+            title: online ? t('Nothing gets deleted. You can bring it back with +.') : t('Your AI is offline. You can change your board when it’s back'),
             run: () => takeOff(tile),
           },
         ]

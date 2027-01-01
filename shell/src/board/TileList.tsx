@@ -68,7 +68,7 @@ export function TileList({ board, titleOf, onClose }: TileListProps) {
         <Head id={id} title={t('All tiles')} onClose={onClose} />
         <SearchField ref={field} className="tile-list-search" label={t('Search the tiles')} aria-controls={`${id}-list`} query={query} onSearch={setQuery} />
         <p className={found.length > 0 ? 'sr-only' : 'tile-list-none'} role="status">
-          {found.length > 0 ? query.trim() && t('{n} tile|{n} tiles', { n: found.length }) : t('No tile on your board matches “{text}”.', { text: query.trim() })}
+          {found.length > 0 ? query.trim() && t('{n} tile|{n} tiles', { n: found.length }) : t('No tile matches “{text}”.', { text: query.trim() })}
         </p>
         <ul className="tile-list-rows" id={`${id}-list`} ref={list} tabIndex={-1} data-searching={query.trim() ? '' : undefined}>
           {found.map((one) => (

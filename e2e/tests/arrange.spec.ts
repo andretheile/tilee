@@ -108,7 +108,7 @@ test('Escape puts a dragged tile back and keeps arranging; at the lower edge the
 
 test("a tile's own menu works while arranging, and Undo takes back what was done, one change after the other", async ({ world }) => {
   const { page, runner } = await arranging(world, 'und');
-  await expect(undo(page)).toHaveAttribute('title', 'There is no change to undo');
+  await expect(undo(page)).toHaveAttribute('title', 'Nothing to undo');
   await layer(page, 'version').focus();
   await page.keyboard.press('ArrowRight');
   expect(await placeOf(page, 'version')).toEqual({ x: 8, y: 0, w: 4, h: 2 });
@@ -119,7 +119,7 @@ test("a tile's own menu works while arranging, and Undo takes back what was done
 
   await undo(page).click();
   await expect(layer(page, 'echo')).toBeVisible();
-  await expect(page.locator('.arrange-bar [aria-live]')).toHaveText('The last change is undone.');
+  await expect(page.locator('.arrange-bar [aria-live]')).toHaveText('Last change undone.');
   expect(await placeOf(page, 'version')).toEqual({ x: 8, y: 0, w: 4, h: 2 });
   await page.keyboard.press('ControlOrMeta+z');
   expect(await placeOf(page, 'version')).toEqual({ x: 4, y: 0, w: 4, h: 2 });

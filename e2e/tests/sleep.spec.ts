@@ -223,7 +223,7 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await expect(page.getByRole('heading', { name: 'Sleepy board' })).toBeVisible();
   const waking = page.locator('.ws-offline[data-sleep="waking"]');
   await expect(waking).toHaveText('Waking your AI…');
-  await expect(waking).toHaveAttribute('title', 'Your AI was asleep and is waking up. You can use the board meanwhile. Anything that needs your AI happens in a moment.');
+  await expect(waking).toHaveAttribute('title', 'Your AI is waking up. You can already use the board. Anything that needs your AI will work in a moment.');
   await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
   const start = await nextStart(ada.handle, from);
   expect(listed(ada.handle)).toMatch(/^\S+\s+waking\s.*woke for page/);
@@ -233,7 +233,7 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await page.reload();
   await expect(page.locator(pinned('echo'))).toBeVisible();
   await expect(waking).toHaveText('Deine KI wird geweckt …');
-  await expect(waking).toHaveAttribute('title', 'Deine KI hat geschlafen und wird gerade geweckt. Das Board funktioniert inzwischen weiter; was deine KI braucht, wartet auf sie.');
+  await expect(waking).toHaveAttribute('title', 'Deine KI wacht gerade auf. Das Board kannst du schon benutzen. Alles, wofür du die KI brauchst, geht gleich.');
   expect(env.stand.jobs.slice(from).filter((j) => j.type === 'start')).toHaveLength(1);
 
   // The provisioner starts it and its runner connects: the words go.
@@ -290,11 +290,11 @@ test('a message and a job started while the workspace wakes say beside themselve
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const input = page.getByLabel('Message to the assistant');
   await expect(input).toBeEnabled();
-  await expect(panel.getByText('Your AI is offline. You can send messages once it is back.')).toHaveCount(0);
+  await expect(panel.getByText('Your AI is offline. You can write to it when it’s back.')).toHaveCount(0);
   await input.fill('What is on my list?');
   await input.press('Enter');
   const waiting = panel.getByTestId('chat-waiting-wake');
-  await expect(waiting).toHaveText('Waiting for your AI… Your message goes as soon as it is awake.');
+  await expect(waiting).toHaveText('Your AI is waking up… Then your message will be sent.');
   await expect(input).toHaveValue('What is on my list?');
   await expect(panel.locator('.chat-composer')).toHaveAttribute('data-waiting', '');
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
@@ -353,14 +353,14 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   const input = page.getByLabel('Nachricht an den Assistenten');
   await input.fill('Was steht heute an?');
   await input.press('Enter');
-  await expect(panel.getByTestId('chat-waiting-wake')).toHaveText('Warte auf deine KI … Deine Nachricht geht los, sobald sie wach ist.');
+  await expect(panel.getByTestId('chat-waiting-wake')).toHaveText('Deine KI wacht auf … Danach wird deine Nachricht gesendet.');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 
   // The provisioner cannot start it: the server's memory is full, and no other workspace can sleep.
   // The message did not go: its text stays in the input, with why.
   expect((await env.stand.step(first.id, 'accepted')).status).toBe(200);
   expect((await env.stand.done(first.id, false, 'memory_budget', 'the running workspaces fill the memory budget')).status).toBe(200);
-  await expect(panel.locator('.chat-error')).toHaveText('Deine KI konnte nicht geweckt werden, deshalb wurde deine Nachricht nicht gesendet. Versuch es gleich noch einmal.');
+  await expect(panel.locator('.chat-error')).toHaveText('Deine KI ließ sich nicht wecken, deshalb wurde nichts gesendet. Versuch es gleich noch einmal.');
   await expect(input).toHaveValue('Was steht heute an?');
   await expect(panel.getByTestId('chat-waiting-wake')).toHaveCount(0);
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
@@ -372,8 +372,8 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   await expect(waking).toHaveCount(0);
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'wake-failed');
-  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI couldn’t be woken'));
-  await expect(notice.locator('.notice-sentence')).toHaveText(G('The server is full at the moment.'));
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI didn’t wake up'));
+  await expect(notice.locator('.notice-sentence')).toHaveText(G('The server is full right now.'));
   // The provisioner's words never reach the page.
   expect(await page.content()).not.toContain('memory budget');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
@@ -391,7 +391,7 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   // This one the provisioner could not start at all.
   expect((await env.stand.step(second.id, 'accepted')).status).toBe(200);
   expect((await env.stand.done(second.id, false, 'start_failed', 'docker start answered 1')).status).toBe(200);
-  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI couldn’t be woken'), { timeout: 10_000 });
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI didn’t wake up'), { timeout: 10_000 });
   await expect(notice.locator('.notice-sentence')).toHaveCount(0);
   expect(await page.content()).not.toContain('docker start');
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
@@ -599,7 +599,7 @@ test('a sleeping workspace that the provisioner no longer starts is a problem in
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 80_000 });
   await expect(waking).toHaveCount(0);
   const notice = noticeOf(await openNotices(page), 'wake-failed');
-  await expect(notice.locator('.notice-title')).toHaveText('Your AI couldn’t be woken');
+  await expect(notice.locator('.notice-title')).toHaveText('Your AI didn’t wake up');
   expect(env.stand.jobs.slice(from).filter((j) => j.type === 'start')).toEqual([]);
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
 

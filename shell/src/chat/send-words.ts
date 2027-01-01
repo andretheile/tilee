@@ -9,28 +9,28 @@ export const TEXT_MAX = 8000;
 
 /** One line while a message waits, for the server or then for the workspace: calm, and never a status code. */
 export const waitingFor = (what: 'server' | 'workspace'): string =>
-  what === 'server' ? t('The server is restarting. Your message hasn’t been sent yet. It goes out as soon as the server is back.') : t('The server is back. Your message goes out as soon as your AI is back too.');
+  what === 'server' ? t('The server is restarting. Your message will be sent when it’s back.') : t('The server is back. Your message will be sent when your AI is back too.');
 
 /** Why a message did not go; `agent` is the name of the AI that answers, null while none does. */
 export function sendErrorText(error: unknown, agent: string | null): string {
   if (error instanceof UnreachableError) return waitingFor('server');
   // The message waited for the workspace's wake, which failed.
-  if (notWoken(error)) return t('Your AI couldn’t be woken, so your message wasn’t sent. Try again in a moment.');
-  if (!(error instanceof HubError)) return t("Can't reach the server. Check your connection.");
+  if (notWoken(error)) return t('Your AI didn’t wake up, so nothing was sent. Try again in a moment.');
+  if (!(error instanceof HubError)) return t('Can’t reach the server. Check your connection.');
   switch (error.code) {
     case 'queue_full':
       return t('Five messages are already waiting. Send this one when your AI has caught up.');
     case 'workspace_offline':
-      return t('Your AI is offline. Send the message again once it is back.');
+      return t('Your AI is offline. Send the message again when it’s back.');
     case 'no_active_agent':
       return t('Connect your AI first.');
     case 'not_signed_in':
-      return agent ? t('Connect {agent} again first.', { agent }) : t('Connect your AI again first.');
+      return agent ? t('Reconnect {agent} first.', { agent }) : t('Reconnect your AI first.');
     case 'agent_unavailable':
       // The hub says which: paused, or the time is up, and what to do, with its code.
       return error.said ? saidText(error.message, error.said) : errorSentence(error);
     case 'message_too_long':
-      return t('A message may have at most {max} characters.', { max: TEXT_MAX });
+      return t('A message can have up to {max} characters.', { max: TEXT_MAX });
     default:
       return errorSentence(error);
   }

@@ -145,7 +145,7 @@ test('the first visit in German: the greeting and its three suggestions, which g
     await page.getByRole('button', { name: G('Chat'), exact: true }).click();
     const chat = page.getByRole('complementary', { name: G('Chat') });
     await expect(chat.locator('[data-notice="welcome"]')).toContainText(G("{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.", { agent: 'ChatGPT' }));
-    const suggestions = chat.getByRole('group', { name: G('Suggestions: put one into your message') }).getByRole('button');
+    const suggestions = chat.getByRole('group', { name: G('Suggestions for your message') }).getByRole('button');
     await expect(suggestions).toHaveText([G('A list of what’s in the freezer'), G('Whose turn it is to bring cake'), G('Make the colours warmer')]);
     await runner.setAgent('codex', { signedIn: true, method: 'subscription' });
     const input = chat.getByRole('textbox', { name: G('Message to the builder') });

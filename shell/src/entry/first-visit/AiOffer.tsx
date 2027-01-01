@@ -225,7 +225,7 @@ function Offer(props: Props & { headingId: string }) {
         return (
           <>
             <p>{lead}</p>
-            <p>{t('Your AI is offline. You can sign in and out once it is back.')}</p>
+            <p>{t('Your AI is offline. You can sign in and out when it’s back.')}</p>
             <div className="first-step-actions">
               <NotNow alone onNotNow={onNotNow} />
             </div>

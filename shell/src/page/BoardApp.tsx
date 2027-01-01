@@ -215,7 +215,7 @@ function NoBoardYet() {
     <BoardStatus connection={connection.use()}>
       {failure !== null ? (
         <>
-          <p className="status-title">{t("Can't reach the server")}</p>
+          <p className="status-title">{t('Can’t reach the server')}</p>
           <p className="status-text">{errorSentence(failure)}</p>
           <button type="button" className="button" onClick={() => void loadBoard()}>
             {t('Try again')}

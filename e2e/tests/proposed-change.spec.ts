@@ -206,12 +206,12 @@ test('a file for a tile, from its menu or dropped on it, waits in the tile’s c
   await (await chooser).setFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Ibuprofen 1-0-1') });
   const chat = page.getByRole('complementary', { name: 'Chat' });
   await expect(chatAbout(chat)).toHaveText('Medication plan');
-  const chips = chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file');
+  const chips = chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file');
   await expect(chips).toHaveCount(1);
   await expect(chips).toContainText('plan.txt');
   await expect(chips).toHaveAttribute('data-state', 'ready');
   const input = chat.getByRole('textbox');
-  await expect(input).toHaveValue('Take this into the tile.');
+  await expect(input).toHaveValue('Put this in the tile.');
   await expect(input).toBeFocused();
   await shot(page, 'add-from-file');
   // Nothing went to the assistant.
@@ -252,8 +252,8 @@ test('a file chosen in the menu of an opened tile goes to its chat as well', asy
   await page.getByRole('menuitem', { name: 'Add from a file…' }).click();
   await (await chooser).setFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Ibuprofen 1-0-1') });
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await expect(chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file')).toContainText('plan.txt');
-  await expect(chat.getByRole('textbox')).toHaveValue('Take this into the tile.');
+  await expect(chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file')).toContainText('plan.txt');
+  await expect(chat.getByRole('textbox')).toHaveValue('Put this in the tile.');
   await expect(sheet).toBeVisible();
 });
 

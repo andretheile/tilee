@@ -54,7 +54,7 @@ export function TileBar({ title, at, menu, hint, error, mark, owner, editable = 
         </span>
       )}
       {mark && !wall && (
-        <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. Look in the notifications.', { title })} title={t('Something is wrong. Look in the notifications.')}>
+        <span className="tile-alert tile-mark" role="img" aria-label={t('Something’s wrong with {title}. Check your notifications.', { title })} title={t('Something’s wrong. Check your notifications.')}>
           <AlertIcon size={14} />
         </span>
       )}
@@ -130,7 +130,7 @@ function CollapseButton({ title, collapse }: { title: string; collapse: Standing
       className="tile-action tile-collapse"
       aria-label={collapse.collapsed ? t('Expand {title}', { title }) : t('Collapse {title}', { title })}
       aria-expanded={!collapse.collapsed}
-      title={collapse.disabled ? t('Your AI is offline, so this can’t be changed now') : collapse.collapsed ? t('Expand') : t('Collapse')}
+      title={collapse.disabled ? t('Your AI is offline. You can change this when it’s back') : collapse.collapsed ? t('Expand') : t('Collapse')}
       disabled={collapse.disabled}
       onClick={collapse.onToggle}
     >
@@ -142,8 +142,8 @@ function CollapseButton({ title, collapse }: { title: string; collapse: Standing
 /** Who shares someone else's tile with the user, and whether they may change its data. */
 export function ownerSentence(owner: AccountUser, editable: boolean): string {
   return editable
-    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.handle })
-    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.handle });
+    ? t('Shared with you by {name} (@{handle}). You can add and change things.', { name: owner.name, handle: owner.handle })
+    : t('Shared with you by {name} (@{handle}). You can only look.', { name: owner.name, handle: owner.handle });
 }
 
 /**

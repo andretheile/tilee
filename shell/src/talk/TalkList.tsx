@@ -183,7 +183,7 @@ function RemoveDialog({ talk: { id, title }, onClose, onRemoved }: { talk: Talk;
   const modal = useModal(onClose);
   return (
     <dialog {...modal} className="dialog" aria-labelledby="talk-remove">
-      <Head id="talk-remove" title={t('Delete this conversation?')} lead={t('“{title}” is deleted for good.', { title })} onClose={onClose} />
+      <Head id="talk-remove" title={t('Delete this conversation?')} lead={t('“{title}” will be deleted for good.', { title })} onClose={onClose} />
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -28,7 +28,7 @@ const prompt = (page: Page) => page.locator('.board-dock .chat-button');
 
 test('Chat is the prompt at the foot: it says what one can write, covers no tile, and gives its place to the open chat', async ({ world, server }) => {
   const { page } = await onTerminal(world, 'termchat', DESK);
-  await expect(prompt(page)).toHaveText('Ask, or say what to change', { useInnerText: true });
+  await expect(prompt(page)).toHaveText('Ask a question or say what to change', { useInnerText: true });
   await expect(prompt(page)).toHaveAccessibleName('Chat: Ask, or say what to change');
   const line = await box(page, '.board-dock .chat-button');
   expect(line.width).toBeGreaterThan(DESK.width - 20);

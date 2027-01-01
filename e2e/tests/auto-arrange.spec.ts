@@ -233,7 +233,7 @@ test('on a phone: Arrange shows the person’s own order; finishing without a ch
   // Done without a change leaves today's.
   await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await expect(page.locator('.arrange-how p')).toHaveText('You are changing your own order, so today’s order ends.');
+  await expect(page.locator('.arrange-how p')).toHaveText('You’re now changing your own order. Today’s order no longer applies.');
   await expect.poll(() => column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
   await expect(line).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -343,7 +343,7 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await expect(line).toHaveText('Für heute angeordnet von MorgenroutineMeine Anordnung nehmen');
   // Arranging on the phone says that today's order ends.
   await chooseInMenu(page, 'Anordnen');
-  await expect(page.getByRole('region', { name: 'Board anordnen' })).toContainText('Du änderst deine eigene Anordnung; die Anordnung von heute endet.');
+  await expect(page.getByRole('region', { name: 'Board anordnen' })).toContainText('Du änderst jetzt deine eigene Anordnung. Die für heute gilt nicht mehr.');
   await page.getByRole('button', { name: 'Fertig', exact: true }).click();
   await line.getByRole('button', { name: 'Meine Anordnung nehmen' }).click();
   await expect(line).toHaveCount(0);

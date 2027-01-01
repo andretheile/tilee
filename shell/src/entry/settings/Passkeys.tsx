@@ -45,7 +45,7 @@ export function PasskeysSettings() {
           ))}
         </ul>
       )}
-      {supported && (full ? <p className="field-hint">{t('An account has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
+      {supported && (full ? <p className="field-hint">{t('You can have up to 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
     </div>
   );
 }

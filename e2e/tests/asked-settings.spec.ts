@@ -79,7 +79,7 @@ test('changes of the settings wait for a press, which sets exactly what the card
   const models = async () => (await get(page, '/api/agents/models')).settings.claude.assistant;
   expect(await models()).toEqual({ model: null, effort: null });
   const waiting = noticeOf(await openNotices(page), 'settings-proposal');
-  await expect(waiting.locator('.notice-title')).toHaveText('Allow the change to your settings?');
+  await expect(waiting.locator('.notice-title')).toHaveText('Allow this change to your settings?');
   await expect(waiting.locator('.notice-sentence')).toHaveText('Language and Model of the assistant');
   await waiting.getByRole('button', { name: 'Look at it' }).click();
   await expect(card).toBeInViewport();
@@ -134,7 +134,7 @@ test('a key is typed into a field of the page and is nowhere in the chat', async
   await say(page, 'Please set up the weather');
   const card = panel.getByTestId('asked-key').first();
   await expect(card).toContainText('The key WEATHER_API_KEY for Weather');
-  await expect(card).toContainText('This is encrypted on this page. The server can’t read it, and nobody can see it here again.');
+  await expect(card).toContainText('This is encrypted in your browser. Even the server can’t read it, and nobody can look at it here again.');
   // It stands on the page itself, in no tile's frame.
   const field = page.mainFrame().getByLabel('Value of WEATHER_API_KEY');
   await expect(field).toHaveAttribute('type', 'password');

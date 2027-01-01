@@ -74,7 +74,7 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
           ))}
         </ul>
       )}
-      {chosen.length > ASK_PEOPLE_MAX && <p className="share-hint" role="status">{t('One question goes to at most {max} people.', { max: ASK_PEOPLE_MAX })}</p>}
+      {chosen.length > ASK_PEOPLE_MAX && <p className="share-hint" role="status">{t('You can ask up to {max} people at once.', { max: ASK_PEOPLE_MAX })}</p>}
     </section>
   );
 }

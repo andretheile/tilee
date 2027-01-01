@@ -69,7 +69,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await list.getByRole('button', { name: /^Remove / }).click();
   await expect(list.getByText(/for good\? Its data is kept for 7 days/)).toBeVisible();
   await list.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(list.getByText('Every tile is on the board.')).toBeVisible();
+  await expect(list.getByText('All your tiles are on the board.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
 

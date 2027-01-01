@@ -155,7 +155,7 @@ test('without a builder the owner says that it is in the tile, or that they want
   });
   await ada.page.reload();
   await wishes(theo.page, ref);
-  await waiting(ada.page).getByRole('button', { name: 'It is in the tile' }).click();
+  await waiting(ada.page).getByRole('button', { name: 'It’s in the tile' }).click();
   await expect(waiting(ada.page)).toHaveCount(0);
   await expect(theo.page.getByTestId('wish-window').locator('[data-state="in"]')).toContainText('It is in the tile.');
 

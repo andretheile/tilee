@@ -73,7 +73,7 @@ test('spoken, sent by a pause, read aloud, and listening again; the AI is told t
   const { page, runner, panel, line, field, microphone } = await ready(world, 'vot');
   speech.words = ['What is on my list today?', 'And tomorrow?'];
   await microphone.click();
-  await expect(line).toContainText('Listening. A pause sends it.');
+  await expect(line).toContainText('Listening. Pause to send.');
   await shot(page, 'voice-listening');
   await expect(field).toHaveValue('What is on my list today?');
   await expect(panel.locator('.chat-msg[data-role="user"] .chat-bubble').first()).toHaveText('What is on my list today?');
@@ -150,7 +150,7 @@ test('what stands in the way: a server that cannot hear, a password that is type
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
   });
   await microphone.click();
-  await expect(panel.getByRole('alert')).toHaveText('This page may not use your microphone. Allow it in the browser, then try again.');
+  await expect(panel.getByRole('alert')).toHaveText('Allow this page to use your microphone in the browser, then try again.');
   await expect(line).toHaveCount(0);
 });
 

@@ -13,7 +13,7 @@ export function WorkspaceWait({ message }: { message: { text: string; said?: Sai
     <div className="board-wait" role="status" data-testid="workspace-wait">
       {!message && <SpinnerIcon size={16} />}
       {/* A workspace that could not be made: the hub's sentence in the page's language. */}
-      <p>{message ? saidText(message.text, message.said) : t('Your board is still being set up. It appears here in a moment.')}</p>
+      <p>{message ? saidText(message.text, message.said) : t('Your board is almost ready. It will show up here in a moment.')}</p>
     </div>
   );
 }
@@ -57,14 +57,14 @@ export function EmptyBoard({ server, noWorkspace, noBuilder, withCard, onConnect
             </button>
           </p>
         )}
-        <p className="empty-text">{onSuggest ? tx('or take one from {gallery}.', { gallery }) : tx('Take one from {gallery}.', { gallery })}</p>
+        <p className="empty-text">{onSuggest ? tx('or pick one from {gallery}.', { gallery }) : tx('Pick one from {gallery}.', { gallery })}</p>
         {then}
       </div>
     );
   }
   return (
     <div className="empty">
-      <p className="empty-title">{t('Nothing on the board yet')}</p>
+      <p className="empty-title">{t('Your board is empty')}</p>
       <p className="empty-text">
         {tx('Ask the builder for a tile. Each one lives in {folder}, and {file} says where it goes.', {
           // i18n-ignore: a folder and a file of the workspace
@@ -81,7 +81,7 @@ export function EmptyWall() {
   return (
     <div className="empty">
       <p className="empty-title">{t('Nothing here yet.')}</p>
-      <p className="empty-text">{t('Leave the wall mode to put tiles on this board: press the screen, then the button in the corner.')}</p>
+      <p className="empty-text">{t('Leave wall mode first to add tiles: tap the screen, then the button in the corner.')}</p>
     </div>
   );
 }

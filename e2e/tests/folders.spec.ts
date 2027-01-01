@@ -405,7 +405,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
 
   // Echo is the cover: its menu gives the cover back to the page; Version's makes Version the cover.
   const echo = await tileMenu(page, 'echo', 'Echo');
-  await expect(echo.locator('[data-entry="take-out"], [data-entry="cover"], [data-entry="page-cover"]')).toHaveText(['Take out of Plan', 'Let the page make the cover']);
+  await expect(echo.locator('[data-entry="take-out"], [data-entry="cover"], [data-entry="page-cover"]')).toHaveText(['Take out of Plan', 'Make the cover from its tiles']);
   await page.keyboard.press('Escape');
   await (await tileMenuEntry(tileOf(page, 'version'), 'Show on the cover')).click();
   let pinned = await sentLayout(runner, (p) => folderIn(p, 'plan')?.cover === 'version');
@@ -413,7 +413,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
 
   // By keyboard, Version's menu now gives the cover back to the page; the name stays.
   const keys = await tileMenuByKeys(page, 'version', 'Version');
-  await chooseByKeys(page, keys, 'Let the page make the cover');
+  await chooseByKeys(page, keys, 'Make the cover from its tiles');
   pinned = await sentLayout(runner, (p) => Boolean(folderIn(p, 'plan')) && folderIn(p, 'plan')!.cover === undefined);
   expect(folderIn(pinned, 'plan')).toMatchObject({ folder: 'plan', groupTitle: 'Plan' });
 
@@ -472,7 +472,7 @@ test("the folder's menu beside its name: renamed by mouse, dissolved by keyboard
   await expect(ask.getByRole('heading')).toHaveText('Dissolve the folder “Plan”?');
   await openDialogs(page, 1);
   await expect(ask).toContainText('No tile is removed.');
-  await expect(ask).toContainText('Its chat stays in the list of chats, marked as not on the board.');
+  await expect(ask).toContainText('Its chat stays in the list of chats.');
   // Escape asks no more and changes nothing.
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);

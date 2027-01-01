@@ -44,7 +44,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   const tile = page.locator(pinned('echo'));
   const run = await tileMenuEntry(tile, 'Run the routine “Echo keeper” now');
   await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute('title', 'Allow the routine in the routines panel first');
+  await expect(run).toHaveAttribute('title', 'Allow the routine first, under Routines');
   await page.keyboard.press('Escape');
   await expect(tile.locator('.tile-routine')).toHaveCount(0);
   const waits = noticeOf(await openNotices(page), 'routine-proposed');

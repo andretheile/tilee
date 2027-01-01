@@ -23,7 +23,7 @@ InstructionsOf.fill(({ tiles, titled }) => {
     );
   }
   if (playbooks === null) return <LoadingRows />;
-  if (theirs.length === 0) return <p className="field-hint">{t('None. Your builder writes them when a tile needs them.')}</p>;
+  if (theirs.length === 0) return <p className="field-hint">{t('None. Your builder writes one when a tile needs it.')}</p>;
   return theirs.map((playbook) => (
     <div key={playbook.widget} className="knows-instructions">
       {titled && <h4>{playbook.title}</h4>}
