@@ -61,7 +61,6 @@ test('a new person is asked nothing about an AI: the one of the server is theirs
   // The workspace is not there yet: the page waits for it, also after a reload, and asks for nothing.
   await expect(page.getByRole('heading', { name: 'Server AI is almost ready' })).toBeVisible();
   await expect(page.getByText(READS)).toBeVisible();
-  await expect(page.getByText('You can connect another AI in Settings, Your AI.')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
   await fitsWidth(page);
   await page.screenshot({ path: testInfo.outputPath('welcome-server-ai.png'), fullPage: true });

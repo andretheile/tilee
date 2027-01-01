@@ -103,8 +103,8 @@ async fn main() -> ExitCode {
         Ended::Quietly => {}
         Ended::Stop(why) => keeper.talk.says_the_end(&why),
         Ended::Unexpected(why) => keeper.talk.says_the_end(&words!(
-            "Something went wrong that this program did not expect ({why:#}). Please report it: https://github.com/andretheile/tilee/issues",
-            "Etwas ist schiefgegangen, womit dieses Programm nicht gerechnet hat ({why:#}). Bitte melde es: https://github.com/andretheile/tilee/issues"
+            "Something unexpected went wrong ({why:#}). Please report it: https://github.com/andretheile/tilee/issues",
+            "Etwas Unerwartetes ist schiefgegangen ({why:#}). Bitte melde es: https://github.com/andretheile/tilee/issues"
         )),
     }
     _ = keeper.puts_back().await;

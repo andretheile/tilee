@@ -108,7 +108,7 @@ test.describe('secrets', () => {
     await dialog.getByLabel('Name').fill('HUGE_TOKEN');
     await dialog.getByLabel('Value', { exact: true }).fill('pretend-this-is-large');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('Not saved: The value of HUGE_TOKEN was not stored: the value is larger than 8 KB.');
+    await expect(dialog.getByRole('alert')).toHaveText('Not saved: The value of HUGE_TOKEN wasn’t saved: the value is larger than 8 KB.');
     expect(runner.secrets.has('HUGE_TOKEN')).toBe(false);
 
     await dialog.getByLabel('Name').fill('CALENDAR_URL');
@@ -338,7 +338,7 @@ test.describe('connecting a service', () => {
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByText('The connection didn’t finish')).toBeVisible();
-    await expect(dialog).toContainText('not a plain https address');
+    await expect(dialog).toContainText('isn’t a plain https address');
     await expect(dialog.getByRole('link')).toHaveCount(0);
     expect(status).toBe(403);
   });

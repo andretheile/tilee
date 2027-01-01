@@ -41,7 +41,7 @@ const app = {
   },
   /** A button that begins something, with `off` as the reason when it cannot. */
   button(label, does, words = [], { off, ...more } = {}) {
-    const isOff = off || (conversation.running && t('Something else goes on just now.', 'Gerade läuft noch etwas anderes.'));
+    const isOff = off || (conversation.running && t('Something else is still running.', 'Gerade läuft noch etwas anderes.'));
     return make('button', { type: 'button', 'data-does': does, disabled: Boolean(isOff), title: isOff || undefined, onclick: () => void app.begin(does, words), ...more }, label);
   },
   goes(tab) {
@@ -102,24 +102,24 @@ let wasSetUp = false;
 let notice = null;
 
 const TITLES = {
-  setup: () => t('Change how people get to it', 'Ändern, wie alle hierher kommen'),
+  setup: () => t('Change how people open Tilee', 'Ändern, wie alle Tilee öffnen'),
   check: () => t('Check everything', 'Alles prüfen'),
   own: () => t('Your own account', 'Dein eigenes Konto'),
   invite: () => t('Invite somebody', 'Jemanden einladen'),
   password: ([who]) => t(`A new password for ${who}`, `Ein neues Passwort für ${who}`),
   suspend: ([who]) => t(`Suspend ${who}`, `${who} sperren`),
-  unsuspend: ([who]) => t(`Let ${who} in again`, `${who} wieder hereinlassen`),
+  unsuspend: ([who]) => t(`Unsuspend ${who}`, `${who} entsperren`),
   ai: ([who]) => t(`An AI key for ${who}`, `Ein KI-Schlüssel für ${who}`),
-  computer: ([does]) => (does === 'remove' ? t('Take the AI away', 'Die KI wegnehmen') : t('This computer as the AI', 'Dieser Rechner als KI')),
+  computer: ([does]) => (does === 'remove' ? t('Remove the AI', 'Die KI entfernen') : t('This computer as the AI', 'Dieser Rechner als KI')),
   set: () => t('Save the settings', 'Einstellungen speichern'),
   start: () => t('Start Tilee', 'Tilee starten'),
   stop: () => t('Stop Tilee', 'Tilee anhalten'),
   restart: () => t('Restart Tilee', 'Tilee neu starten'),
   update: () => t('Update Tilee', 'Tilee aktualisieren'),
   backup: () => t('Back up', 'Sichern'),
-  copies: () => t('Copies elsewhere', 'Kopien an einem anderen Ort'),
+  copies: () => t('Copies in another place', 'Kopien an einem anderen Ort'),
   remove: () => t('Remove Tilee', 'Tilee entfernen'),
-  move: () => t('Out of Docker Desktop', 'Aus Docker Desktop umziehen'),
+  move: () => t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'),
   left: () => t('Delete it in Docker Desktop', 'In Docker Desktop löschen'),
   docker: ([how]) => (how ? t('Docker in the background', 'Docker im Hintergrund') : t('Start Docker', 'Docker starten')),
 };
@@ -178,10 +178,10 @@ function ends() {
     notice = does === 'docker' && words.length === 0 ? null : { text: conversation.lastWords };
     return putsAway();
   }
-  const again = make('button', { type: 'button', class: 'first', onclick: () => void app.begin(gone ? '' : does, words) }, gone ? t('Set it up anew', 'Neu einrichten') : t('Try again', 'Noch einmal versuchen'));
+  const again = make('button', { type: 'button', class: 'first', onclick: () => void app.begin(gone ? '' : does, words) }, gone ? t('Set up Tilee again', 'Tilee neu einrichten') : t('Try again', 'Noch einmal versuchen'));
   const row = make('div', { class: 'row' });
   if (gone) {
-    const file = t('You can delete the file of Tilee Server that you downloaded, too.', 'Auch die Datei von Tilee Server, die du heruntergeladen hast, kannst du löschen.');
+    const file = t('You can also delete the Tilee Server file that you downloaded.', 'Du kannst auch die heruntergeladene Datei von Tilee Server löschen.');
     round.element.append(make('p', {}, file));
     again.className = '';
     const close = async () => {
@@ -258,7 +258,7 @@ function puts(element, facts = null) {
 function panelOf(tab) {
   if (tab === 'setup') return { of: () => [app.known, app.bringsAi, app.canLeaveDesktop], draw: () => (app.known.state?.runs ? chosen(app) : front(app, Boolean(app.known.state))) };
   if (tab === 'docker') return { of: () => [app.known.docker, app.desktop, app.canLeaveDesktop], draw: withoutDocker };
-  if (tab === 'looking' || !PANELS[tab]) return { of: () => [app.known.docker], draw: () => [make('p', { class: 'hint looking', role: 'status' }, t('Looking at your Tilee …', 'Sehe nach deinem Tilee …'))] };
+  if (tab === 'looking' || !PANELS[tab]) return { of: () => [app.known.docker], draw: () => [make('p', { class: 'hint looking', role: 'status' }, t('Checking your Tilee …', 'Prüfe dein Tilee …'))] };
   return PANELS[tab];
 }
 
@@ -267,19 +267,19 @@ function withoutDocker() {
   const isRefused = app.known.docker === 'not-allowed';
   const canStay = !isRefused && app.desktop && !isInBackground(app.desktop);
   return [
-    make('h1', {}, isRefused ? t('Docker does not let you in', 'Docker lässt dich nicht herein') : t('Docker does not run', 'Docker läuft nicht')),
-    make('p', { class: 'lead' }, t('Tilee runs inside Docker. Until that is there, nobody gets in, and nothing can be shown here.', 'Tilee läuft in Docker. Bis das da ist, kommt niemand herein, und hier lässt sich nichts zeigen.')),
+    make('h1', {}, isRefused ? t('Your account can’t use Docker', 'Dein Konto darf Docker nicht benutzen') : t('Docker isn’t running', 'Docker läuft nicht')),
+    make('p', { class: 'lead' }, t('Tilee runs inside Docker. Until Docker runs, nobody can open Tilee.', 'Tilee läuft in Docker. Bis Docker läuft, kann niemand Tilee öffnen.')),
     make(
       'div',
       { class: 'row' },
       app.button(isRefused ? t('Go on', 'Weiter') : t('Start Docker', 'Docker starten'), 'docker', [], { class: 'first' }),
-      canStay && app.button(t('Start it, and always in the background', 'Starten, und künftig immer im Hintergrund'), 'docker', ['background']),
+      canStay && app.button(t('Start Docker and always in the background', 'Docker starten, künftig immer im Hintergrund'), 'docker', ['background']),
     ),
-    canStay && make('p', { class: 'hint' }, t('In the background, Docker starts by itself when you sign in to this computer, and its window stays closed.', 'Im Hintergrund startet Docker von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.')),
+    canStay && make('p', { class: 'hint' }, t('In the background, Docker starts by itself when you sign in to this computer. Its window stays closed.', 'Im Hintergrund startet Docker von selbst, wenn du dich an diesem Rechner anmeldest. Sein Fenster bleibt zu.')),
     ...(app.canLeaveDesktop
       ? [
-          make('p', { class: 'hint' }, t('If there was no Tilee on this computer before, it needs no Docker Desktop.', 'Gab es auf diesem Rechner noch kein Tilee, dann braucht es kein Docker Desktop.')),
-          make('div', { class: 'row' }, app.button(t('Set up a new Tilee without it', 'Neues Tilee ohne Docker Desktop einrichten'), '', ['linux'])),
+          make('p', { class: 'hint' }, t('A new Tilee doesn’t need Docker Desktop.', 'Ein neues Tilee braucht kein Docker Desktop.')),
+          make('div', { class: 'row' }, app.button(t('Set up a new Tilee without Docker Desktop', 'Neues Tilee ohne Docker Desktop einrichten'), '', ['linux'])),
         ]
       : []),
   ];
@@ -290,7 +290,7 @@ function drawsTabs(all) {
   const names = all.length < 2 ? [] : all;
   const entries = names.map((tab) => {
     const goesOn = round?.tab === tab && !round.isOver;
-    const state = goesOn && (conversation.open ? t('your turn', 'du bist dran') : t('goes on', 'läuft'));
+    const state = goesOn && (conversation.open ? t('your turn', 'du bist dran') : t('in progress', 'läuft'));
     return { tab, name: tab === 'setup' ? t('Set up', 'Einrichten') : PANELS[tab].name(), state, mark: goesOn && (conversation.open ? 'theirs' : 'goes-on') };
   });
   const facts = JSON.stringify([entries, shown]);
@@ -314,10 +314,10 @@ function drawsStay() {
   const line = document.querySelector('.stay');
   line.hidden = !conversation.isAtWork;
   line.textContent = isWindow
-    ? t('You can put this window aside: Tilee Server goes on, and comes back when it is your turn.', 'Du kannst dieses Fenster zur Seite legen: Tilee Server macht weiter und meldet sich, wenn du dran bist.')
+    ? t('You can minimise this window. Tilee Server keeps working and comes back when it needs you.', 'Du kannst dieses Fenster minimieren. Tilee Server macht weiter und meldet sich, wenn du dran bist.')
     : t(
-        'This page is Tilee Server: leave it open until it says that it is done. If it closes, open Tilee Server again, and it goes on where it was.',
-        'Diese Seite ist Tilee Server: Lass sie offen, bis hier steht, dass alles fertig ist. Geht sie zu, dann öffne Tilee Server noch einmal, und es geht weiter, wo es war.',
+        'Leave this page open until everything is done. If it closes, open Tilee Server again. It then goes on where it was.',
+        'Lass diese Seite offen, bis alles fertig ist. Geht sie zu, dann öffne Tilee Server noch einmal. Es macht weiter, wo es war.',
       );
 }
 
@@ -362,13 +362,13 @@ function listens() {
     async (answer) => {
       if (leaving) return false;
       if (isRefused(answer)) {
-        over(t('This page is from an earlier time. Open Tilee Server again.', 'Diese Seite ist von einem früheren Mal. Öffne Tilee Server noch einmal.'));
+        over(t('This page is out of date. Open Tilee Server again.', 'Diese Seite ist veraltet. Öffne Tilee Server noch einmal.'));
         return false;
       }
       show(await answer.json());
       return true;
     },
-    () => leaving || over(t('Tilee Server was closed. Open it again to go on.', 'Tilee Server wurde beendet. Öffne es noch einmal, um weiterzumachen.')),
+    () => leaving || over(t('Tilee Server was closed. Open it again to continue.', 'Tilee Server wurde beendet. Öffne es noch einmal, um weiterzumachen.')),
   );
 }
 

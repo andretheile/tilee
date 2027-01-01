@@ -226,8 +226,8 @@ impl Talk {
             Some(line) => Ok(line.chars().filter(|c| !c.is_ascii_control()).collect::<String>().trim_matches(' ').to_owned()),
             None if self.is_program => Err(Ended::Quietly),
             None => stop(words!(
-                "There is nobody to answer. Start it with docker run -it, in a terminal.",
-                "Es ist niemand da, der antwortet. Starte es mit docker run -it, in einem Terminal."
+                "Nobody is here to answer. Start it in a terminal, with docker run -it.",
+                "Hier kann niemand antworten. Starte es in einem Terminal, mit docker run -it."
             )),
         }
     }
@@ -305,7 +305,7 @@ impl Talk {
             if let Some(chosen) = answer.parse::<usize>().ok().and_then(|number| number.checked_sub(1)).filter(|chosen| *chosen < count) {
                 return Ok(chosen);
             }
-            self.say(&words!("A number from 1 to {count}, please.", "Bitte eine Zahl von 1 bis {count}."));
+            self.say(&words!("Enter a number from 1 to {count}.", "Gib eine Zahl von 1 bis {count} ein."));
         }
     }
 

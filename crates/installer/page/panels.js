@@ -18,17 +18,17 @@ const RUNS = {
   yes: () => t('Your Tilee runs', 'Dein Tilee läuft'),
   starting: () => t('Your Tilee is starting', 'Dein Tilee startet gerade'),
   stopped: () => t('Your Tilee is stopped', 'Dein Tilee ist angehalten'),
-  no: () => t('Your Tilee does not answer', 'Dein Tilee antwortet nicht'),
+  no: () => t('Your Tilee doesn’t answer', 'Dein Tilee antwortet nicht'),
 };
 
 /** Whether Docker Desktop starts by itself and keeps its window closed (Starts in crates/installer/src/computer.rs). */
 export const isInBackground = ({ byItself, withWindow }) => byItself && !withWindow;
 
 function whatDockerDoes({ byItself, withWindow }) {
-  if (byItself) return t('Docker opens its window each time it starts.', 'Docker öffnet bei jedem Start sein Fenster.');
+  if (byItself) return t('Docker opens its window every time it starts.', 'Docker öffnet bei jedem Start sein Fenster.');
   return withWindow
-    ? t('Docker does not start with this computer, and opens its window each time. Your Tilee runs only once somebody has started it.', 'Docker startet nicht mit diesem Rechner und öffnet jedes Mal sein Fenster. Dein Tilee läuft erst, wenn jemand es gestartet hat.')
-    : t('Docker does not start with this computer. Your Tilee runs only once somebody has started it.', 'Docker startet nicht mit diesem Rechner. Dein Tilee läuft erst, wenn jemand es gestartet hat.');
+    ? t('Docker doesn’t start with this computer and opens its window every time. Your Tilee runs only after somebody starts Docker.', 'Docker startet nicht mit diesem Rechner und öffnet jedes Mal sein Fenster. Dein Tilee läuft erst, wenn jemand Docker startet.')
+    : t('Docker doesn’t start with this computer. Your Tilee runs only after somebody starts Docker.', 'Docker startet nicht mit diesem Rechner. Dein Tilee läuft erst, wenn jemand Docker startet.');
 }
 
 /** What somebody should do something about, each with the way to do it. */
@@ -36,30 +36,30 @@ function toDo(app) {
   const { state } = app.known;
   const todo = [];
   const says = (text, ...actions) => todo.push(make('li', {}, make('p', {}, text), ...actions));
-  if (state.runs === 'no') says(t('The server is there and does not work. The logs say why.', 'Der Server ist da und arbeitet nicht. Die Protokolle sagen, warum.'), app.button(t('Restart', 'Neu starten'), 'restart'));
-  if (state.awaits) says(t(`You have no account there yet, ${state.awaits}.`, `Du hast dort noch kein Konto, ${state.awaits}.`), app.button(t('Show my link', 'Meinen Link zeigen'), 'own'));
-  if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer, so nobody gets in from outside.', 'Tailscale kennt diesen Rechner nicht mehr, also kommt niemand von außen herein.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
-  if (state.reached === 'no') says(t('From here, nobody seems to get in at the moment.', 'Von hier aus gesehen kommt gerade niemand herein.'), app.button(t('Look why', 'Nachsehen, warum'), 'check'));
-  if (state.newest) says(t(`Version ${state.newest} is out. Updating makes a backup first.`, `Version ${state.newest} ist da. Vor dem Aktualisieren wird gesichert.`), app.button(t('Update', 'Aktualisieren'), 'update'));
-  if (state.models?.length === 0 && !hasBoards(state)) says(t('The chat has no AI yet, so nobody gets an answer there.', 'Der Chat hat noch keine KI, also bekommt dort niemand eine Antwort.'), make('button', { type: 'button', onclick: () => app.goes('ai') }, t('Choose one', 'Eine wählen')));
-  if (state.runs === 'yes' && !state.makes && hasBoards(state)) says(t('The part that makes and wakes workspaces does not run.', 'Der Teil, der Arbeitsbereiche macht und weckt, läuft nicht.'), app.button(t('Restart', 'Neu starten'), 'restart'));
+  if (state.runs === 'no') says(t('The server has a problem. The logs show the reason.', 'Der Server hat ein Problem. Die Protokolle zeigen den Grund.'), app.button(t('Restart', 'Neu starten'), 'restart'));
+  if (state.awaits) says(t(`You have no account yet, ${state.awaits}.`, `Du hast noch kein Konto, ${state.awaits}.`), app.button(t('Show my link', 'Meinen Link zeigen'), 'own'));
+  if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer. Nobody can open Tilee from outside.', 'Tailscale kennt diesen Rechner nicht mehr. Von außen kann niemand Tilee öffnen.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
+  if (state.reached === 'no') says(t('It seems that nobody can open Tilee right now.', 'Gerade kann offenbar niemand Tilee öffnen.'), app.button(t('Find the reason', 'Ursache suchen'), 'check'));
+  if (state.newest) says(t(`Version ${state.newest} is available. Updating makes a backup first.`, `Version ${state.newest} ist verfügbar. Vor dem Aktualisieren wird gesichert.`), app.button(t('Update', 'Aktualisieren'), 'update'));
+  if (state.models?.length === 0 && !hasBoards(state)) says(t('The chat has no AI yet. Until then nobody gets an answer there.', 'Der Chat hat noch keine KI. Bis dahin bekommt dort niemand eine Antwort.'), make('button', { type: 'button', onclick: () => app.goes('ai') }, t('Choose an AI', 'KI wählen')));
+  if (state.runs === 'yes' && !state.makes && hasBoards(state)) says(t('Workspaces can’t be made or started right now.', 'Arbeitsbereiche lassen sich gerade nicht anlegen oder starten.'), app.button(t('Restart', 'Neu starten'), 'restart'));
   if (state.ends) {
     says(
-      t(`The way in ends on ${day(state.ends)}. At Tailscale, press the three dots beside “tilee” and choose “Disable key expiry”.`, `Der Zugang endet am ${day(state.ends)}. Drücke bei Tailscale auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“.`),
+      t(`Nobody can open Tilee any more after ${day(state.ends)}. At Tailscale, press the three dots beside “tilee” and choose “Disable key expiry”.`, `Nach dem ${day(state.ends)} kann niemand mehr Tilee öffnen. Drücke bei Tailscale auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“.`),
       outside('https://login.tailscale.com/admin/machines', t('Open Tailscale', 'Tailscale öffnen'), { class: 'button' }),
     );
   }
   if (app.desktop && !isInBackground(app.desktop)) {
-    says(whatDockerDoes(app.desktop), app.button(t('Keep it in the background', 'Im Hintergrund halten'), 'docker', ['background']), app.canLeaveDesktop && app.button(t('Do without it', 'Ohne Docker Desktop'), 'move'));
+    says(whatDockerDoes(app.desktop), app.button(t('Keep Docker in the background', 'Docker im Hintergrund halten'), 'docker', ['background']), app.canLeaveDesktop && app.button(t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'), 'move'));
   }
   if (app.hasLeftOne) {
     says(
-      t('Your Tilee moved out of Docker Desktop, and what it was before is still there. Once you have seen that everything is here, delete it.', 'Dein Tilee ist aus Docker Desktop umgezogen, und was vorher war, liegt noch dort. Wenn du gesehen hast, dass hier alles da ist, lösche es.'),
+      t('Your Tilee moved out of Docker Desktop. The old one is still there. Check that everything is here, then delete the old one.', 'Dein Tilee ist aus Docker Desktop umgezogen. Das alte liegt noch dort. Prüfe, ob hier alles da ist, und lösche dann das alte.'),
       app.button(t('Delete it there', 'Dort löschen'), 'left'),
     );
   }
-  if (!app.desktop && !app.dockerStarts) says(t('Docker does not start with this computer. In Docker Desktop, under Settings, General, switch on “Start Docker Desktop when you sign in to your computer”.', 'Docker startet nicht mit diesem Rechner. Schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein.'));
-  if (state.disk.size > 0 && state.disk.free < 10) says(t(`Docker has only ${gigabytes(state.disk.free)} of room left.`, `Docker hat nur noch ${gigabytes(state.disk.free)} Platz.`));
+  if (!app.desktop && !app.dockerStarts) says(t('Docker doesn’t start with this computer. In Docker Desktop, open Settings, General and switch on “Start Docker Desktop when you sign in to your computer”.', 'Docker startet nicht mit diesem Rechner. Öffne in Docker Desktop Settings, General und schalte „Start Docker Desktop when you sign in to your computer“ ein.'));
+  if (state.disk.size > 0 && state.disk.free < 10) says(t(`Docker has only ${gigabytes(state.disk.free)} of space left.`, `Docker hat nur noch ${gigabytes(state.disk.free)} Platz.`));
   const last = app.backups?.files[0];
   if (app.backups && people(state).length > 0 && (!last || Date.now() - new Date(last.at) > 30 * DAY)) {
     says(last ? t(`The last backup is from ${day(last.at)}.`, `Die letzte Sicherung ist vom ${day(last.at)}.`) : t('There is no backup yet.', 'Es gibt noch keine Sicherung.'), app.button(t('Back up now', 'Jetzt sichern'), 'backup'));
@@ -79,7 +79,7 @@ function overview(app) {
   return [
     make('h1', { class: `runs ${state.runs}` }, RUNS[state.runs]?.() ?? ''),
     state.runs === 'stopped' &&
-      make('p', { class: 'lead' }, t('Nobody gets in until you start it.', 'Niemand kommt herein, bis du es startest.')),
+      make('p', { class: 'lead' }, t('Nobody can open it until you start it.', 'Niemand kann es öffnen, bis du es startest.')),
     state.runs === 'stopped'
       ? make('div', { class: 'row' }, app.button(t('Start', 'Starten'), 'start', [], { class: 'first' }))
       : make(
@@ -92,9 +92,9 @@ function overview(app) {
     make(
       'dl',
       { class: 'facts' },
-      state.people && fact(t('People', 'Personen'), hasBoards(state) ? t(`${people(state).length}, of them awake: ${awake}`, `${people(state).length}, davon wach: ${awake}`) : String(people(state).length)),
-      state.disk.size > 0 && fact(t('Room', 'Platz'), free(state.disk.free, state.disk.size)),
-      state.memory.size > 0 && fact(t('Memory', 'Speicher'), free(state.memory.free / 1024, state.memory.size / 1024)),
+      state.people && fact(t('People', 'Personen'), hasBoards(state) ? t(`${people(state).length}, ${awake} active`, `${people(state).length}, ${awake} aktiv`) : String(people(state).length)),
+      state.disk.size > 0 && fact(t('Disk space', 'Speicherplatz'), free(state.disk.free, state.disk.size)),
+      state.memory.size > 0 && fact(t('Memory', 'Arbeitsspeicher'), free(state.memory.free / 1024, state.memory.size / 1024)),
       last && fact(t('Last backup', 'Letzte Sicherung'), shortMoment(last.at)),
       fact('Version', state.version),
     ),
@@ -113,7 +113,7 @@ function overview(app) {
 function menu(app) {
   return [
     make('h1', {}, t('Your Tilee', 'Dein Tilee')),
-    make('p', { class: 'lead' }, t('The part that shows more here is not on this computer yet: it comes with the newest version, once there is a connection to the internet. Until then this does the most important things.', 'Der Teil, der hier mehr zeigt, ist noch nicht auf diesem Rechner: Er kommt mit der neuesten Version, sobald es eine Verbindung zum Internet gibt. Bis dahin geht hier das Wichtigste.')),
+    make('p', { class: 'lead' }, t('This page needs the newest version of Tilee. It is downloaded as soon as this computer is connected to the internet. Until then you can do the most important things here.', 'Diese Seite braucht die neueste Version von Tilee. Sie wird geholt, sobald dieser Rechner mit dem Internet verbunden ist. Bis dahin geht hier das Wichtigste.')),
     make('div', { class: 'row' }, app.button(t('Go on', 'Weiter'), '', [], { class: 'first' })),
   ];
 }
@@ -125,7 +125,7 @@ function needsServer(title, app) {
   const isStopped = app.known.state.runs === 'stopped';
   return [
     make('h1', {}, title),
-    make('p', { class: 'lead' }, isStopped ? t('Tilee is stopped. Start it to see this.', 'Tilee ist angehalten. Starte es, um das zu sehen.') : t('Tilee does not answer yet.', 'Tilee antwortet noch nicht.')),
+    make('p', { class: 'lead' }, isStopped ? t('Tilee is stopped. Start it to see this.', 'Tilee ist angehalten. Starte es, um das zu sehen.') : t('Tilee doesn’t answer yet.', 'Tilee antwortet noch nicht.')),
     isStopped && make('div', { class: 'row' }, app.button(t('Start', 'Starten'), 'start', [], { class: 'first' })),
   ];
 }
@@ -138,8 +138,8 @@ function peopleTab(app) {
   const row = (one) => {
     const isAdmin = admins(state).includes(one.handle);
     const isSuspended = one.state === 'suspended';
-    const workspace = { running: t('awake', 'wach'), exited: t('asleep', 'schläft') }[state.workspaces[one.handle]];
-    const about = [isAdmin && t('runs this Tilee', 'verwaltet dieses Tilee'), isSuspended ? t('suspended', 'gesperrt') : workspace].filter(Boolean).join(', ');
+    const workspace = { running: t('active', 'aktiv'), exited: t('asleep', 'schläft') }[state.workspaces[one.handle]];
+    const about = [isAdmin && t('admin', 'Admin'), isSuspended ? t('suspended', 'gesperrt') : workspace].filter(Boolean).join(', ');
     return make(
       'li',
       {},
@@ -152,7 +152,7 @@ function peopleTab(app) {
           { class: 'row' },
           app.button(t('Link for a new password', 'Link für ein neues Passwort'), 'password', [one.handle]),
           !isSuspended && hasBoards(state) && app.button(t('Enter an AI key', 'KI-Schlüssel eintragen'), 'ai', [one.handle]),
-          !isAdmin && (isSuspended ? app.button(t('Let in again', 'Wieder hereinlassen'), 'unsuspend', [one.handle]) : app.button(t('Suspend', 'Sperren'), 'suspend', [one.handle])),
+          !isAdmin && (isSuspended ? app.button(t('Unsuspend', 'Entsperren'), 'unsuspend', [one.handle]) : app.button(t('Suspend', 'Sperren'), 'suspend', [one.handle])),
         ),
       ),
     );
@@ -161,7 +161,7 @@ function peopleTab(app) {
     make('h1', {}, title),
     make('div', { class: 'row' }, app.button(t('Invite somebody', 'Jemanden einladen'), 'invite', [], { class: 'first' })),
     all.length > 0 ? make('ul', { class: 'rows people' }, all.map(row)) : make('p', { class: 'hint' }, t('Nobody has an account here yet.', 'Hier hat noch niemand ein Konto.')),
-    make('p', { class: 'hint' }, t('Open invitations, e-mail addresses and deleting an account are on the page: ', 'Offene Einladungen, E-Mail-Adressen und das Löschen eines Kontos sind auf der Seite: '), outside(settingsOnPage(state, 'accounts'), t('Settings, Accounts', 'Einstellungen, Konten'))),
+    make('p', { class: 'hint' }, t('You find open invitations and email addresses on the page, and delete accounts there: ', 'Offene Einladungen und E-Mail-Adressen findest du auf der Seite. Dort löschst du auch Konten: '), outside(settingsOnPage(state, 'accounts'), t('Settings, Accounts', 'Einstellungen, Konten'))),
   ];
 }
 
@@ -172,17 +172,17 @@ function ai(app) {
   const title = t('AI', 'KI');
   if (state.runs !== 'yes') return needsServer(title, app);
   const models = state.models ?? [];
-  const where = ({ on, computer }) => (on === 'computer' ? t(`on the computer ${computer}`, `auf dem Rechner ${computer}`) : on === 'provider' ? t('at a provider', 'bei einem Anbieter') : t('in this server', 'in diesem Server'));
+  const where = ({ on, computer }) => (on === 'computer' ? t(`on the computer ${computer}`, `auf dem Rechner ${computer}`) : on === 'provider' ? t('at a provider', 'bei einem Anbieter') : t('on this server', 'auf diesem Server'));
   const row = (model) =>
     make(
       'li',
       {},
-      make('p', {}, make('strong', {}, model.name ?? t('Its model is still on the way', 'Sein Modell ist noch unterwegs')), make('span', {}, [where(model), model.everyone ? t('for everybody', 'für alle') : t('for some', 'für einige'), !model.there && t('not there now', 'gerade nicht da')].filter(Boolean).join(', '))),
+      make('p', {}, make('strong', {}, model.name ?? t('The model is still being downloaded', 'Das Modell wird noch geholt')), make('span', {}, [where(model), model.everyone ? t('for everybody', 'für alle') : t('for some', 'für einige'), !model.there && t('not available now', 'gerade nicht erreichbar')].filter(Boolean).join(', '))),
     );
   const hasOne = models.some((model) => model.on === 'computer');
   const none = hasBoards(state)
-    ? t('Everybody connects an AI of their own on the page, in Settings, Your AI. Or the server has one for all of them.', 'Alle verbinden auf der Seite eine eigene KI, in den Einstellungen unter Deine KI. Oder der Server hat eine für alle.')
-    : t('The chat has no AI yet, so nobody gets an answer there.', 'Der Chat hat noch keine KI, also bekommt dort niemand eine Antwort.');
+    ? t('Everybody connects their own AI on the page, in Settings, Your AI. Or the server has one for everybody.', 'Alle verbinden ihre eigene KI auf der Seite, in den Einstellungen unter Deine KI. Oder der Server hat eine für alle.')
+    : t('The chat has no AI yet. Until then nobody gets an answer there.', 'Der Chat hat noch keine KI. Bis dahin bekommt dort niemand eine Antwort.');
   return [
     make('h1', {}, title),
     state.models && (models.length > 0 ? make('ul', { class: 'rows' }, models.map(row)) : make('p', { class: 'lead' }, none)),
@@ -191,11 +191,11 @@ function ai(app) {
         'section',
         {},
         make('h2', {}, t('This computer as the AI', 'Dieser Rechner als KI')),
-        make('p', { class: 'hint' }, t('An open model runs on its graphics card, for everybody and without a key.', 'Ein offenes Modell läuft auf seiner Grafikkarte, für alle und ohne Schlüssel.')),
-        make('div', { class: 'row' }, app.button(hasOne ? t('Choose another model', 'Ein anderes Modell wählen') : t('Set it up', 'Einrichten'), 'computer', ['set'], { class: !hasOne && 'first' }), hasOne && app.button(t('Take it away', 'Wegnehmen'), 'computer', ['remove'])),
+        make('p', { class: 'hint' }, t('An open model runs on the graphics card of this computer. Everybody can use it without a key.', 'Ein offenes Modell läuft auf der Grafikkarte dieses Rechners. Alle können es ohne Schlüssel benutzen.')),
+        make('div', { class: 'row' }, app.button(hasOne ? t('Choose another model', 'Ein anderes Modell wählen') : t('Set up this computer', 'Diesen Rechner einrichten'), 'computer', ['set'], { class: !hasOne && 'first' }), hasOne && app.button(t('Remove the AI', 'KI entfernen'), 'computer', ['remove'])),
       ),
-    make('p', { class: 'hint' }, t('Another computer, or a provider for everybody, is set up on the page: ', 'Einen anderen Rechner oder einen Anbieter für alle richtest du auf der Seite ein: '), outside(settingsOnPage(state, 'server-ai'), t('Settings, Server AI', 'Einstellungen, Server AI'))),
-    hasBoards(state) && make('p', { class: 'hint' }, t('A key for one person is entered at People.', 'Einen Schlüssel für eine einzelne Person trägst du unter Personen ein.')),
+    make('p', { class: 'hint' }, t('To use another computer or a provider for everybody, open the page: ', 'Einen anderen Rechner oder einen Anbieter für alle richtest du auf der Seite ein: '), outside(settingsOnPage(state, 'server-ai'), t('Settings, Server AI', 'Einstellungen, Server AI'))),
+    hasBoards(state) && make('p', { class: 'hint' }, t('You enter a key for one person under People.', 'Einen Schlüssel für eine einzelne Person trägst du unter Personen ein.')),
   ];
 }
 
@@ -209,13 +209,13 @@ function backupsTab(app) {
     make('div', { class: 'row' }, app.button(t('Back up now', 'Jetzt sichern'), 'backup', [], { class: 'first', off: state?.runs === 'stopped' && t('Tilee is stopped.', 'Tilee ist angehalten.') }), files.length > 0 && make('button', { type: 'button', onclick: () => void call('folder') }, t('Open the folder', 'Ordner öffnen'))),
     files.length > 0
       ? make('ul', { class: 'rows' }, files.map((file) => make('li', {}, make('p', {}, make('strong', {}, moment(file.at)), make('span', {}, `${file.name}, ${size(file.size)}`)))))
-      : make('p', { class: 'hint' }, t('There is none yet.', 'Es gibt noch keine.')),
+      : make('p', { class: 'hint' }, t('There are no backups yet.', 'Es gibt noch keine Sicherungen.')),
     make(
       'p',
       { class: 'hint' },
-      t(`Each holds the files and data of everybody. They are in ${folder}.`, `Jede enthält die Dateien und Daten von allen. Sie sind in ${folder}.`),
+      t(`They are in ${folder}. Each one holds everybody’s files and data.`, `Sie liegen in ${folder}. Jede enthält die Dateien und Daten von allen.`),
       ' ',
-      state?.copies?.place ? t('Let nobody else read them.', 'Lass sie sonst niemanden lesen.') : t('Copy them to another disk too, and let nobody else read them.', 'Kopiere sie auch auf eine andere Platte, und lass sie sonst niemanden lesen.'),
+      state?.copies?.place ? t('Let nobody else read them.', 'Lass sie sonst niemanden lesen.') : t('Let nobody else read them, and copy them to another disk too.', 'Lass sie sonst niemanden lesen, und kopiere sie auch auf eine andere Platte.'),
     ),
     state?.copies && copiesElsewhere(app, state.copies),
   ];
@@ -224,14 +224,14 @@ function backupsTab(app) {
 /** Copies of the backups at a place that somebody chose, which the server's program makes by itself. */
 function copiesElsewhere(app, { place, last, failed, kept }) {
   const isSet = place !== '';
-  const how = isSet && [last ? t(`last on ${moment(last.at)}, ${size(last.bytes)}`, `zuletzt am ${moment(last.at)}, ${size(last.bytes)}`) : t('none there yet', 'noch keine dort'), t(`the newest ${kept} stay`, `die neuesten ${kept} bleiben`)].join('; ');
+  const how = isSet && [last ? t(`last copy on ${moment(last.at)}, ${size(last.bytes)}`, `letzte Kopie am ${moment(last.at)}, ${size(last.bytes)}`) : t('no copy yet', 'noch keine Kopie'), t(`the newest ${kept} are kept`, `die neuesten ${kept} bleiben`)].join('; ');
   return make(
     'section',
     {},
-    make('h2', {}, t('Copies elsewhere', 'Kopien an einem anderen Ort')),
+    make('h2', {}, t('Copies in another place', 'Kopien an einem anderen Ort')),
     isSet
-      ? make('ul', { class: 'rows' }, make('li', {}, make('p', {}, make('strong', {}, place), make('span', {}, how), failed && make('span', { class: 'bad' }, t(` It did not work on ${moment(failed.at)}: ${failed.why}`, ` Am ${moment(failed.at)} hat es nicht geklappt: ${failed.why}`)))))
-      : make('p', { class: 'hint' }, t('When this computer breaks, the backups on it are gone too. Every night a copy can go to another place, encrypted.', 'Geht dieser Rechner kaputt, sind die Sicherungen darauf auch weg. Jede Nacht kann eine Kopie an einen anderen Ort gehen, verschlüsselt.')),
+      ? make('ul', { class: 'rows' }, make('li', {}, make('p', {}, make('strong', {}, place), make('span', {}, how), failed && make('span', { class: 'bad' }, t(` It failed on ${moment(failed.at)}: ${failed.why}`, ` Am ${moment(failed.at)} ist es gescheitert: ${failed.why}`)))))
+      : make('p', { class: 'hint' }, t('If this computer breaks, its backups are gone too. An encrypted copy can go to another place every night.', 'Geht dieser Rechner kaputt, sind auch seine Sicherungen weg. Jede Nacht kann eine verschlüsselte Kopie an einen anderen Ort gehen.')),
     make('div', { class: 'row' }, isSet && app.button(t('Copy now', 'Jetzt kopieren'), 'copies', ['now']), app.button(isSet ? t('Change', 'Ändern') : t('Choose a place', 'Einen Ort wählen'), 'copies')),
   );
 }
@@ -239,9 +239,9 @@ function copiesElsewhere(app, { place, last, failed, kept }) {
 // ---- What the programs write
 
 const LOGS = {
-  'server.log': () => t('Setting up and updates', 'Einrichten und Aktualisieren'),
+  'server.log': () => t('Setup and updates', 'Einrichten und Aktualisieren'),
   'board-hub': () => t('Server', 'Server'),
-  'board-provisioner': () => t('Makes and wakes workspaces', 'Macht und weckt Arbeitsbereiche'),
+  'board-provisioner': () => t('Workspaces', 'Arbeitsbereiche'),
   'board-tailscale': () => t('Tunnel (Tailscale)', 'Tunnel (Tailscale)'),
   'board-caddy': () => t('Certificates (Caddy)', 'Zertifikate (Caddy)'),
 };
@@ -367,9 +367,9 @@ export class Logs {
 
 const SWITCHES = [
   ['PASSKEYS', () => 'Passkeys', () => t('People can sign in with a fingerprint or their face.', 'Man kann sich mit Fingerabdruck oder Gesicht anmelden.')],
-  ['MCP', () => t('AI apps', 'KI-Apps'), () => t('Claude, ChatGPT and other apps can use the board of whoever lets them.', 'Claude, ChatGPT und andere Apps können das Board derer benutzen, die es ihnen erlauben.')],
-  ['MAILBOXES', () => t('Mailboxes', 'Postfächer'), () => t('People can let their assistant read their mail. The password for it then lies in their workspace on this computer.', 'Man kann den Assistenten die eigenen Mails lesen lassen. Das Passwort dafür liegt dann im Arbeitsbereich auf diesem Rechner.')],
-  ['PAGES', () => t('Public pages', 'Öffentliche Seiten'), () => t('Everybody can make a page of their own that anybody can open.', 'Alle können eine eigene Seite machen, die jeder öffnen kann.')],
+  ['MCP', () => t('AI apps', 'KI-Apps'), () => t('Claude, ChatGPT and other apps can use a person’s board if that person allows it.', 'Claude, ChatGPT und andere Apps können ein Board benutzen, wenn die Person es erlaubt.')],
+  ['MAILBOXES', () => t('Mailboxes', 'Postfächer'), () => t('People can let their assistant read their mail. The password for it is stored in their workspace on this computer.', 'Man kann den Assistenten die eigenen Mails lesen lassen. Das Passwort dafür wird im Arbeitsbereich auf diesem Rechner gespeichert.')],
+  ['PAGES', () => t('Public pages', 'Öffentliche Seiten'), () => t('Everybody can make a page that anyone on the internet can open.', 'Alle können eine eigene Seite machen, die jeder im Internet öffnen kann.')],
   ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Kacheln lassen sich mit Leuten auf einem anderen Tilee teilen.')],
 ];
 /** Those of a Tilee that is the plain chat alone. */
@@ -399,7 +399,7 @@ function settings(app) {
     return make(
       'label',
       { class: `switch wide${cannot ? ' off' : ''}` },
-      make('span', {}, make('strong', {}, title()), make('span', {}, cannot ? t('This needs a way to your Tilee that is encrypted and has a name. You choose that at Set up.', 'Das braucht einen Weg zu deinem Tilee, der verschlüsselt ist und einen Namen hat. Den wählst du unter Einrichten.') : about())),
+      make('span', {}, make('strong', {}, title()), make('span', {}, cannot ? t('This only works if your Tilee has a name and is encrypted. You change that under Set up.', 'Das geht nur, wenn dein Tilee einen Namen hat und verschlüsselt ist. Das änderst du unter Einrichten.') : about())),
       make('input', { type: 'checkbox', role: 'switch', name, checked: before[name] === 'on', disabled: cannot }),
     );
   };
@@ -418,19 +418,19 @@ function settings(app) {
     make(
       'fieldset',
       { class: 'field' },
-      make('legend', {}, t('Who runs it', 'Wer es verwaltet')),
+      make('legend', {}, t('Admins', 'Admins')),
       shown.map((one) => make('label', { class: 'tick' }, make('input', { type: 'checkbox', name: 'ADMINS', value: one.handle, checked: admins(state).includes(one.handle) }), called(one))),
-      make('p', { class: 'hint' }, t('They invite people and see all accounts on the page.', 'Sie laden Leute ein und sehen auf der Seite alle Konten.')),
+      make('p', { class: 'hint' }, t('Admins invite people and see all accounts on the page.', 'Admins laden Leute ein und sehen auf der Seite alle Konten.')),
     ),
-    withBoards && field('places', t('Places', 'Plätze'), t('So many people can have a workspace here.', 'So viele Leute können hier einen Arbeitsbereich haben.'), input('places', { name: 'MAX_WORKSPACES', type: 'number', min: '1', max: '999', step: '1', required: true, value: before.MAX_WORKSPACES })),
+    withBoards && field('places', t('Places', 'Plätze'), t('This many people can have a workspace here.', 'So viele Leute können hier einen Arbeitsbereich haben.'), input('places', { name: 'MAX_WORKSPACES', type: 'number', min: '1', max: '999', step: '1', required: true, value: before.MAX_WORKSPACES })),
     withBoards && field(
       'memory',
       t('Memory for workspaces, in GB', 'Speicher für Arbeitsbereiche, in GB'),
-      t(`Each one that is awake takes up to 1.5 GB. This computer has ${gigabytes(total)} for Docker.`, `Jeder, der wach ist, nimmt bis zu 1,5 GB. Dieser Rechner hat ${gigabytes(total)} für Docker.`),
+      t(`Each active workspace uses up to 1.5 GB. This computer has ${gigabytes(total)} for Docker.`, `Jeder aktive Arbeitsbereich braucht bis zu 1,5 GB. Dieser Rechner hat ${gigabytes(total)} für Docker.`),
       input('memory', { name: 'PROVISION_MEMORY_BUDGET', type: 'number', min: '1.5', max: String(Math.max(1.5, Math.floor(total * 10) / 10, Number(before.PROVISION_MEMORY_BUDGET))), step: '0.1', required: true, value: before.PROVISION_MEMORY_BUDGET }),
     ),
     make('div', { class: 'switches' }, switches.map(switched)),
-    make('div', { class: 'row save' }, save, make('p', { class: 'hint' }, t('Tilee starts anew with that, which takes some seconds.', 'Tilee startet damit neu, das dauert einige Sekunden.'))),
+    make('div', { class: 'row save' }, save, make('p', { class: 'hint' }, t('Tilee restarts when you save. That takes a few seconds.', 'Beim Speichern startet Tilee neu. Das dauert einige Sekunden.'))),
   );
   form.addEventListener('input', () => {
     save.disabled = app.isBusy || changed().length === 0 || now().ADMINS === '';
@@ -451,21 +451,21 @@ function settings(app) {
       'section',
       {},
       make('h2', {}, t('This program', 'Dieses Programm')),
-      make('p', { class: 'hint' }, `Tilee Server ${app.program}. `, isOld && t(`Version ${newest} is out: `, `Version ${newest} ist da: `), isOld && outside('https://tilee.app/selfhost', t('Download it', 'Herunterladen'))),
+      make('p', { class: 'hint' }, `Tilee Server ${app.program}. `, isOld && t(`Version ${newest} is available: `, `Version ${newest} ist verfügbar: `), isOld && outside('https://tilee.app/selfhost', t('Download', 'Herunterladen'))),
     ),
     app.canLeaveDesktop &&
       make(
         'section',
         {},
         make('h2', {}, 'Docker Desktop'),
-        make('p', { class: 'hint' }, t('Your Tilee runs in it, and only while somebody is signed in. It can move into a small Linux of its own instead, which starts with this computer and shows no window.', 'Dein Tilee läuft darin, und nur, solange jemand angemeldet ist. Es kann stattdessen in ein kleines eigenes Linux umziehen, das mit diesem Rechner startet und kein Fenster zeigt.')),
+        make('p', { class: 'hint' }, t('Your Tilee runs in Docker Desktop, and only while somebody is signed in to this computer. It can move into its own small Linux. That starts with this computer and has no window.', 'Dein Tilee läuft in Docker Desktop, und nur, solange jemand an diesem Rechner angemeldet ist. Es kann in ein kleines eigenes Linux umziehen. Das startet mit diesem Rechner und hat kein Fenster.')),
         make('div', { class: 'row' }, app.button(t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'), 'move')),
       ),
     make(
       'section',
       {},
       make('h2', {}, t('Remove Tilee', 'Tilee entfernen')),
-      make('p', { class: 'hint' }, t('Deletes the server and everybody’s data from this computer. It asks first, and can make a backup before.', 'Löscht den Server und die Daten aller von diesem Rechner. Es fragt vorher und kann erst sichern.')),
+      make('p', { class: 'hint' }, t('This deletes the server and everybody’s data from this computer. You are asked first and can make a backup.', 'Das löscht den Server und die Daten von allen von diesem Rechner. Du wirst vorher gefragt und kannst eine Sicherung machen.')),
       make('div', { class: 'row' }, app.button(t('Remove Tilee completely', 'Tilee ganz entfernen'), 'remove', [], { class: 'danger' })),
     ),
   ];

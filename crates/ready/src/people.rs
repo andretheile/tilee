@@ -17,8 +17,8 @@ pub fn named<'a>(who: Option<&'a str>, asks: &Words) -> Done<&'a str> {
         None => stop(asks.clone()),
         Some(who) if is_handle(who) => Ok(who),
         Some(who) => stop(words!(
-            "\"{who}\" is no user name: it has only a to z, 0 to 9, - and _, and at most 40 of them.",
-            "„{who}“ ist kein Benutzername: Er hat nur a bis z, 0 bis 9, - und _, und höchstens 40 davon."
+            "\"{who}\" isn't a username. Use only a to z, 0 to 9, - and _, at most 40 characters.",
+            "„{who}“ ist kein Benutzername. Nimm nur a bis z, 0 bis 9, - und _, höchstens 40 Zeichen."
         )),
     }
 }
@@ -42,8 +42,8 @@ impl Keeper {
                 let who = named(who, &Words::same(""))?;
                 let Ok(link) = self.link_for(who).await else {
                     return stop(words!(
-                        "There is no invitation for {who}: somebody has that name already, or there is no place left.",
-                        "Für {who} gibt es keine Einladung: Den Namen hat schon jemand, oder es ist kein Platz mehr frei."
+                        "{who} can't be invited. The name is taken, or there is no place left.",
+                        "{who} lässt sich nicht einladen. Den Namen hat schon jemand, oder es ist kein Platz mehr frei."
                     ));
                 };
                 link
@@ -55,11 +55,11 @@ impl Keeper {
     }
 
     pub async fn gives_a_password(&mut self, who: Option<&str>) -> Done {
-        let who = named(who, &words!("Whose password? Name the user name: password ann", "Wessen Passwort? Nenne den Benutzernamen: password anna"))?;
+        let who = named(who, &words!("For whom? Add the username: password ann", "Für wen? Nenne den Benutzernamen: password anna"))?;
         let link = last_line(&self.admin_says(&["reset-password", who]).await?);
         self.talk.tell(&words!(
-            "With this link {who} sets a new password, once and within 24 hours:",
-            "Mit diesem Link setzt {who} ein neues Passwort, einmal und innerhalb von 24 Stunden:"
+            "With this link {who} chooses a new password. It works once and for 24 hours:",
+            "Mit diesem Link wählt {who} ein neues Passwort. Er geht einmal und 24 Stunden lang:"
         ));
         self.talk.shows_link(&link).await;
         Ok(())
@@ -69,23 +69,23 @@ impl Keeper {
     pub async fn makes_own_account(&mut self) -> Done {
         let Some(who) = self.server.people().await.and_then(|people| self.server.awaits(&people)) else {
             self.talk.tell(&words!(
-                "You have your account already. If you forgot your password, make a link for a new one.",
-                "Du hast dein Konto schon. Hast du dein Passwort vergessen, dann mach einen Link für ein neues."
+                "You already have an account. If you forgot your password, make a link for a new one.",
+                "Du hast schon ein Konto. Hast du dein Passwort vergessen, dann mach einen Link für ein neues."
             ));
             return Ok(());
         };
         if let Ok(link) = self.link_for(&who).await {
             self.talk.tell(&words!(
-                "This link is your own way in: open it, and choose a password. An earlier one leads nowhere now.",
-                "Dieser Link ist dein eigener Zugang: Öffne ihn und wähle ein Passwort. Ein früherer führt jetzt ins Leere."
+                "This link makes your account: open it and choose a password. Earlier links no longer work.",
+                "Mit diesem Link legst du dein Konto an: Öffne ihn und wähle ein Passwort. Frühere Links gehen nicht mehr."
             ));
             self.talk.shows_link(&link).await;
             return Ok(());
         }
         if version_of(&self.server.folder) == version_of(&self.server.release) {
-            return stop(words!("Your link could not be made (see server.log). Try it again.", "Dein Link ließ sich nicht machen (siehe server.log). Versuche es noch einmal."));
+            return stop(words!("Your link couldn't be made (see server.log). Try again.", "Dein Link ließ sich nicht erstellen (siehe server.log). Versuche es noch einmal."));
         }
-        self.talk.tell(&words!("Your server is updated for that first.", "Dafür wird dein Server erst aktualisiert."));
+        self.talk.tell(&words!("Your server needs an update first.", "Dein Server braucht dafür zuerst eine Aktualisierung."));
         // That ends with this again.
         Box::pin(self.updates_to_newest()).await
     }
@@ -95,31 +95,28 @@ impl Keeper {
     }
 
     pub async fn suspends(&mut self, who: Option<&str>) -> Done {
-        let who = named(who, &words!("Whom? Name the user name: suspend ann", "Wen? Nenne den Benutzernamen: suspend anna"))?;
+        let who = named(who, &words!("Whom? Add the username: suspend ann", "Wen? Nenne den Benutzernamen: suspend anna"))?;
         if self.server.settings().get("ADMINS").split(',').any(|admin| admin.trim() == who) {
-            return stop(words!(
-                "{who} is an administrator of this Tilee. Take {who} out of the administrators first.",
-                "{who} verwaltet dieses Tilee. Nimm {who} erst aus der Liste derer, die es verwalten."
-            ));
+            return stop(words!("{who} is an admin of this Tilee. Remove {who} from the admins first.", "{who} ist Admin dieses Tilees. Nimm {who} zuerst aus den Admins heraus."));
         }
         self.changes_access("suspend", who).await?;
         self.talk.tell(&words!(
-            "{who} is suspended: nobody signs in as {who}, and what they share is not there meanwhile. Nothing was deleted.",
-            "{who} ist gesperrt: Niemand meldet sich als {who} an, und was {who} teilt, ist so lange nicht da. Nichts wurde gelöscht."
+            "{who} is suspended and can't sign in. Nobody sees what {who} shares. Nothing was deleted.",
+            "{who} ist gesperrt und kann sich nicht anmelden. Was {who} teilt, sieht niemand mehr. Es wurde nichts gelöscht."
         ));
         Ok(())
     }
 
     pub async fn lets_in_again(&mut self, who: Option<&str>) -> Done {
-        let who = named(who, &words!("Whom? Name the user name: unsuspend ann", "Wen? Nenne den Benutzernamen: unsuspend anna"))?;
+        let who = named(who, &words!("Whom? Add the username: unsuspend ann", "Wen? Nenne den Benutzernamen: unsuspend anna"))?;
         self.changes_access("unsuspend", who).await?;
-        self.talk.tell(&words!("{who} can sign in again, and everything is as it was.", "{who} kann sich wieder anmelden, und alles ist, wie es war."));
+        self.talk.tell(&words!("{who} can sign in again. Everything is as it was.", "{who} kann sich wieder anmelden. Alles ist, wie es war."));
         Ok(())
     }
 
     async fn changes_access(&self, how: &str, who: &str) -> Done {
         if self.admin_says(&[how, who]).await.is_err() {
-            return stop(words!("That did not work.", "Das hat nicht geklappt."));
+            return stop(words!("That didn't work.", "Das hat nicht geklappt."));
         }
         Ok(())
     }

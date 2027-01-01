@@ -194,7 +194,7 @@ test('sending the code again: after 30 seconds, the same code', async ({ browser
     const page = await context.newPage();
     const address = fresh('again');
     const code = await invitedWithCode(page, mail, address);
-    const again = page.getByRole('button', { name: /^Send the code again/ });
+    const again = page.getByRole('button', { name: /^Send (the code )?again/ });
     await expect(again).toHaveText(/^Send again in (29|30) seconds$/);
     await expect(again).toBeDisabled();
     await expect(again).toHaveText('Send the code again', { timeout: 35_000 });
@@ -242,7 +242,7 @@ test('on a computer whose clock is an hour slow the code can be sent again after
     });
     const page = await context.newPage();
     await invitedWithCode(page, mail, fresh('slow'));
-    await expect(page.getByRole('button', { name: /^Send the code again/ })).toHaveText(/^Send again in (29|30) seconds$/);
+    await expect(page.getByRole('button', { name: /^Send (the code )?again/ })).toHaveText(/^Send again in (29|30) seconds$/);
   } finally {
     await context.close();
   }

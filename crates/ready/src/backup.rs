@@ -28,13 +28,13 @@ impl Keeper {
         };
         self.talk.tell(&if taken.is_some() || into.is_some() {
             words!(
-                "The backup is in {to}. Keep it readable by you alone: it holds the data of everybody.",
-                "Die Sicherung liegt in {to}. Halte sie so, dass nur du sie lesen kannst: Darin sind die Daten aller."
+                "The backup is in {to}. It holds everybody's data, so let nobody else read it.",
+                "Die Sicherung liegt in {to}. Darin sind die Daten von allen, also lass sie sonst niemanden lesen."
             )
         } else {
             words!(
-                "The backup is in {to}, on the same disk as Tilee. It helps after a mistake, not when the disk breaks: name a folder on another disk, such as backup /mnt/usb/tilee.",
-                "Die Sicherung liegt in {to}, auf derselben Platte wie Tilee. Das hilft nach einem Fehler, nicht wenn die Platte kaputtgeht: Nenne einen Ordner auf einer anderen, etwa backup /mnt/usb/tilee."
+                "The backup is in {to}, on the same disk as Tilee. If that disk breaks, the backup is lost too. To be safe, name a folder on another disk, such as backup /mnt/usb/tilee.",
+                "Die Sicherung liegt in {to}, auf derselben Platte wie Tilee. Geht die Platte kaputt, ist auch die Sicherung weg. Sicherer ist ein Ordner auf einer anderen Platte, etwa backup /mnt/usb/tilee."
             )
         });
         Ok(())
@@ -62,9 +62,9 @@ impl Keeper {
             self.back = Some(Back::Nights);
             self.shows_the_key();
             let has_it = if self.talk.is_program {
-                words!("I have it in another place", "Ich habe ihn woanders")
+                words!("I saved it in another place", "Ich habe ihn woanders gespeichert")
             } else {
-                words!("Press Enter once you have it in another place", "Drücke Enter, wenn du ihn woanders hast")
+                words!("Press Enter once you have saved it in another place", "Drücke Enter, wenn du ihn woanders gespeichert hast")
             };
             self.talk.waits_for(&has_it).await?;
             return self.makes_the_first().await;
@@ -74,14 +74,14 @@ impl Keeper {
         }
         let now = self.server.copies();
         let (place, trouble) = (now.place, now.failed.map(|failed| failed.why));
-        let trouble = trouble.map_or_else(|| Words::same(""), |why| words!(" The last one did not work ({why}).", " Die letzte ging nicht ({why})."));
+        let trouble = trouble.map_or_else(|| Words::same(""), |why| words!(" The last one failed ({why}).", " Die letzte ist gescheitert ({why})."));
         let asks = words!("Every night a copy goes to {place}.{trouble} What next?", "Jede Nacht geht eine Kopie nach {place}.{trouble} Was möchtest du?"; trouble);
         let answers = [
             words!("Make one now", "Jetzt eine machen"),
             words!("Show the key", "Den Schlüssel zeigen"),
-            words!("Get one back", "Eine zurückholen"),
-            words!("Another place, or another number", "Ein anderer Ort oder eine andere Anzahl"),
-            words!("Make no more", "Keine mehr machen"),
+            words!("Get a copy back", "Eine Kopie zurückholen"),
+            words!("Change the place or the number", "Ort oder Anzahl ändern"),
+            words!("Stop making copies", "Keine Kopien mehr machen"),
         ];
         match self.talk.chooses(&asks, 0, &answers).await? {
             0 => self.makes_a_copy().await,
@@ -103,10 +103,10 @@ impl Keeper {
         self.back = Some(Back::Nights);
         self.ends_nights().await;
         let off = self.talk.log.runs(self.server.script("copies", &["off"]));
-        self.talk.step(&words!("Ending it", "Beende es"), off).await?;
+        self.talk.step(&words!("Stopping the copies", "Beende die Kopien"), off).await?;
         self.back = None;
         self.talk.tell(&words!(
-            "No more copies are made. Those that are there stay, and this key opens them:",
+            "No more copies are made. The ones that are there stay, and this key opens them:",
             "Es werden keine Kopien mehr gemacht. Die vorhandenen bleiben, und dieser Schlüssel öffnet sie:"
         ));
         self.talk.tell(&Words::same(self.server.key_of_copies()));
@@ -115,18 +115,15 @@ impl Keeper {
 
     fn shows_the_key(&self) {
         self.talk.tell(&words!(
-            "This key opens the copies. Without it nobody can, not even you: write it down or keep it in your password manager, not only on this computer.",
-            "Dieser Schlüssel öffnet die Kopien. Ohne ihn kann das niemand, auch du nicht: Schreib ihn auf oder leg ihn in deinen Passwortmanager, nicht nur auf diesen Rechner."
+            "This key opens the copies. Without it nobody can open them, not even you. Write it down or save it in your password manager, not only on this computer.",
+            "Dieser Schlüssel öffnet die Kopien. Ohne ihn kann sie niemand öffnen, auch du nicht. Schreib ihn auf oder speichere ihn in deinem Passwortmanager, nicht nur auf diesem Rechner."
         ));
         self.talk.tell(&Words::same(self.server.key_of_copies()));
     }
 
     async fn needs_to_run(&self) -> Done {
         if self.is_stopped().await {
-            return stop(words!(
-                "Tilee is stopped, and there is no backup of it meanwhile. Start it first.",
-                "Tilee ist angehalten, und solange gibt es keine Sicherung davon. Starte es erst."
-            ));
+            return stop(words!("Tilee is stopped, so it can't be backed up. Start it first.", "Tilee ist angehalten und lässt sich so nicht sichern. Starte es zuerst."));
         }
         Ok(())
     }
@@ -149,11 +146,11 @@ impl Keeper {
         self.starts_nights().await?;
         self.talk.tell(&if arrived.is_ok() {
             words!(
-                "From now on one is made every night, or as soon as this computer is on again.",
-                "Von jetzt an kommt jede Nacht eine dazu, oder sobald dieser Rechner wieder läuft."
+                "From now on a copy is made every night, or as soon as this computer is on again.",
+                "Ab jetzt wird jede Nacht eine Kopie gemacht, oder sobald dieser Rechner wieder läuft."
             )
         } else {
-            words!("It is tried again in an hour, and then every night.", "In einer Stunde wird es noch einmal versucht, und dann jede Nacht.")
+            words!("Tilee tries again in an hour, and then every night.", "Tilee versucht es in einer Stunde noch einmal, danach jede Nacht.")
         });
         arrived
     }
@@ -165,22 +162,22 @@ impl Keeper {
         // The newest is the last.
         let copies: Vec<(&str, Words)> = listed.lines().rev().take(30).filter_map(copy).collect();
         if copies.is_empty() {
-            self.talk.tell(&words!("There is no copy at {place}.", "Bei {place} liegt keine Kopie."));
+            self.talk.tell(&words!("There is no copy at {place}.", "Bei {place} gibt es keine Kopie."));
             return Ok(());
         }
         let (names, answers): (Vec<_>, Vec<_>) = copies.into_iter().unzip();
         let name = names[self.talk.chooses(&words!("Which one?", "Welche?"), 0, &answers).await?];
         let is_own = name.starts_with(&format!("tilee-{}-", id.trim()));
-        let key = if is_own { String::new() } else { self.talk.asks_secret(&words!("The key of that server's copies", "Der Schlüssel der Kopien jenes Servers")).await? };
+        let key = if is_own { String::new() } else { self.talk.asks_secret(&words!("The key for that server's copies", "Der Schlüssel für die Kopien dieses Servers")).await? };
         let folder = "copy-to-take";
         let to = self.server.folder.join(folder);
         is_gone(&to)?;
         let fetches = self.talk.log.runs(self.server.script("copies", &["fetch", name, &to.to_string_lossy()]).reads(format!("{key}\n")));
-        self.talk.step(&words!("Fetching it, opening it and checking it", "Hole sie, öffne sie und prüfe sie"), fetches).await?;
+        self.talk.step(&words!("Downloading, opening and checking it", "Hole, öffne und prüfe sie"), fetches).await?;
         let to = if self.talk.is_program { self.gives_away(folder).await? } else { to.display().to_string() };
         self.talk.tell(&words!(
-            "The copy is in {to}, open and whole. Keep it readable by you alone. How it goes back into a server: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring",
-            "Die Kopie liegt in {to}, geöffnet und vollständig. Halte sie so, dass nur du sie lesen kannst. Wie sie wieder in einen Server kommt: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring"
+            "The copy is in {to}, opened and complete. Let nobody else read it. How to restore a server from it: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring",
+            "Die Kopie liegt in {to}, geöffnet und vollständig. Lass sie sonst niemanden lesen. So stellst du daraus einen Server wieder her: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring"
         ));
         Ok(())
     }
@@ -195,10 +192,10 @@ impl Keeper {
             let words: Vec<&str> = ["set"].into_iter().chain(place.words.iter().map(String::as_str)).chain(["--keep", &*keep]).collect();
             // Its sign-in is on no command line.
             let takes = self.talk.log.runs(self.server.script("copies", &words).reads(format!("{}\n", place.sign_in)));
-            if self.talk.step(&words!("Trying to keep something there", "Versuche, dort etwas abzulegen"), takes).await.is_ok() {
+            if self.talk.step(&words!("Trying to save something there", "Versuche, dort etwas zu speichern"), takes).await.is_ok() {
                 return Ok(true);
             }
-            if !self.talk.is_it(&words!("Try again, or another place?", "Noch einmal versuchen, oder einen anderen Ort?"), true).await? {
+            if !self.talk.is_it(&words!("Try again or choose another place?", "Noch einmal versuchen oder einen anderen Ort wählen?"), true).await? {
                 return Ok(false);
             }
         }
@@ -213,19 +210,19 @@ impl Keeper {
                 "Speicher mit Zugangsschlüssel (S3): Hetzner, Backblaze, IONOS, Google Cloud, Amazon und andere"
             ),
             words!(
-                "Something else that rclone knows: Google Drive, Dropbox, OneDrive, another computer (SFTP)",
-                "Etwas anderes, das rclone kennt: Google Drive, Dropbox, OneDrive, ein anderer Rechner (SFTP)"
+                "Something else that rclone supports: Google Drive, Dropbox, OneDrive, another computer (SFTP)",
+                "Etwas anderes, das rclone unterstützt: Google Drive, Dropbox, OneDrive, ein anderer Rechner (SFTP)"
             ),
         ];
         let asks = words!(
             "Where should copies of your backups go? They are encrypted before they leave this computer, so nobody there can read them.",
-            "Wohin sollen Kopien deiner Sicherungen? Sie werden verschlüsselt, bevor sie diesen Rechner verlassen, dort kann sie also niemand lesen."
+            "Wohin sollen Kopien deiner Sicherungen? Sie werden verschlüsselt, bevor sie diesen Rechner verlassen. Dort kann sie also niemand lesen."
         );
         let (folder_there, usual) = (words!("The folder there", "Der Ordner dort"), "Tilee Backups");
         let talk = &mut self.talk;
         match talk.chooses(&asks, 0, &kinds).await? {
             0 => {
-                let folder = talk.asks(&words!("The whole path of the folder, which has to be there already", "Der ganze Pfad des Ordners, den es schon geben muss"), "").await?;
+                let folder = talk.asks(&words!("The whole path of the folder. It has to exist already", "Der ganze Pfad des Ordners. Es muss ihn schon geben"), "").await?;
                 Ok(Place { words: vec!["--folder".to_owned(), self.computer.path_for_docker(&folder).await, folder], sign_in: String::new() })
             }
             1 => {
@@ -235,7 +232,7 @@ impl Keeper {
                         "",
                     )
                     .await?;
-                let user = talk.asks(&words!("Your user name there", "Dein Benutzername dort"), "").await?;
+                let user = talk.asks(&words!("Your username there", "Dein Benutzername dort"), "").await?;
                 let password = talk
                     .asks_secret(&words!(
                         "An app password. In Nextcloud: Personal settings, Security, Devices & sessions",
@@ -260,8 +257,8 @@ impl Keeper {
                 let bucket = talk
                     .asks(
                         &words!(
-                            "The bucket, which has to be there already, and a folder in it if you like, such as my-bucket/tilee",
-                            "Der Bucket, den es schon geben muss, und wenn du magst ein Ordner darin, etwa mein-bucket/tilee"
+                            "The bucket, and a folder in it if you like, such as my-bucket/tilee. The bucket has to exist already",
+                            "Der Bucket, auf Wunsch mit einem Ordner darin, etwa mein-bucket/tilee. Den Bucket muss es schon geben"
                         ),
                         "",
                     )
@@ -273,12 +270,12 @@ impl Keeper {
             }
             _ => {
                 talk.tell(&words!(
-                    "On any computer, install rclone (https://rclone.org), set the storage up with rclone config, and then run rclone config dump.",
-                    "Installiere rclone (https://rclone.org) auf irgendeinem Rechner, richte den Speicher mit rclone config ein und starte dann rclone config dump."
+                    "Install rclone on any computer (https://rclone.org). Set the storage up with rclone config, then run rclone config dump.",
+                    "Installiere rclone auf irgendeinem Rechner (https://rclone.org). Richte den Speicher mit rclone config ein und starte dann rclone config dump."
                 ));
                 let is_whole = |text: &str| serde_json::from_str::<serde_json::Value>(text).is_ok();
                 let sign_in = talk.asks_secret_of_lines(&words!("What it prints", "Was es ausgibt"), is_whole).await?;
-                let name = talk.asks(&words!("What you call this place", "Wie du diesen Ort nennst"), "").await?;
+                let name = talk.asks(&words!("Your name for this place", "Dein Name für diesen Ort"), "").await?;
                 let folder = talk.asks(&folder_there, usual).await?;
                 Ok(Place { words: vec![name, folder], sign_in })
             }

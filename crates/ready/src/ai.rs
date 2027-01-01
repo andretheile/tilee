@@ -24,18 +24,18 @@ impl Keeper {
     /// Gives a person's OpenCode the key of a provider. It is the one agent program that is in the published image of a
     /// workspace. Its person can enter a key on the page, too; this is for whoever does it for somebody else.
     pub async fn connects_an_ai(&mut self, who: Option<&str>) -> Done {
-        let who = named(who, &words!("Whose AI? Name the user name: ai ann", "Wessen KI? Nenne den Benutzernamen: ai anna"))?;
+        let who = named(who, &words!("For whom? Add the username: ai ann", "Für wen? Nenne den Benutzernamen: ai anna"))?;
         if !self.server.has_boards() {
             return stop(words!(
-                "An AI of one's own works on a board, and here is just the chat. Its AI is for everybody: you choose it on the page, in Settings, Server AI.",
-                "Eine eigene KI arbeitet an einem Board, und hier gibt es nur den Chat. Dessen KI ist für alle da: Du wählst sie auf der Seite, in den Einstellungen unter Server AI."
+                "This Tilee has only the chat, with one AI for everybody. You choose it on the page, in Settings, Server AI.",
+                "Dieses Tilee hat nur den Chat, mit einer KI für alle. Du wählst sie auf der Seite, in den Einstellungen unter Server AI."
             ));
         }
         let container = format!("board-ws-{who}");
         let Some(workspace) = self.server.container(&container).await else {
             return stop(words!(
-                "{who} has no workspace yet. It is made when the invitation is accepted.",
-                "{who} hat noch keinen Arbeitsbereich. Er entsteht, wenn die Einladung angenommen wird."
+                "{who} has no workspace yet. It is made when {who} accepts the invitation.",
+                "{who} hat noch keinen Arbeitsbereich. Er entsteht, sobald {who} die Einladung annimmt."
             ));
         };
         if !workspace.runs() {
@@ -46,19 +46,19 @@ impl Keeper {
         // The workspace looks at its agents' sign-ins when it starts, and otherwise once an hour.
         if self.talk.log.runs(self.server.admin(&["busy", who])).await.is_err() {
             self.talk.tell(&words!(
-                "The key is there. The workspace is at work just now and takes notice within the hour.",
-                "Der Schlüssel ist da. Der Arbeitsbereich arbeitet gerade und merkt es innerhalb einer Stunde."
+                "The key is saved. The workspace is busy and starts using it within the hour.",
+                "Der Schlüssel ist gespeichert. Der Arbeitsbereich arbeitet gerade und benutzt ihn innerhalb einer Stunde."
             ));
             return Ok(());
         }
         let restarts = self.talk.log.runs(Program::docker(&["restart", &container]));
-        self.talk.step(&words!("Starting the workspace anew, so that it takes notice", "Starte den Arbeitsbereich neu, damit er es merkt"), restarts).await?;
+        self.talk.step(&words!("Restarting the workspace, so that it uses the key", "Starte den Arbeitsbereich neu, damit er den Schlüssel benutzt"), restarts).await?;
         if self.server.waits_until(Duration::from_secs(60), async || self.server.has_opencode(who).await).await.is_err() {
-            return stop(words!("OpenCode still has no key there. Try it once more.", "OpenCode hat dort noch keinen Schlüssel. Versuche es noch einmal."));
+            return stop(words!("OpenCode still has no key there. Try again.", "OpenCode hat dort noch keinen Schlüssel. Versuche es noch einmal."));
         }
         self.talk.tell(&words!(
-            "OpenCode is connected for {who}. The model is chosen on the page, in Settings, Your AI.",
-            "OpenCode ist für {who} verbunden. Das Modell wählst du auf der Seite, in den Einstellungen unter Deine KI."
+            "OpenCode is connected for {who}, who chooses the model on the page, in Settings, Your AI.",
+            "OpenCode ist für {who} verbunden. Das Modell wählt {who} auf der Seite, in den Einstellungen unter Deine KI."
         ));
         Ok(())
     }
@@ -76,18 +76,18 @@ impl Keeper {
             _ => (self.asks_provider().await?, String::new()),
         };
         let von = from.replace("from", "von");
-        let asks = words!("The key{from}. It stays in the workspace of {who}, on this machine", "Der Schlüssel{von}. Er bleibt im Arbeitsbereich von {who}, auf diesem Rechner");
+        let asks = words!("The key{from}. It stays in the workspace of {who}, on this computer", "Der Schlüssel{von}. Er bleibt im Arbeitsbereich von {who}, auf diesem Rechner");
         let key = loop {
             let key = self.talk.asks_secret(&asks).await?;
             if key.len() >= 8 && key.chars().all(|c| c.is_ascii_graphic()) {
                 break key;
             }
-            self.talk.say(&words!("That is no key: it is one long word.", "Das ist kein Schlüssel: Er ist ein einziges langes Wort."));
+            self.talk.say(&words!("This isn't a key. A key is one long word.", "Das ist kein Schlüssel. Ein Schlüssel ist ein einziges langes Wort."));
         };
         // What the page does with a pasted key, too: `opencode auth login` without its questions.
         let keeps = self.server.script("ws", &[who, "--as", "opencode", "/opt/board/runner/exec/board-opencode-login", "keep-key"]).reads(format!("{provider} {key}\n"));
         if self.talk.log.runs(keeps).await.is_err() {
-            return stop(words!("The key could not be put into the workspace.", "Der Schlüssel ließ sich nicht in den Arbeitsbereich legen."));
+            return stop(words!("The key couldn't be saved in the workspace.", "Der Schlüssel ließ sich nicht im Arbeitsbereich speichern."));
         }
         Ok(())
     }
@@ -95,8 +95,8 @@ impl Keeper {
     async fn asks_provider(&mut self) -> Done<String> {
         loop {
             let asks = words!(
-                "The provider's name at OpenCode, such as groq or deepseek (https://models.dev has them all)",
-                "Wie der Anbieter bei OpenCode heißt, etwa groq oder deepseek (https://models.dev hat alle)"
+                "The provider's name at OpenCode, such as groq or deepseek (all names: https://models.dev)",
+                "Wie der Anbieter bei OpenCode heißt, etwa groq oder deepseek (alle Namen: https://models.dev)"
             );
             let name = self.talk.asks(&asks, "").await?.to_lowercase();
             if (1..=60).contains(&name.len()) && !name.starts_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
@@ -110,8 +110,8 @@ impl Keeper {
     pub async fn computer_as_ai(&mut self, what: Option<&str>) -> Done {
         if !self.brings_ai {
             return stop(words!(
-                "That is for the program with the window, on the computer that is to be the AI.",
-                "Das ist für das Programm mit dem Fenster, auf dem Rechner, der die KI sein soll."
+                "Open Tilee Server with its window for that, on the computer that should be the AI.",
+                "Öffne dafür Tilee Server mit seinem Fenster, auf dem Rechner, der die KI sein soll."
             ));
         }
         let is_set = match what {
@@ -119,8 +119,8 @@ impl Keeper {
             Some("remove") => false,
             _ => {
                 let answers = [
-                    words!("Set it up, or choose another model", "Einrichten oder ein anderes Modell wählen"),
-                    words!("Take it away: the model is deleted from this computer", "Wegnehmen: Das Modell wird von diesem Rechner gelöscht"),
+                    words!("Set it up or choose another model", "Einrichten oder ein anderes Modell wählen"),
+                    words!("Remove it: the model is deleted from this computer", "Entfernen: Das Modell wird von diesem Rechner gelöscht"),
                 ];
                 self.talk.chooses(&words!("This computer as the AI", "Dieser Rechner als KI"), 0, &answers).await? == 0
             }
@@ -134,9 +134,9 @@ impl Keeper {
         let answer = self.takes_computer_away().await?;
         self.talk.tell(&match &*answer {
             "" => return Err(Ended::Quietly),
-            ELSEWHERE => words!("This computer is not the AI of this server, and stays as it is.", "Dieser Rechner ist nicht die KI dieses Servers und bleibt, wie er ist."),
+            ELSEWHERE => words!("This computer isn't the AI of this server. Nothing was changed.", "Dieser Rechner ist nicht die KI dieses Servers. Es wurde nichts geändert."),
             _ => words!(
-                "This computer is no longer the AI. Everybody can connect one of their own on the page, in Settings, Your AI.",
+                "This computer is no longer the AI. Everybody can connect their own on the page, in Settings, Your AI.",
                 "Dieser Rechner ist nicht mehr die KI. Alle können auf der Seite eine eigene verbinden, in den Einstellungen unter Deine KI."
             ),
         });
@@ -169,14 +169,14 @@ impl Keeper {
         };
         if !is_connected {
             self.talk.tell(&words!(
-                "The server runs without that AI. Try it again with \"This computer as the AI\".",
+                "The server runs without that AI. Try again with \"This computer as the AI\".",
                 "Der Server läuft ohne diese KI. Versuche es noch einmal mit „Dieser Rechner als KI“."
             ));
             return Err(Ended::Quietly);
         }
         self.talk.tell(&words!(
-            "Everybody you invite can use it. In Settings, Server AI on the page you can keep it to some of them.",
-            "Alle, die du einlädst, können sie benutzen. Auf der Seite kannst du sie in den Einstellungen unter Server AI auf einige beschränken."
+            "Everybody you invite can use it. You can limit that on the page, in Settings, Server AI.",
+            "Alle, die du einlädst, können sie benutzen. Einschränken kannst du das auf der Seite, in den Einstellungen unter Server AI."
         ));
         Ok(())
     }

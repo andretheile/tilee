@@ -137,7 +137,9 @@ pub async fn round(installer: &Installer, task: &Task) {
 
 /// Starts Docker, and where somebody wants that has it do so by itself from now on, without its window.
 async fn starts_docker(computer: &Computer, in_background: bool, said: &Said<'_>) -> Ended {
-    if in_background && said.step("Having Docker start in the background", "Lasse Docker im Hintergrund starten", computer.keeps_docker_in_background()).await.is_none() {
+    if in_background
+        && said.step("Setting Docker to start in the background", "Stelle Docker auf den Start im Hintergrund ein", computer.keeps_docker_in_background()).await.is_none()
+    {
         return Ended::With(1);
     }
     if docker(computer, said, Wanted::Present).await.is_none() {
@@ -145,8 +147,8 @@ async fn starts_docker(computer: &Computer, in_background: bool, said: &Said<'_>
     }
     if in_background {
         said.say(
-            "Docker starts by itself from now on when you sign in to this computer, and its window stays closed.",
-            "Docker startet ab jetzt von selbst, wenn du dich an diesem Rechner anmeldest, und sein Fenster bleibt zu.",
+            "Docker now starts by itself when you sign in to this computer. Its window stays closed.",
+            "Docker startet jetzt von selbst, wenn du dich an diesem Rechner anmeldest. Sein Fenster bleibt zu.",
         );
     }
     Ended::With(0)
@@ -156,11 +158,11 @@ async fn starts_docker(computer: &Computer, in_background: bool, said: &Said<'_>
 async fn stays(computer: &Computer, said: &Said<'_>, is_new: bool) {
     match computer.keeps_program().await {
         Ok(true) => said.say(
-            "Tilee Server is in your Start menu from now on. Open it there to invite somebody, update or change something.",
-            "Tilee Server steht ab jetzt in deinem Startmenü. Öffne es dort, um jemanden einzuladen, zu aktualisieren oder etwas zu ändern.",
+            "Tilee Server is now in your Start menu. Open it there to invite somebody, to update or to change something.",
+            "Tilee Server steht jetzt in deinem Startmenü. Öffne es dort, um jemanden einzuladen, zu aktualisieren oder etwas zu ändern.",
         ),
         Ok(false) if is_new && computer.system == System::Mac => said.say(
-            "Open Tilee Server again whenever you want to invite somebody, update or change something.",
+            "Open Tilee Server again to invite somebody, to update or to change something.",
             "Öffne Tilee Server wieder, wenn du jemanden einladen, aktualisieren oder etwas ändern willst.",
         ),
         Ok(false) => {}
@@ -210,8 +212,8 @@ async fn docker(computer: &Computer, said: &Said<'_>, wanted: Wanted) -> Option<
             Found::Nothing => install(computer, said).await?,
             Found::NotAllowed(_) => {
                 said.say(
-                    "Docker runs on this computer, and your account may not use it. Your computer can allow it; it asks for your password. Whoever may use Docker can do as much here as an administrator.",
-                    "Docker läuft auf diesem Rechner, aber dein Konto darf es nicht benutzen. Dein Rechner kann es erlauben; er fragt nach deinem Passwort. Wer Docker benutzen darf, kann hier so viel wie ein Administrator.",
+                    "Docker runs on this computer, but your account isn't allowed to use it. Your computer can allow it and asks for your password. An account that may use Docker has the rights of an administrator here.",
+                    "Docker läuft auf diesem Rechner, aber dein Konto darf es nicht benutzen. Dein Rechner kann es erlauben und fragt nach deinem Passwort. Ein Konto, das Docker benutzen darf, hat hier die Rechte eines Administrators.",
                 );
                 said.choose("Allow it?", "Erlauben?", &[("Allow it", "Erlauben")]).await;
                 said.step("Allowing it", "Erlaube es", computer.allow()).await?;
@@ -219,21 +221,21 @@ async fn docker(computer: &Computer, said: &Said<'_>, wanted: Wanted) -> Option<
             Found::Stopped(_) if computer.can_start() => {
                 if computer.system != System::Linux && !computer.uses_own_linux() {
                     said.say(
-                        "If a window of Docker's own opens meanwhile, close it: you need no account there, and it goes on here.",
-                        "Geht zwischendurch ein eigenes Fenster von Docker auf, dann schließe es: Ein Konto brauchst du dort nicht, und weiter geht es hier.",
+                        "If Docker opens its own window, close it. You don't need an account there.",
+                        "Öffnet Docker ein eigenes Fenster, dann schließe es. Ein Konto brauchst du dort nicht.",
                     );
                 }
-                let started = said.step("Starting Docker (the first time this takes some minutes)", "Starte Docker (das erste Mal dauert ein paar Minuten)", start(computer)).await;
+                let started = said.step("Starting Docker (the first time takes a few minutes)", "Starte Docker (das erste Mal dauert ein paar Minuten)", start(computer)).await;
                 if started.is_none() && !not_started(computer, said, computer.uses_own_linux()).await {
                     return None;
                 }
             }
             Found::Stopped(_) => {
                 said.say(
-                    "Docker is on this computer and does not run. Start it, then go on here.",
+                    "Docker is on this computer but isn't running. Start it, then go on here.",
                     "Docker ist auf diesem Rechner, läuft aber nicht. Starte es und mach dann hier weiter.",
                 );
-                said.choose("Does Docker run now?", "Läuft Docker jetzt?", &[("Go on", "Weiter")]).await;
+                said.choose("Is Docker running now?", "Läuft Docker jetzt?", &[("Go on", "Weiter")]).await;
             }
         }
     }
@@ -258,15 +260,15 @@ async fn linux(computer: &Computer, said: &Said<'_>, moves: bool) -> Option<Dock
     if !linux.is_prepared().await {
         if !moves {
             said.say(
-                "Tilee gets a small Linux of its own on this computer, for which Windows has a place (WSL), and in it Docker, an open-source program. Both keep it apart from everything else here. They are fetched now, from alpinelinux.org (about 150 MB), and start with this computer from then on, without a window. Next, your computer asks whether that is allowed, or for an administrator’s password.",
-                "Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL), und darin Docker, ein quelloffenes Programm. Beides trennt es von allem anderen hier. Es wird jetzt geholt, von alpinelinux.org (etwa 150 MB), und startet dann immer mit diesem Rechner, ohne Fenster. Als Nächstes fragt dein Rechner, ob das erlaubt ist, oder nach dem Passwort eines Administrators.",
+                "Tilee gets its own small Linux on this computer, in the part of Windows made for that (WSL). Docker runs in it, an open-source program. Both keep Tilee apart from everything else here. They are downloaded now from alpinelinux.org, about 150 MB. From then on they start with this computer, without a window. Your computer will ask for permission or for an administrator’s password.",
+                "Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, in dem Teil von Windows, der dafür da ist (WSL). Darin läuft Docker, ein quelloffenes Programm. Beides trennt Tilee von allem anderen hier. Es wird jetzt von alpinelinux.org geholt, etwa 150 MB. Danach startet es immer mit diesem Rechner, ohne Fenster. Dein Rechner fragt gleich um Erlaubnis oder nach dem Passwort eines Administrators.",
             );
-            said.choose("Set it up?", "Einrichten?", &[("Go on", "Weiter")]).await;
+            said.choose("Set up Linux and Docker?", "Linux und Docker einrichten?", &[("Go on", "Weiter")]).await;
         }
         let prepared = said
             .step(
-                "Preparing Windows (look out for a window of your computer that asks for your leave)",
-                "Bereite Windows vor (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
+                "Preparing Windows (your computer may ask for permission in a window of its own)",
+                "Bereite Windows vor (vielleicht fragt dein Rechner in einem eigenen Fenster um Erlaubnis)",
                 linux.prepares(computer),
             )
             .await?;
@@ -274,8 +276,8 @@ async fn linux(computer: &Computer, said: &Said<'_>, moves: bool) -> Option<Dock
             restarts(
                 computer,
                 said,
-                "Windows is prepared. The computer has to be restarted once, then it goes on here.",
-                "Windows ist vorbereitet. Der Rechner muss einmal neu starten, dann geht es hier weiter.",
+                "Windows is ready. Restart the computer once, then the setup goes on here.",
+                "Windows ist vorbereitet. Starte den Rechner einmal neu, dann geht es hier weiter.",
             )
             .await;
             return None;
@@ -286,7 +288,7 @@ async fn linux(computer: &Computer, said: &Said<'_>, moves: bool) -> Option<Dock
             linux.makes(said.talk).await?;
             if moves { Ok(()) } else { linux.is_the_one(false).await }
         };
-        if said.step("Fetching the small Linux, and Docker", "Hole das kleine Linux und Docker", makes).await.is_some()
+        if said.step("Downloading the small Linux and Docker", "Hole das kleine Linux und Docker", makes).await.is_some()
             && said.step("Starting Docker", "Starte Docker", linux.starts()).await.is_some()
         {
             return Some(linux.docker());
@@ -301,20 +303,20 @@ async fn linux(computer: &Computer, said: &Said<'_>, moves: bool) -> Option<Dock
 async fn not_started(computer: &Computer, said: &Said<'_>, in_own_linux: bool) -> bool {
     let (english, german) = match computer.system {
         _ if in_own_linux => (
-            "It does not run. Often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
-            "Es läuft nicht. Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
+            "It doesn't run. Often a restart of the computer helps. If not, switch on “virtualisation” in its firmware (BIOS).",
+            "Es läuft nicht. Oft hilft ein Neustart des Rechners. Wenn nicht, schalte in seiner Firmware (BIOS) die „Virtualisierung“ ein.",
         ),
         System::Windows => (
-            "Docker was started and does not answer. Open Docker Desktop and see what it says there: often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
-            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht: Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
+            "Docker was started but doesn't answer. Open Docker Desktop and read what it says. Often a restart of the computer helps. If not, switch on “virtualisation” in its firmware (BIOS).",
+            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und lies, was dort steht. Oft hilft ein Neustart des Rechners. Wenn nicht, schalte in seiner Firmware (BIOS) die „Virtualisierung“ ein.",
         ),
         System::Mac => (
-            "Docker was started and does not answer. Open Docker Desktop and see what it says there. Often a restart of the computer helps.",
-            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht. Oft hilft ein Neustart des Rechners.",
+            "Docker was started but doesn't answer. Open Docker Desktop and read what it says. Often a restart of the computer helps.",
+            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und lies, was dort steht. Oft hilft ein Neustart des Rechners.",
         ),
         System::Linux => (
-            "Docker does not start. Often a restart of the computer helps. In a terminal, “systemctl status docker” says what is in its way.",
-            "Docker startet nicht. Oft hilft ein Neustart des Rechners. Im Terminal sagt „systemctl status docker“, woran es liegt.",
+            "Docker doesn't start. Often a restart of the computer helps. In a terminal, “systemctl status docker” shows the reason.",
+            "Docker startet nicht. Oft hilft ein Neustart des Rechners. Im Terminal zeigt „systemctl status docker“ den Grund.",
         ),
     };
     said.say(english, german);
@@ -323,7 +325,7 @@ async fn not_started(computer: &Computer, said: &Said<'_>, in_own_linux: bool) -
     }
     let answers = [
         ("Try again", "Noch einmal versuchen"),
-        ("Restart the computer, then go on by itself", "Rechner neu starten, danach geht es von selbst weiter"),
+        ("Restart the computer, then go on automatically", "Rechner neu starten und dann automatisch weitermachen"),
         ("Stop here", "Hier aufhören"),
     ];
     match said.choose("How do you want to go on?", "Wie möchtest du weitermachen?", &answers).await {
@@ -339,34 +341,37 @@ async fn not_started(computer: &Computer, said: &Said<'_>, in_own_linux: bool) -
 /// Windows: what comes next comes after a restart.
 async fn restarts(computer: &Computer, said: &Said<'_>, english: &str, german: &str) {
     said.say(english, german);
-    let answers = [("Restart now", "Jetzt neu starten"), ("I restart it later, and open this again then", "Ich starte ihn später neu und öffne das hier dann wieder")];
-    if said.choose("Save what is open elsewhere first.", "Speichere erst, was sonst noch offen ist.", &answers).await == 1 {
+    let answers = [("Restart now", "Jetzt neu starten"), ("I’ll restart it later and open this again", "Ich starte ihn später neu und öffne das hier wieder")];
+    if said.choose("First save your work in other programs.", "Speichere zuerst deine Arbeit in anderen Programmen.", &answers).await == 1 {
         restart(computer, said).await;
     }
 }
 
 async fn restart(computer: &Computer, said: &Said<'_>) {
     if said.step("Restarting the computer", "Starte den Rechner neu", computer.restart()).await.is_some() {
-        said.say("Sign in again afterwards: this page opens by itself.", "Melde dich danach wieder an: Diese Seite öffnet sich von selbst.");
+        said.say("Sign in again after the restart. This page then opens by itself.", "Melde dich nach dem Neustart wieder an. Diese Seite öffnet sich dann von selbst.");
     }
 }
 
 async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
     if computer.system == System::Linux {
         said.say(
-            "Tilee runs inside Docker, an open-source program that keeps it apart from the rest of this computer, and Docker is not here yet. It can be installed for you now, from docker.com. Your computer asks for your password. Your account may then use Docker, which is as much as an administrator can do here.",
-            "Tilee läuft in Docker, einem quelloffenen Programm, das es vom Rest dieses Rechners trennt, und Docker ist hier noch nicht. Es lässt sich jetzt für dich installieren, von docker.com. Dein Rechner fragt nach deinem Passwort. Dein Konto darf Docker danach benutzen, und das ist hier so viel, wie ein Administrator kann.",
+            "Tilee runs inside Docker, an open-source program that keeps it apart from the rest of this computer. Docker isn't here yet and can be installed for you now from docker.com. Your computer asks for your password. Your account may then use Docker, which gives it the rights of an administrator here.",
+            "Tilee läuft in Docker, einem quelloffenen Programm, das es vom Rest dieses Rechners trennt. Docker ist hier noch nicht und lässt sich jetzt von docker.com installieren. Dein Rechner fragt nach deinem Passwort. Dein Konto darf Docker danach benutzen und hat damit hier die Rechte eines Administrators.",
         );
     } else {
         said.say(
-            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer. It is installed for you now, from docker.com (about 1 GB), and starts with this computer from then on. It is free for yourself, for learning and for small businesses; by installing it you accept its terms: {TERMS} Next, your computer asks whether that is allowed, or for your password. You need no account with Docker."),
-            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt. Es wird jetzt für dich installiert, von docker.com (etwa 1 GB), und startet dann immer mit diesem Rechner. Es ist kostenlos für dich selbst, zum Lernen und für kleine Unternehmen; mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Als Nächstes fragt dein Rechner, ob das erlaubt ist, oder nach deinem Passwort. Ein Konto bei Docker brauchst du nicht."),
+            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer. It is installed for you now from docker.com, about 1 GB. From then on it starts with this computer. Docker is free for private use, for learning and for small businesses. By installing it you accept its terms: {TERMS} Your computer will ask for permission or for your password. You don't need an account with Docker."),
+            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt. Es wird jetzt von docker.com installiert, etwa 1 GB. Danach startet es immer mit diesem Rechner. Docker ist kostenlos für private Zwecke, zum Lernen und für kleine Unternehmen. Mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Dein Rechner fragt gleich um Erlaubnis oder nach deinem Passwort. Ein Konto bei Docker brauchst du nicht."),
         );
     }
     let answers = [("Install Docker", "Docker installieren"), ("I install it myself", "Ich installiere es selbst")];
     if said.choose("Install Docker?", "Docker installieren?", &answers).await != 1 {
-        said.say("How it is done is told at https://docs.docker.com/get-started/get-docker/ .", "Wie das geht, steht unter https://docs.docker.com/get-started/get-docker/ .");
-        said.choose("Is Docker there now?", "Ist Docker jetzt da?", &[("Go on", "Weiter")]).await;
+        said.say(
+            "Docker explains how at https://docs.docker.com/get-started/get-docker/ .",
+            "Wie das geht, erklärt Docker unter https://docs.docker.com/get-started/get-docker/ .",
+        );
+        said.choose("Is Docker installed now?", "Ist Docker jetzt installiert?", &[("Go on", "Weiter")]).await;
         return Some(());
     }
     let folder = Folder::new()?;
@@ -376,11 +381,11 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
         System::Linux => "get-docker.sh",
     };
     let file = folder.0.join(name);
-    said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
+    said.step("Downloading Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
     let installed = said
         .step(
-            "Installing Docker (look out for a window of your computer that asks for your leave)",
-            "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
+            "Installing Docker (your computer may ask for permission in a window of its own)",
+            "Installiere Docker (vielleicht fragt dein Rechner in einem eigenen Fenster um Erlaubnis)",
             computer.install(&file),
         )
         .await?;
@@ -473,18 +478,20 @@ async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said
                 fetched => fetched.map(|()| true),
             }
         };
-        match said.step("Fetching the newest setup", "Hole die neueste Einrichtung", fetches).await {
+        match said.step("Downloading the newest version of the setup", "Hole die neueste Version der Einrichtung", fetches).await {
             Some(true) => {}
             Some(false) if is_unsigned.load(Ordering::Relaxed) => said.say(
-                "Its signature is not good, or could not be checked. The one that is here goes on.",
-                "Ihre Unterschrift stimmt nicht oder ließ sich nicht prüfen. Die vorhandene macht weiter.",
+                "Its signature is wrong or couldn't be checked. The version that is already here is used.",
+                "Ihre Signatur stimmt nicht oder ließ sich nicht prüfen. Die vorhandene Version wird benutzt.",
             ),
-            Some(false) => said.say("It cannot be fetched now. The one that is here goes on.", "Sie lässt sich gerade nicht holen. Die vorhandene macht weiter."),
+            Some(false) => {
+                said.say("It can't be downloaded right now. The version that is already here is used.", "Sie lässt sich gerade nicht holen. Die vorhandene Version wird benutzt.")
+            }
             None => {
                 if is_unsigned.load(Ordering::Relaxed) {
                     said.stop(
-                        "The signature of the setup is not good, or could not be checked. So it was not started.",
-                        "Die Unterschrift der Einrichtung stimmt nicht oder ließ sich nicht prüfen. Deshalb wurde sie nicht gestartet.",
+                        "The signature of the setup is wrong or couldn't be checked, so it wasn't started.",
+                        "Die Signatur der Einrichtung stimmt nicht oder ließ sich nicht prüfen. Deshalb wurde sie nicht gestartet.",
                     );
                 } else {
                     said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
@@ -599,8 +606,8 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
     }
     if is_newer {
         said.stop(
-            "Your Tilee is newer than this program and asks something that it does not know. Download Tilee Server again: https://tilee.app/selfhost",
-            "Dein Tilee ist neuer als dieses Programm und fragt etwas, das es nicht kennt. Lade Tilee Server noch einmal herunter: https://tilee.app/selfhost",
+            "Your Tilee is newer than this program. Download Tilee Server again: https://tilee.app/selfhost",
+            "Dein Tilee ist neuer als dieses Programm. Lade Tilee Server noch einmal herunter: https://tilee.app/selfhost",
         );
         return Ok(Ended::With(1));
     }
@@ -626,13 +633,13 @@ async fn lets_in(computer: &Computer, ports: &str, said: &Said<'_>) -> bool {
     }
     let (english, german) = if ports.is_empty() {
         (
-            "Having Windows let nobody else in any more (look out for a window that asks for your leave)",
-            "Lasse Windows niemand anderen mehr herein (achte auf ein Fenster, das um Erlaubnis fragt)",
+            "Closing Tilee for other devices (Windows may ask for permission in a window of its own)",
+            "Sperre Tilee für andere Geräte (vielleicht fragt Windows in einem eigenen Fenster um Erlaubnis)",
         )
     } else {
         (
-            "Having Windows let other devices in (look out for a window that asks for your leave)",
-            "Lasse Windows andere Geräte herein (achte auf ein Fenster, das um Erlaubnis fragt)",
+            "Opening Tilee for other devices (Windows may ask for permission in a window of its own)",
+            "Öffne Tilee für andere Geräte (vielleicht fragt Windows in einem eigenen Fenster um Erlaubnis)",
         )
     };
     said.step(english, german, linux.opens(&ports)).await.is_some()
@@ -647,20 +654,20 @@ async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
     let Some(linux) = computer.own_linux().filter(|linux| !linux.is_used()) else { return Ended::With(1) };
     let desktop = computer.before_own_linux();
     if desktop.docker().await == Found::Nothing {
-        said.stop("Docker Desktop is not on this computer any more.", "Docker Desktop ist nicht mehr auf diesem Rechner.");
+        said.stop("Docker Desktop is no longer on this computer.", "Docker Desktop ist nicht mehr auf diesem Rechner.");
         return Ended::With(1);
     }
     let Some(before) = docker(&desktop, said, Wanted::Present).await else { return Ended::With(1) };
     said.say(
-        "Your Tilee gets a small Linux of its own on this computer, for which Windows has a place (WSL). Everything moves there: accounts, boards, files, settings and the address. The Linux starts with this computer, also while nobody is signed in, and shows no window.",
-        "Dein Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, für das Windows einen Platz hat (WSL). Alles zieht dorthin um: Konten, Boards, Dateien, Einstellungen und die Adresse. Das Linux startet mit diesem Rechner, auch wenn niemand angemeldet ist, und zeigt kein Fenster.",
+        "Your Tilee gets its own small Linux on this computer, in the part of Windows made for that (WSL). Everything moves there: accounts, boards, files, settings and the address. The Linux starts with this computer, even before anybody signs in. It has no window.",
+        "Dein Tilee bekommt ein kleines eigenes Linux auf diesem Rechner, in dem Teil von Windows, der dafür da ist (WSL). Alles zieht dorthin um: Konten, Boards, Dateien, Einstellungen und die Adresse. Das Linux startet mit diesem Rechner, auch wenn niemand angemeldet ist. Es hat kein Fenster.",
     );
     said.say(
-        "It takes some minutes, and for a part of them nobody gets in. Your computer asks whether that is allowed. In Docker Desktop everything stays as it is, until you delete it there.",
-        "Das dauert ein paar Minuten, und einen Teil davon kommt niemand herein. Dein Rechner fragt, ob das erlaubt ist. In Docker Desktop bleibt alles, wie es ist, bis du es dort löschst.",
+        "This takes a few minutes. For part of that time nobody can open Tilee. Your computer will ask for permission. Everything also stays in Docker Desktop until you delete it there.",
+        "Das dauert ein paar Minuten. Einen Teil davon kann niemand Tilee öffnen. Dein Rechner fragt um Erlaubnis. In Docker Desktop bleibt auch alles liegen, bis du es dort löschst.",
     );
     if said.choose("Move it now?", "Jetzt umziehen?", &[("Move it", "Umziehen"), ("Not now", "Jetzt nicht")]).await != 1 {
-        said.say("Nothing was changed.", "Nichts wurde geändert.");
+        said.say("Nothing was changed.", "Es wurde nichts geändert.");
         return Ended::With(0);
     }
     if self::linux(computer, said, true).await.is_none() {
@@ -673,8 +680,8 @@ async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
     }
     installer.look.follows();
     said.say(
-        "Your Tilee runs without Docker Desktop now. Look whether everything is there. Then delete what is still in Docker Desktop: the overview has a button for that.",
-        "Dein Tilee läuft jetzt ohne Docker Desktop. Sieh nach, ob alles da ist. Dann lösche, was noch in Docker Desktop liegt: In der Übersicht ist ein Knopf dafür.",
+        "Your Tilee runs without Docker Desktop now. Check that everything is there. Then delete what is still in Docker Desktop, with the button in the overview.",
+        "Dein Tilee läuft jetzt ohne Docker Desktop. Prüfe, ob alles da ist. Lösche dann mit dem Knopf in der Übersicht, was noch in Docker Desktop liegt.",
     );
     if !installer.is_kept.swap(true, Ordering::Relaxed) {
         stays(computer, said, false).await;
@@ -781,11 +788,11 @@ async fn deletes_left(installer: &Installer, said: &Said<'_>) -> Ended {
     let Some(linux) = computer.own_linux().filter(OwnLinux::has_left_one) else { return Ended::With(1) };
     let answers = [("Delete it there", "Dort löschen"), ("Keep it", "Behalten")];
     let question = (
-        "In Docker Desktop, your Tilee is still as it was before it moved, with everybody’s data of that day. Delete it there, for good? The one that runs now stays.",
-        "In Docker Desktop liegt dein Tilee, wie es vor dem Umzug war, mit den Daten aller von jenem Tag. Dort löschen, für immer? Das jetzige bleibt.",
+        "In Docker Desktop, your Tilee is still as it was before it moved, with everybody’s data of that day. Delete it there for good? The one that runs now stays.",
+        "In Docker Desktop liegt dein Tilee noch wie vor dem Umzug, mit allen Daten von diesem Tag. Dort endgültig löschen? Das jetzige bleibt.",
     );
     if said.choose(question.0, question.1, &answers).await != 1 {
-        said.say("Nothing was deleted.", "Nichts wurde gelöscht.");
+        said.say("Nothing was deleted.", "Es wurde nichts gelöscht.");
         return Ended::With(0);
     }
     let desktop = computer.before_own_linux();
@@ -806,8 +813,8 @@ async fn deletes_left(installer: &Installer, said: &Said<'_>) -> Ended {
         return Ended::With(1);
     }
     said.say(
-        "It is deleted. If you use Docker Desktop for nothing else, you can uninstall it, as any other program.",
-        "Es ist gelöscht. Benutzt du Docker Desktop sonst für nichts, kannst du es deinstallieren, wie jedes andere Programm.",
+        "It is deleted. If you use Docker Desktop for nothing else, you can uninstall it.",
+        "Es ist gelöscht. Benutzt du Docker Desktop sonst für nichts, kannst du es deinstallieren.",
     );
     Ended::With(0)
 }
@@ -836,7 +843,7 @@ async fn take_backup(installer: &Installer, docker: &Docker, image: &str, folder
     let day = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let names = std::iter::once(format!("Tilee {day}.tar")).chain((2..).map(|n| format!("Tilee {day} ({n}).tar")));
     let file = names.map(|name| installer.backups().join(name)).find(|file| !file.exists()).unwrap_or_default();
-    let copied = said.step("Putting the backup into your folder", "Lege die Sicherung in deinen Ordner", async {
+    let copied = said.step("Saving the backup in your folder", "Speichere die Sicherung in deinem Ordner", async {
         std::fs::create_dir_all(file.parent().context("the folder")?)?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);

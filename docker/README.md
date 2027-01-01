@@ -28,7 +28,7 @@ One command sets up a whole Tilee: on a computer at home that stays on, or on a 
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-In English or German it asks whether you want boards or [just the chat](#just-the-chat), where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
+In English or German it asks whether you want boards or [just the chat](#just-the-chat), where the computer stands, how people get to it and what your username is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
 ### Tilee Server, without a terminal
 
@@ -40,13 +40,13 @@ What it shows is a page on an address of that computer alone (`127.0.0.1`), and 
 
 | Tab | What is there |
 |---|---|
-| **Set up** | The stages with what you chose, to change how people get to it or which AI it has, and to add boards to [just the chat](#just-the-chat) |
+| **Set up** | The steps with what you chose, and beside the current one a tile that explains it. Here you change how people open Tilee and which AI it has, and add boards to [just the chat](#just-the-chat) |
 | **Overview** | Whether it runs, its address with a picture for a phone's camera, and what is for you to do: a new version, a way in that ends, a backup that is missing, too little room. Check everything, update, restart, stop and start it |
-| **People** | Who has an account and whose workspace is awake. Invite somebody, make a link for a new password, enter an AI key for somebody, suspend them and let them in again |
+| **People** | Who has an account and whose workspace is active. Invite somebody, make a link for a new password, enter an AI key for somebody, suspend and unsuspend them |
 | **AI** | The [server's own AI](#the-servers-own-ai), and this computer as one |
 | **Backups** | Those in your folder, and a button for a new one. [Copies in another place](#copies-in-another-place): where they go, when the last one did, and what is wrong if not |
 | **Logs** | What the server, the tunnel, each workspace and the setting up write, as it is written; only the problems, if you like, and to copy for somebody who helps you |
-| **Settings** | Its name, who runs it, how many people have room and how much memory their workspaces get, passkeys, AI apps, mailboxes, public pages, and other Tilee servers. "Remove Tilee completely" is there too |
+| **Settings** | Its name, its admins, how many people have room and how much memory their workspaces get, passkeys, AI apps, mailboxes, public pages, and other Tilee servers. "Remove Tilee completely" is there too |
 
 What has a page on the board already, such as open invitations or a paid model for everybody, is a link to it. The first time that a newer version of Tilee Server meets a server from before 0.6.16, it fetches the newest setup, which can say all of this; without a connection to the internet it has a menu instead.
 
@@ -58,7 +58,7 @@ What has a page on the board already, such as open invitations or a paid model f
 | **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | The same, and WSL 2, the part of Windows that Docker needs. That takes a restart, after which it goes on by itself |
 | **Debian, Ubuntu** and what is made of them | `Tilee-Server-Linux-amd64.deb`, `Tilee-Server-Linux-arm64.deb` | Installs Docker Engine with [Docker's own script](https://get.docker.com), and lets you use Docker |
 
-Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts with the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it. Where it opens its window each time, or does not start by itself, the overview says so, and “Keep it in the background” changes both: from then on it starts when you sign in to the computer, with its window closed. Nothing stops for that. Let the computer not go to sleep, or nobody gets in meanwhile.
+Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts with the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it. Where it opens its window each time, or does not start by itself, the overview says so, and “Keep Docker in the background” changes both: from then on it starts when you sign in to the computer, with its window closed. Nothing stops for that. Let the computer not go to sleep, or nobody gets in meanwhile.
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 

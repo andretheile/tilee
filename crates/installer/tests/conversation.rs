@@ -144,7 +144,7 @@ async fn a_whole_conversation() {
     let page = Page::open().await;
     assert_eq!(page.call("begin", json!({ "german": true })).await.0, 204);
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[..2], [json!({ "type": "step", "text": "Hole die neueste Einrichtung" }), json!({ "type": "done" })]);
+    assert_eq!(events[..2], [json!({ "type": "step", "text": "Hole die neueste Version der Einrichtung" }), json!({ "type": "done" })]);
     assert_eq!(events[2..4], [json!({ "type": "say", "text": "Hello" }), json!({ "type": "output", "text": "a word of Docker" })]);
     let args = std::fs::read_to_string(page.there().join("args")).unwrap();
     assert!(args.starts_with("run --rm --interactive "), "{args}");
@@ -286,7 +286,7 @@ async fn docker_goes_to_the_background_where_it_is_docker_desktop() {
     assert_eq!((&state["desktop"], &state["dockerStarts"]), (&Value::Null, &json!(cfg!(target_os = "linux"))));
     assert_eq!(page.begin("docker", &["background"]).await, 204);
     let events = page.until(|event| event["type"] == "failed" || event["type"] == "done").await;
-    assert_eq!(events[0], json!({ "type": "step", "text": "Having Docker start in the background" }));
+    assert_eq!(events[0], json!({ "type": "step", "text": "Setting Docker to start in the background" }));
     if cfg!(target_os = "macos") {
         let (_, state) = page.call("state", json!({ "seen": 0 })).await;
         assert_eq!(serde_json::from_str::<Value>(&state).unwrap()["desktop"], json!({ "byItself": true, "withWindow": false }));
@@ -400,7 +400,7 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     let arguments = std::fs::read_to_string(page.there().join("ai-args")).unwrap();
     assert_eq!(arguments, "looks\nhttps://tilee.example.org/computer/s3cret --model Qwen-4B --in-background\n");
     let said = json!(events).to_string();
-    assert!(said.contains("It fetches the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
+    assert!(said.contains("It downloads the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
 }
 
 /// While the server is set up one question is enough: the model that fits best, or everybody an AI of their own.
@@ -413,7 +413,7 @@ async fn it_offers_the_best_model_or_none_at_all() {
     page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     let question = events.last().unwrap();
-    assert_eq!((&question["text"], &question["back"]), (&json!("Which AI do people use here?"), &json!(true)));
+    assert_eq!((&question["text"], &question["back"]), (&json!("Which AI should people use here?"), &json!(true)));
     let answers: Vec<_> = question["answers"].as_array().unwrap().iter().map(|answer| answer.as_str().unwrap()).collect();
     assert_eq!(answers.len(), 3);
     assert!(answers[0].starts_with("This computer's own (recommended): the open model Glimmer-30B on NVIDIA GeForce RTX 4090, 16.3 GB to download."), "{answers:?}");
@@ -533,7 +533,7 @@ async fn an_older_setup_does_not_go_on() {
     std::fs::write(page.there().join("tilee"), "").unwrap();
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[2], json!({ "type": "say", "text": "It cannot be fetched now. The one that is here goes on." }));
+    assert_eq!(events[2], json!({ "type": "say", "text": "It can't be downloaded right now. The version that is already here is used." }));
     assert_eq!(pulled(), "");
 
     std::fs::remove_file(page.there().join("offline")).unwrap();
@@ -560,7 +560,7 @@ async fn a_setup_without_a_good_signature_is_not_started() {
         files.iter().for_each(|(file, _)| std::fs::remove_file(page.there().join(file)).unwrap());
         events
     };
-    let refused = json!({ "type": "stop", "text": "The signature of the setup is not good, or could not be checked. So it was not started." });
+    let refused = json!({ "type": "stop", "text": "The signature of the setup is wrong or couldn't be checked, so it wasn't started." });
     for (file, text, why) in [
         ("unsigned", "", "no good signature: no matching attestations"),
         ("version", "sha-0a1b0a1b0a1b", "does not name its version"),
@@ -573,7 +573,7 @@ async fn a_setup_without_a_good_signature_is_not_started() {
     }
     // The one from before looks after a Tilee that is here.
     let events = says(&[("unsigned", ""), ("tilee", "")]).await;
-    assert_eq!(events[2], json!({ "type": "say", "text": "Its signature is not good, or could not be checked. The one that is here goes on." }));
+    assert_eq!(events[2], json!({ "type": "say", "text": "Its signature is wrong or couldn't be checked. The version that is already here is used." }));
     assert!(has("args") && !has("named"));
 
     std::fs::remove_file(page.there().join("checked")).unwrap();
@@ -793,8 +793,8 @@ async fn a_new_one_gets_a_small_linux_beside_docker_desktop() {
     assert_eq!(page.begin("", &[]).await, 204);
     let (code, words) = page.ends().await;
     assert_eq!(code, 0, "{words:?}");
-    assert!(words[0].starts_with("Tilee gets a small Linux of its own on this computer"), "{words:?}");
-    let steps = ["Fetching the small Linux, and Docker", "Starting Docker", "Fetching the newest setup"];
+    assert!(words[0].starts_with("Tilee gets its own small Linux on this computer"), "{words:?}");
+    let steps = ["Downloading the small Linux and Docker", "Starting Docker", "Downloading the newest version of the setup"];
     assert_eq!(words.iter().filter(|word| steps.contains(&&***word)).count(), 3, "{words:?}");
     // Nothing was done in Docker Desktop, and the program knows where its Docker is.
     assert!(!page.calls("").contains("\nrun "), "{}", page.calls(""));

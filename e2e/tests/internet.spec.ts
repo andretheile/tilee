@@ -171,7 +171,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   // The builder always has the internet: /web there changes nothing.
   await panel.getByRole('tab', { name: 'Builder' }).click();
   await send(page, 'builder', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('The builder always has the internet');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('The builder always has internet access');
   await expect.poll(() => models(page)).toMatchObject({ assistant: 'sites' });
 
   // A runner that gave more than the level: the run is stopped at once, its answer never comes, and
@@ -181,7 +181,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   await send(page, 'assistant', 'Again');
   await expect(internet).toHaveCount(2);
   await expect(internet.last()).toHaveAttribute('data-tone', 'warning');
-  await expect(internet.last()).toContainText('This run had more internet than you chose: you chose “off”, and it could open any page. It was stopped at once.');
+  await expect(internet.last()).toContainText('You chose “off”, but this run could open any page. It was stopped at once.');
   const stopped = await runner.waitForTrigger('run-cancel');
   expect(stopped.run).toBe(runner.received.filter((t) => t.type === 'agent-run').at(-1)!.run);
   await expect(panel.locator('.chat-live')).toHaveCount(0);
@@ -213,7 +213,7 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   const warning = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(warning).toHaveCount(1);
   await expect(warning).toHaveAttribute('data-tone', 'warning');
-  await expect(warning).toContainText('Mail digest: This run had more internet than you chose: you chose “off”, and it could open any page. It was stopped at once.');
+  await expect(warning).toContainText('Mail digest: You chose “off”, but this run could open any page. It was stopped at once.');
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(0);
 });
 
@@ -426,7 +426,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   const dialog = await openAgentSettings(page);
   const routinesChoice = dialog.getByRole('radiogroup', { name: 'Internet for Routines' });
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveText(
-    'Claude can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “search” or “open”.',
+    'Claude can’t switch off web search, so nothing starts at “off”: choose another AI, or one of the levels “search” or “open”.',
   );
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveAttribute('data-fit', 'refuses');
   // "Your sites" it gives less of: a note, not a warning.
@@ -466,7 +466,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   await page.emulateMedia({ colorScheme: 'light' });
   // The form says it too.
   await news.getByRole('button', { name: 'Edit Morning news' }).click();
-  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'won’t start' })).toContainText('Claude can’t switch its web search off');
+  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'nothing starts' })).toContainText('Claude can’t switch off web search');
   await routines.getByRole('button', { name: 'Cancel' }).click();
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
 

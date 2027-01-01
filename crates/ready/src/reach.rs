@@ -92,7 +92,7 @@ pub async fn says_whether(server: &Server, talk: &Talk, within: Duration) -> boo
             talk.say(&if answers {
                 words!("✓ Tilee answers at {url}", "✓ Tilee antwortet unter {url}")
             } else {
-                words!("✗ Tilee does not answer at {url}.", "✗ Tilee antwortet nicht unter {url}.")
+                words!("✗ Tilee doesn't answer at {url}.", "✗ Tilee antwortet nicht unter {url}.")
             });
             answers
         }
@@ -101,21 +101,21 @@ pub async fn says_whether(server: &Server, talk: &Talk, within: Duration) -> boo
             let waits = server.waits_until(within, async || server.answers_here(Some(talk)).await);
             if talk.step(&words!("Waiting for the certificate of {url}", "Warte auf das Zertifikat für {url}"), waits).await.is_err() {
                 talk.say(&words!(
-                    "✗ There is no certificate for {url} yet, so nobody gets in. Most often this machine cannot be called from the internet on ports 80 and 443: look at the router or the provider's firewall, and at where the name leads. It goes on trying by itself: look again later.",
-                    "✗ Für {url} gibt es noch kein Zertifikat, also kommt niemand herein. Meist ist dieser Rechner aus dem Internet auf den Ports 80 und 443 nicht erreichbar: Sieh am Router oder in der Firewall des Anbieters nach, und wohin der Name führt. Es versucht es von selbst weiter: Prüfe es später noch einmal."
+                    "✗ There is no certificate for {url} yet, so nobody can open Tilee. Most often this computer can't be reached from the internet on ports 80 and 443. Check your router or your provider's firewall, and where the name leads. Tilee keeps trying by itself. Check again later.",
+                    "✗ Für {url} gibt es noch kein Zertifikat, also kann niemand Tilee öffnen. Meist ist dieser Rechner aus dem Internet auf den Ports 80 und 443 nicht erreichbar. Prüfe deinen Router oder die Firewall des Anbieters, und wohin der Name führt. Tilee versucht es von selbst weiter. Sieh später noch einmal nach."
                 ));
                 talk.shows(&certificate_trouble().await.map(|why| format!("    {why}")).unwrap_or_default());
                 return false;
             }
             // The authority called this machine from outside before it signed, on port 80 or 443.
             talk.say(&words!(
-                "✓ {url} has its certificate: this machine can be called from the internet",
+                "✓ {url} has its certificate: this computer can be reached from the internet",
                 "✓ {url} hat sein Zertifikat: Dieser Rechner ist aus dem Internet erreichbar"
             ));
             if tiles_url(&settings).ends_with(":8443") {
                 talk.say(&words!(
-                    "! Nobody checked port 8443 from outside, which brings the tiles. If the page opens on a phone without Wi-Fi and the tiles stay empty, that port is closed.",
-                    "! Port 8443, über den die Kacheln kommen, hat niemand von außen geprüft. Geht die Seite auf einem Handy ohne WLAN auf und bleiben die Kacheln leer, dann ist dieser Port zu."
+                    "! Port 8443, which brings the tiles, wasn't checked from outside. Open the page on a phone without Wi-Fi. If the tiles stay empty, that port is closed.",
+                    "! Port 8443, über den die Kacheln kommen, wurde nicht von außen geprüft. Öffne die Seite auf einem Handy ohne WLAN. Bleiben die Kacheln leer, ist dieser Port zu."
                 ));
             }
             true
@@ -128,7 +128,7 @@ async fn says_of_the_tunnel(server: &Server, talk: &Talk, url: &str, within: Dur
     let gets_in = if is_new {
         opens_up(server, talk, url, within).await
     } else {
-        talk.step(&words!("Trying the way in to {url} from the internet", "Probiere den Weg aus dem Internet zu {url}"), async {
+        talk.step(&words!("Trying to reach {url} from the internet", "Versuche, {url} aus dem Internet zu erreichen"), async {
             server.waits_until(within, async || server.entrances(Some(talk)).await.open > 0 || server.is_signed_out().await).await?;
             if server.is_signed_out().await {
                 return Err(TooLong);
@@ -144,31 +144,31 @@ async fn says_of_the_tunnel(server: &Server, talk: &Talk, url: &str, within: Dur
         if server.is_signed_out().await {
             let again = talk.finds("setup", &words!("Change how people get to it", "Ändern, wie alle hierher kommen"));
             talk.say(&words!(
-                "✗ Tailscale no longer knows this computer, so nobody gets in from outside. Sign it in again with {again}.",
-                "✗ Tailscale kennt diesen Rechner nicht mehr, also kommt niemand von außen herein. Melde ihn neu an mit {again}."; again
+                "✗ Tailscale no longer knows this computer, so nobody can open Tilee from outside. Sign it in again with {again}.",
+                "✗ Tailscale kennt diesen Rechner nicht mehr, also kann niemand Tilee von außen öffnen. Melde ihn neu an mit {again}."; again
             ));
             return false;
         }
         let check = talk.finds("check", &words!("Check whether everything works", "Prüfen, ob alles geht"));
         talk.say(&words!(
-            "✗ {url} cannot be reached yet. That can be Tailscale's, or your connection's: look again in an hour with {check}.",
-            "✗ {url} ist noch nicht erreichbar. Das kann an Tailscale liegen oder an deinem Anschluss: Sieh in einer Stunde noch einmal nach, mit {check}."; check
+            "✗ {url} can't be reached yet. The cause can be Tailscale or your internet connection. Check again in an hour with {check}.",
+            "✗ {url} ist noch nicht erreichbar. Das kann an Tailscale liegen oder an deinem Anschluss. Sieh in einer Stunde noch einmal nach, mit {check}."; check
         ));
         return false;
     }
     talk.say(&if server.entrances(Some(talk)).await.are_all_open() {
-        words!("✓ Tilee is reachable from everywhere: {url}", "✓ Tilee ist von überall erreichbar: {url}")
+        words!("✓ Tilee can be reached from everywhere: {url}", "✓ Tilee ist von überall erreichbar: {url}")
     } else {
         words!(
-            "! Tilee is reachable at {url}, but not through each of Tailscale's entrances yet. If a browser says that the connection was closed, load the page again or wait a little: a new name at Tailscale can take a while.",
-            "! Tilee ist unter {url} erreichbar, aber noch nicht durch jeden Eingang von Tailscale. Meldet ein Browser, dass die Verbindung geschlossen wurde, dann lade die Seite neu oder warte etwas: Ein neuer Name bei Tailscale kann dauern."
+            "! Tilee can be reached at {url}, but not through every server of Tailscale yet. If a browser says that the connection was closed, load the page again or wait a little. A new name at Tailscale can take a while.",
+            "! Tilee ist unter {url} erreichbar, aber noch nicht über jeden Server von Tailscale. Meldet ein Browser, dass die Verbindung geschlossen wurde, dann lade die Seite neu oder warte etwas. Ein neuer Name bei Tailscale kann dauern."
         )
     });
     // Whoever sets it up reads that last of all.
     if let Some(day) = server.tunnel_ends().await.filter(|_| !is_new) {
         talk.say(&words!(
-            "! The way in ends on {day}. Open https://login.tailscale.com/admin/machines, press the three dots beside this machine and choose \"Disable key expiry\".",
-            "! Der Zugang endet am {day}. Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben diesem Rechner und wähle „Disable key expiry“."
+            "! People can no longer get in after {day}. Open https://login.tailscale.com/admin/machines, press the three dots beside this computer and choose \"Disable key expiry\".",
+            "! Nach dem {day} kommt niemand mehr herein. Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben diesem Rechner und wähle „Disable key expiry“."
         ));
     }
     true
@@ -180,8 +180,8 @@ async fn opens_up(server: &Server, talk: &Talk, url: &str, within: Duration) -> 
     let name = url.trim_start_matches("https://");
     let what = words!("Your address is getting ready. That takes 10 to 20 minutes", "Deine Adresse wird eingerichtet. Das dauert 10 bis 20 Minuten");
     let more = words!(
-        "Nothing is broken, and there is nothing for you to do. {name} is a new name, which first has to get around in the internet; until then a browser says that the page cannot be reached. Your link appears here as soon as it works. Leave this computer on.",
-        "Es ist nichts kaputt, und du musst nichts tun. {name} ist ein neuer Name, der sich im Internet erst herumsprechen muss; so lange meldet ein Browser, dass die Seite nicht erreichbar ist. Dein Link erscheint hier, sobald er funktioniert. Lass diesen Rechner an."
+        "You don't have to do anything. {name} is a new name that the internet has to learn first. Until then a browser says that the page can't be reached. Your link appears here as soon as it works. Leave this computer on.",
+        "Du musst nichts tun. {name} ist ein neuer Name, den das Internet erst kennenlernen muss. So lange meldet ein Browser, dass die Seite nicht erreichbar ist. Dein Link erscheint hier, sobald er funktioniert. Lass diesen Rechner an."
     );
     if !talk.is_program {
         talk.tell(&words!("{what}.", "{what}."; what));
@@ -228,13 +228,13 @@ impl Entrances {
     fn parts(self) -> [(bool, Words); 3] {
         let Self { all, open } = self;
         let let_in = if all == 0 {
-            words!("Its entrances let people in", "Seine Eingänge lassen alle herein")
+            words!("Tailscale's servers let people in", "Die Server von Tailscale lassen alle herein")
         } else {
-            words!("Its entrances let people in: {open} of {all}", "Seine Eingänge lassen alle herein: {open} von {all}")
+            words!("Tailscale's servers let people in: {open} of {all}", "Die Server von Tailscale lassen alle herein: {open} von {all}")
         };
         [
             (true, words!("Tilee runs on this computer", "Tilee läuft auf diesem Rechner")),
-            (all > 0, words!("The name is known in the internet", "Der Name ist im Internet bekannt")),
+            (all > 0, words!("The name is known on the internet", "Der Name ist im Internet bekannt")),
             (self.are_all_open(), let_in),
         ]
     }

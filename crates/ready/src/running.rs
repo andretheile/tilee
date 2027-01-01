@@ -16,17 +16,14 @@ pub const STOPPED: &str = ".stopped";
 impl Keeper {
     pub async fn stops(&mut self) -> Done {
         self.alone()?;
-        self.talk.step(&words!("Stopping it", "Halte es an"), self.rests()).await?;
-        self.talk.tell(&words!(
-            "Tilee is stopped, and nobody gets in. It stays so until you start it again.",
-            "Tilee ist angehalten, und niemand kommt herein. Das bleibt so, bis du es wieder startest."
-        ));
+        self.talk.step(&words!("Stopping Tilee", "Halte Tilee an"), self.rests()).await?;
+        self.talk.tell(&words!("Tilee is stopped. Nobody can open it until you start it again.", "Tilee ist angehalten. Niemand kann es öffnen, bis du es wieder startest."));
         Ok(())
     }
 
     pub async fn starts(&mut self) -> Done {
         self.alone()?;
-        self.talk.step(&words!("Starting it", "Starte es"), self.rises()).await?;
+        self.talk.step(&words!("Starting Tilee", "Starte Tilee"), self.rises()).await?;
         let url = url(&self.server.settings());
         self.talk.tell(&words!("Tilee runs: {url}", "Tilee läuft: {url}"));
         Ok(())
@@ -34,7 +31,7 @@ impl Keeper {
 
     pub async fn restarts(&mut self) -> Done {
         self.alone()?;
-        self.talk.step(&words!("Stopping it for a moment", "Halte es kurz an"), self.rests()).await?;
+        self.talk.step(&words!("Stopping Tilee for a moment", "Halte Tilee kurz an"), self.rests()).await?;
         self.starts().await
     }
 

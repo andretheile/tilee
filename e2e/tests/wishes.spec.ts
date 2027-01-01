@@ -91,7 +91,7 @@ test('somebody wishes, the owner has it built with one press, looks at it, and g
 
   // It stands at Ada's tile at once. Nothing is built before she presses.
   const wish = waiting(ada.page);
-  await expect(wish).toContainText('Theo Example wishes');
+  await expect(wish).toContainText('Theo Example requests');
   await expect(wish).toContainText(WISH);
   expect(prompts).toEqual([]);
   await wish.getByRole('button', { name: 'Have it built' }).click();

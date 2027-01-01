@@ -226,7 +226,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   await expect(third.getByRole('heading', { name: 'Claude is connected' })).toBeVisible();
   expect(runner.codes).toEqual(['made-up-code#state']);
   await third.getByRole('button', { name: 'Go to my board' }).click();
-  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude is connected and builds your board here.');
+  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude is connected and can build your board.');
 });
 
 test('after the sign-in the First steps come first, on a phone and on a wide screen, and lead to the chat; put away, a wide screen opens it by itself', async ({ browser, server, world }) => {

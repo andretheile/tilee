@@ -25,16 +25,16 @@ pub async fn first(server: &Server, talk: &Talk, words: &[&str]) -> Done {
         && !folder.starts_with('/')
     {
         return stop(words!(
-            "A folder for backups is a full path of this machine, such as /srv/backups.",
-            "Ein Ordner für Sicherungen ist ein ganzer Pfad dieses Rechners, etwa /srv/backups."
+            "A folder for backups needs its full path on this computer, such as /srv/backups.",
+            "Ein Ordner für Sicherungen braucht seinen ganzen Pfad auf diesem Rechner, etwa /srv/backups."
         ));
     }
     match Program::docker(&["volume", "inspect", "-f", "{{index .Labels \"board.role\"}}", VOLUME]).says().await.as_deref() {
         Ok("server") => {}
         Ok(_) => {
             return stop(words!(
-                "A Docker volume called {VOLUME} is here already and is not this program's. Nothing was changed.",
-                "Hier gibt es schon ein Docker-Volume namens {VOLUME}, das nicht zu diesem Programm gehört. Nichts wurde geändert."
+                "A Docker volume called {VOLUME} already exists and belongs to something else. Nothing was changed.",
+                "Ein Docker-Volume namens {VOLUME} gibt es schon, und es gehört zu etwas anderem. Es wurde nichts geändert."
             ));
         }
         Err(_) => Program::docker(&["volume", "create", "--label", "board.role=server", VOLUME]).ends().await?,
@@ -52,15 +52,15 @@ async fn needs_docker(talk: &Talk) -> Done {
         Err(said) => {
             talk.shows(&said);
             return stop(words!(
-                "Docker of this machine cannot be reached. Start it as the guide says, with -v /var/run/docker.sock:/var/run/docker.sock, and as somebody who may use Docker.",
-                "Das Docker dieses Rechners ist nicht zu erreichen. Starte es wie in der Anleitung, mit -v /var/run/docker.sock:/var/run/docker.sock, und als jemand, der Docker benutzen darf."
+                "Docker on this computer can't be reached. Start this as the guide says, with -v /var/run/docker.sock:/var/run/docker.sock. Your account also has to be allowed to use Docker.",
+                "Docker ist auf diesem Rechner nicht erreichbar. Starte das hier wie in der Anleitung, mit -v /var/run/docker.sock:/var/run/docker.sock. Außerdem muss dein Konto Docker benutzen dürfen."
             ));
         }
     };
     if version.split('.').next().and_then(|major| major.parse().ok()).is_some_and(|major: u32| major < DOCKER) {
         return stop(words!(
-            "Tilee needs Docker {DOCKER} or later, and this machine has {version}. Update Docker first (https://docs.docker.com/engine/install/).",
-            "Tilee braucht Docker {DOCKER} oder neuer, dieser Rechner hat {version}. Aktualisiere erst Docker (https://docs.docker.com/engine/install/)."
+            "Tilee needs Docker {DOCKER} or later. This computer has {version}. Update Docker first: https://docs.docker.com/engine/install/",
+            "Tilee braucht Docker {DOCKER} oder neuer. Dieser Rechner hat {version}. Aktualisiere zuerst Docker: https://docs.docker.com/engine/install/"
         ));
     }
     let says = async |what: &str| Program::docker(&["info", "--format", what]).says().await;
@@ -69,8 +69,8 @@ async fn needs_docker(talk: &Talk) -> Done {
     }
     if says("{{.MemoryLimit}}").await? != "true" {
         return stop(words!(
-            "Docker cannot limit a container's memory on this machine, and nobody's workspace may run without its limit. On a Raspberry Pi: add cgroup_enable=memory at the end of the line in /boot/firmware/cmdline.txt and restart it.",
-            "Docker kann auf diesem Rechner den Speicher eines Containers nicht begrenzen, und ohne Grenze darf kein Arbeitsbereich laufen. Auf einem Raspberry Pi: Hänge cgroup_enable=memory ans Ende der Zeile in /boot/firmware/cmdline.txt und starte ihn neu."
+            "Docker can't limit the memory of a container on this computer, and Tilee needs that. On a Raspberry Pi, add cgroup_enable=memory at the end of the line in /boot/firmware/cmdline.txt. Then restart it.",
+            "Docker kann auf diesem Rechner den Speicher eines Containers nicht begrenzen, und das braucht Tilee. Auf einem Raspberry Pi hängst du cgroup_enable=memory ans Ende der Zeile in /boot/firmware/cmdline.txt. Starte ihn dann neu."
         ));
     }
     Ok(())

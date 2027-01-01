@@ -21,23 +21,23 @@ impl Keeper {
         if is_healthy {
             talk.say(&words!("✓ The server runs ({version})", "✓ Der Server läuft ({version})"));
         } else {
-            talk.say(&words!("✗ The server does not run. Its last words:", "✗ Der Server läuft nicht. Seine letzten Worte:"));
+            talk.say(&words!("✗ The server doesn't run. Its last messages:", "✗ Der Server läuft nicht. Seine letzten Meldungen:"));
             let said = Program::docker(&["logs", "--tail", "8", &server.hub]).says_all().await;
             talk.shows(&said.lines().map(|line| format!("    {line}\n")).collect::<String>());
         }
         let makes = !server.has_boards() || server.container(&server.provisioner).await.is_some_and(|one| one.runs());
         talk.say(&if !server.has_boards() {
-            words!("✓ It is just the chat, without boards", "✓ Es ist nur der Chat, ohne Boards")
+            words!("✓ This Tilee has only the chat, no boards", "✓ Dieses Tilee hat nur den Chat, keine Boards")
         } else if makes {
-            words!("✓ Workspaces are made by themselves", "✓ Arbeitsbereiche entstehen von selbst")
+            words!("✓ New accounts get their workspace automatically", "✓ Neue Konten bekommen ihren Arbeitsbereich automatisch")
         } else {
-            let by_hand = words!("; start it with: shell scripts/up --no-build", "; starte ihn mit: shell scripts/up --no-build").only_if(!talk.is_program);
-            words!("✗ The part that makes workspaces does not run{by_hand}", "✗ Der Teil, der die Arbeitsbereiche macht, läuft nicht{by_hand}"; by_hand)
+            let by_hand = words!(". Start it with: shell scripts/up --no-build", ". Starte ihn mit: shell scripts/up --no-build").only_if(!talk.is_program);
+            words!("✗ The part that makes workspaces doesn't run{by_hand}", "✗ Der Teil, der die Arbeitsbereiche macht, läuft nicht{by_hand}"; by_hand)
         });
         let is_reached = says_whether(server, talk, Duration::from_secs(60)).await;
         if let Some(newest) = server.newest_release().await.filter(|newest| Some(newest) != here.as_ref()) {
             let update = talk.finds("update", &words!("Update it", "Aktualisieren"));
-            talk.say(&words!("! Version {newest} is out: you get it with {update}", "! Version {newest} ist da: Du holst sie mit {update}"; update));
+            talk.say(&words!("! Version {newest} is available. You get it with {update}", "! Version {newest} ist verfügbar. Du bekommst sie mit {update}"; update));
         }
         if is_healthy && makes && is_reached { Ok(()) } else { Err(Ended::Quietly) }
     }
