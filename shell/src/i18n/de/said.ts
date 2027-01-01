@@ -347,16 +347,10 @@ export const said = {
     '{agent} kann sich hier nicht auf deine Websites beschränken, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
   '{agent} can’t open pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.':
     '{agent} kann hier keine Webseiten öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
-  '{agent} can’t search without opening pages. This run had no internet.':
-    '{agent} kann nicht nur suchen. Dieser Lauf hatte kein Internet.',
-  '{agent} can’t limit pages to your sites. This run had no internet.':
-    '{agent} kann sich nicht auf deine Websites beschränken. Dieser Lauf hatte kein Internet.',
-  '{agent} can’t limit pages to your sites. This run only searched.':
-    '{agent} kann sich nicht auf deine Websites beschränken. Dieser Lauf hat nur gesucht.',
-  '{agent} can’t open pages. This run had no internet.': '{agent} kann keine Webseiten öffnen. Dieser Lauf hatte kein Internet.',
-  '{agent} can’t open pages. This run only searched.': '{agent} kann keine Webseiten öffnen. Dieser Lauf hat nur gesucht.',
-  '{agent} can’t open pages. This run only searched and opened pages on your sites.':
-    '{agent} kann nicht jede Webseite öffnen. Dieser Lauf hat nur gesucht und deine Websites geöffnet.',
+  '{agent} can’t search without opening pages.': '{agent} kann nicht nur suchen.',
+  '{agent} can’t limit pages to your sites.': '{agent} kann sich nicht auf deine Websites beschränken.',
+  '{agent} can’t open pages.': '{agent} kann keine Webseiten öffnen.',
+  '{agent} can’t open just any page.': '{agent} kann nicht jede Webseite öffnen.',
   // --- What the runner says: What a run is doing: its activity lines (i18n/said.ts) ---------------
   'Using {connector} ({tool})': 'Nutzt {connector} ({tool})',
   'Editing {file}': 'Bearbeitet {file}',

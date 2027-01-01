@@ -33,7 +33,7 @@ describe('what the runner says of a run', () => {
   it('reaches the chat with its codes, as notices and activity lines that keep them across a restart', async () => {
     const { body } = await send('What is on my list?', 'assistant');
     await triggered(body.run.id);
-    const note = 'Claude can’t search without opening pages. This run had no internet.';
+    const note = 'Claude can’t search without opening pages.';
     expect(
       (
         await events(body.run.id, [
@@ -56,7 +56,7 @@ describe('what the runner says of a run', () => {
     expect(internet).toMatchObject({
       notice: 'internet',
       // The English text stays as it is.
-      text: 'Claude cannot search without also opening pages; this run has no web access. This run had no internet.',
+      text: 'Claude can’t search without opening pages. This run had no internet.',
       textSaid: {
         code: 'chat.internet.less_note.off',
         values: { reason: { code: 'internet.reduced.search.off', values: { agent: 'Claude' } } },

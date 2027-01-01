@@ -144,12 +144,12 @@ pub const RUNNER: Table = tilee_rules::table! {
     "internet.impossible.search": "{agent} can’t search without opening pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.",
     "internet.impossible.sites": "{agent} can’t limit pages to your sites here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.",
     "internet.impossible.open": "{agent} can’t open pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.",
-    "internet.reduced.search.off": "{agent} can’t search without opening pages. This run had no internet.",
-    "internet.reduced.sites.off": "{agent} can’t limit pages to your sites. This run had no internet.",
-    "internet.reduced.sites.search": "{agent} can’t limit pages to your sites. This run only searched.",
-    "internet.reduced.open.off": "{agent} can’t open pages. This run had no internet.",
-    "internet.reduced.open.search": "{agent} can’t open pages. This run only searched.",
-    "internet.reduced.open.sites": "{agent} can’t open pages. This run only searched and opened pages on your sites.",
+    "internet.reduced.search.off": "{agent} can’t search without opening pages.",
+    "internet.reduced.sites.off": "{agent} can’t limit pages to your sites.",
+    "internet.reduced.sites.search": "{agent} can’t limit pages to your sites.",
+    "internet.reduced.open.off": "{agent} can’t open pages.",
+    "internet.reduced.open.search": "{agent} can’t open pages.",
+    "internet.reduced.open.sites": "{agent} can’t open just any page.",
 
     // --- What a run does now ------------------------------------------------------------------------
     "activity.working": "Working",

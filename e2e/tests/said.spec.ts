@@ -77,7 +77,7 @@ test('the chat in German: notices of the hub and the runner, what a run is doing
   // Less internet than asked: the runner's reason in German, inside the hub's sentence.
   const lead = (text: string) => text.replace(/[.;\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   const internet = chat.locator('[data-notice="internet"]');
-  await expect(internet).toHaveText(G('{reason}. This run had no internet.', { reason: lead(G('{agent} can’t search without opening pages. This run had no internet.', { agent: 'Claude' })) }));
+  await expect(internet).toHaveText(G('{reason}. This run had no internet.', { reason: lead(G('{agent} can’t search without opening pages.', { agent: 'Claude' })) }));
   await expect(internet).toHaveAttribute('data-tone', 'muted');
 
   // The hub's answers to its own commands.

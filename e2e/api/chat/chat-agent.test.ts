@@ -218,7 +218,7 @@ describe('how the agent was chosen', () => {
     await world.pass(61 * 60_000);
     await world.round('routines');
     const listed = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines.find((r: { id: string }) => r.id === routine.id);
-    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: ChatGPT took over the chat by itself/) });
+    expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: ChatGPT took over the chat when your chosen AI was signed out/) });
     expect(triggers('agent-run').filter((t) => t.origin === 'routine')).toEqual([]);
     // The user chooses Codex by hand: routines run with it from then on.
     expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'codex' } })).status).toBe(200);

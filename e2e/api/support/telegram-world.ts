@@ -12,7 +12,7 @@ import { waitFor } from './wait.ts';
 import { createWorld, type World, type WorldOptions } from './world.ts';
 
 /** What the bot says to whoever is nobody's. */
-export const STRANGER = 'This bot only answers people who connected it with their account';
+export const STRANGER = 'This bot only answers people who connected it to their account';
 
 /** The settings of a server whose bot is the stand-in's. */
 export async function telegramEnv(telegram: TelegramStandIn): Promise<{ TELEGRAM_TOKEN_FILE: string; TELEGRAM_API_URL: string }> {

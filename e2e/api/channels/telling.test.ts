@@ -88,7 +88,7 @@ describe('what does not arrive at once', () => {
       return remarks.length > 0 && remarks;
     });
     expect(remark).toMatchObject({ channel: 'telegram', textSaid: { code: 'channel.telegram.daily_limit' } });
-    expect(remark!.text).toContain('40 messages went there today');
+    expect(remark!.text).toContain('the limit of 40 messages a day is reached');
     expect((await channelsOf(world, 'alice')).telegram!.sentToday).toBe(40);
     await world.pass(DAY_MS);
     await answer('a new day');

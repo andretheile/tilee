@@ -209,7 +209,7 @@ describe("a check's run tokens (refusals first)", () => {
     const { check, trigger } = await started();
     await waitFor(async () => ((await withToken(trigger.runTokens.builder, 'GET', '/api/now')).status === 401 ? true : undefined));
     expect((await report(check, goodReport())).body.error.code).toBe('check_ended');
-    expect((await agents()).agents.claude!.separation).toMatchObject({ checking: null, commands: 'unconfirmed', problem: expect.stringMatching(/did not report/) });
+    expect((await agents()).agents.claude!.separation).toMatchObject({ checking: null, commands: 'unconfirmed', problem: expect.stringMatching(/didn’t respond/) });
   });
 });
 

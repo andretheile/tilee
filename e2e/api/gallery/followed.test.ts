@@ -75,11 +75,11 @@ describe('an idea of a gallery', () => {
     expect(report).toContain('ideas: 2 listed, 6 failed');
     for (const name of Object.keys(BAD)) expect(report).toContain(here.stranger.entry(name));
     for (const why of [
-      /wrong-hash\/index\.html: This file is not the one the gallery's index names/,
+      /wrong-hash\/index\.html: This file doesn’t match the gallery’s index/,
       /breaks-page\/index\.html:\d+: The page opens a connection of its own/,
       /with-address\/index\.html:\d+: An email address is in this line/,
-      /with-key\/index\.html:\d+: Something in this line looks like a key or a password/,
-      /with-queries\/widget\.json: A tile with queries cannot be offered/,
+      /with-key\/index\.html:\d+: Something in this line looks like a key or password/,
+      /with-queries\/widget\.json: A tile with queries can’t be offered/,
       /with-from\/widget\.json: widget\.json says where it was taken from/,
     ]) expect(report).toMatch(why);
     expect(here.world.logged('gallery.idea-failed')).toContainEqual(expect.stringMatching(new RegExp(`${here.stranger.id}.*wrong-hash.*hash`)));

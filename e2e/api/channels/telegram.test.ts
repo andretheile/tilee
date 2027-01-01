@@ -282,7 +282,7 @@ describe('what the board says of it', () => {
     expect((await world.said(80101, 'connected to @bert')).text).toContain('Is this not your account? Send /unpair.');
     const own = await pairingCode(world, 'alice');
     world.telegram.text(80101, own.code);
-    expect((await world.said(80101, 'so that code was not used')).text).toContain('If this is not your account, send /unpair');
+    expect((await world.said(80101, 'so the code wasn’t used')).text).toContain('Send /unpair first.');
     // From another chat, /unpair is a stranger's: nothing of this one changes.
     world.telegram.text(80102, '/unpair');
     await world.said(80102, STRANGER);
