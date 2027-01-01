@@ -292,7 +292,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
                 println!("Loading the model …");
                 // The engine ends with this.
                 let mut running = None;
-                let (asker, context) = match &has {
+                let (asker, context, beside) = match &has {
                     Has::Fetched { engine, card, model } => {
                         let start = Start { file: &folder.path("models").join(model.file()), context: model.context, card: card.as_ref(), log: &log };
                         let running = running.insert(engine.start(net, start).await?);
@@ -302,16 +302,16 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
                         if speed.reads < READS_LEAST || speed.writes < WRITES_LEAST {
                             println!("That is slow: an answer will take minutes. A smaller model may do (tilee-ai models), or a computer with a better graphics card.");
                         }
-                        (running.asker(), model.context)
+                        (running.asker(), model.context, engine::BESIDE)
                     }
                     Has::Own(own) => {
-                        let ready = programs.loads(own).await?;
+                        let (asker, context) = programs.loads(own).await?;
                         println!("The AI is ready.");
-                        ready
+                        (asker, context, own.program.beside())
                     }
                 };
                 answers.send_replace(Some(asker));
-                does.send_replace(Does::Serving { model: named.clone(), context });
+                does.send_replace(Does::Serving { model: named.clone(), context, beside });
                 if std::mem::take(&mut is_first) {
                     if asks && starts_by_itself(wishes, folder, &mut kept).await? {
                         return Ok(Done::StartsByItself);

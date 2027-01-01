@@ -219,8 +219,8 @@ impl Chat {
         };
         store::keep_run(own, &kept)?;
         let its = Its { account: own.id().into(), run: kept.run.id.as_str().into(), kind: kept.kind() };
-        let going = Arc::clone(&self.going);
-        own.after(move || going.begins(its, has, now));
+        let (going, conversation) = (Arc::clone(&self.going), kept.run.conversation.clone());
+        own.after(move || going.begins(its, conversation, has, now));
         self.show_run(own, &kept.run)?;
         Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run: Trigger::new(agent_run) })))
     }

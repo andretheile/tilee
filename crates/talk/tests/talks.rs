@@ -260,6 +260,29 @@ async fn the_model_gives_a_conversation_its_title_unless_its_person_did() {
 }
 
 #[tokio::test]
+async fn whoever_waits_hears_how_many_come_before() {
+    let hub = Hub::new().await;
+    let mut page = hub.answers("anna", "GET", "/api/talks/events", Value::Null).await;
+    hub.does("ben", "POST", "/api/talks/talk0001/lines", json!({ "id": "line0001", "text": "Go on for ever." })).await;
+    while hub.talk("ben", TALK).await["writes"]["text"] != "Hello" {
+        tokio::time::sleep(MOMENT).await;
+    }
+    hub.does("anna", "POST", "/api/talks/talk0001/lines", json!({ "id": "line0001", "text": "Is anybody there?" })).await;
+    hears(&mut page, "\"before\":1").await;
+    assert_eq!(hub.talk("anna", TALK).await["writes"], json!({ "state": "waits", "text": "", "before": 1 }));
+    // What she asks in another conversation comes after this.
+    hub.does("anna", "POST", "/api/talks/talk0002/lines", json!({ "id": "line0001", "text": "And here?" })).await;
+    hears(&mut page, "\"before\":1").await;
+    hub.does("ben", "POST", "/api/talks/talk0001/stop", Value::Null).await;
+    let told = hears(&mut page, "\"role\":\"answer\"").await;
+    let of = |talk: &str| told.iter().filter(|(_, data)| data["talk"] == talk).map(|(_, data)| data["writes"].clone()).collect::<Vec<_>>();
+    assert_eq!(of(TALK)[0], json!({ "at": 0, "state": "waits", "text": "" }));
+    assert_eq!(of("talk0002")[0], json!({ "at": 0, "state": "waits", "text": "", "before": 0 }));
+    hub.kit.work.settled().await;
+    assert_eq!((hub.lines(TALK).await[1].as_str(), hub.lines("talk0002").await[1].as_str()), ("answer: Hello you 🎈", "answer: Hello you 🎈"));
+}
+
+#[tokio::test]
 async fn nobody_has_the_conversations_of_another() {
     let hub = Hub::new().await;
     hub.says(TALK, "line0001", "Is anybody there?").await;
