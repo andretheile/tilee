@@ -23,7 +23,7 @@ Tilee is a board of **tiles**. A tile is an app made for one situation in your l
 
 > *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
 
-![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
+![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The AI on their PC gives the tile a section “Stock”, which marks that 30 g of whole wheat flour have to be bought. At the end the settings show Claude as another AI to choose.](docs/media/build.gif)
 
 The people in all pictures and films here are made up, and prepared answers stand in for the AI.
 
@@ -33,7 +33,7 @@ Only the person who builds needs an AI. The family, club or small team a tile is
 
 ## Your own server, with its own AI
 
-![Two screens with made-up people, in which a stand-in plays the AI. On a computer, Kim has asked the chat which paint fits an old wooden door and has an answer in three steps; beside it is the list of Kim's conversations. On a phone, Alex begins one and chooses between two models: “Family AI”, on the PC in the study, and “Homework AI”, on the Mac mini.](docs/media/chat.png)
+![A clip with made-up people, in which a stand-in plays the AI and nothing is installed. Kim sets up Tilee in the window of Tilee Server, for the home network only, and chooses the AI on the PC itself. A drawing shows the line to the internet being cut, while the PC with Tilee and an open AI model stays connected to laptop and phone. Then Alex asks the chat on a phone how candle wax comes out of a tablecloth and gets an answer, and Kim asks for a tile about running, which appears on the board.](docs/media/home.gif)
 
 1. **Download Tilee Server and open it.** Windows and macOS warn you the first time, because they do not know its maker. The guide says [what to press](docker/README.md#tilee-server-without-a-terminal).
 2. **Answer a few questions,** such as how your family gets to your Tilee and whether this computer is its AI. Tilee Server names the best model for your graphics card. It installs that and everything else, also Docker.
@@ -91,13 +91,15 @@ Without such a graphics card Tilee runs too. Then everyone [connects an AI of th
 
 ### Your day and your assistant
 
-![A clip with made-up data. A board opens on the sentence “Maya turns 30 today, and it stays dry until tonight.” A line in Today and a to-do are ticked off, and the Budget tile opens in a window. Then the same board goes through five looks.](docs/media/day.gif)
+![A clip with made-up data. A board opens on the sentence “Maya turns 30 today, and it stays dry until tonight.” A line in Today and a to-do are ticked off, and the Budget tile opens in a window. Then the same board goes through four looks.](docs/media/day.gif)
 
 - Today stands at the top of the board: what is due or overdue in your tiles, without any AI. Tick it there, or put it off until tomorrow.
 - There are two chats. The *Builder* changes tiles, layout and look. The *Assistant* works with your data and your day and never changes a tile. Each tile can have a chat of its own.
 - Routines let the assistant do something on a schedule, such as a summary every morning. One that your agent proposes runs only after you allow it.
 - What the assistant knows about you is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
 - Away from the board it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
+
+![A clip with made-up people, in which a stand-in plays the AI. In Telegram, Kim writes that milk and eggs are needed and that Emil needs 3 € for the zoo. Both appear on the board, in the shopping list and the to-dos. Then Kim asks Grandma in the tile “Daycare” to collect Emil on Thursday. Grandma gets the question in Telegram and presses Yes, and her name stands in the tile.](docs/media/telegram.gif)
 
 ![A clip with made-up data. The tile Notebook opens, and someone writes a note, “Emil’s birthday”, with two names in brackets, which become links. The graph shows it among the other notes and what the assistant noted. Pressing Emil, then Swimming, brings each to the middle with what is known about it, and from there the note about swimming opens.](docs/media/notebook.gif)
 
@@ -110,7 +112,9 @@ Without such a graphics card Tilee runs too. Then everyone [connects an AI of th
 - A tile says "Mira added 3 things" since you last looked.
 - Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
 
-![A clip with made-up people. Kim shares the tile “Daycare” with Grandma, who opens it on a phone. Nobody can collect Emil on Thursday, so Kim asks her. Grandma presses Yes, and her name stands in the tile on both screens.](docs/media/together.gif)
+![A clip with made-up people. Kim shares the tile “Daycare” with Grandma, who may look at it, and the shopping list with the whole family, who may change it. Grandma opens the list on a phone and adds plums for the cake, which stand on Kim's board too.](docs/media/together.gif)
+
+![A clip with made-up people. Kim puts two tiles on a page that everyone can open: one that counts the days of running in a row, and a photo album. Kim enters today's run, and the page on somebody's phone goes from 41 to 42 days. Beside it, the family sees more on the same page: the daycare plan and the shopping list.](docs/media/page.gif)
 
 ### Your look
 
