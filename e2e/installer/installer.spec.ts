@@ -401,17 +401,18 @@ const OWN_PLACE = IN_WINDOW
   : [];
 
 /** As the button at its corner does. */
-const closesWindow = (program: number) => itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+const CLOSES = '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)';
+const closesWindow = (program: number) => itsWindow(program, CLOSES);
 
 /** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
 async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
   await expect(page.getByText(/^You can minimise this window/)).toBeVisible();
-  closesWindow(program);
-  const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
-  await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
+  const isAside = '[Tilee.Windows]::IsIconic($window)';
+  // It comes back by itself once the work is done, which can be sooner than PowerShell starts again. So one PowerShell closes it and looks.
+  expect(itsWindow(program, `[void]${CLOSES}; foreach ($try in 1..150) { if (${isAside}) { 'aside'; break }; Start-Sleep -Milliseconds 100 }`), 'it is put aside').toBe('aside');
   windows('put aside');
   execFileSync(PROGRAM, { timeout: 60_000 });
-  await expect.poll(isAside, { message: 'it is there again' }).toBe('False');
+  await expect.poll(() => itsWindow(program, isAside), { message: 'it is there again' }).toBe('False');
 }
 
 /**
