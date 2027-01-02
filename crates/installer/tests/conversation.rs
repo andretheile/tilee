@@ -291,10 +291,11 @@ async fn it_sees_that_this_computer_has_another_address_at_home() {
     page.knows(|known| known["state"]["url"] == "http://10.255.254.253:4400").await;
     let new = async || serde_json::from_str::<Value>(&page.call("state", json!({ "seen": 0 })).await.1).unwrap()["newAddress"].take();
     assert_eq!(new().await, json!(tilee_installer::computer::address_at_home()));
+    // It looks again once that has ended, and next only half a minute later.
+    at(Way::Tailscale, "http://10.255.254.253:4400");
     assert_eq!(page.begin("address", &[]).await, 204);
     page.until(|event| event["type"] == "end").await;
     assert!(page.args().ends_with(" tilee-server:checked address\n"), "{}", page.args());
-    at(Way::Tailscale, "http://10.255.254.253:4400");
     page.knows(|known| known["state"]["way"] == "tailscale").await;
     assert_eq!(new().await, Value::Null);
 }
@@ -1043,14 +1044,14 @@ async fn one_that_does_not_arrive_leaves_nothing_behind() {
 
 #[tokio::test]
 async fn a_new_linux_takes_the_place_of_the_one_that_is_there() {
-    for fault in ["", "unmade", "fails-next"] {
+    for fault in ["", "unmade", "fails-next", "fails-next linux/stays-away"] {
         let page = on_windows(&[]).await;
         assert_eq!(page.about().await["hasOwnLinux"], false);
         assert_eq!(page.begin("", &[]).await, 204);
         assert_eq!(page.ends().await.0, 0);
         assert_eq!((&page.about().await["hasOwnLinux"], &*page.arrived("image")), (&json!(true), ""));
-        if !fault.is_empty() {
-            std::fs::write(page.there().join(fault), "").unwrap();
+        for file in fault.split_whitespace() {
+            std::fs::write(page.there().join(file), "").unwrap();
         }
 
         assert_eq!(page.begin("renew", &[]).await, 204);
@@ -1059,7 +1060,8 @@ async fn a_new_linux_takes_the_place_of_the_one_that_is_there() {
         let last = match fault {
             "" => "Your Tilee runs in the new Linux now.",
             "unmade" => "The Linux wasn't renewed. Your Tilee still runs in the old one.",
-            _ => "Your Tilee didn't work in the new Linux, so it runs in the old one again.",
+            "fails-next" => "Your Tilee didn't work in the new Linux, so it runs in the old one again.",
+            _ => "Your Tilee doesn't start in the old Linux either",
         };
         assert!(words.last().unwrap().starts_with(last), "{fault}: {words:?}");
         // What is there in the end came with the images from the one before, or is that one's own.
