@@ -35,12 +35,28 @@ impl Keeper {
         Ok(last_line(&said))
     }
 
+    /// Somebody of that name was here, and the server's data is from before them.
+    async fn has_a_workspace_without_account(&self, who: &str) -> bool {
+        let is_known = self.server.people().await.is_none_or(|people| people.iter().any(|person| person.handle == who));
+        !is_known && self.server.container(&format!("board-ws-{who}")).await.is_some()
+    }
+
     pub async fn invites(&mut self, who: Option<&str>) -> Done {
         let link = match who.filter(|who| !who.is_empty()) {
             None => last_line(&self.admin_says(&["invite"]).await?),
             Some(_) => {
                 let who = named(who, &Words::same(""))?;
-                let Ok(link) = self.link_for(who).await else {
+                let mut link = self.link_for(who).await;
+                if link.is_err() && self.has_a_workspace_without_account(who).await {
+                    let asks = words!(
+                        "There is still a workspace of {who} here, from before a backup was brought back. Is this invitation for the same person?",
+                        "Hier gibt es noch einen Arbeitsbereich von {who}, aus der Zeit vor dem Zurückholen einer Sicherung. Ist die Einladung für dieselbe Person?"
+                    );
+                    if self.talk.is_it(&asks, false).await? {
+                        link = self.talk.log.hears(self.server.admin(&["invite", "--handle", who, "--take-listed"])).await.map(|said| last_line(&said));
+                    }
+                }
+                let Ok(link) = link else {
                     return stop(words!(
                         "{who} can't be invited. The name is taken, or there is no place left.",
                         "{who} lässt sich nicht einladen. Den Namen hat schon jemand, oder es ist kein Platz mehr frei."

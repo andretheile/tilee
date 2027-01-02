@@ -1,13 +1,15 @@
 //! Backups, and encrypted copies of them in another place. `scripts/backup` and `scripts/copies` do the work.
 
-use std::fs::{read_to_string, remove_dir_all};
+use std::fs::{read_dir, read_to_string, remove_dir_all, remove_file, rename};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use tilee_setup::{Copies, Question};
+use tilee_setup::{Copies, GIVEN, Question};
 
 use crate::keeper::{Back, Keeper};
-use crate::talk::{Done, Ended, Words, stop, words};
+use crate::program::Failed;
+use crate::running::STOPPED;
+use crate::talk::{Done, Ended, Told, Words, stop, words};
 use crate::way::clean_name;
 
 impl Keeper {
@@ -38,6 +40,137 @@ impl Keeper {
             )
         });
         Ok(())
+    }
+
+    /// Brings a backup back: that of this folder of the machine, which for a program is a file of the person's, or one that the
+    /// person chooses of those that are here and of the copies in another place. What is there now is backed up first, so this
+    /// can be undone in the same way.
+    pub async fn brings_back(&mut self, from: Option<&str>) -> Done {
+        self.alone()?;
+        if !self.server.folder.join("scripts/restore").exists() {
+            return stop(words!("Your server needs an update first.", "Dein Server braucht dafür zuerst eine Aktualisierung."));
+        }
+        let chosen = match from.filter(|from| !from.is_empty()) {
+            Some(file) if self.talk.is_program => Kept::Given(file.to_owned()),
+            Some(folder) => Kept::Here(folder.into()),
+            None => match self.chooses_a_backup().await? {
+                Some(chosen) => chosen,
+                None => return Ok(()),
+            },
+        };
+        let asks = words!(
+            "This replaces all accounts, boards, chats and files with those of the backup. Nobody can open Tilee meanwhile, and everybody signs in again. Go on?",
+            "Das ersetzt alle Konten, Boards, Chats und Dateien durch die der Sicherung. Solange kann niemand Tilee öffnen, und danach melden sich alle neu an. Weiter?"
+        );
+        if !self.talk.is_it(&asks, false).await? {
+            return Ok(());
+        }
+        let given = self.server.folder.join(GIVEN);
+        let to = match chosen {
+            Kept::Here(folder) => folder,
+            Kept::At(name) => {
+                self.fetches_copy(&name, &given).await?;
+                given.clone()
+            }
+            Kept::Given(file) => {
+                if self.has_done(Question::Give { file }).await? != "y" {
+                    is_gone(&given)?;
+                    return Err(Ended::Quietly);
+                }
+                given.clone()
+            }
+        };
+        self.talk.gap();
+        // One that is made at night would hold the server still meanwhile.
+        self.back = Some(Back::Nights);
+        self.ends_nights().await;
+        let (now, before) = (self.server.folder.join("before-restore.new"), self.server.folder.join("before-restore"));
+        is_gone(&now)?;
+        let backs_up = self.talk.log.runs(self.server.script("backup", &[&now.to_string_lossy(), "--files"]));
+        let is_backed_up = self.talk.step(&words!("Backing up what is there now", "Sichere, was jetzt da ist"), backs_up).await.is_ok();
+        let goes_on = words!("It can't be backed up. Bring the other backup back all the same?", "Es lässt sich nicht sichern. Die andere Sicherung trotzdem zurückholen?");
+        if !is_backed_up && !self.talk.is_it(&goes_on, false).await? {
+            is_gone(&now)?;
+            is_gone(&given)?;
+            return Ok(());
+        }
+        let people = self.server.people().await.unwrap_or_default();
+        let restores = self.server.script("restore", &[&to.to_string_lossy(), "--yes"]).with("BOARD_REMOVED_DIR", self.server.folder.join(".databases-before"));
+        let mut is_whole = true;
+        let does = async {
+            match self.talk.log.runs(restores).await {
+                // Some workspaces are not as in the backup.
+                Err(Failed { code: Some(4), .. }) => is_whole = false,
+                ended => ended?,
+            }
+            Ok(())
+        };
+        let restored = self.talk.step(&words!("Bringing the backup back", "Hole die Sicherung zurück"), does).await;
+        // What a database held is in the backup from just before, too.
+        is_gone(&self.server.folder.join(".databases-before"))?;
+        is_gone(&given)?;
+        if let Err(Told(Failed { code, .. })) = restored {
+            if code == Some(1) {
+                is_gone(&now)?;
+                return stop(words!(
+                    "The backup couldn't be brought back. Everything is as it was before.",
+                    "Die Sicherung ließ sich nicht zurückholen. Alles ist, wie es vorher war."
+                ));
+            }
+            return stop(words!(
+                "The backup couldn't be brought back completely. Bring it back again to finish.",
+                "Die Sicherung ließ sich nicht ganz zurückholen. Hole sie noch einmal zurück, um es abzuschließen."
+            ));
+        }
+        if is_backed_up {
+            is_gone(&before)?;
+            rename(now, before)?;
+        }
+        _ = remove_file(self.server.folder.join(STOPPED));
+        self.back = None;
+        self.starts_nights().await?;
+        self.talk.tell(&if is_whole {
+            words!("Everything is as it was in the backup.", "Alles ist wieder wie in der Sicherung.")
+        } else {
+            words!(
+                "The backup is back, but not for everybody. Look at the end of server.log for whom.",
+                "Die Sicherung ist zurück, aber nicht für alle. Für wen nicht, steht am Ende von server.log."
+            )
+        });
+        let there = self.server.people().await.unwrap_or_default();
+        let gone: Vec<&str> = people.iter().map(|person| &*person.handle).filter(|handle| there.iter().all(|person| person.handle != *handle)).collect();
+        if !gone.is_empty() {
+            let gone = gone.join(", ");
+            self.talk.tell(&words!(
+                "These joined after the backup and have no account now: {gone}. Invite them again under the same username, and they get their files back.",
+                "Diese kamen erst nach der Sicherung dazu und haben jetzt kein Konto: {gone}. Lade sie unter demselben Benutzernamen neu ein, dann haben sie ihre Dateien wieder."
+            ));
+        }
+        if is_backed_up {
+            self.talk.tell(&words!(
+                "What was there before is a backup now too. You can bring it back in the same way.",
+                "Was vorher da war, ist jetzt auch eine Sicherung. Du kannst sie genauso zurückholen."
+            ));
+        }
+        self.makes_own_account_if_missing().await
+    }
+
+    /// The backup that the person wants back, or none when there is none.
+    async fn chooses_a_backup(&mut self) -> Done<Option<Kept>> {
+        let listed = if self.has_copies() { self.talk.log.hears(self.server.script("copies", &["list"])).await.unwrap_or_default() } else { String::new() };
+        let place = self.server.copies().place;
+        // When each was made begins what the person reads of it, so that the newest comes first.
+        let mut offers: Vec<(Kept, Words)> = backups_in(&self.server.folder).into_iter().map(|(folder, says)| (Kept::Here(folder), says)).collect();
+        offers.extend(listed.lines().filter_map(copy).map(|(name, says)| (Kept::At(name.to_owned()), words!("{says}, at {place}", "{says}, bei {place}"; says))));
+        offers.sort_by(|(_, one), (_, other)| other.en.cmp(&one.en));
+        offers.truncate(30);
+        if offers.is_empty() {
+            self.talk.tell(&words!("There is no backup here yet.", "Hier gibt es noch keine Sicherung."));
+            return Ok(None);
+        }
+        let (mut kept, answers): (Vec<_>, Vec<_>) = offers.into_iter().unzip();
+        let which = self.talk.chooses(&words!("Which backup?", "Welche Sicherung?"), 0, &answers).await?;
+        Ok(Some(kept.swap_remove(which)))
     }
 
     /// Has the program with the window take this folder out of the volume, and gives back where the person finds it then.
@@ -79,7 +212,7 @@ impl Keeper {
         let answers = [
             words!("Make one now", "Jetzt eine machen"),
             words!("Show the key", "Den Schlüssel zeigen"),
-            words!("Get a copy back", "Eine Kopie zurückholen"),
+            words!("Download a copy", "Eine Kopie herunterladen"),
             words!("Change the place or the number", "Ort oder Anzahl ändern"),
             words!("Stop making copies", "Keine Kopien mehr machen"),
         ];
@@ -157,7 +290,7 @@ impl Keeper {
 
     /// Fetches one, opens it, and gives it to the person as a backup.
     async fn brings_one_back(&mut self) -> Done {
-        let (place, id) = (self.server.copies().place, read_to_string(self.server.folder.join("copies/id"))?);
+        let place = self.server.copies().place;
         let listed = self.talk.log.hears(self.server.script("copies", &["list"])).await.unwrap_or_default();
         // The newest is the last.
         let copies: Vec<(&str, Words)> = listed.lines().rev().take(30).filter_map(copy).collect();
@@ -167,19 +300,25 @@ impl Keeper {
         }
         let (names, answers): (Vec<_>, Vec<_>) = copies.into_iter().unzip();
         let name = names[self.talk.chooses(&words!("Which one?", "Welche?"), 0, &answers).await?];
-        let is_own = name.starts_with(&format!("tilee-{}-", id.trim()));
-        let key = if is_own { String::new() } else { self.talk.asks_secret(&words!("The key for that server's copies", "Der Schlüssel für die Kopien dieses Servers")).await? };
         let folder = "copy-to-take";
         let to = self.server.folder.join(folder);
-        is_gone(&to)?;
-        let fetches = self.talk.log.runs(self.server.script("copies", &["fetch", name, &to.to_string_lossy()]).reads(format!("{key}\n")));
-        self.talk.step(&words!("Downloading, opening and checking it", "Hole, öffne und prüfe sie"), fetches).await?;
+        self.fetches_copy(name, &to).await?;
         let to = if self.talk.is_program { self.gives_away(folder).await? } else { to.display().to_string() };
         self.talk.tell(&words!(
-            "The copy is in {to}, opened and complete. Let nobody else read it. How to restore a server from it: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring",
-            "Die Kopie liegt in {to}, geöffnet und vollständig. Lass sie sonst niemanden lesen. So stellst du daraus einen Server wieder her: https://github.com/andretheile/tilee/blob/main/docker/README.md#restoring"
+            "The copy is in {to}, opened and complete. Let nobody else read it.",
+            "Die Kopie liegt in {to}, geöffnet und vollständig. Lass sie sonst niemanden lesen."
         ));
         Ok(())
+    }
+
+    /// Fetches a copy into this folder, opened and checked. One of another server needs the key of that.
+    async fn fetches_copy(&mut self, name: &str, to: &Path) -> Done {
+        let id = read_to_string(self.server.folder.join("copies/id"))?;
+        let is_own = name.starts_with(&format!("tilee-{}-", id.trim()));
+        let key = if is_own { String::new() } else { self.talk.asks_secret(&words!("The key for that server's copies", "Der Schlüssel für die Kopien dieses Servers")).await? };
+        is_gone(to)?;
+        let fetches = self.talk.log.runs(self.server.script("copies", &["fetch", name, &to.to_string_lossy()]).reads(format!("{key}\n")));
+        Ok(self.talk.step(&words!("Downloading, opening and checking it", "Hole, öffne und prüfe sie"), fetches).await?)
     }
 
     /// Asks for a place, and has `scripts/copies` try it and take it. No when they gave up.
@@ -283,6 +422,40 @@ impl Keeper {
     }
 }
 
+/// A backup that can be brought back: a folder here, a copy by its name in another place, or a file that only the program with the
+/// window sees.
+enum Kept {
+    Here(PathBuf),
+    At(String),
+    Given(String),
+}
+
+/// The backups in the server's folder that are whole, with what the person reads of each.
+fn backups_in(folder: &Path) -> Vec<(PathBuf, Words)> {
+    let kinds = [
+        ("backups", Words::same("")),
+        ("before-update", words!(", before the last update", ", vor der letzten Aktualisierung")),
+        ("before-restore", words!(", before a backup was brought back", ", bevor eine Sicherung zurückgeholt wurde")),
+    ];
+    let of_kind = |(kind, which): &(&str, Words)| {
+        let dated = read_dir(folder.join(kind)).into_iter().flatten().flatten().map(|entry| entry.path());
+        let whole = dated.filter(|dated| dated.join("SHA256SUMS").is_file());
+        whole
+            .filter_map(|dated| {
+                let when = moment(dated.file_name()?.to_str()?)?;
+                Some((dated, words!("{when}{which}", "{when}{which}"; which)))
+            })
+            .collect::<Vec<_>>()
+    };
+    kinds.iter().flat_map(of_kind).collect()
+}
+
+/// When a backup was made, by the name of its folder: 2026-12-30T020000Z.
+fn moment(stamp: &str) -> Option<String> {
+    let (day, time) = stamp.split_at_checked("2026-12-30".len())?;
+    Some(format!("{day} {}:{} UTC", time.get(1..3)?, time.get(3..5)?))
+}
+
 /// A place for copies, as `scripts/copies set` takes it: these words, and the sign-in as rclone has it, which stays secret.
 struct Place {
     words: Vec<String>,
@@ -318,10 +491,9 @@ fn copy(line: &str) -> Option<(&str, Words)> {
     let megabytes = bytes.parse::<u64>().ok()? / 1_000_000;
     // tilee-<the server's id>-2026-12-30T020000Z.tar.age
     let when = name.splitn(3, '-').nth(2)?;
-    let (day, time) = when.split_at_checked("2026-12-30".len())?;
-    let (hours, minutes) = (time.get(1..3)?, time.get(3..5)?);
+    let when = moment(when)?;
     let of_another = words!(", of another server", ", von einem anderen Server").only_if(whose != "this server");
-    Some((name, words!("{day} {hours}:{minutes} UTC, {megabytes} MB{of_another}", "{day} {hours}:{minutes} UTC, {megabytes} MB{of_another}"; of_another)))
+    Some((name, words!("{when}, {megabytes} MB{of_another}", "{when}, {megabytes} MB{of_another}"; of_another)))
 }
 
 /// Takes a folder away with all that is in it, if it is there.

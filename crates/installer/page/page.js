@@ -119,13 +119,14 @@ const TITLES = {
   restart: () => t('Restart Tilee', 'Tilee neu starten'),
   update: () => t('Update Tilee', 'Tilee aktualisieren'),
   backup: () => t('Back up', 'Sichern'),
+  restore: () => t('Bring a backup back', 'Eine Sicherung zurückholen'),
   copies: () => t('Copies in another place', 'Kopien an einem anderen Ort'),
   remove: () => t('Remove Tilee', 'Tilee entfernen'),
   move: () => t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'),
   left: () => t('Delete it in Docker Desktop', 'In Docker Desktop löschen'),
   docker: ([how]) => (how ? t('Docker in the background', 'Docker im Hintergrund') : t('Start Docker', 'Docker starten')),
 };
-const TAB_OF = { setup: 'setup', own: 'setup', invite: 'people', password: 'people', suspend: 'people', unsuspend: 'people', ai: 'people', computer: 'ai', set: 'settings', remove: 'settings', move: 'settings', backup: 'backups', copies: 'backups' };
+const TAB_OF = { setup: 'setup', own: 'setup', invite: 'people', password: 'people', suspend: 'people', unsuspend: 'people', ai: 'people', computer: 'ai', set: 'settings', remove: 'settings', move: 'settings', backup: 'backups', restore: 'backups', copies: 'backups' };
 /** These have nothing to read at their end that a line does not say. */
 const BRIEF = new Set(['backup', 'docker', 'restart', 'set', 'start', 'stop', 'suspend', 'unsuspend']);
 

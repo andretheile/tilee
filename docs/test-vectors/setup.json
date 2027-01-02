@@ -20,6 +20,7 @@
     {"type":"question","kind":"next","text":"On to Tailscale","default":""},
     {"type":"question","kind":"choose","text":"What next?","default":"1","answers":["Invite somebody","Update"]},
     {"type":"question","kind":"take","text":"backup-to-take"},
+    {"type":"question","kind":"give","text":"Tilee 2026-12-30.tar"},
     {"type":"question","kind":"open","text":"4400 4401"},
     {"type":"question","kind":"bring","text":"board-hub:latest board-workspace:latest"},
     {"type":"question","kind":"carry","text":"tilee board-hub-data"},

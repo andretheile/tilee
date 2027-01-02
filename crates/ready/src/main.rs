@@ -67,6 +67,7 @@ whether people get in, and looks after it later.
   stop                stops it until somebody says start, also over a restart of the machine; restart does both
   update              the newest release, after a backup
   backup [<folder>]   a backup into that folder of this machine; without one, beside the server
+  restore [<folder>]  brings a backup back, with everybody's accounts, boards and data; asks which one, and first
   copies [now]        an encrypted copy of a backup in another place every night: asks where, and later what to do
   shell [<command>]   a shell in the server's folder, where every command of docker/README.md works
   remove              deletes this Tilee from the machine, with everybody's boards and data; asks first

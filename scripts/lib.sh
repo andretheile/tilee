@@ -459,6 +459,12 @@ need_memory_limit() {
     *) die "Docker did not say whether it can limit a container's memory (docker info gave \"$answer\"); nothing was changed" ;;
   esac
 }
+# $1, a number of processors, or as many as the computer has where that is fewer: Docker refuses a container more than that.
+at_most_processors() {
+  local has
+  has="$(docker info --format '{{.NCPU}}' 2>/dev/null || true)"
+  awk -v wants="$1" -v has="$has" 'BEGIN { print (has ~ /^[1-9][0-9]*$/ && wants + 0 > has + 0) ? has : wants }'
+}
 network_exists() { docker_ network inspect "$1" >/dev/null 2>&1; }
 volume_exists() { docker_ volume inspect "$1" >/dev/null 2>&1; }
 

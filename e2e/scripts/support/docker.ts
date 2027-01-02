@@ -67,6 +67,8 @@ export interface FakeState {
   registry?: Record<string, { digest: string; labels?: Record<string, string>; signedBy?: string }>;
   /** false: Docker cannot limit a container's memory (`docker info`, MemoryLimit; true when not set). */
   memoryLimit?: boolean;
+  /** How many processors the computer has (4 when not set). */
+  processors?: number;
   faults: Record<string, unknown>;
   counter: number;
   pulled?: string[];

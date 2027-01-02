@@ -136,6 +136,18 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
     await expect(page.getByRole('listitem').filter({ hasText: '.tar' })).not.toHaveCount(0);
 
+    // That brings everything back as it was then: who had signed in has to do it again.
+    await page.getByRole('listitem').filter({ hasText: '.tar' }).first().getByRole('button', { name: 'Bring back' }).click();
+    await expect(page.getByText(/^This replaces all accounts, boards, chats and files/)).toBeVisible(minutes(2));
+    await press(page, 'Yes');
+    await expect(page.getByText('Everything is as it was in the backup.')).toBeVisible(minutes(10));
+    await board.goto('http://localhost:4400/');
+    await board.getByLabel('Username').fill('mira');
+    await board.getByLabel('Password').fill('correct horse battery staple');
+    await board.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+    await press(page, 'Done');
+
     // Copies of them go to a folder of this computer, as to one on another disk.
     const copies = fs.mkdtempSync(path.join(os.homedir(), 'Copies of Tilee '));
     await press(page, 'Choose a place');

@@ -38,7 +38,8 @@ case "$1 $2" in
   pull*) if [ -e offline ]; then echo "no such host" >&2; exit 1; fi; echo "$*" >> pulled; echo "Digest: sha256:0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b" ;;
   "container ls") if [ -e tilee ]; then echo 7f3a; fi ;;
   run*)
-    case "$*" in *"--entrypoint tar"*) printf 'the backup of %s' "$*"; exit 0 ;; esac
+    case "$*" in *"--entrypoint tar"*) printf 'the backup of %s' "$*"; exit 0 ;;
+      *" tar -x "*) cat > given; exit 0 ;; esac
     echo "$*" > args
     echo '{"type":"say","text":"Hello"}'
     echo 'a word of Docker'
@@ -50,6 +51,11 @@ case "$1 $2" in
     echo '{"type":"question","kind":"take","text":"backup-to-take"}'
     read -r file
     echo "{\"type\":\"say\",\"text\":\"It is in $file\"}"
+    for given in "${file##*/}" ../args; do
+      echo "{\"type\":\"question\",\"kind\":\"give\",\"text\":\"$given\"}"
+      read -r there
+      echo "{\"type\":\"say\",\"text\":\"$given: $there\"}"
+    done
     exit 3 ;;
   *) echo "unknown: $*" >&2; exit 64 ;;
 esac
@@ -179,6 +185,12 @@ async fn a_whole_conversation() {
     assert!(events.contains(&json!({ "type": "say", "text": format!("It is in {}", file.display()) })));
     assert!(std::fs::read_to_string(&file).unwrap().ends_with("-C /tilee/backup-to-take -cf - ."));
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    // And it goes back in as it is, but nothing from beside that folder.
+    assert_eq!(std::fs::read(page.there().join("given")).unwrap(), std::fs::read(&file).unwrap());
+    let name = file.file_name().unwrap().to_str().unwrap();
+    for said in [format!("{name}: y"), "../args: ".to_owned()] {
+        assert!(events.contains(&json!({ "type": "say", "text": said })), "{events:?}");
+    }
 }
 
 #[tokio::test]

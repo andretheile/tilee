@@ -27,6 +27,9 @@ module.exports = (name, dir) => {
   };
   fs.appendFileSync(path.join(dir, 'calls.jsonl'), `${JSON.stringify({ name, args, env: { ...process.env } })}\n`);
 
+  // The power goes while this runs, so the program ends with no chance to do anything more.
+  if (s.faults.includes(`power cut at ${name} ${line}`)) process.kill(process.ppid, 'SIGKILL');
+
   if (name === 'ip') {
     if (line === '-4 route get 1.1.1.1') answer(`1.1.1.1 via 192.0.2.1 dev eth0 src ${s.address} uid 0 \n    cache`);
     if (line === '-4 route show') answer(s.routes.map((to) => `${to} dev eth0 scope link`).join('\n'));
@@ -46,16 +49,25 @@ module.exports = (name, dir) => {
 
   // The release's own scripts.
   if (name === 'up') {
-    if (s.faults.includes('up')) refuse('the hub does not start');
+    const { version } = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(process.argv[1])), 'package.json'), 'utf8'));
+    if (s.faults.includes('up') || s.faults.includes(`up of ${version}`)) refuse('the hub does not start');
     s.stopped = false;
+    s.runs = version;
     s.hub = path.dirname(path.dirname(process.argv[1]));
     save();
     answer('started');
   }
   if (name === 'official-build') answer(s.faults.includes('signature') ? '' : 'signed', s.faults.includes('signature') ? 1 : 0);
   if (name === 'backup') {
+    if (s.faults.includes('backup')) refuse('No space left on device');
     fs.mkdirSync(args[0], { recursive: true });
     answer('backed up');
+  }
+  if (name === 'restore') {
+    const code = { 'not restored': 1, 'not all restored': 4, 'restore broken off': 5 }[s.faults.find((fault) => fault.includes('restore'))] ?? 0;
+    if (code !== 1 && s.backedUp !== null) s.accounts = s.backedUp;
+    save();
+    answer('', code);
   }
   if (name === 'copies') {
     const folder = path.join(path.dirname(path.dirname(process.argv[1])), 'copies');
@@ -81,6 +93,7 @@ module.exports = (name, dir) => {
     if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
     answer('done');
   }
+  if (name === 'server-data') s.faults.includes(`server-data ${line}`) ? refuse('No space left on device') : answer();
   if (name === 'add-workspace') answer('', s.faults.includes('add-workspace') ? 1 : 0);
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
@@ -155,6 +168,7 @@ module.exports = (name, dir) => {
       answer('');
     }
     if (a === 'logs') answer(s.log);
+    if (a === 'tag') answer();
     if (a === 'restart' || a === 'pause' || a === 'unpause') answer(args[1]);
     if (a === 'stop' || a === 'start') {
       const names = args.slice(1);
@@ -203,11 +217,18 @@ module.exports = (name, dir) => {
         save();
         answer('');
       }
+      if (command === 'try-itself') {
+        const finds = s.finds[s.runs] ?? [];
+        if (finds === 'cannot say') refuse('there is no command try-itself', 2);
+        console.log(finds.join('\n'));
+        finds.length > 0 ? refuse('something does not work') : answer('');
+      }
       if (command === 'models') s.models === null ? refuse('there is no command models', 2) : answer(JSON.stringify(s.models));
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
       if (command === 'invite' && more[0] === '--handle') {
         const [, handle, anew] = more;
         if (anew && s.faults.includes('anew')) refuse('it is given as: invite [--handle <handle>]', 2);
+        if (`board-ws-${handle}` in s.objects.container && !s.invited.includes(handle) && !more.includes('--take-listed')) refuse(`Failed: the handle "${handle}" is taken by a workspace`);
         if (s.accounts.includes(handle) || (s.invited.includes(handle) && !anew)) refuse(`Failed: the handle "${handle}" is already taken`);
         s.invited.push(handle);
         save();

@@ -33,6 +33,10 @@ pub enum Back {
     Settings,
     /// The container that makes copies of the backups at night.
     Nights,
+    /// The names of the images from before an update. The server itself was not touched yet.
+    Images,
+    /// The version from before an update, with its data: the server was stopped for the new one.
+    Version,
 }
 
 /// Where the settings are kept for that.
@@ -62,6 +66,12 @@ impl Keeper {
                 "Tilee ist auf diesem Rechner noch nicht eingerichtet. Starte das hier ohne Befehl."
             ));
         }
+        // What was broken off on its way back to the version from before an update gets there first: until then this is no whole
+        // server.
+        if self.is_going_back() && !matches!(command, "watch" | "shell" | "remove") {
+            self.alone()?;
+            self.goes_back().await?;
+        }
         let name = more.first().copied();
         match command {
             "setup" => self.sets_up().await,
@@ -78,6 +88,7 @@ impl Keeper {
             "restart" => self.restarts().await,
             "update" => self.updates().await,
             "backup" => self.backs_up(name).await,
+            "restore" => self.brings_back(name).await,
             "copies" => self.copies(name).await,
             "remove" => self.removes().await,
             "shell" => self.opens_a_shell(more),
@@ -157,6 +168,12 @@ impl Keeper {
         match self.back.take() {
             None => Ok(()),
             Some(Back::Nights) => Ok(self.starts_nights().await?),
+            Some(Back::Images) => {
+                self.names_images_back().await;
+                self.forgets_version().await;
+                Ok(())
+            }
+            Some(Back::Version) => self.goes_back().await,
             Some(Back::Settings) => {
                 self.talk.gap();
                 self.takes_settings_back()?;
@@ -227,6 +244,7 @@ impl Keeper {
             (!has_boards, ("boards", words!("Add boards", "Boards dazunehmen"))),
             (true, ("setup", words!("Change how people get to it", "Ändern, wie alle hierher kommen"))),
             (true, ("backup", words!("Back up now", "Jetzt sichern"))),
+            (!is_newer, ("restore", words!("Bring a backup back", "Eine Sicherung zurückholen"))),
             (!is_newer, ("copies", words!("Copies of the backups in another place", "Kopien der Sicherungen an einem anderen Ort"))),
             (!is_newer, update),
             (true, ("remove", words!("Remove Tilee completely", "Tilee ganz entfernen"))),
@@ -252,4 +270,4 @@ impl Keeper {
 }
 
 /// What somebody can type.
-const COMMANDS: &str = "setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell";
+const COMMANDS: &str = "setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell";
