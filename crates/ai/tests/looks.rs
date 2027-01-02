@@ -1,5 +1,6 @@
 //! What another program hears of this computer before somebody chooses a model for it.
-#![cfg(unix)]
+// There is no build of llama.cpp for a Mac with an Intel processor that Tilee knows (`ARCHIVE` in src/engine.rs).
+#![cfg(all(unix, not(all(target_os = "macos", target_arch = "x86_64"))))]
 
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
