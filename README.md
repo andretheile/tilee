@@ -2,11 +2,11 @@
 
 # Tilee
 
-**Personal apps for your family, built by an AI on your own PC.**
+**Personal apps you can change until they fit. Your own AI coding agent builds and changes them, Tilee runs them, and the people you share them with just use them.**
 
-Tilee is a server for your home. You say in plain words which app you need, and an open model on your graphics card builds it. Your family opens it in the browser, on the phone too, and chats with the same AI. Nobody needs an AI subscription or a key.
+**The AI can also be your own PC.** An open model on your graphics card builds the apps and chats with the whole family, without a subscription or a key. Or connect Claude Code, Codex and others.
 
-Download Tilee Server for [**Windows**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Windows.exe), [**Mac**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Mac.dmg) or [**Linux**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Linux-amd64.deb). It sets up everything by itself, also the AI. You need no terminal.
+Download Tilee Server for [**Windows**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Windows.exe), [**Mac**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Mac.dmg) or [**Linux**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Linux-amd64.deb). It asks a few questions and sets up everything, also the AI. You need no terminal.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/board-dark.png">
@@ -17,11 +17,23 @@ Download Tilee Server for [**Windows**](https://github.com/andretheile/tilee/rel
 
 > **Status: beta, version 0.7.0.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
+## What it is
+
+Tilee is a board of **tiles**. A tile is an app made for one situation in your life: a shopping list your household edits together, a budget, a chore plan, a sourdough planner that checks your flour against the next bake. It can be one list, or a whole app with a menu, tabs and windows. You tell your AI in plain words what you want. It writes or changes the tile, and the board shows the change as soon as it is saved:
+
+> *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
+
+![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
+
+The people in all pictures and films here are made up, and prepared answers stand in for the AI.
+
+An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. One server runs all your tiles, your own or [tilee.app](https://tilee.app).
+
+Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
+
 ## Your own server, with its own AI
 
 ![Two screens with made-up people, in which a stand-in plays the AI. On a computer, Kim has asked the chat which paint fits an old wooden door and has an answer in three steps; beside it is the list of Kim's conversations. On a phone, Alex begins one and chooses between two models: “Family AI”, on the PC in the study, and “Homework AI”, on the Mac mini.](docs/media/chat.png)
-
-The people in all pictures and films here are made up, and prepared answers stand in for the AI.
 
 1. **Download Tilee Server and open it.** Windows and macOS warn you the first time, because they do not know its maker. The guide says [what to press](docker/README.md#tilee-server-without-a-terminal).
 2. **Answer a few questions,** such as how your family gets to your Tilee and whether this computer is its AI. Tilee Server names the best model for your graphics card. It installs that and everything else, also Docker.
@@ -57,18 +69,6 @@ Without such a graphics card Tilee runs too. Then everyone [connects an AI of th
 **Tried and measured:** on a PC with a Radeon card with 16 GB, Muse Glimmer 1.5 30B did 21 everyday tasks three times each and failed none. A task took the Assistant half a minute to 3 minutes. An app took the Builder mostly 4 to 10 minutes, which is slower than the large AIs. Here are [the results](eval/REPORT-2026-12-30.md), [the benchmark with all its tasks](eval/README.md) and [how to run it on your own computer](eval/local/README.md).
 
 **Not tried yet:** our tests go through the whole installation on Windows, on Linux and on a Mac with an Intel processor. None of these computers has a graphics card, so Tilee Server has not yet set up a model on a real one in our tests. On a Mac with an M chip they only open the program. We have not measured the two smaller models either, nor a large one on a Mac or an NVIDIA card. [Tell us](https://github.com/andretheile/tilee/issues) how it goes on yours.
-
-## What it is
-
-Tilee is a board of **tiles**. A tile is an app made for one situation in your life: a shopping list your household edits together, a budget, a chore plan, a sourdough planner that checks your flour against the next bake. It can be one list, or a whole app with a menu, tabs and windows. You tell the AI in plain words what you want. It writes or changes the tile, and the board shows the change as soon as it is saved:
-
-> *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
-
-![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
-
-An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. One server runs all your tiles, your own or [tilee.app](https://tilee.app).
-
-Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
 
 ## What it does
 
