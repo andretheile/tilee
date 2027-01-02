@@ -58,7 +58,7 @@ export const parts = {
   // --- Open registration & Workspace settings ---
   '1 to {max} characters.': '1 bis {max} Zeichen.',
   'Up to {max} characters. Without a name, the folder is named after its cover tile.':
-    'Höchstens {max} Zeichen. Ohne Namen heißt der Ordner wie die Kachel auf seiner Vorderseite.',
+    'Höchstens {max} Zeichen. Ohne Namen heißt der Ordner wie das Tile auf seiner Vorderseite.',
   // --- Projects: repositories and packages from PyPI ---
   'Sites it can reach, over https only: {hosts}': 'Es darf erreichen, nur über https: {hosts}',
   'It can’t reach any site.': 'Es darf keinen Host erreichen.',
@@ -67,7 +67,7 @@ export const parts = {
   '{host} means every address that ends in .{domain}, no matter who owns it. Anyone with a site under that name can receive what the code sends there.':
     '{host} heißt jede Adresse, die auf .{domain} endet, egal, wem sie gehört. Was der Code dorthin schickt, kann jeder empfangen, der unter diesem Namen eine Seite hat.',
   'Once it runs, this code can read and change your files and the tables of your tiles and projects, and the assistant runs its commands for you. It can’t read your keys, passwords and sign-ins, or the folders of other projects.':
-    'Sobald er läuft, kann dieser Code deine Dateien und die Tabellen deiner Kacheln und Projekte lesen und ändern, und der Assistent führt seine Befehle für dich aus. Deine Schlüssel, Passwörter und Anmeldungen und die Ordner anderer Projekte kann er nicht lesen.',
+    'Sobald er läuft, kann dieser Code deine Dateien und die Tabellen deiner Tiles und Projekte lesen und ändern, und der Assistent führt seine Befehle für dich aus. Deine Schlüssel, Passwörter und Anmeldungen und die Ordner anderer Projekte kann er nicht lesen.',
   'All packages it names ({n})': 'Jedes Paket, das das Lock nennt (insgesamt: {n})',
   'Package: {name} {version}': 'Paket: {name} {version}',
   'its page on PyPI': 'seine Seite auf PyPI',
@@ -84,10 +84,10 @@ export const parts = {
   'Thinking level of the assistant': 'Denkstufe des Assistenten',
   'Thinking level for routines': 'Denkstufe für Routinen',
   'Telegram when the assistant wants to tell you something': 'Telegram, wenn der Assistent dir etwas sagen will',
-  'Telegram for questions from people you share tiles with': 'Telegram für Fragen von Leuten, mit denen du Kacheln teilst',
+  'Telegram for questions from people you share tiles with': 'Telegram für Fragen von Leuten, mit denen du Tiles teilst',
   'Mail from your board': 'Mail von deinem Board',
   'Mail when the assistant wants to tell you something': 'Mail, wenn der Assistent dir etwas sagen will',
   'A notification when the assistant wants to tell you something': 'Eine Mitteilung, wenn der Assistent dir etwas sagen will',
   'A notification when there’s something for you to do': 'Eine Mitteilung, wenn etwas auf dich wartet',
-  'A notification for questions from people you share tiles with': 'Eine Mitteilung für Fragen von Leuten, mit denen du Kacheln teilst',
+  'A notification for questions from people you share tiles with': 'Eine Mitteilung für Fragen von Leuten, mit denen du Tiles teilst',
 } as const satisfies Record<string, string>;

@@ -40,7 +40,7 @@ export const page = {
     'Tilee ist quelloffen, unter der Apache-Lizenz 2.0. Die Dateien hier entstehen aus dem Quellcode auf GitHub, und alle können das dort nachprüfen.',
   'The guide, with every way to reach it': 'Die Anleitung, mit allen Wegen dorthin',
   // --- Shared with me (sharing/) ----------------------------------------------------------------
-  'There is no tile at this address, or it isn’t shared with you.': 'Diese Kachel gibt es nicht, oder sie ist nicht mit dir geteilt.',
+  'There is no tile at this address, or it isn’t shared with you.': 'Dieses Tile gibt es nicht, oder es ist nicht mit dir geteilt.',
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   '{name} offers you “{title}”': '{name} bietet dir „{title}“ an',
   'From @{address}.': 'Von @{address}.',
@@ -64,19 +64,19 @@ export const page = {
   'The screen is black at night. Tap it or press a key to see the board for a minute.':
     'Der Bildschirm ist nachts schwarz. Eine Berührung oder eine Taste zeigt das Board für eine Minute.',
   // --- Open registration & Workspace settings ---
-  '{name} shared {n} tiles with you': '{name} hat {n} Kacheln mit dir geteilt',
+  '{name} shared {n} tiles with you': '{name} hat {n} Tiles mit dir geteilt',
   'Put them into a folder': 'In einen Ordner legen',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'Allow the routine “{routine}”?': 'Die Routine „{routine}“ erlauben?',
-  'Suggested by the assistant, for the tile “{tile}”.': 'Vom Assistenten vorgeschlagen, für die Kachel „{tile}“.',
+  'Suggested by the assistant, for the tile “{tile}”.': 'Vom Assistenten vorgeschlagen, für das Tile „{tile}“.',
   'Suggested by the assistant.': 'Vom Assistenten vorgeschlagen.',
-  'Suggested by the builder, for the tile “{tile}”.': 'Vom Builder vorgeschlagen, für die Kachel „{tile}“.',
+  'Suggested by the builder, for the tile “{tile}”.': 'Vom Builder vorgeschlagen, für das Tile „{tile}“.',
   'Suggested by the builder.': 'Vom Builder vorgeschlagen.',
-  'For the tile “{tile}”.': 'Für die Kachel „{tile}“.',
+  'For the tile “{tile}”.': 'Für das Tile „{tile}“.',
   '{routine} wants to do more': '{routine} bittet um mehr',
   'It has changed since you allowed it.': 'Sie hat sich geändert, seit du sie erlaubt hast.',
   'The builder wants to start {job}': 'Der Builder möchte {job} starten',
-  'On the tile “{tile}”. It only runs when you start it.': 'Auf der Kachel „{tile}“. Er läuft nur, wenn du ihn startest.',
+  'On the tile “{tile}”. It only runs when you start it.': 'Auf dem Tile „{tile}“. Er läuft nur, wenn du ihn startest.',
   'Allow the project {name}?': 'Das Projekt {name} erlauben?',
   'Allow the update of {name}?': 'Das Update von {name} erlauben?',
   'Open Projects': 'Projekte öffnen',
@@ -86,7 +86,7 @@ export const page = {
   '{tile} has changed. Allow it at home again?': '{tile} hat sich geändert. Zu Hause wieder erlauben?',
   'Allow the change to {tile}?': 'Die Änderung in {tile} erlauben?',
   'Allow {tile} to run at home?': 'Darf {tile} zu Hause laufen?',
-  'It runs at your connector “{connector}”.': 'Sie läuft an deinem Connector „{connector}“.',
+  'It runs at your connector “{connector}”.': 'Es läuft an deinem Connector „{connector}“.',
   'You’ve been signed out of {agent}': 'Deine Anmeldung bei {agent} ist abgelaufen',
   'You’ll soon be signed out of {agent}': 'Deine Anmeldung bei {agent} läuft bald ab',
   'Sign in again to use the chat.': 'Melde dich neu an, um den Chat zu nutzen.',
@@ -110,7 +110,7 @@ export const page = {
   '{routine} was skipped': '{routine} wurde übersprungen',
   '{routine} failed': '{routine} ist fehlgeschlagen',
   '{job} failed': '{job} ist fehlgeschlagen',
-  'On the tile “{tile}”.': 'Auf der Kachel „{tile}“.',
+  'On the tile “{tile}”.': 'Auf dem Tile „{tile}“.',
   'Clear the result of {job}': 'Ergebnis von {job} wegräumen',
   '{tile} couldn’t refresh': '{tile} lässt sich nicht aktualisieren',
   'Not refreshed since {when}.': 'Seit {when} nicht mehr aktualisiert.',
@@ -119,21 +119,21 @@ export const page = {
   'The key or sign-in is probably wrong or missing.': 'Wahrscheinlich ist der Schlüssel oder die Anmeldung falsch oder fehlt.',
   'The service is probably down or overloaded right now.': 'Wahrscheinlich ist der Dienst gerade nicht erreichbar oder überlastet.',
   'The next try is {when}.': 'Nächster Versuch {when}.',
-  'There’s a newer version of this tile. It might help.': 'Es gibt eine neuere Version dieser Kachel. Vielleicht hilft sie.',
+  'There’s a newer version of this tile. It might help.': 'Es gibt eine neuere Version dieses Tiles. Vielleicht hilft sie.',
   'The script probably no longer fits what the service sends.':
     'Das Skript passt wahrscheinlich nicht mehr zu dem, was der Dienst schickt.',
   'It started soon after a change. You can undo that change in the tile’s history.':
-    'Es fing kurz nach einer Änderung an. Du kannst sie im Verlauf der Kachel zurücknehmen.',
+    'Es fing kurz nach einer Änderung an. Du kannst sie im Verlauf des Tiles zurücknehmen.',
   'Check the key': 'Schlüssel ansehen',
   'Check its history': 'Verlauf ansehen',
   'Repair it anyway': 'Trotzdem reparieren lassen',
   'The tile {name} last refreshed on {when}. Since then, its script has failed {n} times in a row. Repair it, and change only this tile.':
-    'Die Kachel {name} hat sich zuletzt am {when} aktualisiert. Seitdem ist ihr Skript {n}-mal hintereinander gescheitert. Repariere sie und ändere nur diese Kachel.',
+    'Das Tile {name} hat sich zuletzt am {when} aktualisiert. Seitdem ist sein Skript {n}-mal hintereinander gescheitert. Repariere es und ändere nur dieses Tile.',
   'The tile {name} has never refreshed. Its script has failed {n} times in a row. Repair it, and change only this tile.':
-    'Die Kachel {name} hat sich noch nie aktualisiert. Ihr Skript ist {n}-mal hintereinander gescheitert. Repariere sie und ändere nur diese Kachel.',
+    'Das Tile {name} hat sich noch nie aktualisiert. Sein Skript ist {n}-mal hintereinander gescheitert. Repariere es und ändere nur dieses Tile.',
   '{tile} can’t load: a key is missing|{tile} can’t load: {n} keys are missing': '{tile} kann nicht laden: Ein Schlüssel fehlt|{tile} kann nicht laden: {n} Schlüssel fehlen',
   '{name} is sharing “{title}” with you': '{name} teilt „{title}“ mit dir',
-  'A tile on your board isn’t shared with you': 'Auf deinem Board liegt eine Kachel, die nicht mit dir geteilt ist',
+  'A tile on your board isn’t shared with you': 'Auf deinem Board liegt ein Tile, das nicht mit dir geteilt ist',
   '“{title}” is now in the gallery for everyone': '„{title}“ ist jetzt für alle in der Galerie',
   'Your suggestion “{title}” was declined': 'Dein Vorschlag „{title}“ wurde abgelehnt',
   'Your suggestion “{title}” was closed': 'Dein Vorschlag „{title}“ wurde geschlossen',
@@ -149,7 +149,7 @@ export const page = {
   '“{title}” is suggested for everyone': '„{title}“ ist für alle vorgeschlagen',
   '“{title}” couldn’t go to the gallery for everyone': '„{title}“ konnte nicht in die Galerie für alle',
   'The gallery already has version {version}. Suggest it again as the next version.':
-    'Die Galerie hat schon Version {version}. Schlag sie noch einmal als nächste Version vor.',
+    'Die Galerie hat schon Version {version}. Schlag es noch einmal als nächste Version vor.',
   'By @{handle}.': 'Von @{handle}.',
   'Open suggestions': 'Vorschläge öffnen',
   'The workspace of @{handle} couldn’t be set up': 'Der Arbeitsbereich von @{handle} konnte nicht eingerichtet werden',
@@ -162,15 +162,15 @@ export const page = {
   'The gallery account isn’t working': 'Das Konto der Galerie funktioniert nicht',
   'Something’s wrong in “{tile}”': 'Etwas stimmt nicht in „{tile}“',
   'Something’s wrong in {file}': 'Etwas stimmt nicht in {file}',
-  '“{tile}” can’t be shown': 'Die Kachel „{tile}“ kann nicht gezeigt werden',
-  'One of its files is broken.': 'Eine ihrer Dateien ist kaputt.',
+  '“{tile}” can’t be shown': 'Das Tile „{tile}“ kann nicht gezeigt werden',
+  'One of its files is broken.': 'Eine seiner Dateien ist kaputt.',
   'Ask the builder to fix it': 'Den Builder bitten, es zu reparieren',
   'The tile {name} can’t be shown because one of its files is broken. Fix it so the tile shows again.':
-    'Die Kachel {name} kann nicht gezeigt werden: Eine ihrer Dateien ist kaputt. Repariere sie, damit die Kachel wieder erscheint.',
+    'Das Tile {name} kann nicht gezeigt werden: Eine seiner Dateien ist kaputt. Repariere sie, damit das Tile wieder erscheint.',
   'Your board won’t open': 'Dein Board lässt sich nicht öffnen',
-  'It can’t show any tiles until this is fixed.': 'Bis das behoben ist, zeigt es keine Kacheln.',
+  'It can’t show any tiles until this is fixed.': 'Bis das behoben ist, zeigt es keine Tiles.',
   'My board won’t open: board.json is missing or broken. Fix it so my tiles show again.':
-    'Mein Board kann nicht gelesen werden: board.json fehlt oder ist kaputt. Repariere es, damit meine Kacheln wieder erscheinen.',
+    'Mein Board kann nicht gelesen werden: board.json fehlt oder ist kaputt. Repariere es, damit meine Tiles wieder erscheinen.',
   'Where do I change this on my board: {text}': 'Wo ändere ich das auf meinem Board: {text}',
   'Your board’s look won’t load': 'Der Look deines Boards lässt sich nicht laden',
   'You’ll see the standard look until you choose another one in {place}.':
@@ -181,9 +181,9 @@ export const page = {
   'The instructions for “{title}” are off':
     'Die Anweisungen für „{title}“ sind aus',
   'An admin hid the tile they belong to. Your assistant no longer follows them.':
-    'Ein Admin hat die Kachel verborgen, zu der sie gehören. Dein Assistent befolgt sie nicht mehr.',
+    'Ein Admin hat das Tile verborgen, zu dem sie gehören. Dein Assistent befolgt sie nicht mehr.',
   'The gallery removed the tile they belong to. Your assistant no longer follows them. You can switch them back on.':
-    'Die Galerie hat die Kachel entfernt, zu der sie gehören. Dein Assistent befolgt sie nicht mehr. Du kannst sie wieder einschalten.',
+    'Die Galerie hat das Tile entfernt, zu dem sie gehören. Dein Assistent befolgt sie nicht mehr. Du kannst sie wieder einschalten.',
   'Look at them':
     'Ansehen',
   'Allow this change to your settings?': 'Die Änderung deiner Einstellungen erlauben?',
@@ -195,7 +195,7 @@ export const page = {
   '{name} asks: {text}': '{name} fragt: {text}',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
   '{app} can no longer check “{rule}”': '{app} kann „{rule}“ nicht mehr prüfen',
-  'None. Your builder writes one when a tile needs it.': 'Keine. Dein Builder schreibt sie, wenn eine Kachel sie braucht.',
+  'None. Your builder writes one when a tile needs it.': 'Keine. Dein Builder schreibt sie, wenn ein Tile sie braucht.',
   'From what their assistant knows. You can only read it, and you can stop any time.':
     'Aus dem, was der Assistent dieser Person weiß. Du kannst es nur ansehen und jederzeit damit aufhören.',
   // Wishes for a change of a tile, in the bell.

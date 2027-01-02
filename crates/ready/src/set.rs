@@ -117,7 +117,7 @@ impl Keeper {
             }
             "BOARDS" if value == "off" && self.server.has_boards() => stop(words!(
                 "You can add boards, but you can't remove them again. People have tiles and files there.",
-                "Boards kannst du dazunehmen, aber nicht wieder entfernen. Dort liegen Kacheln und Dateien."
+                "Boards kannst du dazunehmen, aber nicht wieder entfernen. Dort liegen Tiles und Dateien."
             )),
             _ if value == "on" && cannot(&settings).iter().any(|one| one == name) => stop(words!(
                 "{name} only works if Tilee has a name and is encrypted. Choose another way to your Tilee first.",

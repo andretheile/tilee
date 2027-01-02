@@ -48,7 +48,7 @@ export const everywhere = {
   Stop: 'Stoppen',
   'Stopping…': 'Wird gestoppt …',
   Details: 'Details',
-  'This tile stopped': 'Diese Kachel ist stehen geblieben',
+  'This tile stopped': 'Dieses Tile ist stehen geblieben',
   'Try again': 'Noch einmal versuchen',
   // Something the person opened that comes after the board (parts/Late.tsx).
   'That didn’t load': 'Das hat nicht geladen',
@@ -105,7 +105,7 @@ export const everywhere = {
   'Delete {name}': '{name} löschen',
   '{server} can’t prove that it runs the original Tilee.': '{server} kann nicht beweisen, dass dort ein unverändertes Tilee läuft.',
   'The builder is still working on this tile. You can share it when it is finished.':
-    'Der Builder arbeitet noch an dieser Kachel. Du kannst sie teilen, wenn sie fertig ist.',
+    'Der Builder arbeitet noch an diesem Tile. Du kannst es teilen, wenn es fertig ist.',
   'Nobody here has that username. Ask them for it. It starts with @.':
     'Diesen Benutzernamen gibt es hier nicht. Frag die Person danach. Er beginnt mit @.',
   'Can’t load this page': 'Diese Seite lässt sich nicht laden',
@@ -178,7 +178,7 @@ export const everywhere = {
   'Try it: {title}': 'Ausprobieren: {title}',
   'This is no longer in the gallery.': 'Das ist nicht mehr in der Galerie.',
   'This tile comes from {name}, who may be able to see what you type into it. Only add it if you trust them.':
-    'Diese Kachel kommt von {name}. Vielleicht kann {name} sehen, was du hineinschreibst. Nimm sie nur, wenn du {name} vertraust.',
+    'Dieses Tile kommt von {name}. Vielleicht kann {name} sehen, was du hineinschreibst. Nimm es nur, wenn du {name} vertraust.',
   'It’s on your board now.': 'Es ist jetzt auf deinem Board.',
   'Copies for others': 'Kopien für andere',
   Chat: 'Chat',
@@ -215,7 +215,7 @@ export const everywhere = {
   'you#restored it': 'du',
   'Where your AI runs': 'Wo deine KI läuft',
   'Let your AI sleep': 'KI schlafen lassen',
-  Tiles: 'Kacheln',
+  Tiles: 'Tiles',
   Model: 'Modell',
   'Set up with this server': 'Mit diesem Server eingerichtet',
   'On {name}': 'Auf {name}',
@@ -246,7 +246,7 @@ export const everywhere = {
     'Das wird hier im Browser verschlüsselt. Auch der Server kann es nicht lesen, und niemand kann es später noch einmal ansehen.',
   'These instructions aren’t written correctly, so you can’t switch them on. Ask your builder to rewrite them.':
     'Diese Anweisungen sind nicht richtig aufgebaut und lassen sich deshalb nicht einschalten. Bitte deinen Builder, sie neu zu schreiben.',
-  'This tile has no instructions for the assistant.': 'Diese Kachel hat keine Anweisungen für den Assistenten.',
+  'This tile has no instructions for the assistant.': 'Dieses Tile hat keine Anweisungen für den Assistenten.',
   Read: 'Lesen',
   Publishing: 'Veröffentlichen',
   Passkeys: 'Passkeys',
@@ -258,7 +258,7 @@ export const everywhere = {
   'Sign-ins': 'Anmeldungen',
   'The other service isn’t answering right now. Try again later.':
     'Der andere Dienst antwortet gerade nicht. Versuch es später noch einmal.',
-  'Download your tiles': 'Deine Kacheln herunterladen',
+  'Download your tiles': 'Deine Tiles herunterladen',
   'Off#internet level': 'Aus',
   'Search#internet level': 'Suchen',
   'off#internet level word': 'aus',
@@ -320,7 +320,7 @@ export const everywhere = {
   'This sign-in has expired. Start again.': 'Diese Anmeldung ist abgelaufen. Fang noch einmal an.',
   'Too many attempts. Wait 10 minutes, then try again.': 'Zu viele Versuche. Warte 10 Minuten und versuch es dann noch einmal.',
   'This tile has no connect script now. Ask the builder to add one.':
-    'Diese Kachel hat gerade kein Verbindungsskript. Bitte den Builder, eins hinzuzufügen.',
+    'Dieses Tile hat gerade kein Verbindungsskript. Bitte den Builder, eins hinzuzufügen.',
   'This connection has expired. Start again.': 'Diese Verbindung ist abgelaufen. Fang noch einmal an.',
   'Your AI is starting. Try again in a moment.': 'Deine KI startet gerade. Versuch es gleich noch einmal.',
   'Only the owner can remove managers or delete this page account.': 'Nur der Inhaber kann Verwalter entfernen oder dieses Seitenkonto löschen.',
@@ -344,7 +344,7 @@ export const everywhere = {
   Remove: 'Entfernen',
   'Remove {title}': '{title} entfernen',
   'Download these files': 'Diese Dateien herunterladen',
-  'Your name in tiles': 'Dein Name in Kacheln',
+  'Your name in tiles': 'Dein Name in Tiles',
   'Projects': 'Projekte',
   'Packages from PyPI, each one checked (by its hash): {n} in total': 'Pakete von PyPI, jedes auf Echtheit geprüft: {n} insgesamt',
   'Choose…': 'Wählen …',

@@ -98,7 +98,7 @@ test('on a phone, in German and in the dark every colour is as large as a finger
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.goto('/settings/look');
   const colours = page.getByTestId('tile-colours');
-  await colours.getByText('Die Farbe jeder Kachel', { exact: true }).tap();
+  await colours.getByText('Die Farbe jedes Tiles', { exact: true }).tap();
   const echo = colours.locator('.paint-swatches').first();
   for (const control of [colours.locator('.mix-card').first(), colours.locator('.mix-colour').nth(6), echo.getByRole('radio').nth(6)]) {
     const { width, height } = await tapArea(control);

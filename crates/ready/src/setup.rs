@@ -162,7 +162,7 @@ impl Keeper {
                 }
                 Way::Home => words!("Tilee opens at http://{name}:4400, in your home network only.", "Tilee geht unter http://{name}:4400 auf, nur in deinem Heimnetz."),
                 _ if has_boards => {
-                    words!("Tilee opens at https://{name}, with the tiles at https://{tiles}.", "Tilee geht unter https://{name} auf, mit den Kacheln unter https://{tiles}.")
+                    words!("Tilee opens at https://{name}, with the tiles at https://{tiles}.", "Tilee geht unter https://{name} auf, mit den Tiles unter https://{tiles}.")
                 }
                 _ => words!("Tilee opens at https://{name}.", "Tilee geht unter https://{name} auf."),
             });
@@ -184,7 +184,7 @@ impl Keeper {
         let answers = [
             words!(
                 "Chat and boards: everybody also gets a board with tiles and an assistant that builds them. Tilee plans about 1.5 GB of memory for each person who uses it at the same time.",
-                "Chat und Boards: Alle bekommen auch ein Board mit Kacheln und einen Assistenten, der sie baut. Tilee plant etwa 1,5 GB Speicher für jede Person ein, die es gleichzeitig benutzt."
+                "Chat und Boards: Alle bekommen auch ein Board mit Tiles und einen Assistenten, der sie baut. Tilee plant etwa 1,5 GB Speicher für jede Person ein, die es gleichzeitig benutzt."
             ),
             words!(
                 "Just the chat: everybody writes with an AI, in conversations that only they see. It needs little memory.",
@@ -305,7 +305,7 @@ impl Keeper {
         if has_boards {
             let second = words!(
                 "A second name for the tiles, which separates them better from the board (Enter: the same name with port 8443)",
-                "Ein zweiter Name für die Kacheln, der sie besser vom Board trennt (Enter: derselbe Name mit Port 8443)"
+                "Ein zweiter Name für die Tiles, der sie besser vom Board trennt (Enter: derselbe Name mit Port 8443)"
             );
             let tiles = clean_name(&self.talk.asks(&second, "").await?);
             if is_name(&tiles) && tiles != wanted.name {

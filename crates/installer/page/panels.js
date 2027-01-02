@@ -370,7 +370,7 @@ const SWITCHES = [
   ['MCP', () => t('AI apps', 'KI-Apps'), () => t('Claude, ChatGPT and other apps can use a person’s board if that person allows it.', 'Claude, ChatGPT und andere Apps können ein Board benutzen, wenn die Person es erlaubt.')],
   ['MAILBOXES', () => t('Mailboxes', 'Postfächer'), () => t('People can let their assistant read their mail. The password for it is stored in their workspace on this computer.', 'Man kann den Assistenten die eigenen Mails lesen lassen. Das Passwort dafür wird im Arbeitsbereich auf diesem Rechner gespeichert.')],
   ['PAGES', () => t('Public pages', 'Öffentliche Seiten'), () => t('Everybody can make a page that anyone on the internet can open.', 'Alle können eine eigene Seite machen, die jeder im Internet öffnen kann.')],
-  ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Kacheln lassen sich mit Leuten auf einem anderen Tilee teilen.')],
+  ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Tiles lassen sich mit Leuten auf einem anderen Tilee teilen.')],
 ];
 /** Those of a Tilee that is the plain chat alone. */
 const ON_THE_CHAT = ['PASSKEYS'];
