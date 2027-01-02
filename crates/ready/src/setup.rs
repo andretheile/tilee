@@ -14,22 +14,13 @@ use crate::people::{is_handle, last_line};
 use crate::reach::says_whether;
 use crate::server::Server;
 use crate::talk::{Done, Ended, Words, stop, words};
-use crate::way::{cannot, clean_name, is_name, tiles_url, url, way};
+use crate::way::{cannot, clean_name, is_name, part, tiles_url, url, way};
 
 /// Below so many MB of memory it can get tight with boards.
 const TIGHT: u64 = 3500;
 
-/// The compose files of every way to the server. What the operator added beside them stays.
-const OF_WAYS: [&str; 8] = [
-    "compose.yaml",
-    "compose.proxy.yaml",
-    "compose.one-name.yaml",
-    "compose.address.yaml",
-    "compose.ipv6.yaml",
-    "compose.tailscale.yaml",
-    "compose.traefik.yaml",
-    "compose.traefik.acme.yaml",
-];
+/// The optional compose files of every way to the server. What the operator added beside them stays.
+const OF_WAYS: [&str; 7] = ["proxy", "one-name", "address", "ipv6", "tailscale", "traefik", "traefik.acme"];
 
 /// How people are to get to it, and by which name or address.
 pub struct Wanted {
@@ -64,8 +55,15 @@ impl Server {
     /// The setting that names the compose files: these of a way in place of those of another.
     pub fn compose_files(&self, of_way: &[&str]) -> String {
         let now = self.settings().get("COMPOSE_FILE");
-        let added = now.split(':').filter(|file| !file.is_empty() && !OF_WAYS.contains(file));
-        ["compose.yaml"].into_iter().chain(of_way.iter().copied()).chain(added).collect::<Vec<_>>().join(":")
+        let is_added = |file: &&str| !file.is_empty() && *file != "compose.yaml" && !part(file).is_some_and(|part| OF_WAYS.contains(&part));
+        let added = now.split(':').filter(is_added).map(str::to_owned);
+        ["compose.yaml".to_owned()].into_iter().chain(of_way.iter().map(|part| self.compose_file(part))).chain(added).collect::<Vec<_>>().join(":")
+    }
+
+    /// Where the optional compose file of this part is in the folder, which may be of a release from before 0.7.2.
+    pub fn compose_file(&self, part: &str) -> String {
+        let before = format!("compose.{part}.yaml");
+        if self.folder.join(&before).exists() { before } else { format!("compose/{part}.yaml") }
     }
 }
 
@@ -90,15 +88,15 @@ impl Keeper {
         self.alone()?;
         if !self.server.env_file().exists() {
             let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(self.server.env_file())?;
-            writeln!(file, "# Written by the ready server (docker/README.md, \"The ready server\"). Every setting is in \"The hub's settings\" there.")?;
+            writeln!(file, "# Written by the ready server (docs/running-a-server.md, \"The ready server\"). Every setting is in \"The hub's settings\" there.")?;
         }
         let before = url(&self.server.settings());
         let (wanted, person, model) = self.asks_everything(is_new).await?;
         let taken = if is_new || wanted.way != Way::Home { self.computer.ports_taken(&self.server, wanted.ports()).await.join(" ") } else { String::new() };
         if !taken.is_empty() {
             return stop(words!(
-                "Another program on this computer uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. If this server already has a web server in front, see docker/README.md, \"Behind an existing Traefik\".",
-                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Hat dieser Server schon einen Webserver davor, hilft docker/README.md, „Behind an existing Traefik“."
+                "Another program on this computer uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. If this server already has a web server in front, see docs/running-a-server.md, \"Behind an existing Traefik\".",
+                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Hat dieser Server schon einen Webserver davor, hilft docs/running-a-server.md, „Behind an existing Traefik“."
             ));
         }
         self.changes_way(&wanted, person.as_deref(), is_new).await?;
@@ -463,12 +461,12 @@ impl Keeper {
     fn writes_way(&self, wanted: &Wanted) -> Done {
         let Wanted { way, name, tiles } = wanted;
         let files = match way {
-            Way::Tailscale => &["compose.tailscale.yaml"][..],
-            Way::Name if tiles.ends_with(":8443") => &["compose.proxy.yaml", "compose.one-name.yaml"],
-            Way::Name => &["compose.proxy.yaml"],
-            Way::Address => &["compose.proxy.yaml", "compose.one-name.yaml", "compose.address.yaml"],
+            Way::Tailscale => &["tailscale"][..],
+            Way::Name if tiles.ends_with(":8443") => &["proxy", "one-name"],
+            Way::Name => &["proxy"],
+            Way::Address => &["proxy", "one-name", "address"],
             // Windows leads to its Linux over IPv6.
-            Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["compose.ipv6.yaml"],
+            Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["ipv6"],
             Way::Home | Way::Untold => &[],
         };
         let at_home = |value: String| if *way == Way::Home { value } else { String::new() };

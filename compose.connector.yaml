@@ -3,7 +3,7 @@
 # scripts of the tiles you said yes to in Settings, Connectors. It needs the token in the file
 # connector-token beside this file, and your hub's address:
 #   BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
-# docker/README.md, "A connector at home", says each step and what the settings below do.
+# docs/running-a-server.md, "A connector at home", says each step and what the settings below do.
 
 name: tilee-connector
 

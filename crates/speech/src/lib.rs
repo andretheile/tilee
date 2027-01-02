@@ -1,5 +1,5 @@
 //! What somebody said, in words. The page sends the sound of one phrase, a service on this server
-//! (`speech/server.py`, at `SPEECH_URL`) hears it, and the page gets the words. Nothing of either is kept or logged, and
+//! (`docker/speech/server.py`, at `SPEECH_URL`) hears it, and the page gets the words. Nothing of either is kept or logged, and
 //! no other machine gets it.
 //!
 //! A server without the service has none of this, and its pages show no microphone.

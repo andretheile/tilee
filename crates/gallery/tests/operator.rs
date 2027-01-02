@@ -209,7 +209,7 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
 1 idea is left out for their project:
   gi_g494e1cf282_sleep (fetch, v3): its project sync failed its check"#;
     assert_eq!(other, expected);
-    let first = "No App at the gallery's host (compose.gallery.yaml): people share a tile with everyone by a download.
+    let first = "No App at the gallery's host (compose/gallery.yaml): people share a tile with everyone by a download.
 product  the product's own gallery, from the build only (PRODUCT_GALLERY_URL is not set)\n  ideas: ";
     assert!(list.starts_with(first), "{list}");
 

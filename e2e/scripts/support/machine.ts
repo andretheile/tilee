@@ -100,7 +100,8 @@ export class Machine {
     fs.mkdirSync(path.join(this.#dir, 'bin'));
     fs.mkdirSync(this.folder);
     fs.mkdirSync(path.join(this.#release, 'scripts'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'compose.ipv6.yaml'), path.join(this.#release, 'compose.ipv6.yaml'));
+    fs.mkdirSync(path.join(this.#release, 'compose'));
+    fs.copyFileSync(path.join(ROOT, 'compose/ipv6.yaml'), path.join(this.#release, 'compose/ipv6.yaml'));
     const standIn = (file: string) =>
       fs.writeFileSync(file, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(import.meta.dirname, 'fake-machine.cjs'))})(${JSON.stringify(path.basename(file))}, ${JSON.stringify(this.#dir)});\n`, { mode: 0o755 });
     for (const program of PROGRAMS) standIn(path.join(this.#dir, 'bin', program));

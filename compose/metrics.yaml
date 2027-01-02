@@ -1,6 +1,6 @@
 # The hub's numbers for a Prometheus container of your own: the hub at a fixed address on the internal
 # network board-metrics, listening there alone. Needs the token in the file ./metrics-token, mounted
-# read-only. docker/README.md, "Metrics for Prometheus".
+# read-only. docs/running-a-server.md, "Metrics for Prometheus".
 
 # One value for both places that need it: the hub's address on the network, and where it listens.
 x-metrics-address: &metrics-address ${METRICS_ADDRESS:-192.168.241.14}

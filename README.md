@@ -35,7 +35,7 @@ Only the person who builds needs an AI. The family, club or small team a tile is
 
 ![A clip with made-up people, in which a stand-in plays the AI and nothing is installed. Kim sets up Tilee in the window of Tilee Server, for the home network only, and chooses the AI on the PC itself. A drawing shows the line to the internet being cut, while the PC with Tilee and an open AI model stays connected to laptop and phone. Then Alex asks the chat on a phone how candle wax comes out of a tablecloth and gets an answer, and Kim asks for a tile about running, which appears on the board.](docs/media/home.gif)
 
-1. **Download Tilee Server and open it.** Windows and macOS warn you the first time, because they do not know its maker. The guide says [what to press](docker/README.md#tilee-server-without-a-terminal).
+1. **Download Tilee Server and open it.** Windows and macOS warn you the first time, because they do not know its maker. The guide says [what to press](docs/running-a-server.md#tilee-server-without-a-terminal).
 2. **Answer a few questions,** such as how your family gets to your Tilee and whether this computer is its AI. Tilee Server names the best model for your graphics card. It installs that and everything else, also Docker.
 3. **Invite your family** with a link or with a picture to scan. They need no app and no account anywhere else.
 
@@ -49,15 +49,15 @@ Later the same window makes backups, updates Tilee and invites more people. Leav
 - **It answers several people at once.** In our measurement it built an app and answered three chats beside that. Nobody waited longer than 22 seconds for the first word ([results](eval/REPORT-2027-01-01.md)).
 - **No AI company reads along.** What you write goes to your own computer. Only when the AI searches the web do the search words go to Exa, a search service.
 
-You can add more computers, each with a model and a name of its own, such as "Homework AI". A computer that has Ollama, LM Studio, vLLM or llama.cpp already keeps its model: [one line connects it](docker/README.md#the-servers-own-ai). And everyone can use an AI they pay for instead, such as [Claude Code or Codex](#your-ai-and-what-it-costs).
+You can add more computers, each with a model and a name of its own, such as "Homework AI". A computer that has Ollama, LM Studio, vLLM or llama.cpp already keeps its model: [one line connects it](docs/running-a-server.md#the-servers-own-ai). And everyone can use an AI they pay for instead, such as [Claude Code or Codex](#your-ai-and-what-it-costs).
 
-If you only want the chat, choose [just the chat](docker/README.md#just-the-chat). It needs little memory, and the boards can come later.
+If you only want the chat, choose [just the chat](docs/running-a-server.md#just-the-chat). It needs little memory, and the boards can come later.
 
 ### Without internet
 
 Once it is set up, Tilee also works in your home network with the internet cut off: boards, sharing at home, the chat with your own AI, and building tiles. For that, choose "Only in your home network" at the setup. Through Tailscale, which the setup recommends, nobody gets in without internet, not even at home.
 
-Updates, new models and tiles that take something from the web still need the internet. The address in the home network is not encrypted, so browsers allow no notifications, no microphone and no passkeys there ([all ways compared](docker/README.md#how-people-get-to-it)).
+Updates, new models and tiles that take something from the web still need the internet. The address in the home network is not encrypted, so browsers allow no notifications, no microphone and no passkeys there ([all ways compared](docs/running-a-server.md#how-people-get-to-it)).
 
 We tried it with version 0.7.0 on Linux, in a simulated home network with small models, also after a restart. Not tried yet are a real phone, Windows, a Mac and the large model.
 
@@ -139,7 +139,7 @@ Tilee costs nothing. The AI is an [open model at home](#your-own-server-with-its
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-You need no domain. At home, your family gets in through a tunnel, by your router's own name, or in the home network only. On a rented server, they use a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how it invites people, updates, backs up and removes it all.
+You need no domain. At home, your family gets in through a tunnel, by your router's own name, or in the home network only. On a rented server, they use a name or its bare address. Nothing depends on tilee.app. [The ready server](docs/running-a-server.md#the-ready-server) says what each way means, and how it invites people, updates, backs up and removes it all.
 
 ### By hand
 
@@ -151,7 +151,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
 
-Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docker/README.md#official-builds) (after version 0.5.0). [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
+Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docs/running-a-server.md#official-builds) (after version 0.5.0). [`docs/running-a-server.md`](docs/running-a-server.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
 
 ### What it needs
 
@@ -163,7 +163,7 @@ Always start and update the hub with `scripts/up`, not with `docker compose up`,
 | **A hub with the workspaces it runs** | 4 GB for one person, 8 GB for a family, 16 GB for about ten people | 2; 4 recommended | about 25 GB, and up to 8 GB for each workspace |
 | **A workspace on your own computer** | 2 GB with one agent; 4 GB recommended | 2 | 15 GB free |
 
-What these numbers rest on, and what a server has to reach, is in [`docker/README.md`, "How much a server needs"](docker/README.md#how-much-a-server-needs).
+What these numbers rest on, and what a server has to reach, is in [`docs/running-a-server.md`, "How much a server needs"](docs/running-a-server.md#how-much-a-server-needs).
 
 ## Security and privacy
 
@@ -246,7 +246,7 @@ This local board has no accounts, chat, gallery, sharing or history, and runs no
 | Document | Read it for |
 |---|---|
 | Help, at `/help` on every server | Using the board, in short, and the full documentation, a page for each topic; in English and German |
-| [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
+| [`docs/running-a-server.md`](docs/running-a-server.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
 | [`docs/architecture/`](docs/architecture/README.md) | How Tilee is built and why, for developers, in the twelve chapters of [arc42](https://arc42.org): what it must do, its parts, what happens in them, the decisions with their reasons, the risks |
 | [`docs/between-servers.md`](docs/between-servers.md) | How two Tilee servers share a tile: keys, signed messages, who may take part |

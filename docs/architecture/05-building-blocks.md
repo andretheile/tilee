@@ -46,21 +46,11 @@ flowchart LR
 | **Installer** | Tilee Server, a program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions in a window, on Linux in the browser, to set it up, and tabs to look after it | `crates/installer` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
-| **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
+| **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `docker/embed/` |
 | **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. Everything it fetched stays on that computer, so the next start needs no internet. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
-| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
+| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `docker/speech/` |
 
-Beside the programs:
-
-| Folder | What is in it |
-|---|---|
-| `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
-| `gallery/` | The starters, ideas in words, the copy of the shared gallery |
-| `docs/test-vectors/` | Cases of the rules that exist in two languages, which both are held to |
-| `docker/`, `compose*.yaml`, `scripts/` | Images, how they are put together, an operator's commands |
-| `tools/` | Publishing from another repository, the deployer of a stage, checks by hand |
-| `e2e/` | Tests from outside: the API, the browser, whole Tilees, the operator's scripts |
-| `eval/` | The benchmark for agents, and the hub under load |
+What is in the folders beside the programs is in [the map](../../CONTRIBUTING.md#the-folders), and [`crates/`](../../crates/README.md) has a line for each crate.
 
 The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 11](09-decisions.md#11-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
 

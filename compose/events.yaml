@@ -1,5 +1,5 @@
 # What happens on this server, for a monitoring program of your own: the hub keeps its events for a week
-# and gives them out where compose.metrics.yaml has it listen, which goes with this file. Needs the token
+# and gives them out where compose/metrics.yaml has it listen, which goes with this file. Needs the token
 # in the file ./events-token, mounted read-only. docs/events.md.
 services:
   hub:

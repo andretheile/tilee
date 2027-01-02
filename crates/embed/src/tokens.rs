@@ -6,7 +6,7 @@
 //!
 //! What the file says beside that is written here as code: spaces are pieces of their own kind, a character without a
 //! piece goes byte by byte, and every text gets a beginning and an end. The numbers are those of Google's file as long as
-//! that is the one `embed/model.json` names, which the check of the image holds ([`crate::gemma`]).
+//! that is the one `docker/embed/model.json` names, which the check of the image holds ([`crate::gemma`]).
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};

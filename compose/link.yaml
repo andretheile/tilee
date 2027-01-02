@@ -1,6 +1,6 @@
 # Workspaces on other machines: the hub's end of the link (crates/link), which lets in the machines that
 # scripts/machines added and nobody else. Needs PROVISIONER_SOCKET, and LINK_PORT reachable from those
-# machines. docker/README.md, "Workspaces on other machines".
+# machines. docs/running-a-server.md, "Workspaces on other machines".
 
 services:
   hub:

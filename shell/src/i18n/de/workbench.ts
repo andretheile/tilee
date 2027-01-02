@@ -640,8 +640,8 @@ export const workbench = {
   'Can’t run there: {reason}': 'Kann dort nicht laufen: {reason}',
   'Save the key on the computer at home. It goes in the file connector-token next to compose.connector.yaml, in a copy of this repository. Only you should be able to read it. Then start the connector with this command:':
     'Speichere den Schlüssel auf dem Computer zu Hause. Er gehört in die Datei connector-token neben compose.connector.yaml, in einer Kopie dieses Repositorys. Nur du darfst sie lesen können. Starte den Connector dann mit diesem Befehl:',
-  'Docker has to run there. Every step is in docker/README.md, in the section “A connector at home”.':
-    'Dort muss Docker laufen. Jeder Schritt steht in docker/README.md, im Abschnitt „A connector at home“.',
+  'Docker has to run there. Every step is in docs/running-a-server.md, in the section “A connector at home”.':
+    'Dort muss Docker laufen. Jeder Schritt steht in docs/running-a-server.md, im Abschnitt „A connector at home“.',
   // --- the mailbox (Settings, Mailbox) ---
   'Claude can read mail and calendar from your Claude account. That’s the better way. Connect them at claude.ai and allow reading there. Leave sending and deleting on “ask”.':
     'Claude kann E-Mail und Kalender aus deinem Claude-Konto lesen. Das ist der bessere Weg. Verbinde sie auf claude.ai und erlaube dort das Lesen. Lass Senden und Löschen auf „fragen“.',

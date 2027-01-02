@@ -219,7 +219,7 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(read('crates/installer/package/linux.sh')).toContain('$to/Tilee-Server-Linux-$architecture.deb');
     expect(read('.github/workflows/installer.yml')).toContain('out/Tilee-Server-Windows.exe');
     const command = /^const COMMAND = '(.+)';$/m.exec(page)?.[1];
-    expect(read('docker/README.md')).toContain(`\n${command}\n`);
+    expect(read('docs/running-a-server.md')).toContain(`\n${command}\n`);
     expect(read('crates/installer/src/official.rs')).toContain(`"${command?.split(' ').at(-1)}:latest"`);
   });
 

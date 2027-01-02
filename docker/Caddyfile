@@ -1,11 +1,11 @@
-# TLS reverse proxy in front of the hub (compose.proxy.yaml). The two hostnames and the contact
+# TLS reverse proxy in front of the hub (compose/proxy.yaml). The two hostnames and the contact
 # address come from the environment; see .env.example. WIDGET_HOST may be BOARD_HOST with a port of its
-# own (compose.one-name.yaml), and both may be the server's IP address (compose.address.yaml, which
+# own (compose/one-name.yaml), and both may be the server's IP address (compose/address.yaml, which
 # fills CADDY_GLOBAL and CADDY_TLS). Caddy gets and renews the certificates by
 # itself, keeps the original Host header, and passes event streams through without buffering.
 # It trusts no proxy in front of itself, so it replaces any X-Forwarded-For a client sends with
 # the client's own address; the hub believes that header because the connection comes from
-# Caddy's fixed address (TRUSTED_PROXIES in compose.proxy.yaml).
+# Caddy's fixed address (TRUSTED_PROXIES in compose/proxy.yaml).
 {
 	{$ACME_CONTACT}
 	{$CADDY_GLOBAL}

@@ -1,5 +1,5 @@
 # The server's Telegram bot. Needs its token in the file ./telegram-token, mounted read-only.
-# docker/README.md, "Telegram".
+# docs/running-a-server.md, "Telegram".
 
 services:
   hub:

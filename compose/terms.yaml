@@ -1,5 +1,5 @@
 # The terms of use at /terms and /nutzungsbedingungen, which a person accepts when they make an
-# account. Needs the file ./terms.md, mounted read-only. docker/README.md, "The terms of use".
+# account. Needs the file ./terms.md, mounted read-only. docs/running-a-server.md, "The terms of use".
 
 services:
   hub:

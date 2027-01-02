@@ -1,5 +1,5 @@
 {
-  "about": "What docker/speech.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is Moondream's Parakeet Ultra, which is NVIDIA's Parakeet TDT 0.6B v3 trained further, CC BY 4.0, in the 8-bit ONNX build of the sherpa-onnx project.",
+  "about": "What docker/speech.Dockerfile puts into the image, checked by these SHA-256 sums (docker/embed/fetch_model.py), and the name the service reports. The model is Moondream's Parakeet Ultra, which is NVIDIA's Parakeet TDT 0.6B v3 trained further, CC BY 4.0, in the 8-bit ONNX build of the sherpa-onnx project.",
   "name": "moondream/parakeet-ultra",
   "licence": "CC-BY-4.0",
   "files": [

@@ -11,7 +11,7 @@
 #   docker exec board-hub tilee-hub admin <command>
 #
 # The base images are fixed by digest and pnpm by version;
-# "Raising a version" in docker/README.md says how to change them. What the programs are made of is
+# "Raising a version" in docs/running-a-server.md says how to change them. What the programs are made of is
 # fixed by Cargo.lock, and what the page is by pnpm-lock.yaml.
 
 # Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64), read with

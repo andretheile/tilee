@@ -1,5 +1,5 @@
 # For a model on another machine whose program asks for a key (MODEL_URL): the key is in the file ./model-key,
-# mounted read-only. docker/README.md, "An open model of the server's own".
+# mounted read-only. docs/running-a-server.md, "The model on another machine that the server reaches".
 
 services:
   hub:

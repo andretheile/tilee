@@ -26,6 +26,7 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 cd "$here/.."
+find_compose_files
 # --build unless the caller said --no-build; Compose refuses the two together.
 build=(--build)
 for arg in "$@"; do

@@ -4,15 +4,21 @@ use tilee_setup::Way;
 
 use crate::settings::Settings;
 
+/// The part of Tilee that an optional compose file brings: `proxy` for `compose/proxy.yaml`, and for `compose.proxy.yaml`, as
+/// it was called until 0.7.1. None for any other file.
+pub fn part(file: &str) -> Option<&str> {
+    file.strip_prefix("compose/").or_else(|| file.strip_prefix("compose."))?.strip_suffix(".yaml")
+}
+
 /// The way that is set up: the compose files say which.
 pub fn way(settings: &Settings) -> Way {
     let files = settings.get("COMPOSE_FILE");
-    let has = |file| files.split(':').any(|one| one == file);
-    if has("compose.tailscale.yaml") {
+    let has = |one| files.split(':').any(|file| part(file) == Some(one));
+    if has("tailscale") {
         Way::Tailscale
-    } else if has("compose.address.yaml") {
+    } else if has("address") {
         Way::Address
-    } else if has("compose.proxy.yaml") {
+    } else if has("proxy") {
         Way::Name
     } else {
         Way::Home
@@ -85,9 +91,11 @@ mod tests {
         let of = |way, url: &str, tiles: &str, cannot: &str| (way, url.to_owned(), tiles.to_owned(), cannot.to_owned());
         let names = "BOARD_HOST=a.example.org\nWIDGET_HOST=a.example.org:8443\n";
         let (url, tiles) = ("https://a.example.org", "https://a.example.org:8443");
-        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose.tailscale.yaml\n{names}")), of(Way::Tailscale, url, tiles, ""));
-        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.one-name.yaml:extra.yaml\n{names}")), of(Way::Name, url, tiles, ""));
-        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.address.yaml\n{names}")), of(Way::Address, url, tiles, "PASSKEYS SERVERS"));
+        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose/tailscale.yaml\n{names}")), of(Way::Tailscale, url, tiles, ""));
+        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:extra.yaml\n{names}")), of(Way::Name, url, tiles, ""));
+        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/address.yaml\n{names}")), of(Way::Address, url, tiles, "PASSKEYS SERVERS"));
+        // As it was called until 0.7.1.
+        assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose.tailscale.yaml:compose.mail.yaml\n{names}")), of(Way::Tailscale, url, tiles, ""));
         let home = |host| format!("PUBLIC_ORIGIN=http://{host}:4400\nWIDGET_ORIGIN=http://{host}:4401\n");
         assert_eq!(read(&home("192.168.1.20")), of(Way::Home, "http://192.168.1.20:4400", "http://192.168.1.20:4401", "PASSKEYS MCP SERVERS"));
         assert_eq!(read(&home("localhost")), of(Way::Home, "http://localhost:4400", "http://localhost:4401", "SERVERS"));

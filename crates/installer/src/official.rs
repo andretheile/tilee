@@ -1,5 +1,5 @@
 //! The ready server's image as a release publishes it. It gets Docker's socket, and with it the whole computer, so it is
-//! started under a name of its own here, which only an image gets whose signature is good (docker/README.md, "Official
+//! started under a name of its own here, which only an image gets whose signature is good (docs/running-a-server.md, "Official
 //! builds").
 
 use std::fmt;

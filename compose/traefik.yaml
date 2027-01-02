@@ -1,11 +1,11 @@
 # The hub behind a Traefik that already runs on this server and owns ports 80 and 443, instead of
-# compose.proxy.yaml: Docker labels for Traefik's Docker provider (Traefik 2.11; on Traefik 3 rename
+# compose/proxy.yaml: Docker labels for Traefik's Docker provider (Traefik 2.11; on Traefik 3 rename
 # `ipwhitelist` to `ipallowlist` below), two routers on TRAEFIK_ENTRYPOINT, BOARD_HOST to port 4400
-# and WIDGET_HOST to 4401, with TLS and Traefik's default certificate (compose.traefik.acme.yaml
+# and WIDGET_HOST to 4401, with TLS and Traefik's default certificate (compose/traefik.acme.yaml
 # names a resolver). Needs TRAEFIK_NETWORK and TRAEFIK_ADDRESS, Traefik's own address there, in .env.
 # Behind a CDN, set CLIENT_ADDRESS_HEADER ONLY together with TRAEFIK_SOURCE_RANGE, or anyone who
 # reaches port 443 directly chooses the address the hub counts them under.
-# docker/README.md, "Behind an existing Traefik".
+# docs/running-a-server.md, "Behind an existing Traefik".
 
 services:
   hub:
@@ -14,7 +14,7 @@ services:
       PUBLIC_ORIGIN: https://${BOARD_HOST:?set BOARD_HOST in .env}
       WIDGET_ORIGIN: https://${WIDGET_HOST:?set WIDGET_HOST in .env}
       # Sign-in rate limits use the client address in X-Forwarded-For, from Traefik and nobody else.
-      TRUSTED_PROXIES: ${TRAEFIK_ADDRESS:?set TRAEFIK_ADDRESS in .env to Traefik's own address on TRAEFIK_NETWORK (see compose.traefik.yaml)}
+      TRUSTED_PROXIES: ${TRAEFIK_ADDRESS:?set TRAEFIK_ADDRESS in .env to Traefik's own address on TRAEFIK_NETWORK (see compose/traefik.yaml)}
       # Behind a CDN: the header with the visitor's own address (CF-Connecting-IP for Cloudflare),
       # believed from Traefik only. Set it ONLY together with TRAEFIK_SOURCE_RANGE (see the header).
       CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}

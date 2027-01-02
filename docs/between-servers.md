@@ -8,7 +8,7 @@ The part that knows all of this is the crate `crates/servers`. The hub sends and
 
 Andi has an account at `tilee.app`. Mira runs a Tilee of her own at `mira.example`. Andi shares the tile Budget with `mira@mira.example`, Mira takes it, and it stands on her board like any tile that is shared with her. It is Andi's tile: his server decides at every read whether Mira's may have it, and Mira can only look.
 
-A server takes part only when its operator sets `SERVERS=on`. Without it, none of the addresses below exists. How to run one that takes part is in [Running a server](../docker/README.md#sharing-with-other-servers).
+A server takes part only when its operator sets `SERVERS=on`. Without it, none of the addresses below exists. How to run one that takes part is in [Running a server](running-a-server.md#sharing-with-other-servers).
 
 ## Names
 

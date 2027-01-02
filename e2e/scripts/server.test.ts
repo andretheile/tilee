@@ -95,23 +95,23 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       },
       'a name of the router\'s': {
         typed: ['1', '2', 'https://Abc.MyFritz.example/', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'abc.myfritz.example', WIDGET_HOST: 'abc.myfritz.example:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml', BOARD_HOST: 'abc.myfritz.example', WIDGET_HOST: 'abc.myfritz.example:8443' },
       },
       'a server with one name': {
         typed: ['2', '1', 'tilee.example.org', '', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tilee.example.org:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tilee.example.org:8443' },
       },
       'a server with two names': {
         typed: ['2', '1', 'tilee.example.org', 'tiles.example.net', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tiles.example.net' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tiles.example.net' },
       },
       'a server without a name': {
         typed: ['2', '2', '10.0.0.7', '8.8.4.4', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.address.yaml', BOARD_HOST: '8.8.4.4', WIDGET_HOST: '8.8.4.4:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/address.yaml', BOARD_HOST: '8.8.4.4', WIDGET_HOST: '8.8.4.4:8443' },
       },
       'Tailscale\'s tunnel': {
         typed: ['1', '1', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
       },
     };
     const NAMES = { 'tilee.example.ts.net': ['203.0.113.1'], 'abc.myfritz.example': ['8.8.8.8'], 'tilee.example.org': ['8.8.8.8'] };
@@ -250,10 +250,10 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     it('stops the old way, starts the new one, and keeps what the operator added', () => {
       const machine = setUp({ names });
       fs.appendFileSync(path.join(machine.folder, '.env'), 'PASSKEYS=on\n');
-      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.mail.yaml'));
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose/mail.yaml'));
       const { code, out } = machine.run(['setup'], NAME);
       expect(code, out).toBe(0);
-      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.mail.yaml', BOARD_HOST: 'tilee.example.org', PASSKEYS: 'on', ADMINS: 'ann' });
+      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/mail.yaml', BOARD_HOST: 'tilee.example.org', PASSKEYS: 'on', ADMINS: 'ann' });
       expect(machine.settings().PUBLIC_ORIGIN).toBeUndefined();
       const calls = lines(machine);
       expect(calls.indexOf('docker compose --env-file .env.before down')).toBeLessThan(calls.indexOf('up --no-build'));
@@ -1199,10 +1199,10 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     const asked = (out: string, kind: string) => said(out).filter((event) => event.type === 'question' && event.kind === kind).map(({ text }) => text);
 
     it.each([
-      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose.ipv6.yaml'],
+      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose/ipv6.yaml'],
       ['this computer alone', ['1', '4', 'ann', 'y'], '', 'compose.yaml'],
-      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose.tailscale.yaml'],
-      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml'],
+      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose/tailscale.yaml'],
+      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml'],
     ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files) => {
       const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'], 'tilee.example.ts.net': ['203.0.113.1'] } });
       const { code, out } = machine.run([], typed, within);
@@ -1304,8 +1304,8 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         const { code, out } = machine.run(['arrive'], ['y'], within);
         expect(code, out).toBe(0);
         expect(asked(out, 'open')).toEqual(['4400 4401']);
-        expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose.ipv6.yaml');
-        expect(fs.existsSync(path.join(machine.folder, 'compose.ipv6.yaml'))).toBe(true);
+        expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose/ipv6.yaml');
+        expect(fs.existsSync(path.join(machine.folder, 'compose/ipv6.yaml'))).toBe(true);
         const calls = machine.calls().filter(({ name, args }) => ['up', 'add-workspace'].includes(name) || /^(un)?pause$/.test(args[0] ?? ''));
         expect(calls.map(({ name, args }) => `${name} ${args.join(' ')}`)).toEqual(['up --no-build', 'docker pause board-provisioner', 'add-workspace ann --no-wait --managed main', 'add-workspace ben --no-wait', 'docker unpause board-provisioner']);
         const made = calls.filter(({ name }) => name === 'add-workspace').map(({ env }) => [env.BOARD_WS_MEMORY, env.BOARD_WS_CPUS, env.BOARD_WS_PIDS, env.BOARD_WS_ALLOWANCE]);
@@ -1345,6 +1345,31 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
       expect(machine.read('smtp-password')).toBe('made up');
       expect(fs.existsSync(path.join(machine.folder, 'before-update'))).toBe(true);
+    });
+
+    it('from before 0.7.2: the optional compose files move into their folder, and lie where they were after a way back', () => {
+      const machine = setUp();
+      const own = path.join(machine.folder, 'compose.extra.yaml');
+      // The folder as 0.7.1 left it.
+      fs.rmSync(path.join(machine.folder, 'compose'), { recursive: true });
+      fs.writeFileSync(path.join(machine.folder, 'compose.ipv6.yaml'), '# of 0.7.1\n');
+      fs.writeFileSync(own, '# the operator\'s\n');
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.ipv6.yaml:compose.extra.yaml'));
+      const before = machine.read('.env');
+      machine.release('0.8.0');
+
+      machine.change({ faults: ['up of 0.8.0'] });
+      expect(machine.run(['update']).code).toBe(1);
+      expect(machine.read('.env')).toBe(before);
+      expect(machine.read('compose.ipv6.yaml')).toBe('# of 0.7.1\n');
+
+      machine.change({ faults: [] });
+      const { code, out } = machine.run(['update']);
+      expect(code, out).toBe(0);
+      expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose/ipv6.yaml:compose.extra.yaml');
+      expect(fs.existsSync(path.join(machine.folder, 'compose.ipv6.yaml'))).toBe(false);
+      expect(machine.read('compose/ipv6.yaml')).toBe(fs.readFileSync(path.join(ROOT, 'compose/ipv6.yaml'), 'utf8'));
+      expect(fs.existsSync(own)).toBe(true);
     });
 
     it('leaves everything as it is without a good signature', () => {
