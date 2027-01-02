@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
 use tilee_ai::engine::{self, Card, Engine, Start};
-use tilee_ai::fetch::{NotFetched, fetch};
+use tilee_ai::fetch::{NotFetched, PATIENTLY, fetch};
 use tilee_ai::hub::{Hub, Over, Tells, authority_of, net_of};
 use tilee_ai::looks::looks;
 use tilee_ai::models::{MODELS, Model};
@@ -27,7 +27,8 @@ Makes this computer the AI of a Tilee server.
   tilee-ai                 goes on with what was set up before
   tilee-ai fetch           fetches the model alone; the last line says where it is
   tilee-ai remove          disconnects this computer and deletes the model and all else of this program
-  tilee-ai looks           says in JSON which graphics card is here, and which models fit it, for another program
+  tilee-ai looks           says in JSON which graphics card is here, and which models fit it, for another program:
+                           on the last line, and before that what it does meanwhile
   tilee-ai serves          says which server this computer is the AI of, if there is one
 
   --model <name>           another model than the one that fits best; tilee-ai models lists them
@@ -150,7 +151,8 @@ async fn run(mut wishes: Wishes) -> Result<()> {
     let entry = Entry::of(&folder);
     let net = Net::new(Parts::default()).context("no connection can be made")?;
     if wishes.does == What::Looks {
-        println!("{}", serde_json::to_string(&looks(&folder, &net).await?)?);
+        let tells = |looking| println!("{}", serde_json::to_string(&looking).unwrap_or_default());
+        println!("{}", serde_json::to_string(&looks(&folder, &net, tells).await?)?);
         return Ok(());
     }
     // Somebody is there. The one that started by itself has nobody.
@@ -418,7 +420,7 @@ impl Has {
             println!("  Model           {}, in {}", &*own.model, own.program);
             return Ok(Self::Own(own));
         }
-        let engine = Engine::get(net, &folder.path("llama.cpp")).await?;
+        let engine = Engine::get(net, &folder.path("llama.cpp"), PATIENTLY, |_, _| ()).await?;
         let (card, model) = chosen(wishes, kept, &engine).await?;
         match &card {
             Some(card) => println!("  Graphics card   {}, {:.0} GB", card.name, card.all as f64 / 1024.0),
@@ -498,7 +500,7 @@ async fn brought(net: &Net, model: &Model, file: &std::path::Path, does: &watch:
     let (size, shows) = (model.source.size, io::stdout().is_terminal());
     let (since, mut first, mut last, mut tens) = (Instant::now(), None, None, None);
     loop {
-        let fetched = fetch(net, &model.source, file, |has| {
+        let fetched = fetch(net, &model.source, file, PATIENTLY, |has| {
             let (percent, first) = ((has * 100 / size) as u8, *first.get_or_insert(has));
             // The server is told seldom enough that nobody's page is busy with it.
             if last.is_none_or(|(told, when): (u8, Instant)| told != percent && when.elapsed() > Duration::from_secs(2)) {

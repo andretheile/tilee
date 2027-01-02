@@ -450,9 +450,18 @@ impl Report<'_> {
 
     pub fn letter(&self, app: &str) -> Letter {
         let (subject, mut paragraphs) = match *self {
-            Report::WorkspaceFailed { handle, code, message } => {
-                mail!("{app}: the workspace of @{handle} could not be made", "{code}", "{message}", "Try again in Settings, Accounts, or on the server with provision {handle}.",)
-            }
+            Report::WorkspaceFailed { handle, code, message } => mail!(
+                "{app}: the workspace of @{handle} could not be made",
+                "{code}",
+                "{message}",
+                if code == "no_connect" {
+                    "It runs, but it can't reach the hub. Most often a firewall on that machine blocks the traffic between Docker's containers. \"When a workspace does not reach the hub\" in docs/running-a-server.md says how to find out."
+                } else {
+                    ""
+                }
+                .to_owned(),
+                "Try again in Settings, Accounts, or on the server with provision {handle}.",
+            ),
             Report::WorkspaceWaits { handle, message } => mail!(
                 "{app}: the workspace of @{handle} waits for memory",
                 "{message}",

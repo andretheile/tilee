@@ -14,10 +14,15 @@ use crate::provisioner::{COMMAND, INVENTORY, JOBS, Provisioner, asks, failed, we
 
 /// The mail to whoever runs the server, when a workspace could not be made.
 fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
+    let help = if code == "no_connect" {
+        " It runs, but it can't reach the hub. Most often a firewall on that machine blocks the traffic between Docker's containers. \"When a workspace does not reach the hub\" in docs/running-a-server.md says how to find out."
+    } else {
+        ""
+    };
     [
         "ops@example.org".to_owned(),
         format!("Tilee: the workspace of @{handle} could not be made"),
-        format!("{code} {message} Try again in Settings, Accounts, or on the server with provision {handle}."),
+        format!("{code} {message}{help} Try again in Settings, Accounts, or on the server with provision {handle}."),
     ]
 }
 
@@ -272,12 +277,15 @@ async fn a_runner_that_does_not_come() {
     hub.make("anna").await;
     provisioner.does(well()).await;
     hub.passes(179).await;
-    assert_eq!(hub.is("anna").await, "starting");
+    let is_unreached = async || hub.setup("anna").await.get("isUnreached").cloned();
+    assert_eq!((hub.is("anna").await, is_unreached().await), ("starting".to_owned(), None));
     hub.passes(1).await;
-    assert_eq!(hub.is("anna").await, "queued");
+    assert_eq!((hub.is("anna").await, is_unreached().await), ("queued".to_owned(), Some(json!(true))));
     hub.passes(60).await;
     let job = provisioner.does(well()).await;
+    assert_eq!((hub.is("anna").await, is_unreached().await), ("starting".to_owned(), Some(json!(true))), "nobody knows better until its runner comes");
     hub.passes(180).await;
+    assert_eq!((hub.is("anna").await, is_unreached().await), ("failed".to_owned(), Some(json!(true))));
     assert_eq!(hub.mails().await, [not_made("anna", "no_connect", "the workspace's runner did not connect within 3 minutes after it was made")]);
     assert_eq!(hub.connects(job["token"].as_str().unwrap(), "").await.err(), Some(401));
 
@@ -285,7 +293,7 @@ async fn a_runner_that_does_not_come() {
     let token = secrets::hash("bw_by_hand");
     hub.sql(&format!("INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{token}', '{TIME}', 0)")).await;
     let _runner = hub.connects("bw_by_hand", "").await.unwrap();
-    assert_eq!((hub.is("anna").await, hub.mails().await.len()), ("ready".to_owned(), 0));
+    assert_eq!((hub.is("anna").await, is_unreached().await, hub.mails().await.len()), ("ready".to_owned(), None, 0));
 }
 
 #[tokio::test]

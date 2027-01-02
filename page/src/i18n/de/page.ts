@@ -70,7 +70,8 @@ export const page = {
     'Öffne die Datei. Beim ersten Mal zeigt Windows ein blaues Fenster, weil Microsoft diese App nicht kennt. Drücke auf {more} und dann auf {button}.',
   'More info#windows': 'Weitere Informationen',
   'Run anyway#windows': 'Trotzdem ausführen',
-  'Open the file to install Tilee Server. Then open “Tilee Server” among your apps.': 'Öffne die Datei, um Tilee Server zu installieren. Öffne dann „Tilee Server“ bei deinen Apps.',
+  'Open the file to install Tilee Server. In a terminal, {command} does the same. Then open “Tilee Server” among your apps.':
+    'Öffne die Datei, um Tilee Server zu installieren. Im Terminal geht das mit {command}. Öffne dann „Tilee Server“ bei deinen Apps.',
   'Tilee Server asks a few questions, such as how your family gets to your Tilee. It installs everything else by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer. Docker is free for private use.':
     'Tilee Server stellt dir ein paar Fragen, etwa wie deine Familie zu deinem Tilee kommt. Was fehlt, installiert es von selbst. Dazu gehört Docker, das Tilee vom Rest des Rechners trennt. Docker ist für private Zwecke kostenlos.',
   'At the end it shows a link. If your Tilee gets a new address on the internet, this takes up to 20 minutes. Open the link and choose a password. Then invite the others.':
@@ -199,6 +200,7 @@ export const page = {
   'By @{handle}.': 'Von @{handle}.',
   'Open suggestions': 'Vorschläge öffnen',
   'The workspace of @{handle} couldn’t be set up': 'Der Arbeitsbereich von @{handle} konnte nicht eingerichtet werden',
+  'It can’t reach the server. A firewall there may be blocking Docker.': 'Er erreicht den Server nicht. Vielleicht blockiert dort eine Firewall Docker.',
   'Remove the workspace of @{handle} by hand': 'Entferne den Arbeitsbereich von @{handle} von Hand',
   'The account was deleted {when}, but its workspace couldn’t be removed.':
     'Das Konto wurde {when} gelöscht, sein Arbeitsbereich ließ sich aber nicht entfernen.',

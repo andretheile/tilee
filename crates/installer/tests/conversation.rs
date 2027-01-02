@@ -448,6 +448,62 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     assert!(said.contains("It downloads the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
 }
 
+/// The first time, a program has to be fetched before anybody knows the graphics card. Nobody sits before a wheel then.
+#[tokio::test]
+async fn whoever_waits_for_the_graphics_card_sees_what_goes_on() {
+    let fetches = r#"looks) echo '{"does":"fetches","bytes":12400000,"of":29542080}'; until [ -e fetched ]; do sleep 0.1; done; echo '{"does":"asks"}'; printf '{"does":'; until [ -e asked ]; do sleep 0.1; done; echo '"sings"}'; echo '{"card""#;
+    let page = Page::with(&setting_up(), Some(&AI.replace(r#"looks) echo '{"card""#, fetches))).await;
+    page.call("begin", json!({ "german": true })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
+    let sees = async |text: &str| _ = page.until(|event| event["type"] == "progress" && event["text"] == text).await;
+    sees("Hole das Programm dafür: 12 von 29 MB").await;
+    std::fs::write(page.there().join("fetched"), "").unwrap();
+    sees("Suche eine Grafikkarte").await;
+    std::fs::write(page.there().join("asked"), "").unwrap();
+    page.until(|event| event["kind"] == "choose").await;
+}
+
+/// Linux: Docker runs, and this person may not use it. `pkexec` looks for a program where that person does, and Debian has
+/// those of an administrator elsewhere.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn somebody_is_allowed_to_use_docker() {
+    const PKEXEC: &str = r#"#!/bin/sh
+command -v "$1" > /dev/null || { echo "Cannot run program $1: No such file or directory" >&2; exit 127; }
+echo "$*" > "$(dirname "$0")/allowed"
+"#;
+    let docker = DOCKER.replace("  version*) echo 28.5.2 ;;", "  version*) if [ -e allowed ]; then echo 28.5.2; else echo 'permission denied' >&2; exit 1; fi ;;");
+    let folder = tempfile::tempdir().unwrap();
+    for (name, program) in [("docker", &*docker), ("asks", PKEXEC)] {
+        std::fs::write(folder.path().join(name), program).unwrap();
+        std::fs::set_permissions(folder.path().join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // What the programs here need, and nothing else that this computer may have.
+    for name in ["sh", "dirname", "id", "uname", "cat"] {
+        let place = ["/usr/bin", "/bin"].map(|place| Path::new(place).join(name)).into_iter().find(|place| place.exists()).unwrap();
+        std::os::unix::fs::symlink(place, folder.path().join(name)).unwrap();
+    }
+    let path = folder.path().to_owned();
+    let (_program, page) = Page::of_program(folder, |program| program.env("PATH", path)).await;
+    let allows = async |round: u32| {
+        page.call("begin", json!({ "german": false })).await;
+        let events = page.until(|event| event["kind"] == "choose").await;
+        assert_eq!(events.last().unwrap()["text"], "Allow it?");
+        page.call("answer", json!({ "round": round, "to": events.len() - 1, "text": "1" })).await;
+    };
+    allows(1).await;
+    let events = page.until(|event| event["type"] == "end").await;
+    let why = events[events.len() - 2]["text"].as_str().unwrap();
+    assert!(why.contains("“sudo apt install pkexec”"), "{why}");
+
+    std::fs::rename(page.there().join("asks"), page.there().join("pkexec")).unwrap();
+    allows(2).await;
+    page.until(|event| event["text"] == "Hello").await;
+    let asked = std::fs::read_to_string(page.there().join("allowed")).unwrap();
+    assert!(asked.starts_with("/usr/sbin/usermod --append --groups docker "), "{asked}");
+}
+
 /// Without a connection only what is here can answer, and whoever has nothing here hears that before anything ends.
 #[tokio::test]
 async fn without_a_connection_only_a_model_that_is_here_is_offered() {

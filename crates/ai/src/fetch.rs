@@ -24,7 +24,7 @@ pub enum NotFetched {
     Disk,
     #[error("it cannot be written: {0}")]
     Write(io::Error),
-    #[error("{0}")]
+    #[error(transparent)]
     Net(#[from] Failure),
     #[error("{0} sent something else than the file")]
     Another(String),
@@ -37,10 +37,10 @@ impl From<io::Error> for NotFetched {
 }
 
 impl NotFetched {
-    /// How often in a row it is tried in all.
-    fn tries(&self) -> u32 {
+    /// How often in a row it is tried in all, with at most so many `tries`.
+    fn tries(&self, tries: u32) -> u32 {
         match self {
-            Self::Net(_) => 8,
+            Self::Net(_) => tries,
             // A part of it may have been damaged on its way, but hardly twice.
             Self::Another(_) => 2,
             Self::Disk | Self::Write(_) => 1,
@@ -48,6 +48,10 @@ impl NotFetched {
     }
 }
 
+/// How often in a row a file is asked for that nobody waits for, which takes two minutes.
+pub const PATIENTLY: u32 = 8;
+/// The same where somebody sits before it: some seconds.
+pub const AWAITED: u32 = 3;
 /// One connection brings as much as it can in this time. The next one goes on from there.
 const CONNECTION: Duration = Duration::from_secs(60 * 60);
 /// When nothing came for so long, the connection is given up.
@@ -56,8 +60,9 @@ const QUIET: Duration = Duration::from_secs(60);
 const REDIRECTS: usize = 5;
 
 /// Brings the file to `to`, which is there only once all of it is, and right. What was fetched before is kept and gone on
-/// from, also after the program was stopped. `comes` hears how much is there.
-pub async fn fetch(net: &Net, source: &Source<'_>, to: &Path, mut comes: impl FnMut(u64)) -> Result<(), NotFetched> {
+/// from, also after the program was stopped. It is asked for so many `tries` in a row (`PATIENTLY`, `AWAITED`). `comes` hears how
+/// much is there.
+pub async fn fetch(net: &Net, source: &Source<'_>, to: &Path, tries: u32, mut comes: impl FnMut(u64)) -> Result<(), NotFetched> {
     if fs::metadata(to).await.is_ok_and(|there| there.len() == source.size) {
         return Ok(());
     }
@@ -82,7 +87,7 @@ pub async fn fetch(net: &Net, source: &Source<'_>, to: &Path, mut comes: impl Fn
             }
         };
         failed = if length(&part).await > before { 0 } else { failed + 1 };
-        if failed >= failure.tries() {
+        if failed >= failure.tries(tries) {
             return Err(failure);
         }
         sleep(Duration::from_secs(1 << failed.min(5))).await;

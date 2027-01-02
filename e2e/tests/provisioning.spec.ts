@@ -3,11 +3,13 @@
 // with the token a create carried, as scripts/add-workspace starts the real one: /welcome follows the
 // workspace from being set up to ready; a workspace that could not be made says so to the person,
 // the administrator presses "Try again" in the account's row in Accounts, and both pages follow the new try to the end,
-// where the sign-in the person started meanwhile starts by itself.
+// where the sign-in the person started meanwhile starts by itself. One that was made and never comes to the hub says that
+// the server can't be reached, and what may stand in between.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
 import { StandInProvisioner, type StandInJob } from '../api/support/stand-in-provisioner.ts';
@@ -196,6 +198,49 @@ test('a workspace that could not be made: the person is told, the administrator 
       await runner.disconnect();
     }
   } finally {
+    await env.stop();
+  }
+});
+
+test('a workspace that never comes to the hub: the person and the administrator read that a firewall may be in between', async ({ browser }) => {
+  const env = await provisionerHub(browser);
+  const { hub, stand, admin } = env;
+  const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
+  /** As if the person had come this much earlier. */
+  const ago = (minutes: number) => {
+    const earlier = (time: string) => `${time} = strftime('%Y-%m-%dT%H:%M:%fZ', ${time}, '-${minutes} minutes')`;
+    db.exec(`UPDATE users SET ${earlier('created_at')} WHERE handle = 'mara'`);
+    db.exec(`UPDATE workspace_jobs SET ${['created_at', 'updated_at', 'held_until'].map(earlier).join(', ')} WHERE handle = 'mara'`);
+  };
+  try {
+    const person = await env.stranger();
+    await accept(person, hub.admin('invite'), 'mara', 'Mara Example');
+    const first = await stand.waitForJob((job) => job.handle === 'mara');
+    await stand.steps(first.id);
+    expect((await stand.done(first.id, true)).status).toBe(200);
+    const strip = person.getByTestId('workspace-strip');
+    await expect(strip).toHaveCount(0);
+
+    // Three minutes without its runner: the hub makes it once more, and the person knows already what is wrong.
+    ago(4);
+    await expect(strip).toContainText('This is taking longer than usual', { timeout: 20_000 });
+    await expect(strip).toContainText('Your AI can’t reach the server. A firewall there may be blocking Docker.');
+    ago(2);
+    const second = await stand.waitForJob((job) => job.handle === 'mara' && job.token !== first.token, 20_000);
+    await stand.steps(second.id);
+    expect((await stand.done(second.id, true)).status).toBe(200);
+    await expect(strip).toContainText('Your AI can’t reach the server.');
+    ago(4);
+    await expect(strip).toContainText('Your AI couldn’t be set up', { timeout: 20_000 });
+    await expect(strip).toContainText('Your AI can’t reach the server. A firewall there may be blocking Docker.');
+    await expect(strip).toContainText('An admin has to fix this.');
+
+    await admin.goto('/');
+    await admin.getByTestId('notices-button').click();
+    await expect(admin.getByText('The workspace of @mara couldn’t be set up')).toBeVisible();
+    await expect(admin.getByText('It can’t reach the server. A firewall there may be blocking Docker.')).toBeVisible();
+  } finally {
+    db.close();
     await env.stop();
   }
 });
