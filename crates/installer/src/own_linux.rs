@@ -143,7 +143,7 @@ impl OwnLinux {
         said(self.wsl(&["--import", NAME]).arg(&self.folder).arg(&root).args(["--version", "2"])).await?;
         self.writes("/etc/wsl.conf", SETTINGS).await?;
         self.writes(STARTS, &starts()).await?;
-        said(&mut self.inside(&["/sbin/apk", "add", "--no-cache", "docker", "docker-cli-compose"])).await?;
+        said(&mut self.inside(&["/sbin/apk", "add", "--no-cache", "docker", "docker-cli-compose", "passt"])).await?;
         // It reads its settings when it starts.
         said(&mut self.wsl(&["--terminate", NAME])).await.map(drop)
     }
@@ -266,8 +266,16 @@ const STARTS_DOCKER: &str = r#"#!/bin/sh
 # Docker in this small Linux. Windows starts this with the computer, and every few minutes: then it ends at once.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 [ -e {used} ] || [ "$1" = now ] || exit 0
+# All Linuxes of WSL share one network, and of two Dockers in there, each takes away the rules by which the other's containers
+# reach each other. So this one has a network of its own. pasta leads out of it, and to what is open in it. What is open for this
+# computer alone stays so, and nothing in it reaches what is open for the computer alone outside.
+network=/run/tilee-network
+leads() {
+  pgrep pasta >/dev/null || pasta --netns "$network" --config-net --runas 0 --host-lo-to-ns-lo --no-map-gw -t auto -u auto -T none -U none --quiet 9>&-
+}
 exec 9>/run/tilee-docker.lock
-flock -n 9 || exit 0
+flock -n 9 || { leads; exit 0; }
+nsenter --net="$network" true 2>/dev/null || { touch "$network" && unshare --net="$network" true; }
 log={log}
 if [ "$(wc -c 2>/dev/null <"$log" || echo 0)" -gt 5000000 ]; then mv "$log" "$log.1"; fi
 exec >>"$log" 2>&1
@@ -276,7 +284,8 @@ echo "$(date -u +%FT%TZ) begins"
 for part in main community; do echo "https://cdn.alpinelinux.org/{branch}/$part"; done >/etc/apk/repositories
 timeout 300 apk upgrade --no-cache --available || echo "not brought up to date"
 echo "$(date -u +%FT%TZ) starts Docker"
-exec dockerd --log-level warn
+leads
+exec nsenter --net="$network" dockerd --log-level warn
 "#;
 
 /// Who uses it, what starts Docker in it, and where to write what happened. For somebody who is an administrator Windows
@@ -366,7 +375,7 @@ mod tests {
     #[test]
     fn what_starts_docker_is_whole() {
         let starts = starts();
-        assert!(!starts.contains('{') && starts.contains(&format!("\n{OF}{VERSION}\n")), "{starts}");
+        assert!(!["{of}", "{used}", "{branch}", "{log}"].iter().any(|gap| starts.contains(gap)) && starts.contains(&format!("\n{OF}{VERSION}\n")), "{starts}");
         let read = std::process::Command::new("sh").args(["-n", "-c", &starts]).status();
         assert!(cfg!(windows) || read.unwrap().success());
         // It begins with an Alpine of the branch that it follows.

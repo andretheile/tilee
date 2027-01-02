@@ -29,4 +29,4 @@ This is a small project without a bug bounty. Reports are answered as soon as we
 
 ## Testing
 
-Test on an installation of your own: on your computer (README, "Try it on your computer") or on a server you run. Don't test against a server you don't run, and don't touch other people's accounts or data.
+Test on an installation of your own: on your computer (README, "Run it from the source") or on a server you run. Don't test against a server you don't run, and don't touch other people's accounts or data.

@@ -92,10 +92,15 @@ impl Computer {
             "windows" => System::Windows,
             _ => System::Linux,
         };
-        // Not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it says so.
         let is_tried = std::env::var_os("TILEE_OWN_LINUX").is_some_and(|tried| tried == "on");
-        let makings = (system == System::Windows && named.is_none() && is_tried).then(Makings::of_this_windows);
-        Self { system, home, named, named_ai, makings }
+        let makings = (system == System::Windows && named.is_none()).then(Makings::of_this_windows);
+        Self { system, home, named, named_ai, makings }.with_own_linux_if(is_tried)
+    }
+
+    /// The small Linux is not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it
+    /// says so once, and has it for as long as their Tilee is in there.
+    fn with_own_linux_if(self, is_tried: bool) -> Self {
+        if is_tried || self.own_linux().is_some_and(|linux| linux.is_used()) { self } else { self.before_own_linux() }
     }
 
     /// The same computer as it is without that.
@@ -758,6 +763,20 @@ mod tests {
         for url in ["http://203.0.113.9:4400", "http://ann-pc.fritz.box:4400", "https://10.255.254.253", "http://localhost:4400", ""] {
             assert_eq!(moved_to(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn who_has_tilee_in_the_small_linux_keeps_it() {
+        let home = tempfile::tempdir().unwrap();
+        let has = |is_tried| Computer { home: home.path().to_owned(), makings: Some(Makings::of_this_windows()), ..computer(System::Mac) }.with_own_linux_if(is_tried).own_linux();
+        assert!(has(false).is_none() && has(true).is_some());
+        let folder = home.path().join("Library/Application Support/Tilee Server/linux");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("ext4.vhdx"), "").unwrap();
+        // Half a move does not count.
+        assert!(has(false).is_none());
+        std::fs::write(folder.join("used"), "").unwrap();
+        assert!(has(false).is_some());
     }
 
     /// Docker is told before its first start what it would ask in its own window; what is set already stays.

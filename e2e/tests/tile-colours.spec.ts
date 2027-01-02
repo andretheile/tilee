@@ -42,7 +42,8 @@ test('the mix, one of its colours and the colour of a tile are changed in the se
   await expect(mixes.first()).toBeChecked();
   await mixes.filter({ hasText: 'Moss' }).click();
   await expect.poll(() => colourOf(page, 'echo')).toBe(shownWith({ mix: [...moss] }, 'echo'));
-  expect(await ground()).not.toBe(before);
+  // The page goes over to it with a view transition, which the browser begins a few frames later.
+  await expect.poll(ground).not.toBe(before);
   expect((await runner.waitForTrigger('board-edit', (t) => t.theme?.paints !== undefined)).theme).toEqual({ ...DEFAULT_THEME, mode: 'light', paints: { mix: [...moss] } });
 
   // One colour of it: no ready-made mix any more.
