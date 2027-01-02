@@ -37,7 +37,7 @@ use crate::proposed::Waiting;
 use crate::reading::{Ended, Reading};
 use crate::shown::{Fields, OnBoard, To};
 use crate::upload::{self, Upload, is_commit};
-use crate::{Boards, TileId, View};
+use crate::{Boards, TileId, View, standard_look};
 
 /// At most this many pages of a person hear what happens. One more ends the oldest's connection.
 const STREAMS: usize = 12;
@@ -103,6 +103,9 @@ pub(crate) struct Page<'a> {
     #[schemars(with = "Layout")]
     board: &'a Fields,
     theme: ForPage<'a>,
+    /// What the board had before the server gave every board the standard look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look_before: Option<ForPage<'a>>,
     /// The person's own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     looks: Vec<Named<'a>>,
@@ -168,10 +171,11 @@ async fn board(State(boards): State<Boards>, caller: Caller, Query(Look { view, 
     let mut shown = boards.show(caller, view, To::Page { visit: visit.is_some_and(|visit| visit == "1") }).await?;
     let of_the_account = move |everyone: &Everyone<'_>| -> Answer<_> {
         let user = everyone.handle(&account)?.ok_or_else(|| Refusal::unknown("not_signed_in", "this account is gone"))?;
-        Ok((user, workspaces.status(everyone, &account)?))
+        Ok((user, workspaces.status(everyone, &account)?, standard_look::before(everyone, &account)?))
     };
-    let (user, workspace) = boards.0.kit.look_at_all(of_the_account).await?;
+    let (user, workspace, before) = boards.0.kit.look_at_all(of_the_account).await?;
     let problems = shown.wrong();
+    let before = before.map(|before| standard_look::read(&before, &shown.board.looks));
     let of_a_server = OfServer { view, has_unpublished_changes: !shown.board.is_same_as(&shown.other), workspace, frame_hosts: &shown.frames, pages: settings.pages };
     Ok(typed::Written::<Page<'static>>::json(Page {
         app_name: &settings.name,
@@ -180,6 +184,7 @@ async fn board(State(boards): State<Boards>, caller: Caller, Query(Look { view, 
         widget_origin: settings.tiles.as_str(),
         board: &shown.layout,
         theme: shown.board.theme.for_page(),
+        look_before: before.as_ref().map(Theme::for_page),
         looks: shown.board.looks.iter().map(|(name, look)| Named { name, look }).collect(),
         widgets: &shown.tiles,
         problems,

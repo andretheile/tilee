@@ -1,11 +1,14 @@
 // The looks of a person's own (looks/<name>.json), which the builder makes: chosen, adjusted and
 // removed in the Look settings, and what a visitor of the public page sees of one.
 
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
+import { startRestartableHub } from '../support/hub.ts';
 import { adjustLook, openSetting, tapArea } from '../support/menu.ts';
-import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
+import { apiCall, boardFiles, createAccount, expect, frame, signIn, test } from '../support/server.ts';
 
 const COOKBOOK = { light: '#f3e9d7', dark: '#1c130d', tile: '#fffaf0' };
 
@@ -124,4 +127,46 @@ test('a visitor sees the look and is not told its name', async ({ world, server 
   await visitor.goto(`/${handle}`);
   expect(await (await sent).text()).not.toContain('cookbook');
   await expect.poll(() => variable(visitor, '--board-bg')).toBe(COOKBOOK.light);
+});
+
+test('an update gives every board the standard look once, and a press brings back the one it had', async ({ browser }, testInfo) => {
+  const hub = await startRestartableHub({ WORKSPACE_MODE: 'byo' });
+  const context = await browser.newContext({ baseURL: hub.url, viewport: { width: 1280, height: 900 } });
+  try {
+    await createAccount(hub, 'lea', 'Lea Example');
+    await signIn(context, hub, 'lea');
+    const theme = async () => ((await (await context.request.get('/api/board')).json()) as { theme: object }).theme;
+    const had = { ...themeBase('leaf'), mode: 'dark', fontSize: 'large', accent: '#1d5a3b', background: { kind: 'gradient', preset: 'mist' } };
+    expect((await context.request.put('/api/theme', { data: had, headers: { origin: hub.url } })).status()).toBe(202);
+    expect(await theme()).toEqual(had);
+    await hub.kill();
+    // As the update from a version before the look leaves it.
+    const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
+    db.exec('INSERT INTO looks_before (user_id) SELECT id FROM users');
+    db.close();
+    await hub.restart();
+    await expect.poll(theme).toEqual({ ...DEFAULT_THEME, mode: 'dark', fontSize: 'large' });
+
+    const page = await context.newPage();
+    await page.goto('/settings/look');
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'tilee');
+    const dialog = page.getByRole('dialog', { name: 'Look' });
+    await expect(dialog.getByRole('radio', { name: /^Coloured tiles:/ })).toBeChecked();
+    await dialog.getByRole('radiogroup', { name: 'Text size' }).locator('label', { has: page.getByRole('radio', { name: 'Medium' }) }).click();
+    const back = dialog.getByRole('button', { name: 'Back to “Tear-off calendar”' });
+    await back.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('back.png') });
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await expect(dialog.getByRole('radio', { name: /^Tear-off calendar:/ })).toBeChecked();
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'leaf');
+    // The size of the text is no part of a look, and stays as it was set since.
+    await expect.poll(theme).toEqual({ ...had, fontSize: 'medium' });
+    await hub.kill();
+    await hub.restart();
+    expect(await theme()).toEqual({ ...had, fontSize: 'medium' });
+  } finally {
+    await context.close();
+    await hub.stop();
+  }
 });

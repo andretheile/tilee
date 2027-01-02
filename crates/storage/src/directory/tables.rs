@@ -29,6 +29,7 @@ impl Tables {
             include_str!("models.sql"),
             include_str!("model_titles.sql"),
             include_str!("withdrawn.sql"),
+            include_str!("looks_before.sql"),
         ],
     };
 
@@ -247,6 +248,21 @@ mod tests {
         };
         assert_eq!(of(""), ["program 1 1"]);
         assert_eq!(of(computer), ["program 1 1", "computer glimmer 65536 1 t PC 1"]);
+    }
+
+    /// The step at which every board was to get the new standard look, and no board that is made later.
+    #[test]
+    fn only_boards_that_were_there_wait_for_the_standard_look() {
+        let (_dir, file) = file();
+        Tables { steps: &Tables::HUB.steps[..7], ..Tables::HUB }.bring(&file).unwrap();
+        let person = |id: &str| format!("INSERT INTO users (id, handle, name, password, created_at) VALUES ('{id}', 'h{id}', '', '', '');");
+        Connection::open(&file).unwrap().execute_batch(&person("1")).unwrap();
+        Tables::HUB.bring(&file).unwrap();
+        let db = Connection::open(&file).unwrap();
+        db.execute_batch(&person("2")).unwrap();
+        let waiting: Vec<(String, bool)> =
+            db.prepare("SELECT user_id, waits FROM looks_before").unwrap().query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap();
+        assert_eq!(waiting, [("1".to_owned(), true)]);
     }
 
     /// Files of these versions are there: what they were made with, and the steps they took, are fixed.
