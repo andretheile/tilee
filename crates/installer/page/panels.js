@@ -208,7 +208,7 @@ function backupsTab(app) {
     make('h1', {}, t('Backups', 'Sicherungen')),
     make('div', { class: 'row' }, app.button(t('Back up now', 'Jetzt sichern'), 'backup', [], { class: 'first', off: state?.runs === 'stopped' && t('Tilee is stopped.', 'Tilee ist angehalten.') }), files.length > 0 && make('button', { type: 'button', onclick: () => void call('folder') }, t('Open the folder', 'Ordner öffnen'))),
     files.length > 0
-      ? make('ul', { class: 'rows' }, files.map((file) => make('li', {}, make('p', {}, make('strong', {}, moment(file.at)), make('span', {}, `${file.name}, ${size(file.size)}`)))))
+      ? make('ul', { class: 'rows' }, files.map((file) => make('li', {}, make('p', {}, make('strong', {}, moment(file.at)), make('span', {}, `${file.name}, ${size(file.size)}`)), app.button(t('Bring back', 'Zurückholen'), 'restore', [file.name]))))
       : make('p', { class: 'hint' }, t('There are no backups yet.', 'Es gibt noch keine Sicherungen.')),
     make(
       'p',
@@ -217,6 +217,8 @@ function backupsTab(app) {
       ' ',
       state?.copies?.place ? t('Let nobody else read them.', 'Lass sie sonst niemanden lesen.') : t('Let nobody else read them, and copy them to another disk too.', 'Lass sie sonst niemanden lesen, und kopiere sie auch auf eine andere Platte.'),
     ),
+    make('p', { class: 'hint' }, t('The server itself keeps the backup from before the last update.', 'Die Sicherung von vor der letzten Aktualisierung liegt auf dem Server selbst.')),
+    make('div', { class: 'row' }, app.button(t('Bring one back from the server', 'Eine vom Server zurückholen'), 'restore')),
     state?.copies && copiesElsewhere(app, state.copies),
   ];
 }

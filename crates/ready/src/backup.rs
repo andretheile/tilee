@@ -4,7 +4,7 @@ use std::fs::{read_dir, read_to_string, remove_dir_all, remove_file, rename};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use tilee_setup::{Copies, Question};
+use tilee_setup::{Copies, GIVEN, Question};
 
 use crate::keeper::{Back, Keeper};
 use crate::program::Failed;
@@ -42,12 +42,17 @@ impl Keeper {
         Ok(())
     }
 
-    /// Brings a backup back: that of this folder of the machine, or one that the person chooses of those that are here and of
-    /// the copies in another place. What is there now is backed up first, so this can be undone in the same way.
+    /// Brings a backup back: that of this folder of the machine, which for a program is a file of the person's, or one that the
+    /// person chooses of those that are here and of the copies in another place. What is there now is backed up first, so this
+    /// can be undone in the same way.
     pub async fn brings_back(&mut self, from: Option<&str>) -> Done {
         self.alone()?;
-        let to = match from.filter(|from| !from.is_empty()) {
-            Some(from) => Path::new(from).to_owned(),
+        if !self.server.folder.join("scripts/restore").exists() {
+            return stop(words!("Your server needs an update first.", "Dein Server braucht dafür zuerst eine Aktualisierung."));
+        }
+        let chosen = match from.filter(|from| !from.is_empty()) {
+            Some(file) if self.talk.is_program => Kept::Given(file.to_owned()),
+            Some(folder) => Kept::Here(folder.into()),
             None => match self.chooses_a_backup().await? {
                 Some(chosen) => chosen,
                 None => return Ok(()),
@@ -60,6 +65,21 @@ impl Keeper {
         if !self.talk.is_it(&asks, false).await? {
             return Ok(());
         }
+        let given = self.server.folder.join(GIVEN);
+        let to = match chosen {
+            Kept::Here(folder) => folder,
+            Kept::At(name) => {
+                self.fetches_copy(&name, &given).await?;
+                given.clone()
+            }
+            Kept::Given(file) => {
+                if self.has_done(Question::Give { file }).await? != "y" {
+                    is_gone(&given)?;
+                    return Err(Ended::Quietly);
+                }
+                given.clone()
+            }
+        };
         self.talk.gap();
         // One that is made at night would hold the server still meanwhile.
         self.back = Some(Back::Nights);
@@ -71,6 +91,7 @@ impl Keeper {
         let goes_on = words!("It can't be backed up. Bring the other backup back all the same?", "Es lässt sich nicht sichern. Die andere Sicherung trotzdem zurückholen?");
         if !is_backed_up && !self.talk.is_it(&goes_on, false).await? {
             is_gone(&now)?;
+            is_gone(&given)?;
             return Ok(());
         }
         let people = self.server.people().await.unwrap_or_default();
@@ -87,6 +108,7 @@ impl Keeper {
         let restored = self.talk.step(&words!("Bringing the backup back", "Hole die Sicherung zurück"), does).await;
         // What a database held is in the backup from just before, too.
         is_gone(&self.server.folder.join(".databases-before"))?;
+        is_gone(&given)?;
         if let Err(Told(Failed { code, .. })) = restored {
             if code == Some(1) {
                 is_gone(&now)?;
@@ -100,7 +122,6 @@ impl Keeper {
                 "Die Sicherung ließ sich nicht ganz zurückholen. Hole sie noch einmal zurück, um es abzuschließen."
             ));
         }
-        is_gone(&self.server.folder.join(FETCHED))?;
         if is_backed_up {
             is_gone(&before)?;
             rename(now, before)?;
@@ -134,28 +155,22 @@ impl Keeper {
         self.makes_own_account_if_missing().await
     }
 
-    /// The folder of the backup that the person wants back, or none when there is none.
-    async fn chooses_a_backup(&mut self) -> Done<Option<PathBuf>> {
+    /// The backup that the person wants back, or none when there is none.
+    async fn chooses_a_backup(&mut self) -> Done<Option<Kept>> {
         let listed = if self.has_copies() { self.talk.log.hears(self.server.script("copies", &["list"])).await.unwrap_or_default() } else { String::new() };
         let place = self.server.copies().place;
         // When each was made begins what the person reads of it, so that the newest comes first.
-        let mut offers: Vec<(Kept<'_>, Words)> = backups_in(&self.server.folder).into_iter().map(|(folder, says)| (Kept::Here(folder), says)).collect();
-        offers.extend(listed.lines().filter_map(copy).map(|(name, says)| (Kept::At(name), words!("{says}, at {place}", "{says}, bei {place}"; says))));
+        let mut offers: Vec<(Kept, Words)> = backups_in(&self.server.folder).into_iter().map(|(folder, says)| (Kept::Here(folder), says)).collect();
+        offers.extend(listed.lines().filter_map(copy).map(|(name, says)| (Kept::At(name.to_owned()), words!("{says}, at {place}", "{says}, bei {place}"; says))));
         offers.sort_by(|(_, one), (_, other)| other.en.cmp(&one.en));
         offers.truncate(30);
         if offers.is_empty() {
             self.talk.tell(&words!("There is no backup here yet.", "Hier gibt es noch keine Sicherung."));
             return Ok(None);
         }
-        let (kept, answers): (Vec<_>, Vec<_>) = offers.into_iter().unzip();
-        match &kept[self.talk.chooses(&words!("Which backup?", "Welche Sicherung?"), 0, &answers).await?] {
-            Kept::Here(folder) => Ok(Some(folder.clone())),
-            Kept::At(name) => {
-                let to = self.server.folder.join(FETCHED);
-                self.fetches_copy(name, &to).await?;
-                Ok(Some(to.join("backup")))
-            }
-        }
+        let (mut kept, answers): (Vec<_>, Vec<_>) = offers.into_iter().unzip();
+        let which = self.talk.chooses(&words!("Which backup?", "Welche Sicherung?"), 0, &answers).await?;
+        Ok(Some(kept.swap_remove(which)))
     }
 
     /// Has the program with the window take this folder out of the volume, and gives back where the person finds it then.
@@ -407,13 +422,12 @@ impl Keeper {
     }
 }
 
-/// Where a copy lies that is brought back.
-const FETCHED: &str = "copy-to-restore";
-
-/// A backup that can be brought back: a folder here, or a copy by its name in another place.
-enum Kept<'a> {
+/// A backup that can be brought back: a folder here, a copy by its name in another place, or a file that only the program with the
+/// window sees.
+enum Kept {
     Here(PathBuf),
-    At(&'a str),
+    At(String),
+    Given(String),
 }
 
 /// The backups in the server's folder that are whole, with what the person reads of each.

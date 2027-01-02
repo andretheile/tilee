@@ -339,7 +339,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(flowing(machine.run(['invite', 'ann']).out)).toContain('ann can\'t be invited. The name is taken');
 
       // Nobody has an account yet, and ann's own link, which the set-up showed, is gone.
-      machine.change({ accounts: [] });
+      machine.change({ accounts: [], invited: ['ann'] });
       const { code, out } = machine.run([], ['1']);
       expect(code, out).toBe(0);
       expect(flowing(out)).toContain('is at http://192.168.1.20:4400. You have no account there yet. What next?');
@@ -353,7 +353,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
 
     it('a server that cannot make a lost link anew yet is updated first', () => {
       const machine = setUp({ faults: ['anew'] });
-      machine.change({ accounts: [] });
+      machine.change({ accounts: [], invited: ['ann'] });
       const stuck = machine.run([], ['1']);
       expect(stuck.code).toBe(1);
       expect(flowing(stuck.out)).toContain('Your link couldn\'t be made (see server.log). Try again.');
@@ -451,12 +451,12 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         machine.run(['copies'], ['1', '/mnt/usb/tilee', '', '']);
         machine.change({ copies: ['tilee-bbbbbb-2026-12-30T020000Z.tar.age'] });
         lines(machine);
-        const { code, out } = machine.run(['restore'], ['1', 'its-key', 'y']);
+        const { code, out } = machine.run(['restore'], ['1', 'y', 'its-key']);
         expect(code, out).toBe(0);
         expect(flowing(out)).toContain('1 2026-12-30 02:00 UTC, 5 MB, of another server, at /mnt/usb/tilee');
-        expect(steps(machine)).toEqual(['copies list', 'copies fetch tilee-bbbbbb-2026-12-30T020000Z.tar.age copy-to-restore', 'backup before-restore.new --files', 'restore copy-to-restore/backup --yes']);
+        expect(steps(machine)).toEqual(['copies list', 'copies fetch tilee-bbbbbb-2026-12-30T020000Z.tar.age backup-to-restore', 'backup before-restore.new --files', 'restore backup-to-restore --yes']);
         expect(machine.state.given).toBe('its-key\n');
-        expect(fs.existsSync(path.join(machine.folder, 'copy-to-restore'))).toBe(false);
+        expect(fs.existsSync(path.join(machine.folder, 'backup-to-restore'))).toBe(false);
       });
 
       it('gives somebody who came after the backup their workspace again, when it is the same person', () => {
@@ -1041,6 +1041,17 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(code, out).toBe(0);
       expect(flowing(out)).toContain('Updating from version 0.7.0 to 0.7.1.');
       expect(said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out)[0]?.answers).toContain('This computer as the AI');
+    });
+
+    it('a backup of the person comes back out of their folder, as the program brings it', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['restore', 'Tilee 2026-12-30.tar'], ['y', 'y'], talking);
+      expect(code, out).toBe(0);
+      expect(said(out).find((event) => event.kind === 'give')?.text).toBe('Tilee 2026-12-30.tar');
+      expect(lines(machine)).toContain(`restore ${machine.folder}/backup-to-restore --yes`);
+      // It said itself why it could not.
+      expect(machine.run(['restore', 'Tilee 2026-12-30.tar'], ['y', ''], talking).code).toBe(1);
+      expect(lines(machine).filter((call) => /^(backup|restore) /.test(call))).toEqual([]);
     });
 
     it('a backup is for the program to take, and does not stay in the volume', () => {

@@ -55,6 +55,8 @@ done
 
 [[ -d "$from" ]] || die "there is no folder $from"
 from="$(cd "$from" && pwd)"
+# As scripts/copies fetch leaves it.
+if [[ -f "$from/backup/SHA256SUMS" ]]; then from="$from/backup"; fi
 if [[ ! -f "$from/SHA256SUMS" ]]; then
   newest="$(find "$from" -mindepth 2 -maxdepth 2 -path '*/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z/SHA256SUMS' | sort | tail -n 1)"
   [[ -n "$newest" ]] || die "$from holds no backup: scripts/backup makes a folder with a date, and SHA256SUMS in it"

@@ -228,7 +228,7 @@ module.exports = (name, dir) => {
       if (command === 'invite' && more[0] === '--handle') {
         const [, handle, anew] = more;
         if (anew && s.faults.includes('anew')) refuse('it is given as: invite [--handle <handle>]', 2);
-        if (`board-ws-${handle}` in s.objects.container && !more.includes('--take-listed')) refuse(`Failed: the handle "${handle}" is taken by a workspace`);
+        if (`board-ws-${handle}` in s.objects.container && !s.invited.includes(handle) && !more.includes('--take-listed')) refuse(`Failed: the handle "${handle}" is taken by a workspace`);
         if (s.accounts.includes(handle) || (s.invited.includes(handle) && !anew)) refuse(`Failed: the handle "${handle}" is already taken`);
         s.invited.push(handle);
         save();
