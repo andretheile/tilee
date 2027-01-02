@@ -119,6 +119,7 @@ export const look = {
   Dim: 'Abdunkeln',
   Blur: 'Weichzeichnen',
   Solid: 'Deckend',
+  'Back to “{look}”': 'Zurück zu „{look}“',
   'Back to the defaults': 'Zurück zum Standard',
   'Use a PNG, JPEG or WebP picture.': 'Nimm ein Bild im Format PNG, JPEG oder WebP.',
   None: 'Keiner',

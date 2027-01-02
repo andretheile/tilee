@@ -109,6 +109,8 @@ describe("the page on a phone's home screen", () => {
   });
 
   it('gets a manifest and icons that are the same for everybody, and are asked for again by their ETag', async () => {
+    await world.restart();
+    const shows = (size: number) => createHash('sha256').update(fs.readFileSync(path.join(SHELL, 'public', `icon-${size}.png`))).digest('hex').slice(0, 8);
     const manifest = await world.api('GET', '/manifest.webmanifest');
     expect(manifest.status).toBe(200);
     expect(manifest.body).toEqual({
@@ -120,17 +122,17 @@ describe("the page on a phone's home screen", () => {
       display: 'standalone',
       background_color: '#e4e8eb',
       theme_color: '#e4e8eb',
-      icons: [192, 512].flatMap((size) => ['any', 'maskable'].map((purpose) => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose }))),
+      icons: [192, 512].flatMap((size) => ['any', 'maskable'].map((purpose) => ({ src: `/icon-${size}.png?${shows(size)}`, sizes: `${size}x${size}`, type: 'image/png', purpose }))),
     });
     const plain = (headers: Headers) => ['content-type', 'cache-control', 'set-cookie'].map((name) => headers.get(name));
     expect(plain(manifest.headers)).toEqual(['application/manifest+json', 'no-cache', null]);
     const signedIn = await world.api('GET', '/manifest.webmanifest', { as: 'alice' });
     expect([signedIn.text, plain(signedIn.headers)]).toEqual([manifest.text, plain(manifest.headers)]);
     expect((await world.request('GET', '/manifest.webmanifest', { headers: { 'if-none-match': manifest.headers.get('etag')! } })).status).toBe(304);
-    for (const icon of ICONS) {
+    for (const icon of [...ICONS, `icon-512.png?${shows(512)}`]) {
       const file = await world.request('GET', `/${icon}`);
       expect([file.status, ...plain(file.headers)], icon).toEqual([200, 'image/png', 'no-cache', null]);
-      expect(Buffer.from(await file.arrayBuffer()).equals(fs.readFileSync(path.join(SHELL, 'public', icon))), icon).toBe(true);
+      expect(Buffer.from(await file.arrayBuffer()).equals(fs.readFileSync(path.join(SHELL, 'public', icon.split('?')[0]!))), icon).toBe(true);
     }
   });
 });

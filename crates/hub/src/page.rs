@@ -10,6 +10,7 @@
 mod search_engines;
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
@@ -25,6 +26,7 @@ use tilee_kit::live::{Event, Stream};
 use tilee_kit::settings::{Env, Settings, Wrong};
 use tilee_kit::{Answer, Caller, Kit, Routes, Who};
 use tilee_rules::addresses::Handle;
+use tilee_rules::hash::sha256;
 use tilee_sharing::{Document as Shown, Sharing};
 use tilee_web::{Build, Document};
 
@@ -70,8 +72,12 @@ impl<'a> Shows<'a> {
 
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
-        let mut build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
-        build = build.and("/chat.webmanifest", "application/manifest+json", chat_manifest(settings));
+        let folder = env.folder("SHELL_DIST_DIR", "shell/dist")?;
+        let manifests = [manifest(&settings.name, &folder), chat_manifest(settings, &folder)];
+        let mut build = Build::new(folder);
+        for (path, manifest) in ["/manifest.webmanifest", "/chat.webmanifest"].into_iter().zip(manifests) {
+            build = build.and(path, "application/manifest+json", manifest);
+        }
         let leave = Leave::read(env, settings)?;
         if let Some(leave) = &leave {
             build = build.and("/robots.txt", "text/plain; charset=utf-8", leave.robots()).and(SITEMAP, "application/xml", leave.sitemap());
@@ -270,19 +276,25 @@ fn chat_name(Settings { name, boards, .. }: &Settings) -> String {
 
 /// What a phone or a browser needs to install the page as an app, the same for everybody. It begins at the board and not
 /// where it was installed, which may be a link that works once.
-fn manifest(name: &str) -> String {
-    app(name, "/", "/", "/icon")
+fn manifest(name: &str, build: &Path) -> String {
+    app(name, "/", "/", "icon", build)
 }
 
 /// The same for the plain chat. Whatever is not a conversation is outside of it, such as the board. Without boards there is
 /// nothing beside it, and its settings are its own.
-fn chat_manifest(settings: &Settings) -> String {
-    app(&chat_name(settings), CHAT, if settings.boards { CHAT } else { "/" }, "/chat-icon")
+fn chat_manifest(settings: &Settings, build: &Path) -> String {
+    app(&chat_name(settings), CHAT, if settings.boards { CHAT } else { "/" }, "chat-icon", build)
 }
 
 /// An app that begins at `at` and has all that is below `scope`, with its icons in the two sizes.
-fn app(name: &str, at: &str, scope: &str, icons: &str) -> String {
-    let icon = |size: u32, purpose: &str| json!({ "src": format!("{icons}-{size}.png"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose });
+///
+/// Each icon's address changes with what it shows: by that alone a browser sees that an app it installed has a new one.
+fn app(name: &str, at: &str, scope: &str, icons: &str, build: &Path) -> String {
+    let icon = |size: u32, purpose: &str| {
+        let file = format!("{icons}-{size}.png");
+        let shows = std::fs::read(build.join(&file)).map(|picture| format!("?{}", &sha256(picture)[..8])).unwrap_or_default();
+        json!({ "src": format!("/{file}{shows}"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose })
+    };
     // The light ground of the page, as in shell/index.html.
     let ground = "#e4e8eb";
     json!({
@@ -371,7 +383,7 @@ mod tests {
     #[test]
     fn the_chat_is_an_app_of_its_own() {
         let of = |settings: &Settings| {
-            let app: serde_json::Value = serde_json::from_str(&chat_manifest(settings)).unwrap();
+            let app: serde_json::Value = serde_json::from_str(&chat_manifest(settings, Path::new("none"))).unwrap();
             ["name", "id", "start_url", "scope"].map(|field| app[field].as_str().unwrap().to_owned())
         };
         let both = settings("Ours");

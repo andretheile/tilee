@@ -195,6 +195,16 @@ impl Theme {
         Self { background: Background::None, tile_opacity: 1.0, ..self.clone() }
     }
 
+    /// The same board in the standard look, with what is no part of a look: light or dark, the size of the text, the spacing,
+    /// the tiles' colours and a picture of the person's own. A gradient goes, since the look before had one that nobody
+    /// chose. `None` for a board that has the standard look.
+    pub fn in_standard_look(&self) -> Option<Self> {
+        let Self { mode, font_size, density, tile_opacity, ref paints, .. } = *self;
+        let background = if let Background::Image(_) = self.background { self.background } else { Background::None };
+        let standard = Self { mode, font_size, density, background, tile_opacity, paints: paints.clone(), ..Self::default() };
+        (self.style != standard.style).then_some(standard)
+    }
+
     /// What a tile of another account gets of it: light or dark, the style, and the size of the text, which the person
     /// may need to read it. A tile can tell its owner what it is given, and the free values (an accent, a radius)
     /// would tell those who look at it apart, and make one known again in every tile. In a look whose tiles have colours of
@@ -477,6 +487,21 @@ mod tests {
         let looks = Looks::read(files.iter().map(|(name, text)| (name, text.as_str())), &mut problems);
         let theme = Theme::read(&file.to_string(), &looks, &mut problems);
         (theme, problems.list().into_iter().map(|problem| if problem.file == FILE { problem.message } else { format!("{}: {}", problem.file, problem.message) }).collect())
+    }
+
+    #[test]
+    fn in_the_standard_look_a_board_keeps_what_is_no_part_of_a_look() {
+        let to = |file: Value| read(&file).0.in_standard_look().map(|theme| json!(theme));
+        let before = json!({ "version": 1, "mode": "light", "style": "day", "fontSize": "medium", "density": "comfortable", "background": { "kind": "gradient", "preset": "mist" }, "tileOpacity": 1 });
+        assert_eq!(to(before), Some(json!(Theme::default())));
+        let adjusted = json!({
+            "style": "day", "mode": "dark", "fontSize": "large", "density": "compact", "background": { "kind": "image", "dim": 0.2 }, "tileOpacity": 0.8,
+            "variant": "lines", "palette": "sage", "accent": "#4f7cff", "radius": 4, "font": "serif",
+        });
+        let kept =
+            json!({ "version": 1, "style": "tilee", "mode": "dark", "fontSize": "large", "density": "compact", "background": { "kind": "image", "dim": 0.2 }, "tileOpacity": 0.8 });
+        assert_eq!(to(adjusted), Some(kept));
+        assert_eq!(to(json!({ "style": "tilee", "accent": "#4f7cff" })), None);
     }
 
     #[test]

@@ -31,7 +31,7 @@ pub struct Board {
     pub tiles: BTreeMap<TileName, Tile>,
     pub problems: Vec<Problem>,
     /// The SHA-256 of each file, where there are any to be read.
-    files: Option<BTreeMap<Path, String>>,
+    pub(crate) files: Option<BTreeMap<Path, String>>,
     /// The tiles that have a folder, whether they can be shown or not.
     folders: BTreeSet<TileName>,
     /// The pages of those that cannot be shown.
