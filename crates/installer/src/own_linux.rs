@@ -419,7 +419,6 @@ mod tests {
     #[cfg(unix)]
     impl Inside {
         fn new() -> Self {
-            use std::os::unix::fs::PermissionsExt as _;
             let inside = Self(tempfile::tempdir().unwrap());
             let at = inside.0.path().to_str().unwrap();
             let here = |script: String| {
@@ -450,16 +449,17 @@ mod tests {
                 ("programs/sleep", nothing(0)),
             ] {
                 inside.writes(name, &program);
-                std::fs::set_permissions(inside.at(name), std::fs::Permissions::from_mode(0o755)).unwrap();
             }
             inside
         }
         fn at(&self, name: &str) -> PathBuf {
             self.0.path().join(name)
         }
+        /// By another process, as `program` in tests/conversation.rs: some are run.
         fn writes(&self, name: &str, text: &str) {
-            std::fs::create_dir_all(self.at(name).parent().unwrap()).unwrap();
-            std::fs::write(self.at(name), text).unwrap();
+            let does = r#"mkdir -p "$(dirname "$0")" && printf %s "$1" > "$0" && chmod 755 "$0""#;
+            let written = std::process::Command::new("sh").args(["-c", does]).arg(self.at(name)).arg(text).status();
+            assert!(written.unwrap().success());
         }
         fn reads(&self, name: &str) -> String {
             std::fs::read_to_string(self.at(name)).unwrap_or_default()
