@@ -94,7 +94,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     // Later on, the same program looks after it, each thing in its tab.
     await press(page, 'Done');
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible();
-    await expect(page.getByText('You have no account there yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
+    await expect(page.getByText('You have no account yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
     await press(page, 'Check everything');
     await expect(page.getByText(/^✓ The server runs/)).toBeVisible(minutes(2));
     await expect(page.getByText('✓ New accounts get their workspace automatically')).toBeVisible(minutes(2));
@@ -148,7 +148,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     const copied = () => fs.readdirSync(copies).filter((name) => name.endsWith('.tar.age'));
     expect(copied()).toHaveLength(1);
     await press(page, 'Done');
-    await expect(page.getByText(/; the newest 2 stay$/)).toBeVisible(minutes(1));
+    await expect(page.getByText(/; the newest 2 are kept$/)).toBeVisible(minutes(1));
 
     // And takes all of it away again, but the backups, their copies and Docker.
     await press(page, 'Settings');
@@ -440,7 +440,7 @@ async function docker(page: Page, question = 'What do you want to set up?', imag
     return noOtherWindow();
   }
   // Of the images this tries, none has been published.
-  await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^(Docker was started and does not answer|It does not run)/)), 'Docker is installed and runs').toBeVisible(minutes(25));
+  await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^(Docker was started but doesn't answer|It doesn't run)/)), 'Docker is installed and runs').toBeVisible(minutes(25));
   await noOtherWindow();
   loads(images);
   await press(page, 'Try again');
@@ -463,10 +463,10 @@ async function dockerGoesToTheBackground(page: Page, file: string): Promise<void
   startsAnew();
   await expect.poll(() => windows('Docker in front'), { ...minutes(2), intervals: [10_000] }).toMatch(/Docker Desktop/);
 
-  await expect(page.getByText(/^Docker does not start with this computer, and opens its window each time\./)).toBeVisible(minutes(5));
+  await expect(page.getByText(/^Docker doesn’t start with this computer and opens its window every time\./)).toBeVisible(minutes(5));
   await press(page, 'Keep Docker in the background');
-  await expect(page.getByRole('status')).toHaveText(/^Docker starts by itself from now on/, minutes(1));
-  await expect(page.getByText(/^Docker does not start with this computer/)).toBeHidden(minutes(1));
+  await expect(page.getByRole('status')).toHaveText(/^Docker now starts by itself/, minutes(1));
+  await expect(page.getByText(/^Docker doesn’t start with this computer/)).toBeHidden(minutes(1));
   startsAnew();
   await noOtherWindow();
   expect(settings()).toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
