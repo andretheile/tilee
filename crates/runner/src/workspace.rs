@@ -30,7 +30,7 @@ use crate::projects::{self, Projects};
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
-use crate::scripts::{Actions, Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
+use crate::scripts::{Actions, Internet, Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
 use crate::secrets::Secrets;
 use crate::see::{self, Sees};
 use crate::settings::Settings;
@@ -102,6 +102,9 @@ pub async fn run(
     if settings.programs.are_any() {
         log.warn("programs.test-settings", &[("note", &"settings for tests with a stand-in for where programs come from")]);
     }
+    if settings.internet.are_any() {
+        log.warn("internet.test-settings", &[("note", &"settings for tests with a stand-in for the internet")]);
+    }
     let work = settings.home.join(WORK);
     let parts = projects::Parts {
         repository: Arc::clone(&repository),
@@ -124,6 +127,7 @@ pub async fn run(
         database: database.clone(),
         allowance: allowance.clone(),
         projects: projects.clone(),
+        internet: Internet::of(settings.internet.net()?, env.keys()),
         launcher: Launcher { users: users.clone(), callers: callers.clone(), secrets: secrets.clone(), person: person.clone(), env: env.clone(), writable },
     });
     let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;

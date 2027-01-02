@@ -301,6 +301,7 @@ pub const RUNNER: Table = tilee_rules::table! {
 
     // --- The scripts of tiles -----------------------------------------------------------------------
     "refresh.not_started": "Not started: {reason}",
+    "refresh.no_internet": "No internet connection: {error}",
     "refresh.time_limit": "stopped after the {n} s time limit",
     "refresh.could_not_start": "couldn’t start: {error}",
     "refresh.signal": "ended by {signal}",

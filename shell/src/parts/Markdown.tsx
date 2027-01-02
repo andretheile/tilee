@@ -3,6 +3,7 @@
 // button.
 
 import { memo, useRef, useState } from 'react';
+import { copyText } from './copy.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { renderMarkdown, type CodeBlockProps } from './markdown-render.ts';
 import { CheckIcon, CopyIcon } from './icons.tsx';
@@ -12,9 +13,9 @@ function CodeBlock({ lang, text }: CodeBlockProps) {
   const preRef = useRef<HTMLPreElement>(null);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
     } catch {
-      // No clipboard here (plain http): select the code, so that the user can copy it.
+      // Without the clipboard: select the code, so that the user can copy it.
       const pre = preRef.current;
       const selection = window.getSelection();
       if (pre && selection) {

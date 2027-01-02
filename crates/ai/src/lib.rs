@@ -5,5 +5,6 @@ pub mod computer;
 pub mod engine;
 pub mod fetch;
 pub mod hub;
+pub mod looks;
 pub mod models;
 pub mod own;

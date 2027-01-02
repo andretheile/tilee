@@ -101,6 +101,7 @@ export const tile = {
   'Allow the routine first, under Routines': 'Erlaube die Routine zuerst bei den Routinen',
   'Run the routine “{name}” now': 'Routine „{name}“ jetzt ausführen',
   'The refresh didn’t run.': 'Die Aktualisierung ist nicht gelaufen.',
+  'No internet connection': 'Keine Internetverbindung',
   'The last refresh failed.': 'Die letzte Aktualisierung ist fehlgeschlagen.',
   'The refresh script failed without saying why.': 'Das Aktualisierungsskript ist ohne Fehlermeldung fehlgeschlagen.',
   // --- History (History) ---------------------------------------------------------------------------

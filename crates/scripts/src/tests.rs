@@ -212,6 +212,17 @@ async fn what_a_stored_page_names_is_fetched_once_with_what_it_loads_in_turn_and
 }
 
 #[tokio::test]
+async fn what_the_hub_brings_along_is_there_without_the_hosts() {
+    let hub = hub().await;
+    hub.hosts.lock().unwrap().clear();
+    let (brought, other) = ("/npm/chart.js@4.5.1/dist/chart.umd.min.js", "/npm/chart.js@4.5.0/dist/chart.umd.min.js");
+    assert_eq!(hub.stores("anna", &page(&[brought])).await, [] as [String; 0]);
+    assert!(hub.serves(brought).await.is_some_and(|script| script.contains("Chart.js v4.5.1")));
+    assert_eq!(hub.asked(), [] as [String; 0]);
+    assert_eq!(hub.stores("anna", &page(&[brought, other])).await.len(), 1);
+}
+
+#[tokio::test]
 async fn a_request_waits_for_a_script_that_is_being_fetched_and_only_so_many_do() {
     let hub = hub_within(Bounds { readers: 1, ..Bounds::default() }).await;
     let gate = Arc::new(Semaphore::new(0));

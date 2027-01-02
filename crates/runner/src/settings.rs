@@ -17,10 +17,11 @@ const OUT_THERE: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
 const PYPI: [&str; 2] = ["pypi.org", "files.pythonhosted.org"];
 const NPM: [&str; 2] = ["registry.npmjs.org", "registry.yarnpkg.com"];
 /// What is for the runner alone. Nothing that it starts gets these.
-const OWN: [&str; 7] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, FOR_PROJECTS, FOR_MAIL, FOR_PROGRAMS];
+const OWN: [&str; 8] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, FOR_PROJECTS, FOR_MAIL, FOR_PROGRAMS, FOR_INTERNET];
 const FOR_PROJECTS: &str = "BOARD_PROJECTS_TEST_";
 const FOR_MAIL: &str = "BOARD_MAIL_TEST_";
 const FOR_PROGRAMS: &str = "BOARD_PROGRAMS_TEST_";
+const FOR_INTERNET: &str = "BOARD_INTERNET_TEST_";
 /// Set by the tests from outside alone: the runner starts everything as itself. No image, compose file or command that is
 /// published sets it.
 pub const TOGETHER: &str = "BOARD_UNSEPARATED_FOR_TESTS";
@@ -42,12 +43,13 @@ pub struct Settings {
     pub projects: StandIns,
     pub mail: StandIns,
     pub programs: StandIns,
+    pub internet: StandIns,
     /// What the programs that it starts get of its environment.
     pub passed_on: BTreeMap<String, String>,
 }
 
-/// What stands in for the hosts that projects reach, for mail servers, or for where the programs of agents come from, in the
-/// tests from outside. Only whoever starts the container can set it.
+/// What stands in for the hosts that projects reach, for mail servers, for where the programs of agents come from, or for the
+/// places by which the runner sees that there is an internet, in the tests from outside. Only whoever starts the container can set it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StandIns {
     /// Hosts, and where each is found.
@@ -164,6 +166,7 @@ impl Settings {
             projects: StandIns::read(env, FOR_PROJECTS),
             mail: StandIns::read(env, FOR_MAIL),
             programs: StandIns::read(env, FOR_PROGRAMS),
+            internet: StandIns::read(env, FOR_INTERNET),
             passed_on: env.passed_on(&token),
             allowance: env.get("BOARD_ALLOWANCE").map(str::to_owned),
             token,

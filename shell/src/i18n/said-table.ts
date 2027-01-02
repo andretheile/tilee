@@ -632,6 +632,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'restore.widget.unplaced': (v) => t('Restore {title} from {when} ({sha}). Its tile couldn’t be placed because board.json is damaged.', v),
 
   // --- A refresh script (runner) -----------------------------------------
+  'refresh.no_internet': (v) => t('No internet connection: {error}', v),
   'refresh.time_limit': (v) => t('stopped after the {n} s time limit', v),
   'refresh.could_not_start': (v) => t('couldn’t start: {error}', v),
   'refresh.signal': (v) => t('ended by {signal}', v),

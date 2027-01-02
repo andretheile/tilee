@@ -12,9 +12,10 @@ use tempfile::TempDir;
 use tilee_installer::computer::{Computer, System};
 use tilee_installer::own_linux::Makings;
 use tilee_installer::page::{Installer, router};
-use tilee_setup::{Event, Runs, State};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tilee_setup::{Event, Runs, State, Way};
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::process::{Child, Command};
 
 const TOKEN: &str = "made-up";
 /// What the newest image is called once its checksum is known.
@@ -92,6 +93,17 @@ impl Page {
         assert_eq!(installer.address(), format!("http://{address}/#{TOKEN}"));
         tokio::spawn(async move { axum::serve(listener, router(installer)).await });
         Self { address, token: TOKEN.to_owned(), folder }
+    }
+
+    /// Of the program itself, with the folder as the person's and Docker's program in it.
+    async fn of_program(folder: TempDir, with: impl FnOnce(&mut Command) -> &mut Command) -> (Child, Self) {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_tilee-server"));
+        program.arg("--no-browser").env("HOME", folder.path()).env_remove("XDG_STATE_HOME").env("TILEE_DOCKER", folder.path().join("docker"));
+        let mut program = with(&mut program).stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+        let address = BufReader::new(program.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+        let (address, token) = address.trim_start_matches("http://").split_once("/#").unwrap();
+        let page = Self { address: address.parse().unwrap(), token: token.to_owned(), folder };
+        (program, page)
     }
 
     fn there(&self) -> &Path {
@@ -267,6 +279,26 @@ async fn it_shows_how_the_server_is_and_what_became_of_it() {
     page.knows(|known| known["state"]["runs"] == "stopped").await;
 }
 
+/// The router gave this computer another address since: then nobody finds Tilee at home, and one button puts that right.
+#[tokio::test]
+async fn it_sees_that_this_computer_has_another_address_at_home() {
+    let page = with_a_tilee(&[]).await;
+    let at = |way: Way, url: &str| {
+        let state = State { way, url: url.to_owned(), runs: Runs::Yes, ..State::default() };
+        std::fs::write(page.there().join("state"), format!("{}\n", json!(Event::State { state: Box::new(state) }))).unwrap();
+    };
+    at(Way::Home, "http://10.255.254.253:4400");
+    page.knows(|known| known["state"]["url"] == "http://10.255.254.253:4400").await;
+    let new = async || serde_json::from_str::<Value>(&page.call("state", json!({ "seen": 0 })).await.1).unwrap()["newAddress"].take();
+    assert_eq!(new().await, json!(tilee_installer::computer::address_at_home()));
+    assert_eq!(page.begin("address", &[]).await, 204);
+    page.until(|event| event["type"] == "end").await;
+    assert!(page.args().ends_with(" tilee-server:checked address\n"), "{}", page.args());
+    at(Way::Tailscale, "http://10.255.254.253:4400");
+    page.knows(|known| known["state"]["way"] == "tailscale").await;
+    assert_eq!(new().await, Value::Null);
+}
+
 /// The page has the server's program do some things, and is no way to all of it.
 #[tokio::test]
 async fn it_does_what_the_tabs_offer_and_nothing_else() {
@@ -415,6 +447,86 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     assert!(said.contains("It downloads the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
 }
 
+/// Without a connection only what is here can answer, and whoever has nothing here hears that before anything ends.
+#[tokio::test]
+async fn without_a_connection_only_a_model_that_is_here_is_offered() {
+    let offline = AI.replace(r#""serves":null"#, r#""serves":"https://tilee.example.org","offline":true"#);
+    let chooses = async |ai: &str| {
+        let page = Page::with(&setting_up(), Some(ai)).await;
+        page.call("begin", json!({ "german": false })).await;
+        page.until(|event| event["kind"] == "text").await;
+        page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
+        let events = page.until(|event| event["kind"] == "choose" || event["kind"] == "yes").await;
+        (page, events)
+    };
+    let (_page, events) = chooses(&offline).await;
+    let says = "A new model has to be downloaded, and there is no internet connection right now. Nothing was changed.";
+    assert_eq!(events[events.len() - 2], json!({ "type": "say", "text": says }));
+
+    let (page, events) = chooses(&offline.replace(r#""bytes":2712345678"#, r#""bytes":2712345678,"here":true"#)).await;
+    assert_eq!(events.last().unwrap()["answers"], json!(["Qwen-4B: already on this computer", "None: go on without it"]));
+    page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "1" })).await;
+    let events = page.until(|event| event["kind"] == "yes").await;
+    page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "y" })).await;
+    let said = json!(page.until(|event| event["type"] == "end").await).to_string();
+    assert!(said.contains("It can answer once the model is loaded") && !said.contains("It downloads"), "{said}");
+}
+
+/// `tilee-ai` is fetched once for each version of the server. Without a connection the one from before does.
+#[tokio::test]
+async fn the_program_of_the_ai_stays_here() {
+    let curl = r#"#!/bin/sh
+here="$(dirname "$0")"
+if [ -e "$here/unplugged" ]; then echo "curl: (6) Could not resolve host: github.com" >&2; exit 6; fi
+while [ "$1" != --output ]; do shift; done
+echo "$3" >> "$here/curled"
+cp "$here/brings" "$2"
+"#;
+    // The server was updated meanwhile.
+    let docker = setting_up().replace(r#""version":"0.6.9"}'"#, r#""version":"'"$(cat server)"'"}'"#);
+    let folder = tempfile::tempdir().unwrap();
+    for (name, program) in [("curl", curl), ("docker", &docker), ("brings", AI)] {
+        std::fs::write(folder.path().join(name), program).unwrap();
+        std::fs::set_permissions(folder.path().join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let computer = Computer::this(folder.path().to_owned(), None, None);
+    let Some(name) = computer.ai() else { return };
+    let path = format!("{}:{}", folder.path().display(), std::env::var("PATH").unwrap());
+    let (_program, page) = Page::of_program(folder, |program| program.env("PATH", path)).await;
+    let place = |file: &str, text: &str| std::fs::write(page.there().join(file), text).unwrap();
+    place("server", "0.6.9");
+    let mut round = 0;
+    let mut offers = async || {
+        round += 1;
+        assert_eq!(page.begin("", &[]).await, 204);
+        let events = page.until(|event| event["kind"] == "text").await;
+        page.call("answer", json!({ "round": round, "to": events.len() - 1, "text": "ann" })).await;
+        let events = page.until(|event| event["kind"] == "choose" || event["kind"] == "yes").await;
+        page.call("back", json!({ "round": round, "from": events.len() - 1, "german": false, "leaves": true })).await;
+        page.until(|event| event["type"] == "end").await;
+        events
+    };
+    place("unplugged", "");
+    let events = offers().await;
+    let failed = json!({ "type": "failed", "text": "This needs the internet, and there is no connection right now." });
+    assert_eq!(events[events.len() - 2], failed, "{events:?}");
+
+    std::fs::remove_file(page.there().join("unplugged")).unwrap();
+    assert_eq!(offers().await.last().unwrap()["kind"], "choose");
+    place("unplugged", "");
+    assert_eq!(offers().await.last().unwrap()["kind"], "choose");
+    place("server", "0.7.0");
+    assert_eq!(offers().await.last().unwrap()["kind"], "choose");
+    std::fs::remove_file(page.there().join("unplugged")).unwrap();
+    offers().await;
+    offers().await;
+    let curled = std::fs::read_to_string(page.there().join("curled")).unwrap();
+    let releases = "https://github.com/andretheile/tilee/releases/download";
+    assert_eq!(curled, format!("{releases}/v0.6.9/{name}\n{releases}/v0.7.0/{name}\n"));
+    let kept: Vec<_> = std::fs::read_dir(computer.running().with_file_name("ai")).unwrap().map(|version| version.unwrap().file_name()).collect();
+    assert_eq!(kept, ["0.7.0"]);
+}
+
 /// While the server is set up one question is enough: the model that fits best, or everybody an AI of their own.
 #[tokio::test]
 async fn it_offers_the_best_model_or_none_at_all() {
@@ -541,14 +653,17 @@ async fn an_older_setup_does_not_go_on() {
     assert_eq!(events[events.len() - 2], json!({ "type": "stop", "text": "Is this computer connected to the internet?" }));
     assert!(!page.there().join("args").exists());
 
-    // A Tilee that is here is looked after all the same.
+    // A Tilee that is here is looked after all the same. This one lacks what came since, so a newer one is tried for.
     std::fs::write(page.there().join("tilee"), "").unwrap();
+    std::fs::write(page.there().join("version"), "sha-0a1b0a1b0a1b").unwrap();
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["kind"] == "text").await;
     assert_eq!(events[2], json!({ "type": "say", "text": "It can't be downloaded right now. The version that is already here is used." }));
     assert_eq!(pulled(), "");
 
-    std::fs::remove_file(page.there().join("offline")).unwrap();
+    for file in ["version", "tilee", "offline"] {
+        std::fs::remove_file(page.there().join(file)).unwrap();
+    }
     for (round, from, german) in [(2, 3, true), (3, 2, false)] {
         std::fs::remove_file(page.there().join("args")).unwrap();
         assert_eq!(page.call("back", json!({ "round": round, "from": from, "german": german })).await.0, 204);
@@ -556,6 +671,44 @@ async fn an_older_setup_does_not_go_on() {
         page.until(|event| event["kind"] == "text").await;
         assert_eq!(pulled(), format!("pull ghcr.io/andretheile/tilee-server:latest\npull --quiet {NEWEST}\n"));
     }
+}
+
+/// A computer without a connection, whose Docker finds that out after a while: what somebody does there goes on all the same.
+#[tokio::test]
+async fn nobody_waits_for_a_newer_setup_without_a_connection() {
+    let slow = setting_up().replace("if [ -e offline ]; then", "if [ -e offline ]; then echo >> tried; if [ -e slow ]; then sleep 20; fi;");
+    let page = Page::with(&slow, None).await;
+    for file in ["offline", "slow", "tilee"] {
+        std::fs::write(page.there().join(file), "").unwrap();
+    }
+    let used = json!({ "type": "say", "text": "It can't be downloaded right now. The version that is already here is used." });
+    let begun = std::time::Instant::now();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let mut events = Vec::new();
+    while !events.iter().any(|event: &Value| event["kind"] == "text") {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        events = page.until(|_| true).await;
+    }
+    assert!(events.contains(&used) && begun.elapsed().as_secs() < 15, "{events:?}");
+
+    // Once that is known it is not even tried, unless the newest one is what somebody wants.
+    std::fs::remove_file(page.there().join("slow")).unwrap();
+    let tried = || std::fs::read(page.there().join("tried")).unwrap().len();
+    let (mut round, mut from) = (1, events.len() - 1);
+    let mut again = async |does: &str| {
+        assert_eq!(page.call("back", json!({ "round": round, "from": from, "german": false, "leaves": true })).await.0, 204);
+        page.until(|event| event["type"] == "end").await;
+        assert_eq!(page.begin(does, &[]).await, 204);
+        let events = page.until(|event| event["kind"] == "text").await;
+        (round, from) = (round + 1, events.len() - 1);
+        events
+    };
+    assert!(again("update").await.contains(&used));
+    let before = tried();
+    assert_eq!(again("check").await[0]["kind"], "text");
+    assert_eq!(tried(), before);
+    assert!(again("update").await.contains(&used));
+    assert_eq!(tried(), before + 1);
 }
 
 /// What is started gets Docker, and with it the computer: so it has to be what a release's own workflow signed.
@@ -618,19 +771,13 @@ async fn docker_is_left_alone_while_the_first_setting_up_goes_on() {
 /// An image of one's own is not here yet, cannot be fetched, and is put here by hand meanwhile: it is taken as it is.
 #[tokio::test]
 async fn an_image_of_ones_own_is_never_fetched_once_it_is_here() {
-    use tokio::io::AsyncBufReadExt as _;
     let docker = setting_up().replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if [ -e loaded ]; then echo sha256:5; else exit 1; fi ;;"#);
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("docker");
     std::fs::write(&file, docker).unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(folder.path().join("offline"), "").unwrap();
-    let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_tilee-server"));
-    program.arg("--no-browser").env("HOME", folder.path()).env_remove("XDG_STATE_HOME").env("TILEE_DOCKER", &file).env("TILEE_SERVER_IMAGE", "my-own:latest");
-    let mut program = program.stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().unwrap();
-    let address = tokio::io::BufReader::new(program.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
-    let (address, token) = address.trim_start_matches("http://").split_once("/#").unwrap();
-    let page = Page { address: address.parse().unwrap(), token: token.to_owned(), folder };
+    let (_program, page) = Page::of_program(folder, |program| program.env("TILEE_SERVER_IMAGE", "my-own:latest")).await;
 
     assert_eq!(page.begin("", &[]).await, 204);
     let events = page.until(|event| event["type"] == "end").await;

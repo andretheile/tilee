@@ -1,6 +1,7 @@
 // The rows of the invitations: the link just made, the waiting ones, the used ones, and the ones that ended.
 
 import { useEffect, useRef, useState } from 'react';
+import { copyText } from '../../parts/copy.ts';
 import { AskFirst } from '../../parts/AskFirst.tsx';
 import { CheckIcon, CopyIcon, LinkIcon } from '../../parts/icons.tsx';
 import { initials } from '../../parts/people.ts';
@@ -18,7 +19,7 @@ export function NewLink({ made }: { made: NewInvitation }) {
     return () => window.clearTimeout(timer);
   }, [copied]);
   const copy = () => {
-    void navigator.clipboard.writeText(made.link).then(
+    void copyText(made.link).then(
       () => setCopied('yes'),
       () => {
         // Without the clipboard (a browser that refuses it): the link is selected, to copy by hand.

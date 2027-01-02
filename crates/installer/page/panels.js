@@ -38,6 +38,12 @@ function toDo(app) {
   const says = (text, ...actions) => todo.push(make('li', {}, make('p', {}, text), ...actions));
   if (state.runs === 'no') says(t('The server has a problem. The logs show the reason.', 'Der Server hat ein Problem. Die Protokolle zeigen den Grund.'), app.button(t('Restart', 'Neu starten'), 'restart'));
   if (state.awaits) says(t(`You have no account yet, ${state.awaits}.`, `Du hast noch kein Konto, ${state.awaits}.`), app.button(t('Show my link', 'Meinen Link zeigen'), 'own'));
+  if (app.newAddress) {
+    says(
+      t(`This computer has a new address in your home network: ${app.newAddress}. Nobody can open Tilee at the old one. In your router, you can set that this computer always gets the same address.`, `Dieser Rechner hat in deinem Heimnetz eine neue Adresse: ${app.newAddress}. Unter der alten kann niemand Tilee öffnen. In deinem Router kannst du einstellen, dass dieser Rechner immer die gleiche Adresse bekommt.`),
+      app.button(t('Use the new address', 'Neue Adresse verwenden'), 'address'),
+    );
+  }
   if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer. Nobody can open Tilee from outside.', 'Tailscale kennt diesen Rechner nicht mehr. Von außen kann niemand Tilee öffnen.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
   if (state.reached === 'no') says(t('It seems that nobody can open Tilee right now.', 'Gerade kann offenbar niemand Tilee öffnen.'), app.button(t('Find the reason', 'Ursache suchen'), 'check'));
   if (state.newest) says(t(`Version ${state.newest} is available. Updating makes a backup first.`, `Version ${state.newest} ist verfügbar. Vor dem Aktualisieren wird gesichert.`), app.button(t('Update', 'Aktualisieren'), 'update'));
@@ -475,7 +481,7 @@ function settings(app) {
 
 /** Each tab's name, what it draws, and which of the facts it needs: it is drawn anew when one of those is another. */
 export const PANELS = {
-  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop, app.canLeaveDesktop, app.hasLeftOne] },
+  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop, app.canLeaveDesktop, app.hasLeftOne, app.newAddress] },
   people: { name: () => t('People', 'Personen'), draw: peopleTab, of: ({ known: { state } }) => [state.people, state.workspaces, state.settings.ADMINS, state.runs, state.url] },
   ai: { name: () => t('AI', 'KI'), draw: ai, of: ({ known: { state } }) => [state.models, state.runs, state.url] },
   backups: { name: () => t('Backups', 'Sicherungen'), draw: backupsTab, of: (app) => [app.backups, app.known.state?.runs, app.known.state?.copies] },

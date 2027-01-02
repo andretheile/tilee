@@ -7,6 +7,7 @@
 mod actions;
 mod connect;
 mod declared;
+mod internet;
 mod jobs;
 mod lines;
 mod readers;
@@ -29,6 +30,7 @@ use crate::triggers::Kinds;
 pub use actions::Actions;
 use declared::Tiles;
 pub use declared::{Program, not_startable, secrets as declared_secrets};
+pub use internet::Internet;
 pub use jobs::Jobs;
 pub use readers::{NotProposed, Parts as ReaderParts, Readers, is_in_files};
 pub use refreshes::Refreshes;
@@ -192,6 +194,7 @@ pub mod tests {
             projects: crate::projects::tests::none(&workspace.repository, &secrets, hub),
             database: crate::database::tests::none(hub),
             allowance: crate::allowance::tests::of_nothing(hub),
+            internet: Internet::default(),
             launcher: Launcher {
                 writable: Writable::open(&users, &workspace.path(".."), [User::Script, User::Job].into_iter().chain(Seat::all().map(User::Action))).unwrap(),
                 users,

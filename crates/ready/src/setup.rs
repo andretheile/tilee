@@ -265,7 +265,7 @@ impl Keeper {
             2 => {
                 let known = address.map(|address| address.to_string()).unwrap_or_default();
                 // A window's program knows it, and the person seldom does.
-                let mut name = if self.talk.is_program { known.clone() } else { String::new() };
+                let mut name = if self.talk.is_program { self.asks_name_at_home(&known).await? } else { String::new() };
                 while name.is_empty() {
                     name = self.talk.asks(&words!("This computer's address in your home network", "Die Adresse dieses Rechners in deinem Heimnetz"), &known).await?.to_lowercase();
                     if name != "localhost" && !is_name(&name) && name.parse::<Ipv4Addr>().is_err() {
@@ -277,6 +277,46 @@ impl Keeper {
             }
             _ => Ok(Wanted { way: Way::Home, name: "localhost".to_owned(), tiles: String::new() }),
         }
+    }
+
+    /// Which of the two it is to be, where the router has a name for this computer. `known` is its address.
+    async fn asks_name_at_home(&mut self, known: &str) -> Done<String> {
+        let Some(name) = self.computer.name.clone().filter(|_| !known.is_empty()) else { return Ok(known.to_owned()) };
+        let answers = [
+            words!("{name} (recommended). Your router knows this name, and it stays the same.", "{name} (empfohlen). Dein Router kennt diesen Namen, und er bleibt gleich."),
+            words!(
+                "{known}. It works on every device, but your router may give this computer another address one day.",
+                "{known}. Das geht auf jedem Gerät, aber dein Router kann diesem Rechner irgendwann eine andere Adresse geben."
+            ),
+        ];
+        let asks = words!("Where should Tilee open in your home network?", "Unter welcher Adresse soll Tilee in deinem Heimnetz aufgehen?");
+        Ok(if self.talk.chooses(&asks, 0, &answers).await? == 0 { name } else { known.to_owned() })
+    }
+
+    /// The router gave this computer another address at home, so nobody gets in at the one from before.
+    pub async fn takes_new_address(&mut self) -> Done {
+        let settings = self.server.settings();
+        let before = url(&settings);
+        if way(&settings) != Way::Home || !before.split(['/', ':']).any(|part| part.parse::<Ipv4Addr>().is_ok()) {
+            return stop(words!(
+                "Tilee doesn't open at an address of your home network. Nothing was changed.",
+                "Tilee geht nicht unter einer Adresse deines Heimnetzes auf. Es wurde nichts geändert."
+            ));
+        }
+        let Some(address) = self.computer.address().await else {
+            return stop(words!(
+                "This computer's address can't be seen from here. Start the command again with setup at its end, choose that Tilee stays in your home network, and enter the address.",
+                "Die Adresse dieses Rechners ist von hier aus nicht zu sehen. Starte den Befehl noch einmal mit setup am Ende, wähle wieder das Heimnetz und gib die Adresse ein."
+            ));
+        };
+        self.alone()?;
+        self.changes_way(&Wanted { way: Way::Home, name: address.to_string(), tiles: String::new() }, None, false).await?;
+        let up = self.talk.log.runs(self.server.script("up", &["--no-build"]));
+        self.talk.step(&words!("Starting Tilee", "Starte Tilee"), up).await?;
+        self.forgets_settings()?;
+        let gets_in = says_whether(&self.server, &self.talk, Duration::from_secs(60)).await;
+        self.says_where_it_is_now(&before).await?;
+        if gets_in { Ok(()) } else { Err(Ended::Quietly) }
     }
 
     async fn asks_way_at_a_provider(&mut self, address: Option<Ipv4Addr>, before: &str, has_boards: bool) -> Done<Wanted> {

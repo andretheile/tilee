@@ -2,7 +2,7 @@
 // given, what it may do, and what is said of it.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { BoardResponse, RefreshStatus } from '../api/support/types.ts';
+import type { BoardResponse, NoticesResponse, RefreshStatus } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { Page, type Outcome } from './support/page.ts';
@@ -96,6 +96,18 @@ describe('the script of a tile', () => {
     expect(await asksFor('broken')).toMatchObject({ ok: true });
     const mended = await waitFor(async () => [await state('broken')].find((now) => now?.ok));
     expect([mended!.failing, mended!.lastSuccess]).toEqual([undefined, mended!.lastRun]);
+  });
+
+  test('that fails without internet is not to blame, and goes on counting from before', async () => {
+    await workspace.sh(tile('away', 'echo "fetch failed" >&2; exit 1'));
+    const first = await hasRun('away');
+    expect(first).toMatchObject({ message: 'fetch failed', failing: { times: 1, since: first.lastRun } });
+    await workspace.stop();
+    workspace.settings.BOARD_INTERNET_TEST_HOSTS = '';
+    await workspace.start();
+    expect(await asksFor('away')).toMatchObject({ ok: false, messageSaid: { code: 'refresh.no_internet', values: { error: 'fetch failed' } } });
+    expect((await hasRun('away', first.lastRun!)).failing).toEqual(first.failing);
+    expect((await page.get<NoticesResponse>('/api/notices')).notices).toContainEqual(expect.objectContaining({ kind: 'no-internet', tiles: [{ widget: 'away', title: 'away' }] }));
   });
 
   test('that cannot be run says what to do, and is run when that is done', async () => {

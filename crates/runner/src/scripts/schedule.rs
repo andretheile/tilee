@@ -53,6 +53,8 @@ pub enum Came {
     Held(Sentence),
     /// The same, until its person set something.
     Waits(Sentence),
+    /// It failed while nothing out there was reached. That counts neither as its failure nor as its end.
+    Offline(Sentence),
 }
 
 /// How the script of a tile is, as the hub keeps it for the board, and gives it back to a runner that starts again.
@@ -303,6 +305,7 @@ impl Schedules {
             Came::Failed(why) => (Some(false), why, Some(failed_again)),
             Came::Held(why) => (Some(false), why, None),
             Came::Waits(why) => (None, why, None),
+            Came::Offline(why) => (Some(false), why, failed),
         };
         let (succeeded, printed) = before.map_or_else(Default::default, |before| (before.succeeded, before.printed));
         let answer = match (ok == Some(true), ran.missing.as_slice()) {

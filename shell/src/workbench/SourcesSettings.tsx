@@ -3,6 +3,7 @@
 // (not in its state, not in the browser's storage), lists each source with when it last published and what, and ends one.
 
 import { useId, useState } from 'react';
+import { copyText } from '../parts/copy.ts';
 import { useAction } from '../parts/action.ts';
 import { AskFirst } from '../parts/AskFirst.tsx';
 import { CheckIcon, CopyIcon, TrashIcon } from '../parts/icons.tsx';
@@ -80,7 +81,7 @@ function TokenOnce({ made, onDone }: { made: MadeSource; onDone: () => void }) {
           type="button"
           className="button"
           onClick={() => {
-            void navigator.clipboard?.writeText(made.token).then(() => setCopied(true), () => setCopied(false));
+            void copyText(made.token).then(() => setCopied(true), () => setCopied(false));
           }}
         >
           {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />} {copied ? t('Copied') : t('Copy')}

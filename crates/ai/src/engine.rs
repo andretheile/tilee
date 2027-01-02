@@ -22,7 +22,7 @@ use tokio::time::{sleep, timeout};
 use crate::fetch::{NotFetched, Source, fetch};
 
 /// Of llama.cpp. `docker/README.md`, "Raising a version", says how it is raised, together with that of the compose files.
-const RELEASE: &str = "b13741";
+pub const RELEASE: &str = "b13741";
 
 /// What was built of it for this kind of computer: with Vulkan, which the drivers of every maker's cards have, and on a
 /// Mac with Metal.
@@ -144,6 +144,11 @@ impl Card {
 }
 
 impl Engine {
+    /// Whether the one of this version is in this folder, so that nothing has to be fetched.
+    pub fn is_in(folder: &Path) -> bool {
+        folder.join(RELEASE).exists()
+    }
+
     /// Fetches it, unless it is there already.
     pub async fn get(net: &Net, folder: &Path) -> Result<Self> {
         let Some(source) = ARCHIVE else { bail!("there is no build of llama.cpp for this kind of computer that Tilee knows") };

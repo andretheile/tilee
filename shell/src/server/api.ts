@@ -3760,6 +3760,11 @@ export type NoticeEntry = {
   /** The failing began shortly after a change of the tile, which its history can take back. */
   changed?: boolean;
 }
+/** The scripts of these tiles failed while there was no internet. */
+| {
+  kind: 'no-internet';
+  tiles: Array<NoticeTile>;
+}
 | {
   kind: 'job-request';
   request: string;

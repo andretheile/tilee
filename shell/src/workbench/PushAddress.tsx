@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useAction, type Action } from '../parts/action.ts';
+import { copyText } from '../parts/copy.ts';
 import { CheckIcon, CopyIcon, ExternalIcon, PushIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { onIos } from '../parts/ios.ts';
 import { t } from '../i18n/index.ts';
@@ -50,7 +51,7 @@ export function AddressField({ url }: { url: string }) {
   }, [copied]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
       setCopied(true);
     } catch {
       field.current?.select();

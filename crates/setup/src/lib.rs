@@ -355,6 +355,9 @@ pub struct Looks {
     pub models: Vec<Fits>,
     /// The server that this computer is the AI of already.
     pub serves: Option<String>,
+    /// The models that are not here cannot be fetched now: this computer does not reach where they are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub offline: bool,
 }
 
 /// An open model that fits a computer.
@@ -362,6 +365,9 @@ pub struct Looks {
 pub struct Fits {
     pub name: String,
     pub bytes: u64,
+    /// It is on this computer already.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub here: bool,
 }
 
 #[cfg(test)]

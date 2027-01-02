@@ -97,6 +97,8 @@ RUN set -eu; \
 COPY --from=programs /src/target/release/tilee-hub /src/target/release/tilee-picture /usr/local/bin/
 COPY --from=age /usr/local/bin/age /usr/local/bin/age-plugin-batchpass /usr/local/bin/
 COPY --from=page /src/shell/dist /usr/share/tilee/page
+# The licences of the scripts that the hub brings along for tiles.
+COPY crates/scripts/carried/LICENSE.md /usr/share/tilee/libraries/
 # The gallery's starters and ideas, and the copy of the product's gallery of shared ideas, which every
 # build carries.
 COPY gallery/ideas.json /usr/share/tilee/gallery/ideas.json
