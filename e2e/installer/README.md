@@ -4,7 +4,7 @@ One test that does what somebody at home does: opens the installer ([`crates/ins
 
 A second test does what somebody does whose computer has Tilee from an earlier release: it sets up 0.6.8, opens the program again, and that fetches the newest setup by itself, with which all of it goes away. As long as the newest release is one from before 0.6.16, that setup has a menu and the window no tabs, so the test takes either way. The workflow has a job of its own for it, on Windows, which builds the program alone and needs no images but the published ones.
 
-A third one is for a Windows whose Tilee is in Docker Desktop. The program of 0.6.17 sets it up there, for the home network. Then the new one, with `TILEE_OWN_LINUX=on`, has Docker Desktop start in the background, moves everything into the small Linux, and deletes what is left: the address stays the same, whoever was signed in still is, and their workspace has its files.
+A third one is for a Windows whose Tilee is in Docker Desktop. The program of 0.6.17 sets it up there, for the home network. Then the new one, with `TILEE_OWN_LINUX=on`, has Docker Desktop start in the background, moves everything into the small Linux, and deletes what is left: the address stays the same, whoever was signed in still is, and their workspace has its files. In between it starts another Docker in a Linux of its own in WSL, and looks whether the hub and the workspace still reach each other.
 
 ```sh
 docker save board-hub board-provisioner board-server board-workspace -o images.tar
