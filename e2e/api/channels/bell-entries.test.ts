@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { madeRoutine, withAssistant, type Assistant } from '../support/assistant.ts';
-import { publish, REPORT } from '../support/board.ts';
+import { boardFiles, publish, REPORT } from '../support/board.ts';
 import { tempDir } from '../support/folders.ts';
 import { sha256 } from '../support/hash.ts';
 import { Workspace } from '../support/jobs-world.ts';
@@ -228,6 +228,21 @@ describe('refreshes', () => {
     ]);
     await reports({ ok: true });
     expect(await kinds()).toEqual([]);
+  });
+
+  it('those that failed for want of internet are one problem, as long as none of them worked again', async () => {
+    const offline = (lastRun: string, lastSuccess: string | null) => ({ ok: false, lastRun, lastSuccess, message: 'No internet connection: no', messageSaid: { code: 'refresh.no_internet', values: { error: 'no' } } });
+    const script = (title: string) => JSON.stringify({ version: 1, title, refresh: { command: './refresh.sh', every: '1h' } });
+    await publish(world, 'bob', { ...boardFiles(), 'widgets/todo/widget.json': script('Todo'), 'widgets/notes/widget.json': script('Notes') });
+    await reports(offline(NOON, iso(-HOUR_MS)), { notes: offline(iso(-60_000), iso(-2 * HOUR_MS)) });
+    const [entry, ...others] = await notices();
+    expect(others).toEqual([]);
+    expect(entry).toMatchObject({ kind: 'no-internet', group: 'problems', at: NOON, tiles: [{ widget: 'notes', title: 'Notes' }, { widget: 'todo', title: 'Todo' }] });
+    await reports(offline(iso(60_000), iso(-HOUR_MS)), { notes: offline(iso(60_000), iso(-2 * HOUR_MS)) });
+    expect(await notices()).toEqual([expect.objectContaining({ key: entry!.key })]);
+    // One that lacks a secret, too, or fails by itself, has an entry of its own.
+    await reports({ ...offline(NOON, null), missingSecrets: ['WEATHER_KEY'] }, { notes: { ok: false, lastRun: NOON, lastSuccess: null, message: 'no' } });
+    expect(await kinds()).toEqual(['refresh-failed', 'refresh-failed']);
   });
 
   it('one that fails again and again is one problem, and from the third time says whether a change of the tile came before it', async () => {

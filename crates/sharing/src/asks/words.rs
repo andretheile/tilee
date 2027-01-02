@@ -74,15 +74,15 @@ fn tally(ask: &Ask, language: Language) -> String {
 fn became(entered: Entered, language: Language) -> &'static str {
     match (entered, language) {
         (Entered::Made, En) => "Entered in the tile.",
-        (Entered::Made, De) => "In die Kachel eingetragen.",
+        (Entered::Made, De) => "Ins Tile eingetragen.",
         (Entered::Changed, En) => "Not entered: someone has changed that place since.",
         (Entered::Changed, De) => "Nicht eingetragen: Jemand hat die Stelle inzwischen geändert.",
         (Entered::Gone, En) => "Not entered: that place no longer exists.",
         (Entered::Gone, De) => "Nicht eingetragen: Die Stelle gibt es nicht mehr.",
         (Entered::NoRight, En) => "Not entered: you can’t change this tile any more.",
-        (Entered::NoRight, De) => "Nicht eingetragen: Du darfst die Kachel nicht mehr ändern.",
+        (Entered::NoRight, De) => "Nicht eingetragen: Du darfst das Tile nicht mehr ändern.",
         (Entered::Unnamed, En) => "Not entered: the tile doesn’t know the name.",
-        (Entered::Unnamed, De) => "Nicht eingetragen: Die Kachel hat den Namen nicht.",
+        (Entered::Unnamed, De) => "Nicht eingetragen: Das Tile hat den Namen nicht.",
         (Entered::Failed, En) => "Not entered: it couldn’t be saved.",
         (Entered::Failed, De) => "Nicht eingetragen: Das Speichern hat nicht geklappt.",
     }
@@ -116,7 +116,7 @@ pub(super) fn who_sees(ask: &Ask, asker: &str, owner: &str, language: Language) 
     if ask.change.iter().flat_map(|change| &change.values).any(|(_, value)| is_their_name(value)) {
         sees.push_str(match language {
             En => " If you’re the first to say yes, your name goes into the tile.",
-            De => " Sagst du als Erstes Ja, kommt dein Name in die Kachel.",
+            De => " Sagst du als Erstes Ja, kommt dein Name ins Tile.",
         });
     }
     sees
@@ -146,8 +146,8 @@ pub(super) fn enters(change: &Carried, yes: &str, language: Language) -> String 
     match language {
         En if is_yes(yes) => format!("The first “yes” goes into the tile: {what}."),
         En => format!("The first “{yes}” goes into the tile: {what}."),
-        De if is_yes(yes) => format!("Das erste „Ja“ kommt in die Kachel: {what}."),
-        De => format!("Das erste „{yes}“ kommt in die Kachel: {what}."),
+        De if is_yes(yes) => format!("Das erste „Ja“ kommt ins Tile: {what}."),
+        De => format!("Das erste „{yes}“ kommt ins Tile: {what}."),
     }
 }
 

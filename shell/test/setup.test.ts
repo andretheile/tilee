@@ -29,9 +29,10 @@ describe('which steps are done', () => {
   });
 });
 
-it('a step opens the sign-in of the tile, a job, a secret or the settings of its project, and nothing else', () => {
+it('a step opens the sign-in of the tile, a job, a secret, the settings of its project or its push address, and nothing else', () => {
   expect(setupAction('connect')).toEqual({ kind: 'connect' });
   expect(setupAction('settings')).toEqual({ kind: 'settings' });
+  expect(setupAction('receive')).toEqual({ kind: 'receive' });
   expect(setupAction('job:import')).toEqual({ kind: 'job', job: 'import' });
   expect(setupAction('secret:EXAMPLE_EMAIL')).toEqual({ kind: 'secret', name: 'EXAMPLE_EMAIL' });
   for (const does of ['', 'Connect', 'job:', 'secret:', 'settings:', 'Settings', 'refresh', 'https://example.org/', null, 1, { kind: 'connect' }]) expect(setupAction(does), String(does)).toBeNull();

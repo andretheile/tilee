@@ -1,6 +1,7 @@
 // The workspaces of deleted accounts that no provisioner removed: each waits for the administrator with its command.
 
 import { useEffect, useRef, useState } from 'react';
+import { copyText } from '../../parts/copy.ts';
 import { useAction } from '../../parts/action.ts';
 import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
@@ -65,7 +66,7 @@ function RemovalRow({ removal, busy, onRemoved }: { removal: WorkspaceRemoval; b
             type="button"
             className="button button-small"
             onClick={() => {
-              void navigator.clipboard?.writeText(removal.command).then(
+              void copyText(removal.command).then(
                 () => setCopied(true),
                 () => setCopied(false),
               );

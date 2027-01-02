@@ -238,13 +238,15 @@ env_value() {
     | sed -E "s/\r$//; s/^\"([^\"]*)\".*$/\1/; t; s/^'([^']*)'.*$/\1/; t; s/[[:space:]]+#.*$//; s/[[:space:]]+$//"
 }
 # The images this installation runs: the hub and the workspace always, the provisioner when .env
-# switches it on, the embedding service when COMPOSE_FILE names compose.embed.yaml, the speech
-# service when it names compose.speech.yaml.
+# switches it on, the embedding service when COMPOSE_FILE names compose/embed.yaml, the speech
+# service when it names compose/speech.yaml. Until 0.7.1 these were compose.embed.yaml and
+# compose.speech.yaml, and .env may still name them so.
 images_used() {
-  local list="hub workspace"
+  local list="hub workspace" files
+  files=":$(env_value COMPOSE_FILE):"
   if [[ -n "$(env_value PROVISIONER_SOCKET)" ]]; then list+=" provisioner"; fi
-  if [[ ":$(env_value COMPOSE_FILE):" == *":compose.embed.yaml:"* ]]; then list+=" embed"; fi
-  if [[ ":$(env_value COMPOSE_FILE):" == *":compose.speech.yaml:"* ]]; then list+=" speech"; fi
+  if [[ "$files" == *":compose"[./]"embed.yaml:"* ]]; then list+=" embed"; fi
+  if [[ "$files" == *":compose"[./]"speech.yaml:"* ]]; then list+=" speech"; fi
   echo "$list"
 }
 
@@ -494,7 +496,7 @@ retag_from() {
 }
 
 # Builds image <kind> of the commit from the tree in <folder>, tagged with the commit, as
-# docker/README.md says for a server: the classic builder; the hub with the commit as REVISION.
+# docs/running-a-server.md says for a server: the classic builder; the hub with the commit as REVISION.
 #
 # The classic builder keeps an untagged image of every step of every stage: its cache, and nothing
 # else ever removes them (50 of them filled a stage's disk in two days). --force-rm: the container of
@@ -651,12 +653,12 @@ go_back() {
         return 2
       fi
       if [[ -n "$schema_prev" ]] && (( now_db > schema_prev )); then
-        stop_back "$why" "the hub's database is at schema $now_db, the hub before knows $schema_prev: a migration ran; restore the hub's data from $(state_get last-backup) (docker/README.md, Restoring), then: deploy rollback --backup-restored"
+        stop_back "$why" "the hub's database is at schema $now_db, the hub before knows $schema_prev: a migration ran; restore the hub's data from $(state_get last-backup) (docs/running-a-server.md, Restoring), then: deploy rollback --backup-restored"
         return 2
       fi
     fi
   elif [[ "$restored" != 1 ]]; then
-    stop_back "$why" "the version of the hub's database could not be read, so a migration cannot be ruled out; look (deploy status, docker/README.md, Restoring), restore the hub's data from $(state_get last-backup) if a migration ran, then: deploy rollback --backup-restored"
+    stop_back "$why" "the version of the hub's database could not be read, so a migration cannot be ruled out; look (deploy status, docs/running-a-server.md, Restoring), restore the hub's data from $(state_get last-backup) if a migration ran, then: deploy rollback --backup-restored"
     return 2
   fi
   if [[ "$restored" != 1 ]]; then
@@ -767,7 +769,7 @@ update_workspaces() {
   case "$code" in
     0) state_rm workspaces; say "the workspaces run the new image; the log of scripts/update-workspaces names any that it left as it is" ;;
     4) state_put workspaces "$commit busy ones left, or asleep without room to wake; tried again at the next run"; say "some workspaces were busy, or asleep without room to wake them, and still run the image before; tried again at the next run" ;;
-    5) state_put workspaces "$commit stopped at a workspace (exit code 5); a person looks: docker/README.md, Updating"; say "STOPPED at a workspace (exit code 5):"; logged_tail 10 ;;
+    5) state_put workspaces "$commit stopped at a workspace (exit code 5); a person looks: docs/running-a-server.md, Updating"; say "STOPPED at a workspace (exit code 5):"; logged_tail 10 ;;
     *) state_put workspaces "$commit could not begin (exit code $code); tried again at the next run"; say "scripts/update-workspaces could not begin (exit code $code):"; logged_tail 10 ;;
   esac
 }

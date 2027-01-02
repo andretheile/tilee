@@ -289,8 +289,9 @@ describe('a deployment', () => {
     assert.equal(w.apiCalls().length, 2);
   });
 
-  it('builds the images of search and speech when .env uses them, and leaves the provisioner alone when .env does not', () => {
-    const w = world({ env: 'COMPOSE_FILE=compose.yaml\nPROVISIONER_SOCKET=\nCOMPOSE_FILE="compose.yaml:compose.embed.yaml:compose.speech.yaml" # with search and speech\n' });
+  // The second as .env named them until 0.7.1.
+  for (const [embed, speech] of [['compose/embed.yaml', 'compose/speech.yaml'], ['compose.embed.yaml', 'compose.speech.yaml']]) it(`builds the images of search and speech when .env uses ${embed} and ${speech}, and leaves the provisioner alone when .env does not`, () => {
+    const w = world({ env: `COMPOSE_FILE=compose.yaml\nPROVISIONER_SOCKET=\nCOMPOSE_FILE="compose.yaml:${embed}:${speech}" # with search and speech\n` });
     w.adopt();
     w.commit('b');
     w.request('b');

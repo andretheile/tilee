@@ -126,12 +126,12 @@ Every widget gets a base under its own styles, which always win. Use the classes
 - Read `manual/deep.md` before you build a tile with several areas (plan, stock): it has a menu, tabs and windows.
 - Empty: `is-empty` on `<body>` and a `t-empty` your page hides once filled. One the person fills asks over its blank form (`t-blank`) while its data is `null` and sets `is-empty` once emptied (`data !== null && <nothing>`); others set it while `null`. Missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
-- Charts: inline SVG in the variables' colours (see `examples/weather`) or a library from a CDN below; label only values that matter.
+- Charts: inline SVG in the variables' colours (see `examples/weather`) or Chart.js (below); label only values that matter.
 
 The widget runs in a sandboxed frame with no network (for buttons: `manual/actions.md`):
 
 - No `fetch`, XHR, WebSocket, remote images, fonts or stylesheets. Images are inline SVG or `data:` URLs.
-- Scripts may come only from `https://cdn.jsdelivr.net` or `https://cdnjs.cloudflare.com`, with an exact version (`chart.js@4.4.1`), each address written out whole in the page: the hub serves them itself, and an address built while the page runs is refused.
+- Scripts only from `https://cdn.jsdelivr.net` or `https://cdnjs.cloudflare.com`, with an exact version, each address whole in the page. The hub serves them: `https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js` always, others only with internet.
 - No `localStorage`, cookies or IndexedDB: state belongs in the data.
 - Forms work with a `submit` handler that calls `event.preventDefault()`; nothing is ever sent. `alert`, `confirm`, `prompt`, popups and downloads do nothing.
 - Links (`<a href="https://...">`) open in a new tab. Never navigate the widget's own frame (`location`, `target="_self"`): the board then replaces the tile with an error.
@@ -158,7 +158,7 @@ const cli = fileURLToPath(new URL('../../bin/board', import.meta.url));
 execFileSync(process.execPath, [cli, 'data', 'set', '<name>', '-'], { input: JSON.stringify(data), stdio: ['pipe', 'inherit', 'inherit'] });
 ```
 
-Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.json` (`every`: a number and `m`, `h` or `d`, at least `1m`; pick the slowest useful interval). On a hosted board the runner runs it at once, then at its interval, for at most 60 seconds; `bin/board refresh <name>` runs it now. On a local board nothing repeats it: run it yourself, and tell the user. A hosted workspace sleeps while nobody looks, its scripts with it; add `"whileAsleep": true` to `refresh` only for a widget that collects what would otherwise be lost. A script that waits for a daily arrival at an unknown time gets a `window`: read `manual/routines.md`.
+Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.json` (`every`: a number and `m`, `h` or `d`, at least `1m`, as slow as useful). On a hosted board it runs at once, then at its interval, for at most 60 seconds; `bin/board refresh <name>` runs it now. On a local board nothing repeats it: run it yourself, and say so. A hosted workspace and its scripts sleep while nobody looks; add `"whileAsleep": true` only for what would otherwise be lost. A script that waits for a daily arrival at an unknown time gets a `window`: read `manual/routines.md`. Read `manual/receive.md` before an iPhone or other system sends to a tile.
 
 `"kind": "script"` is a script the user wrote on the page: change it only when asked, and keep its `command`, or the page cannot open it.
 

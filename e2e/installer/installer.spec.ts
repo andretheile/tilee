@@ -136,6 +136,18 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
     await expect(page.getByRole('listitem').filter({ hasText: '.tar' })).not.toHaveCount(0);
 
+    // That brings everything back as it was then: who had signed in has to do it again.
+    await page.getByRole('listitem').filter({ hasText: '.tar' }).first().getByRole('button', { name: 'Bring back' }).click();
+    await expect(page.getByText(/^This replaces all accounts, boards, chats and files/)).toBeVisible(minutes(2));
+    await press(page, 'Yes');
+    await expect(page.getByText('Everything is as it was in the backup.')).toBeVisible(minutes(10));
+    await board.goto('http://localhost:4400/');
+    await board.getByLabel('Username').fill('mira');
+    await board.getByLabel('Password').fill('correct horse battery staple');
+    await board.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+    await press(page, 'Done');
+
     // Copies of them go to a folder of this computer, as to one on another disk.
     const copies = fs.mkdtempSync(path.join(os.homedir(), 'Copies of Tilee '));
     await press(page, 'Choose a place');
@@ -264,6 +276,9 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
     await isThere(board, home);
     await expect(async () => expect(inDocker('exec', '--user', 'work', 'board-ws-mira', 'cat', '/home/work/note.txt')).toBe('from before\n')).toPass(minutes(5));
 
+    await staysWholeBesideAnotherDocker();
+    await isThere(board, home);
+
     // What is in Docker Desktop goes once somebody says so, and the one that runs now stays.
     await press(page, 'Delete it there');
     await choose(page, /^In Docker Desktop, your Tilee is still as it was/, 'Delete it there');
@@ -294,6 +309,25 @@ async function isThere(board: Page, address: string): Promise<void> {
     await board.goto(address, { timeout: 10_000 });
     await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
   }).toPass(minutes(3));
+}
+
+/** Somebody who develops software may have a Docker in WSL already, or get one, and all Linuxes in there share one network. */
+async function staysWholeBesideAnotherDocker(): Promise<void> {
+  const wsl = (...words: string[]) => execFileSync('wsl.exe', words, { stdio: 'inherit', timeout: 5 * 60_000 });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'another-linux-'));
+  const archive = path.join(folder, 'root.tar.gz');
+  const [address] = /https:\S+minirootfs\S+\.tar\.gz/.exec(fs.readFileSync('crates/installer/src/own_linux.rs', 'utf8'))!;
+  fs.writeFileSync(archive, Buffer.from(await (await fetch(address)).arrayBuffer()));
+  wsl('--import', 'Another', path.join(folder, 'disk'), archive, '--version', '2');
+  try {
+    wsl('-d', 'Another', '-u', 'root', '--exec', '/sbin/apk', 'add', '--no-cache', '--quiet', 'docker');
+    const another = spawn('wsl.exe', ['-d', 'Another', '-u', 'root', '--exec', '/usr/bin/dockerd', '--log-level', 'warn'], { stdio: 'ignore' });
+    await expect(async () => void asks(['wsl.exe', '-d', 'Another', '-u', 'root', '--exec', 'docker'], 'version')).toPass(minutes(2));
+    await expect(async () => void inDocker('exec', '--user', 'work', 'board-ws-mira', 'curl', '--fail', '--silent', '--max-time', '5', 'http://hub:4400/api/health')).toPass(minutes(1));
+    another.kill();
+  } finally {
+    wsl('--unregister', 'Another');
+  }
 }
 
 /** The program, opened with these variables, and its page. */

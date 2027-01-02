@@ -327,7 +327,7 @@ async fn it_says_when_it_is_one_more_time() {
     hub.sql("UPDATE users SET language = 'de' WHERE id = 'ben'").await;
     hub.later(DAY);
     hub.does("anna", "POST", &format!("/api/asks/{id}/again"), NOTHING).await;
-    assert_eq!(hub.message("ben").text, "Anna fragt noch einmal: Who can drive on Thursday?\n\nKachel „Fahrten“ von Anna. Anna sieht deine Antwort.");
+    assert_eq!(hub.message("ben").text, "Anna fragt noch einmal: Who can drive on Thursday?\n\nTile „Fahrten“ von Anna. Anna sieht deine Antwort.");
     // What is settled before it goes does not go any more.
     hub.phones();
     answers(&hub, "ben", &id, 0).await;

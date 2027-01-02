@@ -363,7 +363,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Decided.** Tilee Server makes a small Linux for Tilee alone in WSL 2, the part of Windows that has a place for one: an Alpine as it is published, known by its checksum, with Docker from Alpine's packages. A scheduled task of Windows starts it with the computer, and looks every five minutes whether it is still there. All else is as it was: the same image of the server's program, the same questions, only that Docker is called through `wsl.exe`.
 
-**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd`, and brings itself up to date each time before that.
+**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd` and `pasta`, and brings itself up to date each time before that.
 
 **Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
 
@@ -373,7 +373,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
 
-**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too.
 
 ## 31. A new standard look comes to every board once
 
@@ -386,6 +386,42 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 **Why the hub and not the workspace.** A workspace on somebody's own computer is as old as its last update. The change of a look is something that each of them has always been able to make.
 
 **It costs** a table, and that somebody who liked their look has to press once to have it again.
+
+## 32. An update that fails goes back, with the data
+
+**Question.** Somebody at home presses "Update", and the new version does not start. A new version takes the databases forward when it opens them, and the one before refuses them then. What does a person do who knows nothing of any of this?
+
+**Decided.** Nothing. Just before the switch, the new release's program keeps what the version before starts from: the names of its images, its files with `.env`, and the server's own data. When the new version does not start, or finds that something does not work, all of that comes back at once and the version before runs again.
+
+**The data always goes back too**, and not only after a step of the database. Each account has a file of its own, which is taken forward when somebody first opens it, so the version of one file says nothing of the others.
+
+**The copy lies in the volumes themselves.** To put it back is to rename files. That takes no time, needs no room on a disk that is perhaps full, and can be taken up again after a power cut. The backup before the update stays what it was, for everything else.
+
+**The server stands still while it is copied**, after both containers have stopped, so nothing that somebody does falls between the copy and the switch.
+
+**Only while hardly anybody can have used the new version.** Once it has tried itself, seconds after it started, the copy goes. After an update that was broken off, nobody knows how long the new version ran, and going back could lose days; so it does not go back then.
+
+**A hub that starts is not enough.** That it answers says nothing of a person whose data it cannot read, or of a page that stays empty. So the new version tries itself from inside (`tilee-hub admin try-itself`): it reads what is stored of every account, and loads the page and the board of an administrator with a sign-in of its own that ends right after. Nobody outside is asked, and it says whose data or what it was. The version before is asked first, so that something that was broken already holds no update up. A person who signs in would be a better witness, but at night none comes, and that none came says nothing of the version.
+
+**The workspaces come last.** They are not touched before the new server runs, and an older workspace gets along with a newer server.
+
+**It costs** the room for the server's data a second time during an update, and about a second more in which nobody reaches it.
+
+## 33. A backup comes back with one command, whole or not at all
+
+**Question.** Every server makes backups, but bringing one back took a list of commands that changes with what is broken. Somebody at home whose computer has died cannot do that, and then the backup is worth nothing to them.
+
+**Decided.** One command brings all of it back (`scripts/restore`, and `restore` in the ready server): the server's data and every workspace, on the same computer or on one that was just set up. It asks only which backup.
+
+**What is there is moved aside, not deleted,** in its own volume, and the archive is unpacked beside it first. So the two change places by renaming, and it does not matter at which moment the power goes: what is there is either whole or can be put back. The server then tries itself, as after an update ([32](#32-an-update-that-fails-goes-back-with-the-data)), and only then the old data goes.
+
+**What was there becomes a backup too.** People bring back the wrong one, or find that they need something from yesterday after all. The ready server backs up first, and offers that one at the top the next time.
+
+**What was forbidden stays forbidden.** Who was suspended or deleted since the backup stays so, by the records that lie beside the database, and every session of that day is ended.
+
+**The workspaces are not all or nothing.** Each comes back by itself. One that cannot keeps what it had and is named, as it would help nobody if one person's broken database kept the others from their boards.
+
+**Left out:** choosing single people or tiles out of a backup. A tile has its own history for that, and one workspace can be brought back by hand.
 
 ## Put off
 

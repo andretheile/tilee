@@ -286,6 +286,23 @@ describe('scripts/up', () => {
     expect(calls.some((c) => c.startsWith('run'))).toBe(false);
   });
 
+  it('finds the optional compose files under the names from before 0.7.2, and says what .env should have', () => {
+    const own = path.join(tmpDir('bp-own-'), 'compose.extra.yaml');
+    const reads = (files: string) => {
+      const { docker, envFile } = setUp(`COMPOSE_FILE=${files}\n`);
+      const r = runScript(SCRIPTS, 'up', ['--no-build'], { docker, env: { BOARD_ENV_FILE: envFile } });
+      expect(r.code, r.stderr).toBe(0);
+      expect(fs.readFileSync(envFile, 'utf8')).toBe(`COMPOSE_FILE=${files}\n`);
+      return { given: docker.calls().find((c) => line(c).startsWith('compose up'))!.env.COMPOSE_FILE, said: r.stderr };
+    };
+    const now = `compose.yaml:compose/traefik.yaml:compose/traefik.acme.yaml:compose/mail.yaml:compose.workspace.yaml:${own}`;
+    const before = reads(`compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml:compose/mail.yaml:compose.workspace.yaml:${own}`);
+    expect(before.given).toBe(now);
+    expect(before.said).toContain(`  COMPOSE_FILE=${now}\n`);
+    // Docker Compose reads .env itself.
+    expect(reads(now)).toEqual({ given: undefined, said: expect.not.stringContaining('COMPOSE_FILE') });
+  });
+
   it('with PROVISIONER_SOCKET starts the provisioner after the hub, and without it again stops it', () => {
     const { docker, envFile } = setUp('PROVISIONER_SOCKET=/run/board-provision/hub.sock\n');
     const r = runScript(SCRIPTS, 'up', ['--no-build'], { docker, env: { BOARD_ENV_FILE: envFile } });

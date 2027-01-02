@@ -8,7 +8,7 @@ import { ROOT, tmpDir } from './docker.ts';
 
 const READY = path.join(ROOT, 'target/release/tilee-ready');
 const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'ss'];
-const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'up', 'update-workspaces', 'ws'];
+const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'restore', 'server-data', 'up', 'update-workspaces', 'ws'];
 
 const FRESH = {
   docker: '28.5.2',
@@ -49,6 +49,9 @@ const FRESH = {
   typed: '',
   link: 'https://tilee.example.org',
   log: '',
+  /** Which version the hub has that runs, and what each finds when it tries itself; one from before 0.7.2 cannot say. */
+  runs: '0.7.0',
+  finds: {} as Record<string, string[] | 'cannot say'>,
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
   /** What Docker has beside the server's own containers: containers, volumes, networks and images, each by its name with its labels. */
@@ -58,7 +61,12 @@ const FRESH = {
   /** What scripts/copies was given on its standard input, and the copies that are at the place. */
   given: '',
   copies: [] as string[],
-  /** no-place, up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
+  /** Who has an account in the backup that is brought back; null for the same people. */
+  backedUp: null as string[] | null,
+  /**
+   * What goes wrong: no-place, backup, not restored, not all restored, restore broken off, up, signature, in-use, compose, pull, unhealthy, --json; `up of 0.8.0`, a version that does not start;
+   * `server-data keep`; and `power cut at up --no-build`, or at any other call.
+   */
   faults: [] as string[],
 };
 type State = typeof FRESH;
@@ -92,7 +100,8 @@ export class Machine {
     fs.mkdirSync(path.join(this.#dir, 'bin'));
     fs.mkdirSync(this.folder);
     fs.mkdirSync(path.join(this.#release, 'scripts'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'compose.ipv6.yaml'), path.join(this.#release, 'compose.ipv6.yaml'));
+    fs.mkdirSync(path.join(this.#release, 'compose'));
+    fs.copyFileSync(path.join(ROOT, 'compose/ipv6.yaml'), path.join(this.#release, 'compose/ipv6.yaml'));
     const standIn = (file: string) =>
       fs.writeFileSync(file, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(import.meta.dirname, 'fake-machine.cjs'))})(${JSON.stringify(path.basename(file))}, ${JSON.stringify(this.#dir)});\n`, { mode: 0o755 });
     for (const program of PROGRAMS) standIn(path.join(this.#dir, 'bin', program));

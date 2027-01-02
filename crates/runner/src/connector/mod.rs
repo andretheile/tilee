@@ -290,7 +290,7 @@ impl Connector {
             more: reaches.addresses().map(|(place, address)| (format!("BOARD_REACH_{}", place.to_ascii_uppercase()), address.to_owned())).collect(),
         };
         match self.launcher.start(launch).await {
-            Ok(started) => started.until_its_end(tile, *is_shown, self.refreshes.ending()).await,
+            Ok(started) => started.until_its_end(tile, *is_shown, None, self.refreshes.ending()).await,
             Err(why) => why.into(),
         }
     }

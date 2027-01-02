@@ -289,7 +289,7 @@ const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
   },
   de: {
     Look: ['Dunkelmodus', 'dunkel', 'Design', 'Aussehen', 'Hintergrundbild', 'Foto', 'Schriftgröße', 'grosser', 'Farbe', 'Wandmodus', 'Tablet'],
-    'Board history': ['Verlauf', 'rückgängig', 'wiederherstellen', 'Sicherung', 'gelöschte Kachel', 'Version'],
+    'Board history': ['Verlauf', 'rückgängig', 'wiederherstellen', 'Sicherung', 'gelöschtes Tile', 'gelöschte Kachel', 'Version'],
     'Your AI': ['KI', 'ChatGPT', 'Abo', 'Anmeldung', 'verbinden'],
     Models: ['Kosten', 'Preis', 'Modell', 'schneller'],
     Internet: ['Internet'],
@@ -556,7 +556,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   await expect(page.getByRole('navigation', { name: de.Settings })).toBeVisible();
   // What stands on the page of the lists; a search finds it, and leads there.
   await settingsWindow(page).getByRole('searchbox').fill('Dein Name in');
-  await settingsList(page).getByRole('link', { name: 'Dein Name in Kacheln' }).click();
+  await settingsList(page).getByRole('link', { name: 'Dein Name in Tiles' }).click();
   await expect(page).toHaveURL(/\/lists#your-name-in-tiles$/);
-  await expect(page.getByRole('heading', { name: 'Dein Name in Kacheln' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Dein Name in Tiles' })).toBeInViewport();
 });

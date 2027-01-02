@@ -3,6 +3,7 @@
 // (public/sw.js, no fetch handler) only then. The number on the icon follows the bell (notices.ts), where the browser
 // has the Badging API.
 
+import { onIos } from '../parts/ios.ts';
 import { ask, type DeviceSubscription } from '../server/index.ts';
 
 /** What this browser can do: push, push only once the page is on the home screen (an iPhone's or iPad's tab), or none. */
@@ -14,9 +15,8 @@ export function pushSupport(): PushSupport {
   if (typeof window === 'undefined') return 'none';
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok'; // i18n-ignore: names of the browser's parts
   // Safari on an iPhone or iPad has push only for a page opened from the home screen (iOS 16.4 and later).
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const standalone = nav().standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
-  return ios && !standalone ? 'home-screen' : 'none';
+  return onIos() && !standalone ? 'home-screen' : 'none';
 }
 
 /** Whether the person blocked notifications for this page in the browser. */

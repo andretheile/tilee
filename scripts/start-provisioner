@@ -23,7 +23,7 @@
 # every capability dropped, the user 4411 in the Docker socket's group (read from the socket as a
 # container sees it, so it fits the machine) and in the group 4410 of the hub's socket folder; its log
 # at most 3 files of 10 MB. Its volumes, when they exist already, are used only with its label.
-# Its settings, PROVISION_*, come from .env (docker/README.md, "The provisioner").
+# Its settings, PROVISION_*, come from .env (docs/running-a-server.md, "The provisioner").
 #
 # The range its creates take the workspaces' networks from (PROVISION_SUBNETS)
 # is checked here, on the host, before anything changes: one that overlaps a route of this machine
@@ -88,7 +88,7 @@ if [[ "$stop" == 1 ]]; then
 fi
 
 socket="$(env_setting PROVISIONER_SOCKET)"
-[[ -n "$socket" ]] || die "PROVISIONER_SOCKET is not set in .env, so the provisioner is off (docker/README.md, \"The provisioner\")"
+[[ -n "$socket" ]] || die "PROVISIONER_SOCKET is not set in .env, so the provisioner is off (docs/running-a-server.md, \"The provisioner\")"
 [[ "$socket" =~ ^/run/board-provision/[A-Za-z0-9._-]+$ ]] \
   || die "PROVISIONER_SOCKET must be a socket in the volume board-provision, such as /run/board-provision/hub.sock"
 machine="$(env_setting PROVISION_MACHINE)"
@@ -133,7 +133,7 @@ settings+=(--env "PROVISION_ROUTES_CHECKED=$routes_checked")
 # The workspaces it makes are other people's: none of them may run without its memory limit,
 # and PROVISION_MEMORY_BUDGET counts limits that hold. Looked at here before anything changes;
 # scripts/add-workspace looks again at every create.
-need_memory_limit "every workspace the provisioner makes would run without its limit (PROVISION_MEMORY), and PROVISION_MEMORY_BUDGET would count limits that do not hold. Switch the memory controller on (docker/README.md, \"When Docker cannot limit memory\") and start it again"
+need_memory_limit "every workspace the provisioner makes would run without its limit (PROVISION_MEMORY), and PROVISION_MEMORY_BUDGET would count limits that do not hold. Switch the memory controller on (docs/running-a-server.md, \"When Docker cannot limit memory\") and start it again"
 
 if [[ "$build" == 1 ]]; then
   echo "Building $PROVISIONER_IMAGE"

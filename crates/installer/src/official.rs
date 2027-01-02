@@ -1,5 +1,5 @@
 //! The ready server's image as a release publishes it. It gets Docker's socket, and with it the whole computer, so it is
-//! started under a name of its own here, which only an image gets whose signature is good (docker/README.md, "Official
+//! started under a name of its own here, which only an image gets whose signature is good (docs/running-a-server.md, "Official
 //! builds").
 
 use std::fmt;
@@ -40,12 +40,23 @@ pub(crate) async fn fetch(docker: &Docker) -> Result<()> {
     said(&mut docker.command(&["tag", &image, CHECKED])).await.map(drop)
 }
 
-async fn check(docker: &Docker, image: &str) -> Result<()> {
+/// Whether this image, which is here, is a release's and no older than this program.
+pub(crate) async fn is_recent(docker: &Docker, image: &str) -> bool {
+    version_of(docker, image).await.is_ok_and(|version| !is_newer(VERSION, &version))
+}
+
+/// The version that an image names, which only a release's does.
+async fn version_of(docker: &Docker, image: &str) -> Result<String> {
     let version = said(&mut docker.command(&["image", "inspect", "--format", r#"{{with .Config.Labels}}{{index . "org.opencontainers.image.version"}}{{end}}"#, image])).await?;
     let version = version.trim();
     if !is_version(version) {
         bail!("{image} does not name its version");
     }
+    Ok(version.to_owned())
+}
+
+async fn check(docker: &Docker, image: &str) -> Result<()> {
+    let version = &*version_of(docker, image).await?;
     // A release puts its images up before this program. So an older one was put in place of the newest.
     if is_newer(VERSION, version) {
         bail!("{image} is {version}, older than this program");

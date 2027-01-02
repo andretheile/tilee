@@ -1,0 +1,14 @@
+# The privacy notice at /privacy, with compose/mail.yaml. Needs the file ./privacy.md, mounted
+# read-only. docs/running-a-server.md, "Mail".
+
+services:
+  hub:
+    environment:
+      PRIVACY_FILE: /run/board/privacy.md
+    volumes:
+      - type: bind
+        source: ./privacy.md
+        target: /run/board/privacy.md
+        read_only: true
+        bind:
+          create_host_path: false

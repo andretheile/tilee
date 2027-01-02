@@ -11,7 +11,8 @@
 #
 # The workspaces' home volumes (board-ws-*-home) are never included: they hold the agent CLIs'
 # logins. Nor are the widgets' Python environments in a repo (.board/venvs), which `bin/board venv`
-# makes again from each widget's requirements.txt. Each container is paused for the seconds its
+# makes again from each widget's requirements.txt, and a copy of the hub's data that an update keeps
+# there until the new version runs (scripts/server-data). Each container is paused for the seconds its
 # volume is read, so that the hub's SQLite files and a workspace's git repository are copied in a
 # consistent state. A workspace's database is dumped by its own server (pg_dump as backup, through
 # the container: what the workspace made), which needs no pause; a workspace that is not running gets
@@ -29,7 +30,7 @@
 # with BOARD_WORKSPACE_IMAGE.
 # BOARD_BACKUP_SECONDS (default 1800): how long one volume or database of a workspace may take.
 # A database comes back with scripts/restore-database; the rest is restored by hand: see
-# docker/README.md.
+# docs/running-a-server.md.
 set -euo pipefail
 umask 077
 
@@ -55,7 +56,7 @@ for arg in "$@"; do
   esac
 done
 if [[ -z "$target_arg" || "$bad" == 1 ]]; then
-  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 # The volumes of one kind (repo, db, files) of the workspaces to back up: all, or those named.
@@ -127,7 +128,7 @@ archive() {
     --mount "type=volume,source=$volume,target=/source,readonly" \
     --mount "type=bind,source=$dir,target=/backup" \
     "$BACKUP_IMAGE" -c 'umask 077
-timeout -k 10 "$3" tar --sparse -czf "/backup/$1.tar.gz" --exclude=./.board/venvs -C /source .
+timeout -k 10 "$3" tar --sparse -czf "/backup/$1.tar.gz" --exclude=./.board/venvs --exclude="./.before-*" --exclude=./.restoring -C /source .
 code=$?
 if [ "$code" -gt 1 ]; then rm -f "/backup/$1.tar.gz"; exit "$code"; fi
 chown "$2" "/backup/$1.tar.gz" && chmod 600 "/backup/$1.tar.gz"' sh "$volume" "$owner" "$limit" </dev/null || code=$?

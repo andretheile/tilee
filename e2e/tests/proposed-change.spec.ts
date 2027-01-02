@@ -238,6 +238,8 @@ test('a file for a tile, from its menu or dropped on it, waits in the tile’s c
   await tile.dispatchEvent('drop', { dataTransfer: await dragged(page, 'third.txt') });
   await expect(chips).toHaveCount(3);
   await expect(input).toHaveValue('Only the first page, please');
+  // Enter sends nothing while a file is still on its way.
+  for (const chip of await chips.all()) await expect(chip).toHaveAttribute('data-state', 'ready');
   await input.press('Enter');
   await expect.poll(() => runner.received.filter((t) => t.type === 'agent-run').length).toBe(1);
   expect(runner.received.find((t) => t.type === 'agent-run')!.attachments?.map((a) => a.name)).toEqual(['plan.txt', 'second.txt', 'third.txt']);

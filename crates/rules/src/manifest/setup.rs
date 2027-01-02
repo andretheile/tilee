@@ -33,6 +33,8 @@ pub enum Does {
     Secret(String),
     /// The settings of the project that the tile wraps.
     Settings,
+    /// Having another program send to the tile's push address, for its refresh script.
+    Receive,
 }
 
 impl Does {
@@ -40,6 +42,7 @@ impl Does {
         match value.as_str()? {
             "connect" => Some(Self::Connect),
             "settings" => Some(Self::Settings),
+            "receive" => Some(Self::Receive),
             does => {
                 let (what, name) = does.split_once(':').filter(|(_, name)| !name.is_empty())?;
                 match what {
@@ -56,6 +59,9 @@ impl Does {
         match self {
             Self::Connect if tile.connect.is_none() => Some("is \"connect\", but widget.json declares no connect script".into()),
             Self::Job(job) if !tile.jobs.contains_key(job) => Some(format!("names the job \"{}\", which widget.json does not declare", first_units(job, 40))),
+            Self::Receive if tile.refresh.as_ref().is_none_or(|refresh| refresh.receives.is_none()) => {
+                Some("is \"receive\", but widget.json has no refresh script that receives something (\"refresh.receives\")".into())
+            }
             Self::Settings if tile.project.is_none() => Some("is \"settings\", but widget.json names no project (the settings are those of the project it names)".into()),
             Self::Secret(name) if !tile.secrets().any(|secret| **secret == **name) => {
                 Some(format!("names the secret {}, which no script of widget.json declares", first_units(name, 64)))
@@ -72,6 +78,7 @@ impl Serialize for Does {
             Self::Job(name) => serializer.collect_str(&format_args!("job:{name}")),
             Self::Secret(name) => serializer.collect_str(&format_args!("secret:{name}")),
             Self::Settings => serializer.serialize_str("settings"),
+            Self::Receive => serializer.serialize_str("receive"),
         }
     }
 }
@@ -118,7 +125,7 @@ impl Reading<'_> {
             let title = text("title").map(trim).filter(|title| !title.is_empty() && code_points(title) <= TITLE_MAX && !title.contains(is_hidden));
             let title = title.ok_or_else(|| format!("{part}.title must be plain text of 1 to {TITLE_MAX} characters, without hidden characters"))?;
             let does = object.get("does").and_then(Does::read);
-            let does = does.ok_or_else(|| format!("{part}.does must be \"connect\", \"job:<name>\", \"secret:<NAME>\" or \"settings\""))?;
+            let does = does.ok_or_else(|| format!("{part}.does must be \"connect\", \"job:<name>\", \"secret:<NAME>\", \"settings\" or \"receive\""))?;
             if let Some(why) = does.missing(tile) {
                 return Err(format!("{part}.does {why}"));
             }
@@ -136,14 +143,14 @@ mod tests {
 
     fn tile(setup: Value) -> Value {
         json!({
-            "setup": setup, "project": "shop", "connect": { "command": "./c.mjs", "secrets": ["PASSWORD"] }, "refresh": { "command": "./r.mjs", "every": "1h", "secrets": ["KEY"] },
+            "setup": setup, "project": "shop", "connect": { "command": "./c.mjs", "secrets": ["PASSWORD"] }, "refresh": { "command": "./r.mjs", "every": "1h", "secrets": ["KEY"], "receives": "json" },
             "jobs": { "import": { "command": "./i.mjs", "title": "Import", "secrets": ["TOKEN"] } },
         })
     }
 
     #[test]
     fn a_step_starts_something_that_the_tile_has() {
-        let steps = ["connect", "job:import", "secret:KEY", "secret:PASSWORD", "secret:TOKEN", "settings"];
+        let steps = ["connect", "job:import", "secret:KEY", "secret:TOKEN", "settings", "receive"];
         let setup: Vec<_> = steps.iter().enumerate().map(|(at, does)| json!({ "id": format!("s{at}"), "title": "Do it", "does": does })).collect();
         let read = right(tile(json!(setup)));
         assert_eq!(json!(read.setup), json!(setup));
@@ -165,7 +172,7 @@ mod tests {
             (with("id", json!("B")), "setup[1].id must be a short lower-case name: letters, digits and -, starting with a letter, at most 24 characters"),
             (with("id", json!("a")), "setup[1].id \"a\" is named twice"),
             (with("title", json!("a\u{200b}b")), "setup[1].title must be plain text of 1 to 80 characters, without hidden characters"),
-            (with("does", json!("job:")), "setup[1].does must be \"connect\", \"job:<name>\", \"secret:<NAME>\" or \"settings\""),
+            (with("does", json!("job:")), "setup[1].does must be \"connect\", \"job:<name>\", \"secret:<NAME>\", \"settings\" or \"receive\""),
             (with("does", json!("job:constructor")), "setup[1].does names the job \"constructor\", which widget.json does not declare"),
             (with("does", json!("secret:OTHER")), "setup[1].does names the secret OTHER, which no script of widget.json declares"),
         ];
@@ -173,7 +180,7 @@ mod tests {
             let (manifest, said) = read(tile(setup));
             assert_eq!((manifest.unwrap().setup, said), (vec![], vec![format!("{why}; setup is left out")]));
         }
-        for does in ["connect", "settings"] {
+        for does in ["connect", "settings", "receive"] {
             let (_, said) = read(json!({ "setup": [{ "id": "a", "title": "x", "does": does }] }));
             assert!(said[0].starts_with(&format!("setup[0].does is \"{does}\", but widget.json ")), "{said:?}");
         }

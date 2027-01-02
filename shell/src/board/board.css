@@ -717,6 +717,11 @@ button.tile-collapse:disabled {
   line-height: 1.35;
 }
 
+.tile-offline {
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-muted);
+}
+
 .tile-refresh-error > svg {
   flex: none;
 }

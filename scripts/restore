@@ -1,0 +1,334 @@
+#!/usr/bin/env bash
+# Brings a backup back: everybody's accounts, boards, tiles, chats, databases and files, as they were when
+# scripts/backup made it. Run on the server by an administrator.
+#
+#   scripts/restore /srv/backups/board                      the newest backup in that folder
+#   scripts/restore /srv/backups/board/2026-11-25T030000Z   this one
+#   scripts/restore <folder> --yes                          without asking (for scripts)
+#
+# It replaces what is there, so make a backup of that first. The server is away meanwhile, for some minutes, and
+# everybody signs in again afterwards (docs/running-a-server.md, "Restoring", says why). On a new server it makes the
+# workspaces that the backup has, so it is also the way from a computer that broke to another one.
+#
+#   - The hub's data is replaced as a whole. What was taken down and who was deleted since stays so: of both there
+#     is a record that is never older than what is there now.
+#   - A workspace that the backup has gets its board with the history, and its database. Its file space gets every
+#     file of the copy (scripts/backup --files), and keeps what came since. Its sign-ins to an AI and the secrets
+#     of its tiles are in no backup: they stay when they are there.
+#   - A workspace whose account came after the backup stays stopped, with all it holds, and is named.
+#
+# What is replaced is only moved aside, in its own volume (.before-restore), until what takes its place works.
+# When the hub does not start with the data of the backup, or finds a fault in it (tilee-hub admin try-itself), all
+# is put back as it was and the script fails. A workspace that could not be restored is as it was before, and the
+# others go on. Broken off, run it again: it goes on from what is there.
+#
+# Exit codes: 0 done, 1 not restored and as it was before, 2 a wrong argument, 4 restored, but not every workspace,
+# 5 broken off where only another run can finish it.
+#
+# Settings (environment): those of scripts/backup and scripts/up, and for the workspaces it makes those of
+# scripts/add-workspace (PROVISION_MEMORY, PROVISION_CPUS, PROVISION_PIDS and PROVISION_ALLOWANCE of .env where the
+# provisioner runs).
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+usage() {
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+from=""
+yes=0
+for arg in "$@"; do
+  case "$arg" in
+    --yes) yes=1 ;;
+    -*) usage ;;
+    *) [[ -z "$from" ]] || usage; from="$arg" ;;
+  esac
+done
+[[ -n "$from" ]] || usage
+
+# ---------------------------------------------------------------- the checks: nothing changes here
+
+[[ -d "$from" ]] || die "there is no folder $from"
+from="$(cd "$from" && pwd)"
+# As scripts/copies fetch leaves it.
+if [[ -f "$from/backup/SHA256SUMS" ]]; then from="$from/backup"; fi
+if [[ ! -f "$from/SHA256SUMS" ]]; then
+  newest="$(find "$from" -mindepth 2 -maxdepth 2 -path '*/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z/SHA256SUMS' | sort | tail -n 1)"
+  [[ -n "$newest" ]] || die "$from holds no backup: scripts/backup makes a folder with a date, and SHA256SUMS in it"
+  from="$(dirname "$newest")"
+fi
+files_from="$(dirname "$from")/files"
+HUB_VOLUME="${BOARD_HUB_VOLUME:-board-hub-data}"
+[[ -f "$from/board-hub-data.tar.gz" || -f "$from/$HUB_VOLUME.tar.gz" ]] || die "$from has no board-hub-data.tar.gz, so it is no backup of a whole server"
+hub_archive="$from/$HUB_VOLUME.tar.gz"
+[[ -f "$hub_archive" ]] || hub_archive="$from/board-hub-data.tar.gz"
+if ! (cd "$from" && if command -v sha256sum >/dev/null 2>&1; then sha256sum --check --quiet --strict SHA256SUMS; else shasum -a 256 --check --quiet SHA256SUMS; fi) >&2; then
+  die "$from is damaged: a file does not match its SHA256SUMS. Nothing was changed"
+fi
+if hub_is_elsewhere; then die "the hub of this machine is on another one; restore it there"; fi
+IMAGE="$(backup_image)"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || die "image $IMAGE not found; run scripts/up first, or set BOARD_BACKUP_IMAGE"
+
+# The workspaces of the backup, and those on this machine.
+of_backup=()
+for archive in "$from"/board-ws-*-repo.tar.gz; do
+  [[ -f "$archive" ]] || continue
+  handle="$(basename "$archive" -repo.tar.gz)"
+  of_backup+=("${handle#board-ws-}")
+done
+of_machine=()
+while IFS= read -r name; do
+  if [[ "$name" == board-ws-* ]]; then of_machine+=("${name#board-ws-}"); fi
+done < <(docker container ls --all --format '{{.Names}}' | sort)
+if [[ ${#of_backup[@]} -gt 0 ]]; then
+  docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found, and the backup has workspaces; build it or set BOARD_WORKSPACE_IMAGE"
+fi
+
+echo "The backup of $(basename "$from" | sed -E 's/^(.{10})T(..)(..)..Z$/\1, \2:\3 UTC/'): the server's own data$([[ ${#of_backup[@]} -eq 0 ]] || echo ", and the workspaces of ${of_backup[*]}")"
+if [[ "$yes" != 1 ]]; then
+  echo "It takes the place of what is there now. What was made since is gone then, unless you have a backup of it."
+  answer="$(read_given 'Type "restore" to go on: ')"
+  [[ "$answer" == restore ]] || die "not confirmed; nothing was changed"
+fi
+
+# ---------------------------------------------------------------- in a volume
+
+# What is done in a volume, which is the current folder. The archive is unpacked beside what is there (.restoring), so
+# that the two only change places by renaming: what is there counts as kept once all of it is in .before-restore.
+UNPACK='rm -rf .restoring
+mkdir -m 700 .restoring
+tar -xzf - -C .restoring'
+SWAP='mkdir -m 700 .before-restore
+find . -mindepth 1 -maxdepth 1 ! -name .before-restore ! -name .restoring -exec mv -t .before-restore {} +
+: >.before-restore/.whole
+# The records of retired handles and of takedowns are never older than what is there, and the environments of tiles in
+# Python, which no backup has, take long to make.
+for record in retired-handles takedowns; do
+  if [ -f ".before-restore/$record" ]; then rm -rf ".restoring/$record"; cp -a ".before-restore/$record" ".restoring/$record"; fi
+done
+if [ -d .before-restore/.board/venvs ] && [ -d .restoring/.board ]; then cp -a .before-restore/.board/venvs .restoring/.board/; fi
+chown --reference=.restoring . && chmod --reference=.restoring .
+find .restoring -mindepth 1 -maxdepth 1 -exec mv -t . {} +
+rmdir .restoring'
+# What a run left that was broken off long ago is nothing to go back to: the server has run since.
+BACK='rm -rf .restoring
+if [ -n "$(find . -maxdepth 1 -name .before-restore -mmin +1440)" ]; then rm -rf .before-restore; fi
+[ -d .before-restore ] || exit 0
+if [ -e .before-restore/.whole ]; then
+  find . -mindepth 1 -maxdepth 1 ! -name .before-restore -exec rm -rf {} +
+  rm .before-restore/.whole
+fi
+find .before-restore -mindepth 1 -maxdepth 1 -exec mv -t . {} +
+rmdir .before-restore'
+# Renamed first, or what is left of it after a failure would count as kept.
+DONE='mv .before-restore .restoring
+rm -rf .restoring'
+
+WORKER=board-restore
+# A program in a volume, which reads standard input. One that was broken off may still be at it.
+in_volume() {
+  docker rm --force "$WORKER" >/dev/null 2>&1 || true
+  docker run --rm --interactive --name "$WORKER" --pull never --network none --user 0 \
+    --mount "type=volume,source=$1,target=/volume" --workdir /volume --entrypoint sh "$IMAGE" -euc "$2"
+}
+# Puts an archive in place of what a volume holds that nothing uses. When that fails, the volume is as it was.
+replaces() {
+  if in_volume "$1" "$BACK" </dev/null && in_volume "$1" "$UNPACK" <"$2" && in_volume "$1" "$SWAP" </dev/null && in_volume "$1" "$DONE" </dev/null; then return 0; fi
+  in_volume "$1" "$BACK" </dev/null || echo "Warning: $1 could not be put back; what it held is in its folder .before-restore" >&2
+  return 1
+}
+
+# ---------------------------------------------------------------- the hub
+
+stops() {
+  container_exists "$1" || return 0
+  docker stop "$1" >/dev/null || die "$1 could not be stopped"
+}
+
+# What ran before, to run again when the hub goes back.
+ran=()
+phase=""
+ends() {
+  local code=$? handle
+  trap - EXIT
+  trap '' INT TERM HUP
+  docker rm --force "$WORKER" >/dev/null 2>&1 || true
+  if [[ "$phase" == hub ]]; then
+    echo "Putting back what was there" >&2
+    docker stop "$HUB_CONTAINER" >/dev/null 2>&1 || true
+    if in_volume "$HUB_VOLUME" "$BACK" </dev/null && "$here/up" --no-build >&2; then
+      for handle in ${ran[@]+"${ran[@]}"}; do docker start "board-ws-$handle" >/dev/null || true; done
+      echo "restore: not restored (above is why). Everything is as it was before" >&2
+      code=1
+    else
+      echo "restore: not restored, and the server does not start again (above is why). Run it once more, or scripts/up --no-build" >&2
+      code=5
+    fi
+  elif [[ "$phase" == workspaces ]]; then
+    echo "restore: broken off. Run it again: until then not every workspace runs, and the machine makes no new one" >&2
+    code=5
+  fi
+  exit "$code"
+}
+trap ends EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+for handle in ${of_machine[@]+"${of_machine[@]}"}; do
+  set_names "$handle"
+  if container_running "$CONTAINER"; then ran+=("$handle"); fi
+done
+volume_exists "$HUB_VOLUME" || docker volume create "$HUB_VOLUME" >/dev/null
+echo "Unpacking the server's own data"
+in_volume "$HUB_VOLUME" "$UNPACK" <"$hub_archive" || die "the data of the backup could not be unpacked. Nothing was changed"
+phase=hub
+echo "Restoring it. Nobody can open the server until this has ended"
+# The workspaces before the hub, so that none of them hands it what is newer than the backup.
+stops "$PROVISIONER_CONTAINER"
+for handle in ${ran[@]+"${ran[@]}"}; do
+  set_names "$handle"
+  stop_container || true
+done
+stops "$HUB_CONTAINER"
+# What a run left that was broken off; the archive unpacked above goes with it, so it is unpacked again then.
+if in_volume "$HUB_VOLUME" '[ -d .before-restore ]' </dev/null; then
+  in_volume "$HUB_VOLUME" "$BACK" </dev/null && in_volume "$HUB_VOLUME" "$UNPACK" <"$hub_archive" || die "what an earlier restore left could not be put back"
+fi
+in_volume "$HUB_VOLUME" "$SWAP" </dev/null || die "the data of the backup could not be put in place"
+BOARD_WITHOUT_PROVISIONER=1 "$here/up" --no-build || { docker logs --tail 8 "$HUB_CONTAINER" >&2 || true; die "the server does not start with the data of the backup. Was it made by a newer version?"; }
+code=0
+hub_admin try-itself >&2 || code=$?
+# An older hub does not know the command (2).
+[[ "$code" == 0 || "$code" == 2 ]] || die "the server found a fault in the data of the backup"
+hub_admin sign-out-everyone >/dev/null || die "the sessions of the day of the backup could not be ended"
+in_volume "$HUB_VOLUME" "$DONE" </dev/null || die "what was there before could not be taken away"
+phase=workspaces
+
+# ---------------------------------------------------------------- the workspaces
+
+accounts="$(hub_admin users --json | python3 -I -c 'import json, sys
+for account in json.load(sys.stdin): print(account["handle"], account["state"])')"
+has_account() { grep -qE "^$1 " <<<"$accounts"; }
+# The machine that the provisioner works for, when one runs here: the workspaces it would make are its own.
+machine=""
+if [[ -n "$(env_setting PROVISIONER_SOCKET)" ]]; then
+  machine="$(env_setting PROVISION_MACHINE)"
+  machine="${machine:-main}"
+fi
+
+# The workspace of an account as the backup has it. Fails with a line that says why.
+restore_workspace() {
+  local volume archive dump="$from/$DB_VOLUME.dump" limits memory nano pids allowance="" line with=()
+  # What its container may take, as it was made; a new one is made as the provisioner would.
+  if container_exists "$CONTAINER"; then
+    read -r memory nano pids < <(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}' "$CONTAINER") || true
+    while IFS= read -r line; do
+      if [[ "$line" == BOARD_ALLOWANCE=* ]]; then allowance="${line#*=}"; fi
+    done < <(docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER")
+    [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=-1
+    limits=(BOARD_WS_MEMORY="${memory:-0}" BOARD_WS_CPUS="$(awk -v n="${nano:-0}" 'BEGIN { print n / 1e9 }')" BOARD_WS_PIDS="$pids")
+    remove_container
+  else
+    limits=()
+    for line in MEMORY CPUS PIDS ALLOWANCE; do
+      if [[ -n "$machine" && -n "$(env_setting "PROVISION_$line")" ]]; then limits+=("BOARD_WS_$line=$(env_setting "PROVISION_$line")"); fi
+    done
+  fi
+  if [[ -n "$allowance" ]]; then limits+=(BOARD_WS_ALLOWANCE="$allowance"); fi
+  # Whose it is stays so; a new one is the provisioner's where there is one.
+  line="$machine"
+  if volume_exists "$REPO_VOLUME"; then line="$(volume_label "$REPO_VOLUME" "$PROVISIONED_LABEL")"; fi
+  if [[ -n "$line" ]]; then with=(--managed "$line"); fi
+  local labels=(--label "$WORKSPACE_LABEL=$handle")
+  if [[ -n "$line" ]]; then labels+=(--label "$PROVISIONED_LABEL=$line"); fi
+  for volume in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    volume_exists "$volume" || docker volume create "${labels[@]}" "$volume" >/dev/null || return 1
+  done
+
+  local is_back=1
+  replaces "$REPO_VOLUME" "$from/$REPO_VOLUME.tar.gz" || is_back=0
+  # A database that did not run when it was backed up: the files of the server as it was stopped.
+  archive="$from/$DB_VOLUME.tar.gz"
+  if [[ "$is_back" == 1 && -f "$archive" ]]; then replaces "$DB_VOLUME" "$archive" || is_back=0; fi
+  if [[ "$is_back" == 1 && -d "$files_from/$FILES_VOLUME" ]]; then
+    docker run --rm --pull never --network none --user 0 --entrypoint sh --mount "type=volume,source=$FILES_VOLUME,target=/files" \
+      --mount "type=bind,source=$files_from/$FILES_VOLUME,target=/copy,readonly" "$WORKSPACE_IMAGE" -euc "$FILES_BACK" </dev/null || is_back=0
+  fi
+  # Also when something of it is not back: the workspace is the person's, and runs on with what it has.
+  # The hub lets the runner of nobody in who is suspended, so that one is not waited for.
+  if ! grep -qx -- "$handle active" <<<"$accounts"; then with+=(--no-wait); fi
+  env ${limits[@]+"${limits[@]}"} "$here/add-workspace" "$handle" ${with[@]+"${with[@]}"} </dev/null >/dev/null || return 1
+  if [[ "$is_back" == 1 && -f "$dump" ]]; then "$here/restore-database" "$handle" "$dump" --yes </dev/null || is_back=0; fi
+  [[ "$is_back" == 1 ]]
+}
+# Every file of the copy, as who it belongs to. Beside them lie what scripts/backup moved out of a file's way, with its
+# date. The kept originals count only with their list, and an empty folder in their place would be none of this image.
+FILES_BACK='cd /copy
+for name in ./* ./.[!.]* ./..?*; do
+  if [ ! -e "$name" ] && [ ! -L "$name" ]; then continue; fi
+  owner=job
+  case "$name" in
+    ./kept | *.before-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) continue ;;
+    ./uploads) owner=work ;;
+  esac
+  cp -a --no-preserve=ownership --remove-destination -t /files "$name"
+  chown -R -h "$owner:files" "/files/$name"
+  if [ ! -L "$name" ]; then chmod -R u+rwX,g+rwX,o+rX "/files/$name"; fi
+  if [ "$owner" = work ]; then
+    find "/files/$name" -type d -exec chmod 2755 {} +
+    find "/files/$name" -type f -exec chmod 644 {} +
+  fi
+done
+if [ -f kept/.kept.jsonl ] && [ ! -L kept ]; then
+  mkdir -p /files/kept
+  cp -a --no-preserve=ownership --remove-destination kept/. /files/kept/
+  chown -R -h runner:files /files/kept
+  find /files/kept -type d -exec chmod 2755 {} +
+  find /files/kept -type f -exec chmod 444 {} +
+  chmod 644 /files/kept/.kept.jsonl
+  if [ -d /files/kept/.incoming ]; then chmod 700 /files/kept/.incoming; fi
+fi'
+
+bad=()
+for handle in ${of_backup[@]+"${of_backup[@]}"}; do
+  if ! has_account "$handle"; then
+    echo "The backup has a workspace of $handle and no account; it is left out"
+    continue
+  fi
+  echo "Restoring the workspace of $handle"
+  set_names "$handle"
+  # In this shell, whose functions it needs, and yet without ending the script: set -e does not hold in a condition.
+  if ! restore_workspace; then
+    bad+=("$handle")
+    echo "Warning: the workspace of $handle is not as in the backup (above is why)" >&2
+  fi
+done
+since=()
+for handle in ${of_machine[@]+"${of_machine[@]}"}; do
+  [[ " ${of_backup[*]-} " == *" $handle "* ]] && continue
+  if has_account "$handle"; then
+    # The backup lacks it, and its account was there: it runs on with what it has.
+    "$here/add-workspace" "$handle" --recreate </dev/null >/dev/null || bad+=("$handle")
+  else
+    since+=("$handle")
+  fi
+done
+
+# It knows only a token of the day of the backup.
+if [[ -n "$(env_setting PROVISIONER_SOCKET)" ]]; then "$here/start-provisioner" --no-build --new-token || bad+=("the provisioner"); fi
+phase=""
+
+echo "Restored. Everybody signs in again."
+if [[ ${#since[@]} -gt 0 ]]; then
+  echo "These came after the backup and have no account now. Their workspaces are stopped, with everything in them: ${since[*]}"
+  echo "An invitation brings one back: docker exec $HUB_CONTAINER tilee-hub admin invite --handle <handle> --take-listed"
+fi
+if [[ ${#bad[@]} -gt 0 ]]; then
+  echo "Not as in the backup (above is why): ${bad[*]}" >&2
+  exit 4
+fi

@@ -12,7 +12,8 @@
 #
 # When .env sets PROVISIONER_SOCKET, it then builds and starts the provisioner too
 # (scripts/start-provisioner); without it, no provisioner runs, and one
-# that scripts/start-provisioner started before is stopped and removed.
+# that scripts/start-provisioner started before is stopped and removed. With BOARD_WITHOUT_PROVISIONER=1
+# (scripts/restore) the provisioner is left as it is.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +26,7 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 cd "$here/.."
+find_compose_files
 # --build unless the caller said --no-build; Compose refuses the two together.
 build=(--build)
 for arg in "$@"; do
@@ -40,6 +42,7 @@ export HUB_IMAGE
 docker compose up --detach ${build[@]+"${build[@]}"} --wait "$@"
 "$here/connect-hub"
 
+[[ -z "${BOARD_WITHOUT_PROVISIONER:-}" ]] || exit 0
 # The provisioner, after the hub, only when .env switches it on.
 if [[ -n "$(env_setting PROVISIONER_SOCKET)" ]]; then
   if [[ ${#build[@]} -eq 0 ]]; then "$here/start-provisioner" --no-build; else "$here/start-provisioner"; fi

@@ -85,7 +85,7 @@ test('making a connector: what it is, its token shown once with the server’s a
   await expect(shown.getByLabel('The connector’s key', { exact: true })).toHaveValue(/^bc_/);
   await expect(shown.getByLabel('Start command', { exact: true })).toHaveValue(`BOARD_HUB_URL=${new URL(page.url()).origin} docker compose -f compose.connector.yaml up -d --build`);
   await expect(shown).toContainText('the file connector-token next to compose.connector.yaml');
-  await expect(shown).toContainText('Every step is in docker/README.md, in the section “A connector at home”.');
+  await expect(shown).toContainText('Every step is in docs/running-a-server.md, in the section “A connector at home”.');
   const made = dialog.getByTestId('connector');
   await expect(made).toHaveAttribute('data-connector', 'home');
   await expect(made.getByTestId('connector-status')).toHaveText('Not connected yet');

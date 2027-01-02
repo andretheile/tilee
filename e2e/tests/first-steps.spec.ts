@@ -891,7 +891,7 @@ test("a workspace on one's own computer: the page warns before the board locks, 
     expect(token).toMatch(/^bw_/);
     await expect(made.getByLabel('Save command')).toHaveValue('umask 077; cat > workspace-token');
     await expect(made.getByLabel('Start command')).toHaveValue(/^BOARD_HUB_URL=.+ docker compose -f compose\.workspace\.yaml up -d --build$/);
-    await expect(made.getByRole('link', { name: 'Every step in detail' })).toHaveAttribute('href', /docker\/README\.md#a-workspace-on-your-own-computer$/);
+    await expect(made.getByRole('link', { name: 'Every step in detail' })).toHaveAttribute('href', /docs\/running-a-server\.md#a-workspace-on-your-own-computer$/);
     await made.getByRole('button', { name: 'I’ve saved it' }).click();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
 

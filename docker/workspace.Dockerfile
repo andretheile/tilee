@@ -32,7 +32,7 @@
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
 # therefore installs what was tested, and a new version comes only with a change to the ARGs below
-# ("Raising a version" in docker/README.md). The Debian packages (git, Python, curl and the rest)
+# ("Raising a version" in docs/running-a-server.md). The Debian packages (git, Python, curl and the rest)
 # come from Debian 13's repository at build time and follow its security updates.
 #
 # The CLIs are installed into the image (under /usr and /opt), not into /home: that folder is the
@@ -258,7 +258,7 @@ RUN apt-get update \
 # cluster of its own and a user `postgres` on install; it is told to make no cluster, and the user and
 # its folders are removed again: the workspace's cluster is made by board-db as `db`, on
 # the workspace's database volume, with the configuration in /etc/board/db (docker/postgres/). A new
-# version comes only with a change of these ARGs ("Raising a version" in docker/README.md; a new major
+# version comes only with a change of these ARGs ("Raising a version" in docs/running-a-server.md; a new major
 # version needs more: "A major upgrade" there).
 #
 # Without its just-in-time compiler: the configuration switches it off (jit = off in
@@ -400,7 +400,7 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
    && chown -R root:root /opt/copilot \
    && chmod -R a-w,a+rX /opt/copilot \
    && got="$(node /tmp/board-build/build-check.mjs tree /opt/copilot)" \
-   && { [ "${got}" = "${tree}" ] || { echo "the unpacked code of GitHub Copilot CLI is not the recorded one: its tree's SHA-256 is ${got}, recorded for $(dpkg --print-architecture) is ${tree} (COPILOT_TREE_SHA256_*; \"Raising a version\" in docker/README.md)" >&2; exit 1; }; } \
+   && { [ "${got}" = "${tree}" ] || { echo "the unpacked code of GitHub Copilot CLI is not the recorded one: its tree's SHA-256 is ${got}, recorded for $(dpkg --print-architecture) is ${tree} (COPILOT_TREE_SHA256_*; \"Raising a version\" in docs/running-a-server.md)" >&2; exit 1; }; } \
    && { ! find /opt/copilot \( ! -user root -o ! -group root -o -perm /0222 \) -print | grep . || { echo "/opt/copilot holds something that is not root's or that can be written" >&2; exit 1; }; } \
    && for link in $(find /opt/copilot -type l); do case "$(readlink -f "${link}")" in /opt/copilot/*) ;; *) echo "${link} leads out of /opt/copilot" >&2; exit 1 ;; esac; done \
    && du -sh /usr/local/bin/copilot /opt/copilot \

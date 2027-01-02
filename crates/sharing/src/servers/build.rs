@@ -1,4 +1,4 @@
-//! What this server says of its own build to another one that asks which release it runs (`docker/README.md`, "Official
+//! What this server says of its own build to another one that asks which release it runs (`docs/running-a-server.md`, "Official
 //! builds"). It is its own word: a changed hub could say the same. So it shows the build of an honest server, and proves
 //! nothing about a dishonest one.
 //!

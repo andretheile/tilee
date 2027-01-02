@@ -207,7 +207,7 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await page.goto('/');
   await chooseInMenu(page, 'Anordnen');
   const bar = page.getByRole('region', { name: 'Board anordnen' });
-  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel gedrückt und zieh sie, oder tipp auf ihre Pfeile.');
+  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte ein Tile gedrückt und zieh es, oder tipp auf seine Pfeile.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
   await button(page, 'Echo nach unten schieben').click();

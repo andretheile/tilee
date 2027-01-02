@@ -48,7 +48,7 @@ What holds in every part, so that no part has to decide it again.
 
 **A board lives in one of three places:** on the hub alone; in a workspace the server made; or in one on its person's own computer. Only in the first case does the hub change the board itself. Otherwise every change goes through the runner and becomes a commit.
 
-**A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)).
+**A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)). Only an update of the ready server can go back without one, to the moment before it, and only when the new version does not work from its first minute ([why](09-decisions.md#32-an-update-that-fails-goes-back-with-the-data)).
 
 **What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner, `computer.rs` for the hub and a computer with the server's model. What the programs that set a server up say to each other is in a crate of its own, `crates/setup`, as the installer is made for three systems and would take the rest of the rules with it. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know. The tests of the ready server hold each line that it says to `docs/test-vectors/setup.json`, which has every form once.
 
@@ -199,9 +199,9 @@ cargo test --workspace --locked
 
 ### Images
 
-A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside others. `docker/rust.sh` compiles it, in two layers: first the libraries of others, from an outline of the workspace that has only what each `Cargo.toml` says, then our crates. So a change of ours compiles no library again, neither on GitHub nor on a server that builds its images itself. Leave `rust-toolchain.toml` out of the stage, or `rustup` fetches the tools for development there too. The Dockerfiles build with Docker's classic builder, as every image here ([without buildx](../../docker/README.md#without-the-buildx-plugin)).
+A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside others. `docker/rust.sh` compiles it, in two layers: first the libraries of others, from an outline of the workspace that has only what each `Cargo.toml` says, then our crates. So a change of ours compiles no library again, neither on GitHub nor on a server that builds its images itself. Leave `rust-toolchain.toml` out of the stage, or `rustup` fetches the tools for development there too. The Dockerfiles build with Docker's classic builder, as every image here ([without buildx](../running-a-server.md#without-the-buildx-plugin)).
 
-**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/` ([raising a version](../../docker/README.md#raising-a-version)).
+**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/` ([raising a version](../running-a-server.md#raising-a-version)).
 
 ## Tests
 

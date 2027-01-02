@@ -405,7 +405,7 @@ async fn a_tiles_line_reaches_every_phone() {
         shows.await.unwrap()
     };
     assert!(line("anna", "Out today").await && !line("bo", "Out today").await);
-    assert_eq!(world.telegram.said_to(ANNA).pop().unwrap().text, "Kachel „Bins“ von Bo: Out today");
+    assert_eq!(world.telegram.said_to(ANNA).pop().unwrap().text, "Tile „Bins“ von Bo: Out today");
     // Telegram would make a link of it.
     assert!(!line("anna", "See evil.example").await);
     hub.allows("anna", &phone).await;
@@ -550,7 +550,7 @@ async fn a_topic_is_made_only_after_a_yes() {
     world.pair(&hub, "anna", ANNA).await;
     hub.has("anna", chat_of("todo", "Zu tun")).await;
     let hers = world.telegram.said_to(ANNA).pop().unwrap();
-    assert_eq!(hers.text, "Soll dein Kachel-Chat „Zu tun“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“.");
+    assert_eq!(hers.text, "Soll dein Tile-Chat „Zu tun“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“.");
     let his = world.telegram.press(&Said { chat: BO, ..hers }, "Ja");
     assert_eq!((world.telegram.on_screen(his).await.as_str(), made()), ("This tile chat no longer exists.", 1));
 }

@@ -250,7 +250,7 @@ fn read_token(role: Role, file: Option<&Path>) -> Result<String> {
             let folder = file.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));
             let mut opened = Folder::trusted(folder).and_then(|folder| folder.open_file(file.file_name().unwrap_or_default())).map_err(|error| {
                 let code = Refusal::from(error).code;
-                let message = format!("the {what} file {shown} cannot be opened ({code}): save the token in it first, readable only by you (docker/README.md)");
+                let message = format!("the {what} file {shown} cannot be opened ({code}): save the token in it first, readable only by you (docs/running-a-server.md)");
                 Refusal::new(&code, message)
             })?;
             if !opened.entry.is_file() {

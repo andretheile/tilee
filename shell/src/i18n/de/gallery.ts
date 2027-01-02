@@ -5,19 +5,19 @@ export const gallery = {
   '{n} problem|{n} problems': '{n} Problem|{n} Probleme',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'Search the gallery': 'Galerie durchsuchen',
-  '{n} tile found|{n} tiles found': '{n} Kachel gefunden|{n} Kacheln gefunden',
-  'Tiles that fit': 'Passende Kacheln',
-  'No tile fits “{q}”.': 'Keine Kachel passt zu „{q}“.',
-  'Make me a tile for this: {q}': 'Bau mir eine Kachel dafür: {q}',
-  'Add another': 'Noch eine hinzufügen',
+  '{n} tile found|{n} tiles found': '{n} Tile gefunden|{n} Tiles gefunden',
+  'Tiles that fit': 'Passende Tiles',
+  'No tile fits “{q}”.': 'Kein Tile passt zu „{q}“.',
+  'Make me a tile for this: {q}': 'Bau mir ein Tile dafür: {q}',
+  'Add another': 'Noch eins hinzufügen',
   'Show it': 'Zeigen',
   'Show it: {title}': 'Zeigen: {title}',
   'Example data. Changes aren’t saved here.': 'Beispieldaten. Änderungen werden hier nicht gespeichert.',
   'From people here': 'Von Leuten hier',
   'Nobody here has offered a tile yet. You can offer yours under “Share”.':
-    'Hier hat noch niemand eine Kachel angeboten. Deine eigenen bietest du unter „Teilen“ an.',
+    'Hier hat noch niemand ein Tile angeboten. Deine eigenen bietest du unter „Teilen“ an.',
   Starters: 'Starter',
-  'This server shows no ready-made tiles.': 'Dieser Server zeigt keine fertigen Kacheln.',
+  'This server shows no ready-made tiles.': 'Dieser Server zeigt keine fertigen Tiles.',
   Ideas: 'Ideen',
   'No idea fits “{q}”.': 'Keine Idee passt zu „{q}“.',
   'No ideas here yet.': 'Noch keine Ideen hier.',
@@ -25,9 +25,9 @@ export const gallery = {
   Starter: 'Starter',
   'by {name}': 'von {name}',
   'You’ve added many tiles in the last hour. Try again later.':
-    'Du hast in der letzten Stunde viele Kacheln hinzugefügt. Versuch es später noch einmal.',
+    'Du hast in der letzten Stunde viele Tiles hinzugefügt. Versuch es später noch einmal.',
   'Another tile is being added right now. Try again after that.':
-    'Gerade wird schon eine Kachel hinzugefügt. Versuch es danach noch einmal.',
+    'Gerade wird schon ein Tile hinzugefügt. Versuch es danach noch einmal.',
   'This has just changed. Take another look.': 'Das hat sich gerade geändert. Sieh es dir noch einmal an.',
   'Data from {hosts}': 'Daten von {hosts}',
   'Needs {name}': 'Braucht {name}',
@@ -99,23 +99,23 @@ export const gallery = {
   'The gallery won’t accept it like this': 'Das nimmt die Galerie so nicht an',
   'Change the card’s texts, or have the builder change the copy.': 'Ändere die Texte der Karte oder lass den Builder die Kopie ändern.',
   'Every file of {name}/': 'Jede Datei von {name}/',
-  'All tiles here show example data.': 'Alle Kacheln hier zeigen Beispieldaten.',
+  'All tiles here show example data.': 'Alle Tiles hier zeigen Beispieldaten.',
   'From galleries': 'Aus Galerien',
-  'Tiles from people outside this server.': 'Kacheln von Leuten außerhalb dieses Servers.',
-  'This server shows no tiles from other galleries.': 'Dieser Server zeigt keine Kacheln aus anderen Galerien.',
+  'Tiles from people outside this server.': 'Tiles von Leuten außerhalb dieses Servers.',
+  'This server shows no tiles from other galleries.': 'Dieser Server zeigt keine Tiles aus anderen Galerien.',
   'Change the gallery copy offers/{name}/ so that it can be shared with everyone: give every script it loads from a CDN an exact version, and integrity with crossorigin="anonymous" (manual/library.md says how).': 'Ändere die Kopie für die Galerie offers/{name}/ so, dass sie mit allen geteilt werden kann: Gib jedem Skript, das sie von einem CDN lädt, eine genaue Version und integrity mit crossorigin="anonymous" (manual/library.md sagt, wie).',
   'Scripts from other sites need an exact version and a hash. Your builder can add both.':
     'Skripte von anderen Websites brauchen eine genaue Version und einen Hash. Dein Builder kann beides ergänzen.',
   'You’ve offered a newer version since. Close this and open it again.':
     'Du hast inzwischen eine neue Version angeboten. Schließ das hier und öffne es noch einmal.',
   'This tile contains a script from outside this server. It runs for you and connects to {hosts}.':
-    'Diese Kachel enthält ein Skript von außerhalb dieses Servers. Es läuft für dich und verbindet sich mit {hosts}.',
+    'Dieses Tile enthält ein Skript von außerhalb dieses Servers. Es läuft für dich und verbindet sich mit {hosts}.',
   'This tile contains a script from outside this server. It runs for you. What it connects to is unclear.':
-    'Diese Kachel enthält ein Skript von außerhalb dieses Servers. Es läuft für dich. Womit es sich verbindet, ist unklar.',
+    'Dieses Tile enthält ein Skript von außerhalb dieses Servers. Es läuft für dich. Womit es sich verbindet, ist unklar.',
   'This tile comes from {name}, outside this server. They may see what you type into it.':
-    'Diese Kachel kommt von {name}, außerhalb dieses Servers. Dort ist vielleicht zu sehen, was du hineinschreibst.',
+    'Dieses Tile kommt von {name}, außerhalb dieses Servers. Dort ist vielleicht zu sehen, was du hineinschreibst.',
   'This tile comes from someone outside this server. They may see what you type into it.':
-    'Diese Kachel kommt von jemandem außerhalb dieses Servers. Dort ist vielleicht zu sehen, was du hineinschreibst.',
+    'Dieses Tile kommt von jemandem außerhalb dieses Servers. Dort ist vielleicht zu sehen, was du hineinschreibst.',
   'From the {app} gallery': 'Aus der Galerie von {app}',
   'From the gallery at {host}': 'Aus der Galerie auf {host}',
   'Needs: {what}': 'Braucht: {what}',
@@ -134,13 +134,13 @@ export const gallery = {
   // Taking another person's widget with a script (Take).
   'Add “{title}”?': '„{title}“ hinzufügen?',
   'This tile contains a script by {name}. It runs for you and connects to {hosts}.':
-    'Diese Kachel enthält ein Skript von {name}. Es läuft für dich und verbindet sich mit {hosts}.',
+    'Dieses Tile enthält ein Skript von {name}. Es läuft für dich und verbindet sich mit {hosts}.',
   'This tile contains a script by {name}. It runs for you. What it connects to is unclear.':
-    'Diese Kachel enthält ein Skript von {name}. Es läuft für dich. Womit es sich verbindet, ist unklar.',
+    'Dieses Tile enthält ein Skript von {name}. Es läuft für dich. Womit es sich verbindet, ist unklar.',
   'It gets your keys {names} right away.': 'Es bekommt sofort deine Schlüssel {names}.',
   'It gets your keys {names} once you enter them.': 'Es bekommt deine Schlüssel {names}, sobald du sie eingibst.',
   'Its script#files': 'Sein Skript',
-  'The tile has just changed. Read it again.': 'Die Kachel hat sich gerade geändert. Lies sie noch einmal.',
+  'The tile has just changed. Read it again.': 'Das Tile hat sich gerade geändert. Lies es noch einmal.',
   'These addresses are in the script. It can use others too.': 'Diese Adressen stehen im Skript. Es kann auch andere nutzen.',
   'It can use other addresses too.': 'Es kann auch andere Adressen nutzen.',
   'It can also read and change your database and your files.': 'Es kann auch deine Datenbank und deine Dateien lesen und ändern.',
@@ -150,14 +150,14 @@ export const gallery = {
   // The offer cards under a builder's answer (OfferCards).
   'What the builder found in the gallery': 'Das hat der Builder in der Galerie gefunden',
   'Build something new anyway': 'Trotzdem etwas Neues bauen',
-  'It’s on your board. The builder continues from there.': 'Sie ist auf deinem Board. Der Builder macht damit weiter.',
+  'It’s on your board. The builder continues from there.': 'Es ist auf deinem Board. Der Builder macht damit weiter.',
   // Offering a widget (Offer).
-  'Prepare my tile widgets/{name}/ for the gallery.': 'Bereite meine Kachel widgets/{name}/ für die Galerie vor.',
+  'Prepare my tile widgets/{name}/ for the gallery.': 'Bereite mein Tile widgets/{name}/ für die Galerie vor.',
   'Combine my changes to widgets/{name}/ with its newer version: updates/{name}/open.md says how.': 'Verbinde meine Änderungen an widgets/{name}/ mit der neueren Version: Wie, steht in updates/{name}/open.md.',
   'Too many checks. Wait a moment.': 'Zu viele Prüfungen. Warte einen Moment.',
   'The copy has just changed. Take another look.': 'Die Kopie hat sich gerade geändert. Sieh sie dir noch einmal an.',
   'An admin removed your entry. Withdraw it, then you can offer the tile again.':
-    'Ein Admin hat deinen Eintrag entfernt. Zieh ihn zurück, dann kannst du die Kachel neu anbieten.',
+    'Ein Admin hat deinen Eintrag entfernt. Zieh ihn zurück, dann kannst du das Tile neu anbieten.',
   'Withdraw it': 'Zurückziehen',
   'This has to change first': 'Das muss sich zuerst ändern',
   'The builder can change this for you.': 'Der Builder kann das für dich ändern.',
@@ -166,7 +166,7 @@ export const gallery = {
   'Ask the builder to change the copy': 'Den Builder bitten, die Kopie zu ändern',
   'Every file of the copy': 'Alle Dateien der Kopie',
   'I offer this tile\'s code, its description, the example data shown here and my display name to the other users of this server. My own data and my keys are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.':
-    'Ich biete den Code dieser Kachel, ihre Beschreibung, die hier gezeigten Beispieldaten und meinen Anzeigenamen den anderen Nutzern dieses Servers an. Meine eigenen Daten und meine Schlüssel und Passwörter sind nicht dabei. Andere dürfen sie kopieren und ändern. Ich kann das Angebot später zurückziehen; Kopien, die andere schon übernommen haben, bleiben bei ihnen.',
+    'Ich biete den Code dieses Tiles, seine Beschreibung, die hier gezeigten Beispieldaten und meinen Anzeigenamen den anderen Nutzern dieses Servers an. Meine eigenen Daten und meine Schlüssel und Passwörter sind nicht dabei. Andere dürfen es kopieren und ändern. Ich kann das Angebot später zurückziehen; Kopien, die andere schon übernommen haben, bleiben bei ihnen.',
   'The consent text has changed. Read it again:': 'Der Text des Einverständnisses hat sich geändert. Lies ihn noch einmal:',
   'You can offer it once everything above is fixed.': 'Anbieten geht, sobald oben alles behoben ist.',
   'Consent text, version {version}. It’s saved with your offer.':
@@ -201,8 +201,8 @@ export const gallery = {
     'Version {version} gibt es in der Galerie schon. Schlag die nächste vor.',
   'The idea already has this name in the gallery.': 'Die Idee heißt in der Galerie schon so.',
   // A new version of a tile offered before, as one step.
-  'Your tile is newer than version {version}.': 'Deine Kachel ist neuer als Version {version}.',
-  'Your tile is newer than this copy.': 'Deine Kachel ist neuer als diese Kopie.',
+  'Your tile is newer than version {version}.': 'Dein Tile ist neuer als Version {version}.',
+  'Your tile is newer than this copy.': 'Dein Tile ist neuer als diese Kopie.',
   'Make a new copy': 'Eine neue Kopie machen',
   // The same path under a builder's answer in the chat (ChatCopies).
   'The builder is making the copy.': 'Der Builder macht die Kopie.',
@@ -210,7 +210,7 @@ export const gallery = {
   'Copy of “{title}” for others': 'Kopie von „{title}“ für andere',
   'There’s a newer copy of “{title}” further down.': 'Weiter unten steht eine neuere Kopie von „{title}“.',
   '“{title}” is in the gallery as version {version}. Your tile is newer.':
-    '„{title}“ ist als Version {version} in der Galerie. Deine Kachel ist neuer.',
+    '„{title}“ ist als Version {version} in der Galerie. Dein Tile ist neuer.',
   'A new copy, version {version}': 'Eine neue Kopie, Version {version}',
   'Changes since version {version}:': 'Was sich seit Version {version} geändert hat:',
   'Title or description': 'Titel oder Beschreibung',
@@ -232,7 +232,7 @@ export const gallery = {
   'Becomes version {version} there.': 'Wird dort Version {version}.',
   'Version {version} of “{name}” is already there. Yours replaces it as version {next}. Changes made there are lost.':
     'Dort gibt es schon Version {version} von „{name}“. Deine ersetzt sie als Version {next}. Änderungen von dort gehen verloren.',
-  'Or give it another name.': 'Oder gib ihr einen anderen Namen.',
+  'Or give it another name.': 'Oder nimm einen anderen Namen.',
   'Same card as last time: “{title}”, credited to {name}.': 'Karte wie beim letzten Mal: „{title}“, genannt wird {name}.',
   'Same card as last time: “{title}”, without a name.': 'Karte wie beim letzten Mal: „{title}“, ohne Namen.',
   'Change the card': 'Die Karte ändern',
@@ -241,7 +241,7 @@ export const gallery = {
   'Offer version {version}': 'Version {version} anbieten',
   'In the gallery for everyone': 'In der Galerie für alle',
   'Public, under an open licence. Offer it on this server first.':
-    'Öffentlich, unter einer offenen Lizenz. Biete sie zuerst auf diesem Server an.',
+    'Öffentlich, unter einer offenen Lizenz. Biete es zuerst auf diesem Server an.',
   'An admin of this server has to check your suggestion first.': 'Ein Admin dieses Servers muss deinen Vorschlag zuerst prüfen.',
   'Title in German (optional)': 'Titel auf Deutsch (optional)',
   'Description in German (optional)': 'Beschreibung auf Deutsch (optional)',
@@ -266,26 +266,26 @@ export const gallery = {
   'Who uses your board?': 'Wer nutzt dein Board?',
   'What should it help with?': 'Wobei soll es helfen?',
   'Suggested for you': 'Vorschläge für dich',
-  'With made-up data. Press one to leave it out.': 'Mit ausgedachten Daten. Drück auf eine, um sie wegzulassen.',
-  'Choose a tile': 'Wähl eine Kachel',
-  'Keep this one|Keep these {n}': 'Diese behalten|Diese {n} behalten',
+  'With made-up data. Press one to leave it out.': 'Mit ausgedachten Daten. Drück auf eins, um es wegzulassen.',
+  'Choose a tile': 'Wähl ein Tile',
+  'Keep this one|Keep these {n}': 'Dieses behalten|Diese {n} behalten',
   'Your board is still being set up. Then the tiles appear by themselves.':
-    'Dein Board wird noch eingerichtet. Danach kommen die Kacheln von selbst.',
+    'Dein Board wird noch eingerichtet. Danach kommen die Tiles von selbst.',
   'More in the gallery': 'Mehr in der Galerie',
   'Adding “{title}”… ({i} of {n})': '„{title}“ wird hinzugefügt … ({i} von {n})',
   'Nothing in this gallery fits yet.': 'In dieser Galerie passt noch nichts dazu.',
   // --- A tile that knows its people -------------------------------------
   'This tile can show names. You have to allow that when you share it, and so does each person.':
-    'Diese Kachel kann Namen zeigen. Das musst du beim Teilen erlauben, und jede Person auch.',
+    'Dieses Tile kann Namen zeigen. Das musst du beim Teilen erlauben, und jede Person auch.',
   // --- Projects: repositories and packages from PyPI ---
   // A tile of the gallery that goes with a project of packages: its offer, its take, and what Settings, Projects says of it.
   'There’s already a project with this name. Remove or change it in {place} first.':
     'Ein Projekt mit diesem Namen gibt es schon. Entferne oder ändere es zuerst unter {place}.',
   'You can’t have more projects. Remove one in {place} first.': 'Mehr Projekte gehen nicht. Entferne zuerst eines unter {place}.',
   'This tile doesn’t work here yet. An admin has to update this server first.':
-    'Diese Kachel geht hier noch nicht. Ein Admin muss diesen Server zuerst aktualisieren.',
+    'Dieses Tile geht hier noch nicht. Ein Admin muss diesen Server zuerst aktualisieren.',
   'Its project: {name}':
-    'Ihr Projekt: {name}',
+    'Projekt: {name}',
   'This project is set up too. You can remove it in {place}.':
     'Dieses Projekt wird mit eingerichtet. Entfernen kannst du es unter {place}.',
   'Installing packages. This can take a few minutes.': 'Pakete werden installiert. Das kann einige Minuten dauern.',
@@ -293,7 +293,7 @@ export const gallery = {
   'Purpose, as others read it: {purpose}': 'Zweck, wie andere ihn lesen: {purpose}',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.":
-    "Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Der Admin dieses Servers sieht sie sich an, bevor sie diesen Server verlässt. Dann wird sie öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der sie vorgeschlagen hat. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.",
+    "Ich gebe den Code dieses Tiles, seine Beispieldaten, die Texte, die ich für seine Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen es kopieren, ändern und weitergeben. Der Admin dieses Servers sieht es sich an, bevor es diesen Server verlässt. Dann wird es öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der es vorgeschlagen hat. Hat die Galerie es einmal aufgenommen, lässt es sich nicht zurücknehmen: Es kann nur in späteren Versionen der Galerie weggelassen werden.",
   'Suggested. An admin of this server has to check it next.': 'Vorgeschlagen. Als Nächstes muss ein Admin dieses Servers den Vorschlag prüfen.',
   "Being sent to the gallery.":
     "Wird an die Galerie geschickt.",
@@ -322,7 +322,7 @@ export const gallery = {
   "GitHub couldn’t be reached. Try again later.":
     'GitHub war nicht erreichbar. Versuch es später noch einmal.',
   'GitHub answered something unexpected (status {status}).': 'GitHub hat etwas anderes geantwortet als erwartet (Status {status}).',
-  'The gallery already has version {version} of this tile.': 'Version {version} dieser Kachel gibt es in der Galerie schon.',
+  'The gallery already has version {version} of this tile.': 'Version {version} dieses Tiles gibt es in der Galerie schon.',
   'The branch {branch} in the gallery doesn’t belong to this suggestion.':
     'Der Branch {branch} in der Galerie gehört nicht zu diesem Vorschlag.',
   "GitHub didn’t merge it (status {status}): {message}":
@@ -362,16 +362,16 @@ export const gallery = {
     'Das Projekt kommt aus der Galerie für alle. Niemand auf diesem Server hat seine Pakete geprüft.',
   'Purpose, says the gallery: {purpose}': 'Zweck laut der Galerie: {purpose}',
   "With it I give the project {name} to everyone under the same licence: its lock, which names the package {package} at version {version} and every package from PyPI it installs (in all: {n}), each with its hashes, the hosts it may reach: {hosts}, and, when its folder goes with the tile, its purpose as I wrote it here.":
-    "Damit gebe ich das Projekt {name} unter derselben Lizenz allen: seinen Lock, der das Paket {package} in Version {version} und jedes Paket von PyPI nennt, das es installiert (insgesamt: {n}), jedes mit seinen Hashes, die Hosts, die es erreichen darf: {hosts}, und, wenn sein Ordner mit der Kachel geht, seinen Zweck, so wie ich ihn hier geschrieben habe.",
+    "Damit gebe ich das Projekt {name} unter derselben Lizenz allen: seinen Lock, der das Paket {package} in Version {version} und jedes Paket von PyPI nennt, das es installiert (insgesamt: {n}), jedes mit seinen Hashes, die Hosts, die es erreichen darf: {hosts}, und, wenn sein Ordner mit dem Tile geht, seinen Zweck, so wie ich ihn hier geschrieben habe.",
   "Every file of projects/{name}/":
     "Jede Datei von projects/{name}/",
   'The gallery already has version {version} of this project.': 'Version {version} dieses Projekts gibt es in der Galerie schon.',
   'The project {name} is already in the gallery. Only the tile goes.':
-    'Das Projekt {name} ist schon in der Galerie. Nur die Kachel geht mit.',
+    'Das Projekt {name} ist schon in der Galerie. Nur das Tile geht mit.',
   'The project {name} is new to the gallery: projects/{name}/ goes too, version {version}.':
     'Das Projekt {name} ist neu für die Galerie: projects/{name}/ geht mit, Version {version}.',
   'The gallery has the project {name} with other packages or hosts: projects/{name}/ goes as version {version}. It replaces version {from} for every tile that uses it.':
-    'Das Projekt {name} gibt es dort mit anderen Paketen oder Hosts: projects/{name}/ geht als Version {version} mit. Es ersetzt Version {from} für alle Kacheln, die es nutzen.',
+    'Das Projekt {name} gibt es dort mit anderen Paketen oder Hosts: projects/{name}/ geht als Version {version} mit. Es ersetzt Version {from} für alle Tiles, die es nutzen.',
   'Check the package and the hosts. The project can’t load or reach anything else.':
     'Prüf das Paket und die Hosts. Mehr darf das Projekt nicht laden oder erreichen.',
   'Installs {package} {version} from PyPI and reaches {hosts}. The gallery has it like this too.':
@@ -386,9 +386,9 @@ export const gallery = {
   'On your board as “{title}”': 'Auf deinem Board als „{title}“',
   'On your board as “{title}”: version {n}': 'Auf deinem Board als „{title}“: Version {n}',
   'On your board: version {n}': 'Auf deinem Board: Version {n}',
-  'This tile can’t be updated because its origin is unknown.': 'Diese Kachel lässt sich nicht aktualisieren, ihre Herkunft ist unbekannt.',
-  'This tile is already up to date.': 'Diese Kachel ist schon aktuell.',
-  'This tile’s original is no longer in the gallery.': 'Die Vorlage dieser Kachel ist nicht mehr in der Galerie.',
+  'This tile can’t be updated because its origin is unknown.': 'Dieses Tile lässt sich nicht aktualisieren, seine Herkunft ist unbekannt.',
+  'This tile is already up to date.': 'Dieses Tile ist schon aktuell.',
+  'This tile’s original is no longer in the gallery.': 'Die Vorlage dieses Tiles ist nicht mehr in der Galerie.',
   'You need an AI of your own to update.': 'Zum Aktualisieren brauchst du eine eigene KI.',
   'New refresh script: {file}': 'Neues Aktualisierungsskript: {file}',
   'Changed refresh script: {file}': 'Geändertes Aktualisierungsskript: {file}',
@@ -402,22 +402,22 @@ export const gallery = {
   'Update “{title}”': '„{title}“ aktualisieren',
   '“{source}”, from version {from} to version {to}.': '„{source}“, von Version {from} auf Version {to}.',
   'To the current version of “{source}”.': 'Auf den aktuellen Stand von „{source}“.',
-  'Checking the tile…': 'Kachel wird geprüft …',
+  'Checking the tile…': 'Tile wird geprüft …',
   'The update has just changed. Read it again.': 'Die Aktualisierung hat sich gerade geändert. Lies sie noch einmal.',
   'Updated to version {n}.': 'Auf Version {n} aktualisiert.',
   'Updated.': 'Aktualisiert.',
   'Update': 'Aktualisieren',
-  'Its page changes.': 'Ihre Seite ändert sich.',
+  'Its page changes.': 'Die Seite ändert sich.',
   'New keys: {names}.': 'Neue Schlüssel: {names}.',
   'Keys no longer needed: {names}.': 'Nicht mehr nötige Schlüssel: {names}.',
   'New addresses: {hosts}.': 'Neue Adressen: {hosts}.',
-  'It sets up the project {name}.': 'Sie richtet das Projekt {name} ein.',
-  'It changes the project {name}.': 'Sie ändert das Projekt {name}.',
+  'It sets up the project {name}.': 'Das Projekt {name} wird eingerichtet.',
+  'It changes the project {name}.': 'Das Projekt {name} wird geändert.',
   'What it is now': 'Was es jetzt ist',
   'What changes': 'Was sich ändert',
   'Name, place, data, keys and sharing stay.': 'Name, Platz, Daten, Schlüssel und Freigaben bleiben.',
   'The update replaces your changes to this tile. They stay in its history.':
-    'Die Aktualisierung ersetzt deine Änderungen an dieser Kachel. Im Verlauf bleiben sie erhalten.',
+    'Die Aktualisierung ersetzt deine Änderungen an diesem Tile. Im Verlauf bleiben sie erhalten.',
   'This code runs after the update.': 'Dieser Code läuft nach der Aktualisierung.',
   'This code runs after the update, with your changes.': 'Dieser Code läuft nach der Aktualisierung, mit deinen Änderungen.',
   // What becomes of the person's own changes (gallery/OwnChanges.tsx).
@@ -446,13 +446,13 @@ export const gallery = {
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   // A tile's instructions for the assistant at a take, at an update and afterwards.
   'Your assistant follows them for this tile. It can use everything it’s already allowed to. They don’t allow it more.':
-    'Dein Assistent befolgt sie bei dieser Kachel. Er kann dabei alles nutzen, was er sonst auch darf. Mehr erlauben sie ihm nicht.',
+    'Dein Assistent befolgt sie bei diesem Tile. Er kann dabei alles nutzen, was er sonst auch darf. Mehr erlauben sie ihm nicht.',
   'Let my assistant follow these instructions.':
     'Mein Assistent darf diese Anweisungen befolgen.',
   'Instructions for your assistant':
     'Anweisungen für deinen Assistenten',
   'Otherwise they stay off. You can switch them on later in the tile’s menu.':
-    'Sonst bleiben sie aus. Einschalten kannst du sie später im Menü der Kachel.',
+    'Sonst bleiben sie aus. Einschalten kannst du sie später im Menü des Tiles.',
   'Comes with instructions for your assistant.': 'Mit Anweisungen für deinen Assistenten.',
   'The instructions for your assistant change.': 'Die Anweisungen für deinen Assistenten ändern sich.',
   'The instructions for your assistant are removed.': 'Die Anweisungen für deinen Assistenten fallen weg.',
@@ -464,7 +464,7 @@ export const gallery = {
     'Diese Version hat keine Anweisungen mehr. Deine geänderten bleiben.',
   'This version has no instructions for your assistant any more.': 'Diese Version hat keine Anweisungen für deinen Assistenten mehr.',
   'Its project changes. Decide again whether your assistant follows the instructions.':
-    'Ihr Projekt ändert sich. Entscheide noch einmal, ob dein Assistent die Anweisungen befolgt.',
+    'Das Projekt ändert sich. Entscheide noch einmal, ob dein Assistent die Anweisungen befolgt.',
   'The update replaces your own instructions. They stay in the history.':
     'Die Aktualisierung ersetzt deine eigenen Anweisungen. Im Verlauf bleiben sie erhalten.',
   'What changes in the instructions':
@@ -476,7 +476,7 @@ export const gallery = {
   'New text, version {version}:': 'Neuer Text, Version {version}:',
   'New text:': 'Neuer Text:',
   'Otherwise they’re off after the update. You can switch them on in the tile’s menu.':
-    'Sonst sind sie nach der Aktualisierung aus. Einschalten kannst du sie im Menü der Kachel.',
+    'Sonst sind sie nach der Aktualisierung aus. Einschalten kannst du sie im Menü des Tiles.',
   'Without the instructions for the assistant. Your board has no AI of its own.':
     'Ohne die Anweisungen für den Assistenten. Dein Board hat keine eigene KI.',
   'Comes with instructions for your assistant, reviewed by the gallery for everyone. You decide whether it follows them.':
@@ -484,10 +484,10 @@ export const gallery = {
   // The gallery for visitors without an account (VisitorGallery.tsx), and its way back after the sign-up.
   'Sign up': 'Registrieren',
   'Sign up to use it': 'Registrieren und benutzen',
-  // Die drei Kacheln auf der ersten Seite für Fremde (StartersToTry.tsx).
-  'Try a few tiles': 'Probier ein paar Kacheln aus',
+  // Die drei Tiles auf der ersten Seite für Fremde (StartersToTry.tsx).
+  'Try a few tiles': 'Probier ein paar Tiles aus',
   'Ready-made tiles work without an AI. To build your own, connect one such as Claude or ChatGPT.':
-    'Fertige Kacheln gehen ohne KI. Für eigene verbindest du eine, etwa Claude oder ChatGPT.',
+    'Fertige Tiles gehen ohne KI. Für eigene verbindest du eine, etwa Claude oder ChatGPT.',
   'See the whole gallery': 'Zur ganzen Galerie',
-  'You chose this tile earlier.': 'Diese Kachel hast du vorhin ausgesucht.',
+  'You chose this tile earlier.': 'Dieses Tile hast du vorhin ausgesucht.',
 } as const satisfies Record<string, string>;

@@ -459,6 +459,12 @@ need_memory_limit() {
     *) die "Docker did not say whether it can limit a container's memory (docker info gave \"$answer\"); nothing was changed" ;;
   esac
 }
+# $1, a number of processors, or as many as the computer has where that is fewer: Docker refuses a container more than that.
+at_most_processors() {
+  local has
+  has="$(docker info --format '{{.NCPU}}' 2>/dev/null || true)"
+  awk -v wants="$1" -v has="$has" 'BEGIN { print (has ~ /^[1-9][0-9]*$/ && wants + 0 > has + 0) ? has : wants }'
+}
 network_exists() { docker_ network inspect "$1" >/dev/null 2>&1; }
 volume_exists() { docker_ volume inspect "$1" >/dev/null 2>&1; }
 
@@ -505,6 +511,25 @@ env_setting() {
     value="${value%"${value##*[![:space:]]}"}"
   fi
   printf '%s\n' "$value"
+}
+
+# Until 0.7.1 the optional compose files lay beside compose.yaml: compose/proxy.yaml was compose.proxy.yaml. An
+# .env from then still names them so. This has Compose read them where they are, and says how the line in .env
+# should be. It never writes .env. Needs the repository's root as the current folder.
+find_compose_files() {
+  local before files=() file name now=""
+  before="$(env_setting COMPOSE_FILE)"
+  IFS=: read -ra files <<<"$before"
+  for file in ${files[@]+"${files[@]}"}; do
+    name="${file##*/}"
+    if [[ "$name" == compose.*.yaml && ! -e "$file" && -e "${file%"$name"}compose/${name#compose.}" ]]; then
+      file="${file%"$name"}compose/${name#compose.}"
+    fi
+    now+="${now:+:}$file"
+  done
+  [[ "$now" != "$before" ]] || return 0
+  export COMPOSE_FILE="$now"
+  printf '%s\n' "The optional compose files are in the folder compose/ now, and were read there. Change the line in .env, so that docker compose finds them without this script too:" "  COMPOSE_FILE=$now" >&2
 }
 
 # True when the hub container is attached to the network.

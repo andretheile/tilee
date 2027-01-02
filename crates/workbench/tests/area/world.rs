@@ -38,7 +38,7 @@ pub struct World {
 pub enum As<'a> {
     /// The person of this name, in a browser.
     Person(&'a str),
-    /// The workspace of the account of this name.
+    /// The workspace of the account of this name. With its token alone it is one of the release before.
     Workspace(&'a str),
     /// Whoever has this token.
     Token(&'a str),
@@ -73,7 +73,7 @@ impl World {
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on"), ("MAILBOXES", "on")]
             .into_iter()
             .collect();
-        let waits = [("trigger", 200), ("publish-answer", 200), ("device-waits-gather", 1)];
+        let waits = [("trigger", 200), ("push", 200), ("publish-answer", 200), ("device-waits-gather", 1)];
         let kit = Kit::open(
             &env,
             Tuning::trial(HashMap::new(), waits.map(|(wait, millis)| (wait.to_owned(), Duration::from_millis(millis))).into(), HashMap::new()),
@@ -179,7 +179,7 @@ impl World {
         let request = match who {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),
             // Its runner can do what every runner of this version can.
-            As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")).header("x-board-knows", "intake, scripts, actions"),
+            As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")).header("x-board-knows", "intake, scripts, receive, actions"),
             As::Token(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
             As::Nobody => request.header(header::ORIGIN, PAGE),
         };

@@ -37,7 +37,7 @@
 # separate users: without that mark the hub offers it no secrets, no Connect
 # and no Check, whatever its runner says.
 #
-# Limits (environment): BOARD_WS_MEMORY (default 2g), BOARD_WS_CPUS (2), BOARD_WS_PIDS (1024), and
+# Limits (environment): BOARD_WS_MEMORY (default 2g), BOARD_WS_CPUS (2, or 1 where there is only one), BOARD_WS_PIDS (1024), and
 # BOARD_WS_ALLOWANCE (8g): the allowance for the file space and the database together,
 # which the runner keeps; it is not a limit of the file system. See scripts/lib.sh for the rest.
 # Where Docker cannot limit memory (`docker info`: "No memory limit support") it refuses, changing
@@ -124,14 +124,14 @@ fi
 container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
 docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 \
   || die "image $WORKSPACE_IMAGE not found; build it with: docker build -f docker/workspace.Dockerfile -t $WORKSPACE_IMAGE ."
-# A limit that Docker would drop is refused (docker/README.md, "When Docker cannot limit
+# A limit that Docker would drop is refused (docs/running-a-server.md, "When Docker cannot limit
 # memory"); BOARD_WS_MEMORY=0 asks for none, which an administrator may choose knowingly, never the
 # provisioner.
 if [[ "$(allowance_bytes "$MEMORY" 2>/dev/null)" != 0 ]]; then
   if [[ -n "$managed" ]]; then
     need_memory_limit "$CONTAINER would run without its limit of $MEMORY (PROVISION_MEMORY)"
   else
-    need_memory_limit "$CONTAINER would run without its limit of BOARD_WS_MEMORY=$MEMORY. Switch the memory controller on (docker/README.md, \"When Docker cannot limit memory\"), or start it knowingly without a limit with BOARD_WS_MEMORY=0"
+    need_memory_limit "$CONTAINER would run without its limit of BOARD_WS_MEMORY=$MEMORY. Switch the memory controller on (docs/running-a-server.md, \"When Docker cannot limit memory\"), or start it knowingly without a limit with BOARD_WS_MEMORY=0"
   fi
 fi
 # Not while an archive of it is written or read (the provisioner's creates wait at the hub).
@@ -239,6 +239,7 @@ if [[ "$HUB_URL" == http://* ]]; then
 fi
 
 progress start
+CPUS="$(at_most_processors "$CPUS")"
 docker run --detach ${PULL[@]+"${PULL[@]}"} \
   --name "$CONTAINER" \
   --hostname workspace \

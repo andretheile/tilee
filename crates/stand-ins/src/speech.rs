@@ -6,7 +6,7 @@ use tokio::time::sleep;
 
 use crate::{Reply, Web};
 
-/// The service that turns what somebody said into words, as `speech/server.py` answers without a model
+/// The service that turns what somebody said into words, as `docker/speech/server.py` answers without a model
 /// (`SPEECH_BACKEND=length`): with how long the sound was.
 pub struct SpeechStandIn {
     web: Web,

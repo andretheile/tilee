@@ -107,7 +107,7 @@ describe('compose.workspace.yaml', () => {
 
   it('opens a terminal in the CLI\'s home: the documented commands and the page name it', () => {
     expect(workspace).toMatch(/^ {4}working_dir: \/$/m);
-    const commands = [...read('docker/README.md').matchAll(/docker compose -f compose\.workspace\.yaml exec [^`]*/g)].map(([command]) => command);
+    const commands = [...read('docs/running-a-server.md').matchAll(/docker compose -f compose\.workspace\.yaml exec [^`]*/g)].map(([command]) => command);
     expect(commands.length).toBeGreaterThan(1);
     for (const command of commands) expect(command).toMatch(/--workdir \/home\/(opencode|<the CLI's user>) /);
     expect(read('shell/src/agents/AgentsDetails.tsx')).toContain("exec --user <the AI’s user> --workdir /home/<the AI’s user> workspace <its command>");
@@ -116,7 +116,7 @@ describe('compose.workspace.yaml', () => {
 
 describe('every compose file', () => {
   it('lets the log of a container that goes on running grow to 3 files of 10 MB, no further', () => {
-    const files = fs.readdirSync(ROOT).filter((name) => /^compose(\.[\w.-]+)?\.yaml$/.test(name));
+    const files = [...fs.readdirSync(ROOT).filter((name) => /^compose\b.*\.yaml$/.test(name)), ...fs.readdirSync(path.join(ROOT, 'compose')).map((name) => `compose/${name}`)];
     let lasting = 0;
     for (const file of files) {
       const compose = read(file);
@@ -130,6 +130,13 @@ describe('every compose file', () => {
       }
     }
     expect(lasting).toBeGreaterThan(5);
+  });
+
+  it('is there under each name that the instructions give it', () => {
+    const pages = ['.env.example', 'README.md', 'CONTRIBUTING.md', ...fs.readdirSync(path.join(ROOT, 'docs'), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)];
+    const named = pages.flatMap((page) => [...read(page).matchAll(/(?<![\w-])compose[./][\w.-]+\.yaml/g)].map(([file]) => ({ page, file })));
+    expect(named.length).toBeGreaterThan(100);
+    expect(named.filter(({ file }) => !fs.existsSync(path.join(ROOT, file)))).toEqual([]);
   });
 });
 

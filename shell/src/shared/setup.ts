@@ -2,9 +2,10 @@
 //
 // widget.json names at most six steps in order, each with an id, a title in the tile's own words, and
 // what it does: `connect` (the tile's connect script), `job:<name>` (a job the same widget.json
-// declares), `secret:<NAME>` (a secret it declares, which the person enters) or `settings` (the
-// settings of the project the widget names, which the person sets). The hub's check
-// and bin/board's check say the same of a step that is not one.
+// declares), `secret:<NAME>` (a secret it declares, which the person enters), `settings` (the
+// settings of the project the widget names, which the person sets) or `receive` (having something else
+// send to the tile's push address, for its refresh script). The hub's check and bin/board's check say
+// the same of a step that is not one.
 //
 // Which steps are done comes from the tile's own data, the key `setup`: an object from a step's id to
 // true, which the tile's scripts write. The page reads it as data from outside: anything that is not
@@ -17,13 +18,14 @@ export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 /** The most characters of a step's title. */
 export const SETUP_TITLE_MAX = 80;
 
-/** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */
-type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' };
+/** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, its project's settings, or its push address. */
+type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' } | { kind: 'receive' };
 
-/** What `does` names, or null when it names none of the four. Whether the tile declares it is checked where widget.json is. */
+/** What `does` names, or null when it names none of them. Whether the tile declares it is checked where widget.json is. */
 export function setupAction(does: unknown): SetupAction | null {
   if (does === 'connect') return { kind: 'connect' };
   if (does === 'settings') return { kind: 'settings' };
+  if (does === 'receive') return { kind: 'receive' };
   if (typeof does !== 'string') return null;
   if (does.startsWith('job:') && does.length > 4) return { kind: 'job', job: does.slice(4) };
   if (does.startsWith('secret:') && does.length > 7) return { kind: 'secret', name: does.slice(7) };

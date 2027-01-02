@@ -5,7 +5,7 @@
 #   docker build -f docker/provisioner.Dockerfile -t board-provisioner .
 #
 # scripts/up builds and starts it (scripts/start-provisioner) when .env sets PROVISIONER_SOCKET;
-# docker/README.md, "The provisioner", says how it runs. It builds with Docker's classic builder,
+# docs/running-a-server.md, "The provisioner", says how it runs. It builds with Docker's classic builder,
 # which the server has (no BuildKit there): nothing in it is BuildKit's alone, which
 # e2e/scripts/dockerfiles.test.ts checks. It never pulls an image at run time.
 

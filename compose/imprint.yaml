@@ -1,0 +1,14 @@
+# The imprint at /imprint and /impressum, linked from every page. Needs the file ./imprint.md, mounted
+# read-only. docs/running-a-server.md, "The imprint".
+
+services:
+  hub:
+    environment:
+      IMPRINT_FILE: /run/board/imprint.md
+    volumes:
+      - type: bind
+        source: ./imprint.md
+        target: /run/board/imprint.md
+        read_only: true
+        bind:
+          create_host_path: false

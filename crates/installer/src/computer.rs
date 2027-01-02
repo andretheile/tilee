@@ -8,6 +8,7 @@
 //! is signed by Docker, Inc.
 
 use std::ffi::OsString;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::Duration;
@@ -91,10 +92,15 @@ impl Computer {
             "windows" => System::Windows,
             _ => System::Linux,
         };
-        // Not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it says so.
         let is_tried = std::env::var_os("TILEE_OWN_LINUX").is_some_and(|tried| tried == "on");
-        let makings = (system == System::Windows && named.is_none() && is_tried).then(Makings::of_this_windows);
-        Self { system, home, named, named_ai, makings }
+        let makings = (system == System::Windows && named.is_none()).then(Makings::of_this_windows);
+        Self { system, home, named, named_ai, makings }.with_own_linux_if(is_tried)
+    }
+
+    /// The small Linux is not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it
+    /// says so once, and has it for as long as their Tilee is in there.
+    fn with_own_linux_if(self, is_tried: bool) -> Self {
+        if is_tried || self.own_linux().is_some_and(|linux| linux.is_used()) { self } else { self.before_own_linux() }
     }
 
     /// The same computer as it is without that.
@@ -463,9 +469,68 @@ pub fn address_at_home() -> Option<String> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:9").ok()?;
     match socket.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(address) if address.is_private() => Some(address.to_string()),
+        IpAddr::V4(address) if address.is_private() => Some(address.to_string()),
         _ => None,
     }
+}
+
+/// This computer's address in its own network, where Tilee opens at another one that this computer no longer has.
+pub fn moved_to(url: &str) -> Option<String> {
+    let old: Ipv4Addr = url.strip_prefix("http://")?.split([':', '/']).next()?.parse().ok()?;
+    // Nothing is sent here either: the system only says whether the address is one of its own.
+    let is_gone = std::net::UdpSocket::bind((old, 0)).is_err_and(|error| error.kind() == std::io::ErrorKind::AddrNotAvailable);
+    (old.is_private() && is_gone).then(address_at_home).flatten()
+}
+
+/// What routers put behind the name of a computer in their network: FRITZ!Box, Speedport, and most others.
+const AT_HOME: [&str; 7] = ["fritz.box", "speedport.ip", "home", "lan", "home.arpa", "localdomain", "internal"];
+
+/// The name by which the router knows this computer, if it leads to this `address`. It goes on doing so when the router gives
+/// the computer another one.
+pub async fn name_at_home(address: &str) -> Option<String> {
+    let mut asks = command(if cfg!(windows) { of_windows("hostname.exe") } else { "uname".into() });
+    asks.args((!cfg!(windows)).then_some("-n"));
+    name_that_leads_to(address.parse().ok()?, &said(&mut asks).await.ok()?, |name| async move { addresses_of(&name).await }).await
+}
+
+async fn name_that_leads_to<Found>(this: Ipv4Addr, host: &str, finds: impl Fn(String) -> Found) -> Option<String>
+where
+    Found: Future<Output = Vec<Ipv4Addr>> + Send + 'static,
+{
+    let host = host.trim().split('.').next().unwrap_or_default().to_ascii_lowercase();
+    if host.is_empty() || !host.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return None;
+    }
+    let asked = AT_HOME.map(|network| {
+        let name = format!("{host}.{network}");
+        let found = tokio::spawn(tokio::time::timeout(Duration::from_secs(3), finds(name.clone())));
+        (name, found)
+    });
+    for (name, found) in asked {
+        // One that leads elsewhere, too, is another computer's or none of the router's.
+        if matches!(found.await, Ok(Ok(found)) if !found.is_empty() && found.iter().all(|at| *at == this)) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// What the network says to this name. A Windows answers by itself when it is asked for its own, whatever the router knows, and
+/// only `nslookup` asks the router.
+async fn addresses_of(name: &str) -> Vec<Ipv4Addr> {
+    if cfg!(windows) {
+        let mut asks = command(of_windows("nslookup.exe"));
+        asks.args(["-type=A", &format!("{name}.")]).kill_on_drop(true);
+        return said(&mut asks).await.map(|said| addresses_in(&said, name)).unwrap_or_default();
+    }
+    let found = tokio::net::lookup_host((name, 80)).await;
+    found.into_iter().flatten().filter_map(|at| if let IpAddr::V4(at) = at.ip() { Some(at) } else { None }).collect()
+}
+
+/// It says who answers first, with an address, and then the name with its own.
+fn addresses_in(said: &str, name: &str) -> Vec<Ipv4Addr> {
+    let said = said.to_ascii_lowercase();
+    said.split_once(name).into_iter().flat_map(|(_, its)| its.split([' ', '\t', '\r', '\n', ','])).filter_map(|word| word.parse().ok()).collect()
 }
 
 /// Opens an address in the person's browser.
@@ -665,6 +730,53 @@ mod tests {
 
     fn computer(system: System) -> Computer {
         Computer { system, home: "/home/ann".into(), named: None, named_ai: None, makings: None }
+    }
+
+    #[tokio::test]
+    async fn a_name_counts_when_the_router_leads_it_here_alone() {
+        let here = Ipv4Addr::new(192, 168, 178, 20);
+        let knows =
+            |network: &'static str, found: &'static [Ipv4Addr]| move |name: String| async move { if name == format!("ann-pc.{network}") { found.to_vec() } else { Vec::new() } };
+        const HERE: &[Ipv4Addr] = &[Ipv4Addr::new(192, 168, 178, 20)];
+        const ALSO_ELSEWHERE: &[Ipv4Addr] = &[Ipv4Addr::new(192, 168, 178, 20), Ipv4Addr::new(192, 168, 178, 21)];
+        assert_eq!(name_that_leads_to(here, "Ann-PC\r\n", knows("fritz.box", HERE)).await.as_deref(), Some("ann-pc.fritz.box"));
+        assert_eq!(name_that_leads_to(here, "ann-pc.local\n", knows("lan", HERE)).await.as_deref(), Some("ann-pc.lan"));
+        for (host, network, found) in [("ann-pc", "fritz.box", ALSO_ELSEWHERE), ("ann-pc", "example.org", HERE), ("Anns PC", "fritz.box", HERE), ("", "fritz.box", HERE)] {
+            assert_eq!(name_that_leads_to(here, host, knows(network, found)).await, None, "{host} {network}");
+        }
+    }
+
+    #[test]
+    fn what_windows_is_told_of_a_name_is_what_stands_after_it() {
+        let said = "Server:  fritz.box\r\nAddress:  192.168.178.1\r\n\r\nName:    ANN-PC.fritz.box\r\nAddresses:  192.168.178.20\r\n\t  192.168.178.21\r\n";
+        assert_eq!(addresses_in(said, "ann-pc.fritz.box"), [Ipv4Addr::new(192, 168, 178, 20), Ipv4Addr::new(192, 168, 178, 21)]);
+        assert!(addresses_in("Server:  fritz.box\r\nAddress:  192.168.178.1\r\n\r\n", "ann-pc.lan").is_empty());
+    }
+
+    /// This computer has neither of the two, and its own it still has.
+    #[test]
+    fn an_address_that_is_gone_is_followed_by_the_one_that_is_here() {
+        assert_eq!(moved_to("http://10.255.254.253:4400"), address_at_home());
+        if let Some(here) = address_at_home() {
+            assert_eq!(moved_to(&format!("http://{here}:4400")), None);
+        }
+        for url in ["http://203.0.113.9:4400", "http://ann-pc.fritz.box:4400", "https://10.255.254.253", "http://localhost:4400", ""] {
+            assert_eq!(moved_to(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn who_has_tilee_in_the_small_linux_keeps_it() {
+        let home = tempfile::tempdir().unwrap();
+        let has = |is_tried| Computer { home: home.path().to_owned(), makings: Some(Makings::of_this_windows()), ..computer(System::Mac) }.with_own_linux_if(is_tried).own_linux();
+        assert!(has(false).is_none() && has(true).is_some());
+        let folder = home.path().join("Library/Application Support/Tilee Server/linux");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("ext4.vhdx"), "").unwrap();
+        // Half a move does not count.
+        assert!(has(false).is_none());
+        std::fs::write(folder.join("used"), "").unwrap();
+        assert!(has(false).is_some());
     }
 
     /// Docker is told before its first start what it would ask in its own window; what is set already stays.

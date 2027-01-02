@@ -162,6 +162,61 @@ test('a secret\'s step: the settings\' field, done once the workspace says the s
   expect(await page.content()).not.toContain('ada@example.org');
 });
 
+test('a step that waits for an iPhone: the address, what the iPhone does with it, and what it sent goes to the script, which says the step is done', async ({ world }) => {
+  const manifest = {
+    ...MANIFEST,
+    refresh: { command: './refresh.py', every: '6h', receives: 'apple-health' },
+    setup: [{ id: 'phone', title: 'Send your health data from the iPhone', does: 'receive' }],
+  };
+  const { page } = await ready(world, 'phone', {
+    files: () => files(manifest),
+    async onRefresh(widget, runner, sent) {
+      if (sent !== undefined) await runner.putData(widget, { setup: { phone: true }, days: JSON.parse(sent).days });
+      return { ok: true };
+    },
+  });
+  await page.goto('/');
+  const step = steps(card(page)).nth(0);
+  await expect(step).toContainText('Anyone who knows this address can change what the tile shows');
+  // What one agrees to stands there before the address is made.
+  await expect(step.getByTestId('health-consent')).toContainText('By pressing “Create address” you agree to that.');
+  await inBoth(page, 'setup-phone-consent', tile(page));
+  await step.getByRole('button', { name: 'Create address' }).click();
+  await expect(step.getByTestId('health-consent')).toHaveCount(0);
+  const url = await step.getByLabel('Push address').inputValue();
+  expect(url).toMatch(/\/api\/push\/[A-Za-z0-9_-]{43}$/);
+  // On a computer it says where to go on, and on the iPhone there is what sets its app up.
+  await expect(step).toContainText('Open your board on the iPhone that has the health data.');
+  await expect(step.getByRole('link')).toHaveCount(0);
+  await inBoth(page, 'setup-phone-computer', tile(page));
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15' }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(step.getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', 'https://apps.apple.com/app/id1115567069');
+  for (const [name, kind] of [['Send health values', 'healthmetrics'], ['Send workouts', 'workouts']] as const) {
+    const link = new URL((await step.getByRole('link', { name }).getAttribute('href'))!);
+    expect([link.protocol, link.host, link.searchParams.get('url'), link.searchParams.get('datatype'), link.searchParams.get('enabled')]).toEqual(['com.healthexport:', 'automation', url, kind, 'true']);
+  }
+  expect(await step.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await inBoth(page, 'setup-phone-iphone', tile(page));
+
+  expect((await fetch(url, { method: 'POST', body: JSON.stringify({ days: [1, 2] }) })).status).toBe(204);
+  await expect(card(page)).toHaveCount(0);
+  await expect(frame(page, 'sync').locator('#page')).toHaveText('2 days');
+  // For another iPhone, or to end the address: it all stands in the tile's own window too.
+  await (await tileMenuEntry(tile(page), 'History')).click();
+  await page.getByRole('button', { name: 'Push address' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Push address of “Example Sync”' });
+  await expect(dialog.getByRole('link', { name: 'Send workouts' })).toBeVisible();
+  await expect(dialog.getByTestId('push-used')).toContainText('Last used');
+  await inBoth(page, 'push-address-iphone', dialog);
+  // Whoever ended the address is asked anew before the next one.
+  await expect(dialog.getByTestId('health-consent')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Revoke' }).click();
+  await dialog.getByRole('group', { name: 'Revoke the push address?' }).getByRole('button', { name: 'Revoke' }).click();
+  await expect(dialog.getByTestId('health-consent')).toContainText('Health data is specially protected.');
+});
+
 test('a tile that names a project: being set up, failed with the runner\'s sentence and the way to the settings, then ready', async ({ world, server }) => {
   const manifest = { ...MANIFEST, project: 'example_sync' };
   const { page, runner } = await ready(world, 'proj', { files: () => files(manifest) });
@@ -292,6 +347,8 @@ test('a set-up of one step is that step alone: no count, and its button says wha
   await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
   await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
   await expect(card(page)).not.toContainText(/done|a few steps|Next step/);
+  // It has the whole width, where a step of several has its number beside it.
+  expect(await card(page).locator('.first-step').evaluate((step) => step.querySelector('.first-step-main')!.clientWidth / step.clientWidth)).toBeGreaterThan(0.95);
   await inBoth(page, 'setup-one', tile(page));
 });
 

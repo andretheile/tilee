@@ -36,7 +36,7 @@ describe('the German catalog', () => {
     /** Names of files and commands, words that mean something else, and what Google calls its own page. */
     const literal = /compose\.workspace\.yaml|\/workspace|\.env\.workspace|connector-token|opencode auth login|exec .* workspace <|privacy notice|notices? (?:by itself|something|nothing)|keep it secret|a full commit|ganzen Commit|(?:Google's|its) Antigravity|antigravity\.google/gi;
     const inside = /\b(?:hub|workspaces?|agents?|secrets?|tokens?|notices?|committed|commits?|logins?|Claude Code|Codex|Antigravity|Grok Build)\b/i;
-    const insideGerman = /\b(?:Hub|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
+    const insideGerman = /\b(?:Hub|Kachel\w*|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
     const words = (text: string) => text.replace(/\{\w+\}/g, '').replace(literal, '');
     const administrators = new Set([...['AccountRow.tsx', 'DeletePanel.tsx', 'NewAccounts.tsx', 'Removals.tsx', 'words.ts'].map((file) => `entry/admin/${file}`), 'page/notices/administrator.ts', 'i18n/errors.ts']);
     const found = scan.keys

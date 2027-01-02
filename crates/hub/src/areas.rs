@@ -28,7 +28,7 @@ use tilee_workspaces::Workspaces;
 use crate::for_apps::ForApps;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_boards};
-use crate::{archive, monitoring};
+use crate::{archive, itself, monitoring};
 
 /// What the areas have for those outside.
 pub(crate) struct Areas {
@@ -113,8 +113,9 @@ impl Areas {
 }
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
-pub(crate) fn commands(net: &Net) -> Commands {
+pub(crate) fn commands(env: &Env, net: &Net) -> Commands {
     monitoring::commands()
+        .and(itself::commands(env))
         .and(archive::commands())
         .and(tilee_entry::commands(net))
         .and(tilee_workspaces::commands())

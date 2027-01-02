@@ -90,6 +90,8 @@ flowchart LR
 
 **What the hub calls by itself.** The embedding service, the speech service, the program that has the server's open model, the mail relay, Telegram and the identity providers are named by the operator and may be private. All other addresses come from somebody else or could have been changed by them: galleries, the two code hosts that tiles may load libraries from (`cdn.jsdelivr.net`, `cdnjs.cloudflare.com`), push services, an app's description, other servers. Those are reached over HTTPS and at public addresses only.
 
+**When a tile's script fails**, its workspace's runner opens a connection to `cdn.jsdelivr.net` and `github.com` and sends nothing, to see whether there is an internet ([section 6](06-runtime-view.md#3-a-script-fetches-what-a-tile-shows)).
+
 ## What is not part of Tilee
 
 - **An AI model.** Every person brings their own agent and pays its vendor, or the server has models of its own: open ones, beside the hub or on computers at home, which other people's programs run, and paid ones of their makers ([decision 21](09-decisions.md#21-a-servers-own-model-is-asked-through-the-hub)).

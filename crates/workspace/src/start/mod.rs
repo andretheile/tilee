@@ -289,7 +289,7 @@ fn check_connector_token(token: &Path) -> Result<()> {
     match (AsRunner::LookAtToken { token: token.to_owned() }).ask()? {
         Seen::Text(_) => Ok(()),
         Seen::Nothing => no(format!(
-            "the connector's token is not in {shown}. Save it in the file connector-token beside compose.connector.yaml (docker/README.md, \"A connector at home\"); \
+            "the connector's token is not in {shown}. Save it in the file connector-token beside compose.connector.yaml (docs/running-a-server.md, \"A connector at home\"); \
              connector-prep puts it there."
         )),
         Seen::Refused(refusal) => no(format!(

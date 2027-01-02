@@ -15,7 +15,7 @@ use crate::talk::{Done, Ended};
 /// The volume with its folder.
 pub const VOLUME: &str = "tilee";
 
-/// What compose.proxy.yaml calls its container, compose.tailscale.yaml its own, and this program the one that sends copies of
+/// What compose/proxy.yaml calls its container, compose/tailscale.yaml its own, and this program the one that sends copies of
 /// the backups away at night.
 pub const CADDY: &str = "board-caddy";
 pub const TUNNEL: &str = "board-tailscale";
@@ -171,6 +171,15 @@ impl Server {
     /// The hub's command for the administrator.
     pub fn admin(&self, words: &[&str]) -> Program {
         Program::docker(&[&["exec", &*self.hub, "tilee-hub", "admin"], words].concat())
+    }
+
+    /// What does not work here, as the hub finds when it tries itself: a line each, which begins with whose or what it is. A hub
+    /// from before 0.7.2 does not know the question, and ends with 2.
+    pub async fn faults(&self) -> Result<Vec<String>, Failed> {
+        match self.admin(&["try-itself"]).says_however_it_ends().await {
+            (Err(Failed { code: Some(1), .. }), said) if !said.is_empty() => Ok(said.lines().map(str::to_owned).collect()),
+            (ended, _) => ended.map(|()| Vec::new()),
+        }
     }
 
     /// Who has an account here; none when nobody can tell. A hub from before 0.6.16 has it for people to read.

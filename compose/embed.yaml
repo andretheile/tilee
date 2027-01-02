@@ -1,0 +1,47 @@
+# The embedding service, for finding widgets by meaning: its container and an internal network that
+# holds only it and the hub, which gets EMBED_URL. Its image is built on the server.
+# docs/running-a-server.md, "Finding widgets by meaning".
+
+services:
+  hub:
+    environment:
+      EMBED_URL: http://board-embed:8080
+    networks:
+      - embed
+
+  embed:
+    image: board-embed:latest
+    build:
+      context: .
+      dockerfile: docker/embed.Dockerfile
+    container_name: board-embed
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    init: true
+    environment:
+      # `model`; `hash` is for the tests.
+      EMBED_BACKEND: ${EMBED_BACKEND:-model}
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Up to 1 GB at work (docs/running-a-server.md); the limit leaves room for a batch of long texts.
+    mem_limit: ${EMBED_MEMORY:-3g}
+    memswap_limit: ${EMBED_MEMORY:-3g}
+    cpus: ${EMBED_CPUS:-2}
+    pids_limit: 256
+    networks:
+      - embed
+
+networks:
+  embed:
+    name: board-embed
+    internal: true

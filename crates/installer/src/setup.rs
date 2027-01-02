@@ -1,13 +1,15 @@
 //! One round: Docker is there or gets there, then the ready server's program says and asks what it has to.
 
+use std::ffi::OsStr;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use serde_json::json;
-use tilee_setup::{Event, Question};
+use tilee_setup::{Event, GIVEN, Question};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
@@ -33,6 +35,19 @@ const TERMS: &str = "https://www.docker.com/legal/docker-subscription-service-ag
 
 /// How long Docker may take to answer once it was started: the first time it sets itself up.
 const PATIENCE: Duration = Duration::from_secs(300);
+/// How long somebody waits for a newer setup where the one that is here does what they want.
+const SHORTLY: Duration = Duration::from_secs(5);
+
+/// A file could not be fetched because nobody out there was reached. Each step that fails with it says so in the person's
+/// language.
+#[derive(Debug)]
+pub(crate) struct NoConnection;
+
+impl fmt::Display for NoConnection {
+    fn fmt(&self, to: &mut fmt::Formatter) -> fmt::Result {
+        to.write_str("no connection")
+    }
+}
 
 /// The person's language, and what is said in it here.
 pub(crate) struct Said<'a> {
@@ -63,7 +78,12 @@ impl Said<'_> {
                 Some(done)
             }
             Err(why) => {
-                self.talk.tell(Event::Failed { text: format!("{why:#}") });
+                let text = if why.is::<NoConnection>() {
+                    self.words("This needs the internet, and there is no connection right now.", "Das braucht das Internet, und gerade gibt es keine Verbindung.")
+                } else {
+                    format!("{why:#}")
+                };
+                self.talk.tell(Event::Failed { text });
                 None
             }
         }
@@ -457,7 +477,9 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
         if let Some(complaint) = &mut complaint {
             complaint.read_to_end(&mut said).await?;
         }
-        bail!("{}", computer::last_lines(&said));
+        let why = anyhow!(computer::last_lines(&said));
+        // curl found no address of the host or of a proxy, got no connection, or no answer in time.
+        return Err(if matches!(ended.code(), Some(5..=7 | 28)) { why.context(NoConnection) } else { why });
     }
     Ok(())
 }
@@ -465,40 +487,8 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
 /// The ready server's program from its start to its end.
 async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said<'_>, had_tilee: bool) -> Ended {
     let image = image();
-    // One that is here may be of an earlier release: it would set up that one, and lacks what came since.
-    if !installer.has_newest(docker).await {
-        // Without a connection it still looks after a Tilee that is here.
-        let is_enough = had_tilee && docker.has_image(&image).await;
-        let is_unsigned = AtomicBool::new(false);
-        let fetches = async {
-            let fetched = installer.fetches_newest(docker).await;
-            is_unsigned.store(fetched.as_ref().is_err_and(|why| why.is::<Unsigned>()), Ordering::Relaxed);
-            match fetched {
-                Err(_) if is_enough => Ok(false),
-                fetched => fetched.map(|()| true),
-            }
-        };
-        match said.step("Downloading the newest version of the setup", "Hole die neueste Version der Einrichtung", fetches).await {
-            Some(true) => {}
-            Some(false) if is_unsigned.load(Ordering::Relaxed) => said.say(
-                "Its signature is wrong or couldn't be checked. The version that is already here is used.",
-                "Ihre Signatur stimmt nicht oder ließ sich nicht prüfen. Die vorhandene Version wird benutzt.",
-            ),
-            Some(false) => {
-                said.say("It can't be downloaded right now. The version that is already here is used.", "Sie lässt sich gerade nicht holen. Die vorhandene Version wird benutzt.")
-            }
-            None => {
-                if is_unsigned.load(Ordering::Relaxed) {
-                    said.stop(
-                        "The signature of the setup is wrong or couldn't be checked, so it wasn't started.",
-                        "Die Signatur der Einrichtung stimmt nicht oder ließ sich nicht prüfen. Deshalb wurde sie nicht gestartet.",
-                    );
-                } else {
-                    said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
-                }
-                return Ended::With(1);
-            }
-        }
+    if !installer.has_newest(docker).await && !brings_newest(installer, docker, &image, task, said, had_tilee).await {
+        return Ended::With(1);
     }
     match speak(installer, docker, &image, task, said).await {
         Ok(ended) => ended,
@@ -509,13 +499,59 @@ async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said
     }
 }
 
+/// Fetches the newest one of that program, and says so. An image that is here may be of an earlier release: it would set up
+/// that one, and lacks what came since. But without a connection it still looks after a Tilee that is here. Whether there is one to start now.
+async fn brings_newest(installer: &Installer, docker: &Docker, image: &str, task: &Task, said: &Said<'_>, had_tilee: bool) -> bool {
+    let is_enough = had_tilee && docker.has_image(image).await;
+    // What somebody presses is not held up for long then, and a newer one comes meanwhile (look.rs). An update needs it.
+    let is_as_good = is_enough && task.does != "update" && official::is_recent(docker, image).await;
+    if is_as_good && installer.missed_newest_lately() {
+        return true;
+    }
+    let is_unsigned = AtomicBool::new(false);
+    let fetches = async {
+        let within = if is_as_good { SHORTLY } else { Duration::MAX };
+        let fetched = tokio::time::timeout(within, installer.fetches_newest(docker)).await.unwrap_or_else(|late| Err(late.into()));
+        is_unsigned.store(fetched.as_ref().is_err_and(|why| why.is::<Unsigned>()), Ordering::Relaxed);
+        match fetched {
+            Err(_) if is_enough => Ok(false),
+            fetched => fetched.map(|()| true),
+        }
+    };
+    match said.step("Downloading the newest version of the setup", "Hole die neueste Version der Einrichtung", fetches).await {
+        Some(true) => {}
+        Some(false) if is_unsigned.load(Ordering::Relaxed) => said.say(
+            "Its signature is wrong or couldn't be checked. The version that is already here is used.",
+            "Ihre Signatur stimmt nicht oder ließ sich nicht prüfen. Die vorhandene Version wird benutzt.",
+        ),
+        Some(false) => {
+            said.say("It can't be downloaded right now. The version that is already here is used.", "Sie lässt sich gerade nicht holen. Die vorhandene Version wird benutzt.")
+        }
+        None => {
+            if is_unsigned.load(Ordering::Relaxed) {
+                said.stop(
+                    "The signature of the setup is wrong or couldn't be checked, so it wasn't started.",
+                    "Die Signatur der Einrichtung stimmt nicht oder ließ sich nicht prüfen. Deshalb wurde sie nicht gestartet.",
+                );
+            } else {
+                said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
+            }
+            return false;
+        }
+    }
+    true
+}
+
 /// Starts the ready server's program with these words behind it. It speaks this language, "de" or "en"; with "" the one that
 /// it spoke last.
 pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, language: &str, words: &[&str]) -> Result<Child> {
     let image = image();
     let socket = format!("{}:/var/run/docker.sock", docker.socket(installer.computer.system).await);
     let language = format!("TILEE_LANGUAGE={language}");
-    let address = format!("TILEE_ADDRESS={}", computer::address_at_home().unwrap_or_default());
+    let address = computer::address_at_home().unwrap_or_default();
+    // Only where somebody may be asked for one.
+    let name = if matches!(words, [] | ["setup"]) { computer::name_at_home(&address).await } else { None };
+    let (address, name) = (format!("TILEE_ADDRESS={address}"), format!("TILEE_NAME={}", name.unwrap_or_default()));
     // For whoever tries images of their own: crates/ready says what it does.
     let images = format!("TILEE_IMAGES={}", std::env::var("TILEE_IMAGES").unwrap_or_default());
     // An older image does not know this one, and never asks for it.
@@ -528,7 +564,7 @@ pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, langu
     let starts = format!("TILEE_DOCKER_STARTS={}", on(desktop.is_some() || computer.docker_starts(desktop)));
     // The Docker that answers there is in Tilee's own small Linux, to which this program leads Windows' ports.
     let own_linux = format!("TILEE_OWN_LINUX={}", on(docker.is_in_own_linux()));
-    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts, &own_linux];
+    let env = ["TILEE_TALK=1", &language, &address, &name, &images, &brings_ai, &person, &starts, &own_linux];
     // Never by its name from a registry: this one is here, or it is not the one that was checked.
     let mut args = vec!["run", "--rm", "--interactive", "--pull", "never", "--log-driver", "none", "--volume", &socket];
     args.extend(env.iter().flat_map(|setting| ["--env", setting]));
@@ -569,6 +605,7 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
         }
         let answer = match question {
             Question::Take { folder } => Some(take_backup(installer, docker, image, &folder, said).await),
+            Question::Give { file } => Some(yes(gives_backup(installer, docker, image, &file, said).await)),
             Question::Ai(wanted) => {
                 said.leads_back.store(asked_before, Ordering::Relaxed);
                 let answer = ai.answer(wanted, said).await;
@@ -599,7 +636,8 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
                 Some(linux) => linux.goes().await,
                 // What is left goes once nobody holds it.
                 None => docker.forgets(&own_images(image)).await,
-            }
+            }?;
+            installer.computer.forgets_ai()
         };
         let is_done = said.step("Clearing up", "Räume auf", clears).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
@@ -861,6 +899,41 @@ async fn take_backup(installer: &Installer, docker: &Docker, image: &str, folder
         Ok(())
     });
     if copied.await.is_some() { file.display().to_string() } else { String::new() }
+}
+
+/// Copies such a file back to where the server finds it.
+async fn gives_backup(installer: &Installer, docker: &Docker, image: &str, file: &str, said: &Said<'_>) -> bool {
+    let copied = said.step("Copying the backup to the server", "Kopiere die Sicherung auf den Server", async {
+        // One of the folder's own, whatever the page or the server says.
+        ensure!(Path::new(file).file_name() == Some(OsStr::new(file)), "{file} is no file of that folder");
+        let whole = std::fs::File::open(installer.backups().join(file))?;
+        let mount = format!("type=volume,source={VOLUME},target=/tilee");
+        let unpacks = format!("rm -rf {GIVEN} && mkdir -m 700 {GIVEN} && exec tar -x --no-same-owner -C {GIVEN} -f -");
+        let args = [
+            "run",
+            "--rm",
+            "--interactive",
+            "--network",
+            "none",
+            "--log-driver",
+            "none",
+            "--pull",
+            "never",
+            "--mount",
+            &mount,
+            "--workdir",
+            "/tilee",
+            "--entrypoint",
+            "sh",
+            image,
+            "-c",
+            &unpacks,
+        ];
+        let ended = docker.command(&args).stdin(Stdio::from(whole)).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?.wait_with_output().await?;
+        ensure!(ended.status.success(), "{}", computer::last_lines(&ended.stderr));
+        Ok(())
+    });
+    copied.await.is_some()
 }
 
 #[cfg(test)]

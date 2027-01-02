@@ -4,12 +4,10 @@
 // is to be told there, `/` is the sign-in page itself (SignInPage.tsx decides).
 
 import { useEffect } from 'react';
-import { SOURCE_REPOSITORY_URL } from '../../shared/index.ts';
 import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { LOGIN_PATH } from '../../words/login-path.ts';
-import { BoardMark } from '../../parts/icons.tsx';
-import { HELP_PATH, PageFoot } from '../../parts/Foot.tsx';
+import { PageFoot } from '../../parts/Foot.tsx';
+import { FrontBar } from '../../parts/FrontBar.tsx';
 import type { SigninOptions } from '../../server/index.ts';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';
 import { FamilyWeek } from './FamilyWeek.tsx';
@@ -31,26 +29,7 @@ export function FrontPage({ options, tiles }: { options: SigninOptions; tiles: (
   const left = full ? noBoardLeft() : boardsLeft(options.accountsLeft);
   return (
     <div className="front-page">
-      <header className="front-bar">
-        <div className="auth-brand">
-          <BoardMark size={26} />
-          <span className="auth-brand-name">{app}</span>
-        </div>
-        <nav className="front-links" aria-label={t('More about {app}', { app })}>
-          <a className="front-link front-link-wide" href="/gallery" onClick={linkTo('/gallery')}>
-            {t('Gallery')}
-          </a>
-          <a className="front-link" href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
-            {t('Help')}
-          </a>
-          <a className="front-link front-link-source" href={SOURCE_REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label={t('Source on GitHub')}>
-            GitHub
-          </a>
-          <a className="button" href={LOGIN_PATH} onClick={linkTo(LOGIN_PATH)}>
-            {t('Sign in')}
-          </a>
-        </nav>
-      </header>
+      <FrontBar here="front" />
       <main className="front-main">
         <div className="front-hero">
           <div>

@@ -2189,6 +2189,11 @@ a.menu-item {
   font-size: var(--fs-m);
 }
 
+/* A step without a number has the whole width, not the number's narrow column. */
+.first-step:not(:has(> .stepper-n)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .first-step .stepper-n {
   background: transparent;
   color: var(--board-muted);

@@ -38,6 +38,12 @@ function toDo(app) {
   const says = (text, ...actions) => todo.push(make('li', {}, make('p', {}, text), ...actions));
   if (state.runs === 'no') says(t('The server has a problem. The logs show the reason.', 'Der Server hat ein Problem. Die Protokolle zeigen den Grund.'), app.button(t('Restart', 'Neu starten'), 'restart'));
   if (state.awaits) says(t(`You have no account yet, ${state.awaits}.`, `Du hast noch kein Konto, ${state.awaits}.`), app.button(t('Show my link', 'Meinen Link zeigen'), 'own'));
+  if (app.newAddress) {
+    says(
+      t(`This computer has a new address in your home network: ${app.newAddress}. Nobody can open Tilee at the old one. In your router, you can set that this computer always gets the same address.`, `Dieser Rechner hat in deinem Heimnetz eine neue Adresse: ${app.newAddress}. Unter der alten kann niemand Tilee öffnen. In deinem Router kannst du einstellen, dass dieser Rechner immer die gleiche Adresse bekommt.`),
+      app.button(t('Use the new address', 'Neue Adresse verwenden'), 'address'),
+    );
+  }
   if (state.reached === 'signed-out') says(t('Tailscale no longer knows this computer. Nobody can open Tilee from outside.', 'Tailscale kennt diesen Rechner nicht mehr. Von außen kann niemand Tilee öffnen.'), app.button(t('Sign in again', 'Neu anmelden'), 'setup'));
   if (state.reached === 'no') says(t('It seems that nobody can open Tilee right now.', 'Gerade kann offenbar niemand Tilee öffnen.'), app.button(t('Find the reason', 'Ursache suchen'), 'check'));
   if (state.newest) says(t(`Version ${state.newest} is available. Updating makes a backup first.`, `Version ${state.newest} ist verfügbar. Vor dem Aktualisieren wird gesichert.`), app.button(t('Update', 'Aktualisieren'), 'update'));
@@ -208,7 +214,7 @@ function backupsTab(app) {
     make('h1', {}, t('Backups', 'Sicherungen')),
     make('div', { class: 'row' }, app.button(t('Back up now', 'Jetzt sichern'), 'backup', [], { class: 'first', off: state?.runs === 'stopped' && t('Tilee is stopped.', 'Tilee ist angehalten.') }), files.length > 0 && make('button', { type: 'button', onclick: () => void call('folder') }, t('Open the folder', 'Ordner öffnen'))),
     files.length > 0
-      ? make('ul', { class: 'rows' }, files.map((file) => make('li', {}, make('p', {}, make('strong', {}, moment(file.at)), make('span', {}, `${file.name}, ${size(file.size)}`)))))
+      ? make('ul', { class: 'rows' }, files.map((file) => make('li', {}, make('p', {}, make('strong', {}, moment(file.at)), make('span', {}, `${file.name}, ${size(file.size)}`)), app.button(t('Bring back', 'Zurückholen'), 'restore', [file.name]))))
       : make('p', { class: 'hint' }, t('There are no backups yet.', 'Es gibt noch keine Sicherungen.')),
     make(
       'p',
@@ -217,6 +223,8 @@ function backupsTab(app) {
       ' ',
       state?.copies?.place ? t('Let nobody else read them.', 'Lass sie sonst niemanden lesen.') : t('Let nobody else read them, and copy them to another disk too.', 'Lass sie sonst niemanden lesen, und kopiere sie auch auf eine andere Platte.'),
     ),
+    make('p', { class: 'hint' }, t('The server itself keeps the backup from before the last update.', 'Die Sicherung von vor der letzten Aktualisierung liegt auf dem Server selbst.')),
+    make('div', { class: 'row' }, app.button(t('Bring one back from the server', 'Eine vom Server zurückholen'), 'restore')),
     state?.copies && copiesElsewhere(app, state.copies),
   ];
 }
@@ -370,7 +378,7 @@ const SWITCHES = [
   ['MCP', () => t('AI apps', 'KI-Apps'), () => t('Claude, ChatGPT and other apps can use a person’s board if that person allows it.', 'Claude, ChatGPT und andere Apps können ein Board benutzen, wenn die Person es erlaubt.')],
   ['MAILBOXES', () => t('Mailboxes', 'Postfächer'), () => t('People can let their assistant read their mail. The password for it is stored in their workspace on this computer.', 'Man kann den Assistenten die eigenen Mails lesen lassen. Das Passwort dafür wird im Arbeitsbereich auf diesem Rechner gespeichert.')],
   ['PAGES', () => t('Public pages', 'Öffentliche Seiten'), () => t('Everybody can make a page that anyone on the internet can open.', 'Alle können eine eigene Seite machen, die jeder im Internet öffnen kann.')],
-  ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Kacheln lassen sich mit Leuten auf einem anderen Tilee teilen.')],
+  ['SERVERS', () => t('Other servers', 'Andere Server'), () => t('Tiles can be shared with people on another Tilee.', 'Tiles lassen sich mit Leuten auf einem anderen Tilee teilen.')],
 ];
 /** Those of a Tilee that is the plain chat alone. */
 const ON_THE_CHAT = ['PASSKEYS'];
@@ -473,7 +481,7 @@ function settings(app) {
 
 /** Each tab's name, what it draws, and which of the facts it needs: it is drawn anew when one of those is another. */
 export const PANELS = {
-  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop, app.canLeaveDesktop, app.hasLeftOne] },
+  overview: { name: () => t('Overview', 'Übersicht'), draw: (app) => (app.known.cannotSay ? menu(app) : overview(app)), of: (app) => [app.known, app.backups, app.dockerStarts, app.desktop, app.canLeaveDesktop, app.hasLeftOne, app.newAddress] },
   people: { name: () => t('People', 'Personen'), draw: peopleTab, of: ({ known: { state } }) => [state.people, state.workspaces, state.settings.ADMINS, state.runs, state.url] },
   ai: { name: () => t('AI', 'KI'), draw: ai, of: ({ known: { state } }) => [state.models, state.runs, state.url] },
   backups: { name: () => t('Backups', 'Sicherungen'), draw: backupsTab, of: (app) => [app.backups, app.known.state?.runs, app.known.state?.copies] },

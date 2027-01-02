@@ -2,7 +2,7 @@
 // given, what it may do, and what is said of it.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { BoardResponse, RefreshStatus } from '../api/support/types.ts';
+import type { BoardResponse, NoticesResponse, RefreshStatus } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { Page, type Outcome } from './support/page.ts';
@@ -98,6 +98,18 @@ describe('the script of a tile', () => {
     expect([mended!.failing, mended!.lastSuccess]).toEqual([undefined, mended!.lastRun]);
   });
 
+  test('that fails without internet is not to blame, and goes on counting from before', async () => {
+    await workspace.sh(tile('away', 'echo "fetch failed" >&2; exit 1'));
+    const first = await hasRun('away');
+    expect(first).toMatchObject({ message: 'fetch failed', failing: { times: 1, since: first.lastRun } });
+    await workspace.stop();
+    workspace.settings.BOARD_INTERNET_TEST_HOSTS = '';
+    await workspace.start();
+    expect(await asksFor('away')).toMatchObject({ ok: false, messageSaid: { code: 'refresh.no_internet', values: { error: 'fetch failed' } } });
+    expect((await hasRun('away', first.lastRun!)).failing).toEqual(first.failing);
+    expect((await page.get<NoticesResponse>('/api/notices')).notices).toContainEqual(expect.objectContaining({ kind: 'no-internet', tiles: [{ widget: 'away', title: 'away' }] }));
+  });
+
   test('that cannot be run says what to do, and is run when that is done', async () => {
     const wrong: Array<[string, string, RegExp]> = [
       ['closed', `${tile('closed', 'true')} chmod -x widgets/closed/refresh.sh`, /not executable \(chmod \+x\)/],
@@ -115,6 +127,27 @@ describe('the script of a tile', () => {
     }
     await workspace.sh('chmod +x widgets/closed/refresh.sh');
     expect(await hasRun('closed')).toMatchObject({ ok: true });
+  });
+
+  test('takes what is sent to its tile, and whoever sent it hears whether it did', async () => {
+    const takes = `[ -n "$BOARD_RECEIVED" ] || exit 0
+      sent="$(cat)"
+      case "$sent" in *litres*) printf '{"meter":%s}' "$sent" | ../../bin/board data set meter - ;; *) echo 'no litres in it' >&2; exit 1 ;; esac`;
+    await workspace.sh(`${tile('meter', takes, { receives: 'json' })} git add --all; git commit --quiet -m 'A meter'`);
+    await hasRun('meter');
+    const { url } = await waitFor(async () => {
+      const made = await world.api<{ url: string }>('POST', '/api/widgets/meter/push-address', { as: 'alice' });
+      return made.status === 201 && made.body;
+    });
+    const sends = (body: unknown) => world.api('POST', url.slice(world.origin.length), { noOrigin: true, body });
+    expect((await sends({ litres: 12 })).status).toBe(204);
+    expect(await data('meter')).toEqual({ meter: { litres: 12 } });
+    const refused = await sends({ gallons: 3 });
+    expect([refused.status, refused.body.error.code]).toEqual([502, 'not_taken']);
+    expect(await waitFor(async () => [await state('meter')].find((now) => now?.message))).toMatchObject({ ok: false, message: 'no litres in it' });
+    expect(await data('meter')).toEqual({ meter: { litres: 12 } });
+    // A log is no place for what was sent.
+    expect(workspace.log.join('\n')).not.toContain('gallons');
   });
 
   test('of which the tile shows what it prints', async () => {

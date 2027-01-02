@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; grid-template: 1fr auto / auto minmax(0, 1fr); gap: 12px 26px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  p { margin: 0; }
+  .facts { display: grid; align-content: start; gap: 12px; }
+  .t-figure { font-size: clamp(40px, 17vmin, 64px); line-height: 1; }
+  .weeks { display: flex; align-items: flex-end; gap: 4px; min-height: 76px; }
+  .weeks i { flex: 1; background: var(--board-fg); opacity: 0.35; }
+  .weeks i:last-child { opacity: 1; }
+  form { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+  form[hidden] { display: none; }
+  input { width: 6em; }
+  @media (max-width: 420px) { body { grid-template: auto 1fr auto / 1fr; } .facts { grid-template-columns: auto 1fr; gap: 18px; align-items: end; } }
+</style>
+</head>
+<body>
+<div class="facts">
+  <div><p class="t-figure" id="streak"></p><p>days in a row</p></div>
+  <div><p class="t-lead" id="week"></p><p class="t-muted">this week</p></div>
+</div>
+<div class="weeks" id="weeks" role="img" aria-label="Kilometres in each of the last 12 weeks"></div>
+<form id="add" hidden>
+  <input class="t-field" id="km" inputmode="decimal" aria-label="Kilometres today" placeholder="km today" autocomplete="off">
+  <button class="t-button t-primary">Add run</button>
+</form>
+<script>
+  // Data (dataVersion 1): { runs: { 'YYYY-MM-DD': kilometres } }.
+  const $ = (id) => document.getElementById(id);
+  const DAY = 86400000;
+  const today = () => Date.parse(new Date().toLocaleDateString('en-CA'));
+  const name = (day) => new Date(day).toISOString().slice(0, 10);
+  const monday = (day) => day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
+  /** The days in a row up to today; a run that is still to come today breaks nothing. */
+  function streak(runs) {
+    let day = today();
+    if (!runs[name(day)]) day -= DAY;
+    let n = 0;
+    for (; runs[name(day)]; day -= DAY) n++;
+    return n;
+  }
+  board.onData((data) => {
+    if (!data) return;
+    const weeks = Array(12).fill(0);
+    for (const [day, km] of Object.entries(data.runs)) {
+      const back = (monday(today()) - monday(Date.parse(day))) / (7 * DAY);
+      if (back < weeks.length) weeks[weeks.length - 1 - back] += km;
+    }
+    const most = Math.max(...weeks);
+    $('streak').textContent = streak(data.runs);
+    $('week').textContent = weeks.at(-1).toFixed(1) + ' km';
+    $('weeks').replaceChildren(...weeks.map((km) => Object.assign(document.createElement('i'), { style: 'height:' + Math.max(2, (km / most) * 100) + '%' })));
+    $('add').hidden = board.readOnly || Boolean(data.runs[name(today())]);
+  });
+  $('add').onsubmit = (event) => {
+    event.preventDefault();
+    const km = Number($('km').value.replace(',', '.'));
+    if (km > 0) board.update((data) => ({ runs: { ...data.runs, [name(today())]: km } })).catch((error) => console.error(error.message));
+  };
+</script>
+</body>
+</html>

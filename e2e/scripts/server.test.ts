@@ -95,23 +95,23 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       },
       'a name of the router\'s': {
         typed: ['1', '2', 'https://Abc.MyFritz.example/', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'abc.myfritz.example', WIDGET_HOST: 'abc.myfritz.example:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml', BOARD_HOST: 'abc.myfritz.example', WIDGET_HOST: 'abc.myfritz.example:8443' },
       },
       'a server with one name': {
         typed: ['2', '1', 'tilee.example.org', '', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tilee.example.org:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tilee.example.org:8443' },
       },
       'a server with two names': {
         typed: ['2', '1', 'tilee.example.org', 'tiles.example.net', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tiles.example.net' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tiles.example.net' },
       },
       'a server without a name': {
         typed: ['2', '2', '10.0.0.7', '8.8.4.4', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.address.yaml', BOARD_HOST: '8.8.4.4', WIDGET_HOST: '8.8.4.4:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/address.yaml', BOARD_HOST: '8.8.4.4', WIDGET_HOST: '8.8.4.4:8443' },
       },
       'Tailscale\'s tunnel': {
         typed: ['1', '1', 'ann', ''],
-        env: { COMPOSE_FILE: 'compose.yaml:compose.tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
+        env: { COMPOSE_FILE: 'compose.yaml:compose/tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
       },
     };
     const NAMES = { 'tilee.example.ts.net': ['203.0.113.1'], 'abc.myfritz.example': ['8.8.8.8'], 'tilee.example.org': ['8.8.8.8'] };
@@ -250,10 +250,10 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     it('stops the old way, starts the new one, and keeps what the operator added', () => {
       const machine = setUp({ names });
       fs.appendFileSync(path.join(machine.folder, '.env'), 'PASSKEYS=on\n');
-      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.mail.yaml'));
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose/mail.yaml'));
       const { code, out } = machine.run(['setup'], NAME);
       expect(code, out).toBe(0);
-      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.mail.yaml', BOARD_HOST: 'tilee.example.org', PASSKEYS: 'on', ADMINS: 'ann' });
+      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/mail.yaml', BOARD_HOST: 'tilee.example.org', PASSKEYS: 'on', ADMINS: 'ann' });
       expect(machine.settings().PUBLIC_ORIGIN).toBeUndefined();
       const calls = lines(machine);
       expect(calls.indexOf('docker compose --env-file .env.before down')).toBeLessThan(calls.indexOf('up --no-build'));
@@ -339,7 +339,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(flowing(machine.run(['invite', 'ann']).out)).toContain('ann can\'t be invited. The name is taken');
 
       // Nobody has an account yet, and ann's own link, which the set-up showed, is gone.
-      machine.change({ accounts: [] });
+      machine.change({ accounts: [], invited: ['ann'] });
       const { code, out } = machine.run([], ['1']);
       expect(code, out).toBe(0);
       expect(flowing(out)).toContain('is at http://192.168.1.20:4400. You have no account there yet. What next?');
@@ -353,7 +353,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
 
     it('a server that cannot make a lost link anew yet is updated first', () => {
       const machine = setUp({ faults: ['anew'] });
-      machine.change({ accounts: [] });
+      machine.change({ accounts: [], invited: ['ann'] });
       const stuck = machine.run([], ['1']);
       expect(stuck.code).toBe(1);
       expect(flowing(stuck.out)).toContain('Your link couldn\'t be made (see server.log). Try again.');
@@ -393,6 +393,80 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(machine.run(['backup', target]).code).toBe(0);
       expect(flowing(machine.run(['backup']).out)).toContain('on the same disk as Tilee');
       expect(lines(machine).filter((call) => call.startsWith('backup'))).toEqual([`backup ${target} --files`, `backup ${machine.folder}/backups --files`]);
+    });
+
+    describe('bringing a backup back', () => {
+      /** With a backup that somebody made, the one before an update, and a part of one. */
+      const backedUp = (state = {}) => {
+        const machine = setUp();
+        machine.change(state);
+        for (const [folder, file] of [['backups/2026-12-30T020000Z', 'SHA256SUMS'], ['before-update/2026-12-31T101500Z', 'SHA256SUMS'], ['backups/2027-01-01T020000Z', 'board-hub-data.tar.gz']] as const) {
+          fs.mkdirSync(path.join(machine.folder, folder), { recursive: true });
+          fs.writeFileSync(path.join(machine.folder, folder, file), '');
+        }
+        lines(machine);
+        return machine;
+      };
+      const steps = (machine: Machine) => lines(machine).filter((call) => /^(backup|copies|restore)\b/.test(call)).map((call) => call.replaceAll(`${machine.folder}/`, ''));
+
+      it('asks which one, the newest first, and makes a backup of what is there before', () => {
+        const machine = backedUp({ accounts: ['ann', 'dora'], backedUp: ['ann'] });
+        const { code, out } = machine.run(['restore'], ['2', 'y']);
+        expect(code, out).toBe(0);
+        expect(flowing(out)).toContain('1 2026-12-31 10:15 UTC, before the last update 2 2026-12-30 02:00 UTC Number');
+        expect(steps(machine)).toEqual(['backup before-restore.new --files', 'restore backups/2026-12-30T020000Z --yes']);
+        expect(fs.existsSync(path.join(machine.folder, 'before-restore'))).toBe(true);
+        expect(flowing(out)).toContain('These joined after the backup and have no account now: dora.');
+        expect(flowing(out)).toContain('You can bring it back in the same way.');
+      });
+
+      it('changes nothing for who says no, and says so when it did not work', () => {
+        const machine = backedUp();
+        expect(machine.run(['restore'], ['1', '']).code).toBe(0);
+        expect(steps(machine)).toEqual([]);
+        machine.change({ faults: ['not restored'] });
+        const { code, out } = machine.run(['restore'], ['1', 'y']);
+        expect(code).toBe(1);
+        expect(flowing(out)).toContain('Everything is as it was before.');
+        expect(fs.readdirSync(machine.folder).filter((file) => file.startsWith('before-'))).toEqual(['before-update']);
+        machine.change({ faults: ['restore broken off'] });
+        expect(flowing(machine.run(['restore'], ['1', 'y']).out)).toContain('Bring it back again to finish.');
+        machine.change({ faults: ['not all restored'] });
+        expect(flowing(machine.run(['restore'], ['1', 'y']).out)).toContain('The backup is back, but not for everybody.');
+      });
+
+      it('goes on without a backup of what is there only for who says so', () => {
+        const machine = backedUp({ faults: ['backup'] });
+        expect(machine.run(['restore'], ['1', 'y', 'n']).code).toBe(0);
+        expect(steps(machine)).toEqual([expect.stringMatching(/^backup /)]);
+        const { code, out } = machine.run(['restore', '/mnt/usb/2026-12-30T020000Z'], ['y', 'y']);
+        expect(code, out).toBe(0);
+        expect(steps(machine).at(-1)).toBe('restore /mnt/usb/2026-12-30T020000Z --yes');
+        expect(flowing(out)).not.toContain('What was there before is a backup now too');
+      });
+
+      it('takes a copy from another place as well', () => {
+        const machine = setUp();
+        expect(flowing(machine.run(['restore']).out)).toContain('There is no backup here yet.');
+        machine.run(['copies'], ['1', '/mnt/usb/tilee', '', '']);
+        machine.change({ copies: ['tilee-bbbbbb-2026-12-30T020000Z.tar.age'] });
+        lines(machine);
+        const { code, out } = machine.run(['restore'], ['1', 'y', 'its-key']);
+        expect(code, out).toBe(0);
+        expect(flowing(out)).toContain('1 2026-12-30 02:00 UTC, 5 MB, of another server, at /mnt/usb/tilee');
+        expect(steps(machine)).toEqual(['copies list', 'copies fetch tilee-bbbbbb-2026-12-30T020000Z.tar.age backup-to-restore', 'backup before-restore.new --files', 'restore backup-to-restore --yes']);
+        expect(machine.state.given).toBe('its-key\n');
+        expect(fs.existsSync(path.join(machine.folder, 'backup-to-restore'))).toBe(false);
+      });
+
+      it('gives somebody who came after the backup their workspace again, when it is the same person', () => {
+        const machine = setUp();
+        machine.change({ objects: { container: { 'board-ws-dora': { 'board.workspace': 'dora' } }, volume: {}, network: {}, image: {} } });
+        expect(machine.run(['invite', 'dora'], ['n']).code).toBe(1);
+        const { code, out } = machine.run(['invite', 'dora'], ['y']);
+        expect(code, out).toBe(0);
+        expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin invite --handle dora --take-listed');
+      });
     });
 
     describe('copies in another place', () => {
@@ -517,7 +591,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     it('knows no other commands, and names its own', () => {
       const { code, out } = setUp().run(['uninstall']);
       expect(code).toBe(1);
-      expect(flowing(out)).toContain('The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell.');
+      expect(flowing(out)).toContain('The commands: setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell.');
     });
   });
 
@@ -778,7 +852,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     const talking = { TILEE_TALK: '1', TILEE_BRINGS_AI: '1', TILEE_LANGUAGE: 'de' };
     it('in a window: backs up first, has the model deleted, and leaves the last image to the installer', () => {
       const { machine, others } = full({ computers: ["Ann's PC", ''] });
-      const { code, out } = machine.run([], ['10', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
+      const { code, out } = machine.run([], ['11', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
       expect(code, out).toBe(0);
       const events = out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(events.filter((event) => event.type === 'question').map((event) => event.kind)).toEqual(['choose', 'choose', 'take', 'text', 'ai']);
@@ -789,8 +863,8 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     });
 
     it.each([
-      ['a backup that nobody took', ['10', '1', '']],
-      ['a model that would stay', ['10', '2', 'löschen', '', 'n']],
+      ['a backup that nobody took', ['11', '1', '']],
+      ['a model that would stay', ['11', '2', 'löschen', '', 'n']],
     ])('in a window: deletes nothing after %s', (_, typed) => {
       const { machine } = full({ computers: ["Ann's PC"] });
       const before = machine.state.objects;
@@ -804,7 +878,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       ['there are more than this one', 'y', ["Ann's PC\nStudio\nLoft", 'Studio\nLoft'], 'Die KI lief auf: Studio, Loft.'],
     ])('in a window: names the computers that still have a model when %s', (_, answers, computers, says) => {
       const { machine, others } = full({ computers });
-      const { code, out } = machine.run([], ['10', '2', 'löschen', answers], talking);
+      const { code, out } = machine.run([], ['11', '2', 'löschen', answers], talking);
       expect(code, out).toBe(0);
       expect(out).toContain(says);
       expect(machine.state.objects).toEqual(others);
@@ -948,7 +1022,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(code).toBe(1);
       const [menu] = said(out);
       expect(menu).toMatchObject({ kind: 'choose', text: 'Your Tilee 0.7.0 is at http://192.168.1.20:4400. What next?' });
-      expect(menu?.answers).toHaveLength(9);
+      expect(menu?.answers).toHaveLength(10);
       const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
       expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
       expect(machine.state.typed).toMatch(/^groq /);
@@ -967,6 +1041,17 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(code, out).toBe(0);
       expect(flowing(out)).toContain('Updating from version 0.7.0 to 0.7.1.');
       expect(said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out)[0]?.answers).toContain('This computer as the AI');
+    });
+
+    it('a backup of the person comes back out of their folder, as the program brings it', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['restore', 'Tilee 2026-12-30.tar'], ['y', 'y'], talking);
+      expect(code, out).toBe(0);
+      expect(said(out).find((event) => event.kind === 'give')?.text).toBe('Tilee 2026-12-30.tar');
+      expect(lines(machine)).toContain(`restore ${machine.folder}/backup-to-restore --yes`);
+      // It said itself why it could not.
+      expect(machine.run(['restore', 'Tilee 2026-12-30.tar'], ['y', ''], talking).code).toBe(1);
+      expect(lines(machine).filter((call) => /^(backup|restore) /.test(call))).toEqual([]);
     });
 
     it('a backup is for the program to take, and does not stay in the volume', () => {
@@ -1045,7 +1130,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         const machine = setUp();
         const comes = machine.run([], ['4', '1', 'Qwen3.5-4B', 'y'], brings);
         expect(comes.code, comes.out).toBe(0);
-        expect(said(comes.out)[0]?.answers).toHaveLength(10);
+        expect(said(comes.out)[0]?.answers).toHaveLength(11);
         expect(asked(comes.out).map(([what]) => what)).toEqual(['choose', 'connect']);
         const goes = machine.run([], ['4', '2', 'y'], brings);
         expect(goes.code, goes.out).toBe(0);
@@ -1070,6 +1155,30 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.text).toBe("This computer's address in your home network");
     });
 
+    it('offers the name that the router has for this computer, which stays when its address does not', () => {
+      const known = { ...talking, TILEE_ADDRESS: '192.168.1.77', TILEE_NAME: 'ann-pc.fritz.box' };
+      for (const [answer, host] of [['1', 'ann-pc.fritz.box'], ['2', '192.168.1.77']] as const) {
+        const machine = new Machine({ desktop: true });
+        const { code, out } = machine.run([], ['1', '3', answer, 'ann'], known);
+        expect(code, out).toBe(0);
+        expect(machine.settings()).toMatchObject({ PUBLIC_ORIGIN: `http://${host}:4400`, WIDGET_ORIGIN: `http://${host}:4401` });
+      }
+    });
+
+    it('takes the address that the router gave this computer since', () => {
+      const machine = setUp();
+      const before = machine.settings();
+      const { code, out } = machine.run(['address'], [], { ...talking, TILEE_ADDRESS: '192.168.1.99' });
+      expect(code, out).toBe(0);
+      expect(machine.settings()).toEqual({ ...before, PUBLIC_ORIGIN: 'http://192.168.1.99:4400', WIDGET_ORIGIN: 'http://192.168.1.99:4401' });
+      expect(out).toContain('Tilee is now at http://192.168.1.99:4400 (before: http://192.168.1.20:4400).');
+      // One with a name is not moved.
+      const named = new Machine({ desktop: true });
+      named.run([], ['1', '3', '1', 'ann'], { ...talking, TILEE_ADDRESS: '192.168.1.77', TILEE_NAME: 'ann-pc.fritz.box' });
+      expect(named.run(['address'], [], { ...talking, TILEE_ADDRESS: '192.168.1.99' }).code).toBe(1);
+      expect(named.settings().PUBLIC_ORIGIN).toBe('http://ann-pc.fritz.box:4400');
+    });
+
     it('asks a rented server where it stands, as its address says', () => {
       const { out } = new Machine({ address: '8.8.4.4' }).run([], ['1'], talking);
       expect(said(out).filter((event) => event.type === 'question').at(-1)).toMatchObject({ text: 'Where is this computer?', default: '2' });
@@ -1090,10 +1199,10 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     const asked = (out: string, kind: string) => said(out).filter((event) => event.type === 'question' && event.kind === kind).map(({ text }) => text);
 
     it.each([
-      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose.ipv6.yaml'],
+      ['the home network', ['1', '3', 'ann', 'y'], '4400 4401', 'compose.yaml:compose/ipv6.yaml'],
       ['this computer alone', ['1', '4', 'ann', 'y'], '', 'compose.yaml'],
-      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose.tailscale.yaml'],
-      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml'],
+      ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose/tailscale.yaml'],
+      ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml'],
     ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files) => {
       const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'], 'tilee.example.ts.net': ['203.0.113.1'] } });
       const { code, out } = machine.run([], typed, within);
@@ -1195,8 +1304,8 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         const { code, out } = machine.run(['arrive'], ['y'], within);
         expect(code, out).toBe(0);
         expect(asked(out, 'open')).toEqual(['4400 4401']);
-        expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose.ipv6.yaml');
-        expect(fs.existsSync(path.join(machine.folder, 'compose.ipv6.yaml'))).toBe(true);
+        expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose/ipv6.yaml');
+        expect(fs.existsSync(path.join(machine.folder, 'compose/ipv6.yaml'))).toBe(true);
         const calls = machine.calls().filter(({ name, args }) => ['up', 'add-workspace'].includes(name) || /^(un)?pause$/.test(args[0] ?? ''));
         expect(calls.map(({ name, args }) => `${name} ${args.join(' ')}`)).toEqual(['up --no-build', 'docker pause board-provisioner', 'add-workspace ann --no-wait --managed main', 'add-workspace ben --no-wait', 'docker unpause board-provisioner']);
         const made = calls.filter(({ name }) => name === 'add-workspace').map(({ env }) => [env.BOARD_WS_MEMORY, env.BOARD_WS_CPUS, env.BOARD_WS_PIDS, env.BOARD_WS_ALLOWANCE]);
@@ -1224,17 +1333,43 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
   });
 
   describe('an update', () => {
+    const steps = (machine: Machine) => lines(machine).filter((call) => /^(backup|official-build|server-data|up|update-workspaces|docker compose)\b/.test(call));
+
     it('backs up, checks the signature, and only then changes the server\'s files', () => {
       const machine = setUp();
       machine.release('0.8.0');
       fs.writeFileSync(path.join(machine.folder, 'smtp-password'), 'made up');
       const { code, out } = machine.run(['update']);
       expect(code, out).toBe(0);
-      const steps = lines(machine).filter((call) => /^(backup|official-build|up|update-workspaces)\b/.test(call));
-      expect(steps).toEqual([`backup ${machine.folder}/before-update.new`, 'official-build get hub provisioner workspace', 'up --no-build', 'update-workspaces']);
+      expect(steps(machine)).toEqual([`backup ${machine.folder}/before-update.new`, 'server-data forget', 'official-build get hub provisioner workspace', 'server-data keep', 'up --no-build', 'server-data forget', 'update-workspaces']);
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
       expect(machine.read('smtp-password')).toBe('made up');
       expect(fs.existsSync(path.join(machine.folder, 'before-update'))).toBe(true);
+    });
+
+    it('from before 0.7.2: the optional compose files move into their folder, and lie where they were after a way back', () => {
+      const machine = setUp();
+      const own = path.join(machine.folder, 'compose.extra.yaml');
+      // The folder as 0.7.1 left it.
+      fs.rmSync(path.join(machine.folder, 'compose'), { recursive: true });
+      fs.writeFileSync(path.join(machine.folder, 'compose.ipv6.yaml'), '# of 0.7.1\n');
+      fs.writeFileSync(own, '# the operator\'s\n');
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.ipv6.yaml:compose.extra.yaml'));
+      const before = machine.read('.env');
+      machine.release('0.8.0');
+
+      machine.change({ faults: ['up of 0.8.0'] });
+      expect(machine.run(['update']).code).toBe(1);
+      expect(machine.read('.env')).toBe(before);
+      expect(machine.read('compose.ipv6.yaml')).toBe('# of 0.7.1\n');
+
+      machine.change({ faults: [] });
+      const { code, out } = machine.run(['update']);
+      expect(code, out).toBe(0);
+      expect(machine.settings().COMPOSE_FILE).toBe('compose.yaml:compose/ipv6.yaml:compose.extra.yaml');
+      expect(fs.existsSync(path.join(machine.folder, 'compose.ipv6.yaml'))).toBe(false);
+      expect(machine.read('compose/ipv6.yaml')).toBe(fs.readFileSync(path.join(ROOT, 'compose/ipv6.yaml'), 'utf8'));
+      expect(fs.existsSync(own)).toBe(true);
     });
 
     it('leaves everything as it is without a good signature', () => {
@@ -1243,19 +1378,98 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       machine.change({ faults: ['signature'] });
       expect(machine.run(['update']).code).toBe(1);
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
-      expect(lines(machine)).not.toContain('up --no-build');
+      // The server was not touched.
+      expect(steps(machine)).toEqual([expect.stringMatching(/^backup /), 'server-data forget', 'official-build get hub provisioner workspace', 'server-data forget']);
+    });
+
+    it('goes back when the new version does not start: to the files, the settings, the images and the data from before', () => {
+      const machine = setUp();
+      const settings = machine.read('.env');
+      machine.calls();
+      machine.release('0.8.0');
+      fs.writeFileSync(path.join(machine.folder, 'smtp-password'), 'made up');
+      machine.change({ faults: ['up of 0.8.0'], log: 'the hub: no such table' });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toMatch(/the hub does not start.* The update to version 0\.8\.0 failed\. Please report what is shown above: .* Going back to version 0\.7\.0 … done Version 0\.7\.0 runs again\. Everything is as it was before the update\. $/);
+      const calls = lines(machine);
+      const [kept, back] = [`docker tag sha256:${'5'.repeat(64)} board-hub:previous`, 'docker tag board-hub:previous board-hub:latest'];
+      expect(calls.filter((call) => [kept, back].includes(call) || /^(official-build|server-data|up|update-workspaces|docker compose|docker tag board-workspace)/.test(call))).toEqual([
+        'server-data forget', kept, 'docker tag board-workspace:latest board-workspace:previous', 'official-build get hub provisioner workspace', 'server-data keep', 'up --no-build',
+        back, 'docker tag board-workspace:previous board-workspace:latest', 'docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget',
+      ]);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
+      expect(machine.read('.env')).toBe(settings);
+      expect(machine.read('smtp-password')).toBe('made up');
+      expect(fs.readdirSync(machine.folder)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\.(updating|going-back|version-before)/)]));
+
+      machine.change({ faults: [] });
+      expect(machine.run(['update']).code).toBe(0);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
+    });
+
+    it('goes back when the new version runs and finds that something does not work which did before', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ finds: { '0.7.0': ['bob: file is not a database'], '0.8.0': ['bob: not readable', 'mira: no such column: seen'] } });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toMatch(/Restarting the server … done Checking that everything works … that did not work: mira: no such column: seen The update to version 0\.8\.0 failed\..* Version 0\.7\.0 runs again\./);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
+      expect(steps(machine).slice(-5)).toEqual(['up --no-build', 'docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget']);
+      // What did not work before either holds no update up, and one from 0.7.0 finds out only now.
+      machine.change({ finds: { '0.7.0': ['bob: file is not a database'], '0.8.0': ['bob: not readable'] } });
+      expect(machine.run(['update']).code).toBe(0);
+      machine.release('0.9.0');
+      machine.change({ finds: { '0.8.0': 'cannot say', '0.9.0': ['/api/board: it answers with 500'] } });
+      expect(flowing(machine.run(['update'], [], { TILEE_LANGUAGE: 'de' }).out)).toContain('Prüfe, ob alles funktioniert … das hat nicht geklappt: /api/board: it answers with 500');
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
+    });
+
+    it('goes back when there is no room for the copy of the data, and says so when the version before does not start either', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['server-data keep'] });
+      const full = machine.run(['update'], [], { TILEE_LANGUAGE: 'de' });
+      expect(full.code).toBe(1);
+      expect(full.out).toContain('No space left on device');
+      expect(flowing(full.out)).toContain('Version 0.7.0 läuft wieder. Alles ist wie vor der Aktualisierung.');
+      machine.change({ faults: ['up'] });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('Version 0.7.0 doesn\'t start either, so nobody can open Tilee now.');
+      machine.change({ faults: [] });
+      expect(machine.run(['start']).code).toBe(0);
+    });
+
+    it('gets back before anything else when the power went on the way', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['up of 0.8.0', 'power cut at server-data back'] });
+      expect(machine.run(['update']).code).toBeNull();
+      machine.change({ faults: ['up of 0.8.0'] });
+      machine.calls();
+      const { code, out } = machine.run(['start']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toMatch(/Going back to version 0\.7\.0 … done .* Starting Tilee … done/);
+      expect(steps(machine)).toEqual(['docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget', 'up --no-build']);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
     });
 
     it('has nothing to do on the newest version, but finishes one that was broken off', () => {
       const machine = setUp();
       expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.7.0.');
       machine.release('0.8.0');
-      machine.change({ faults: ['up'] });
-      expect(machine.run(['update']).code).toBe(1);
-      machine.change({ faults: [] });
+      machine.change({ faults: ['power cut at up --no-build'] });
+      expect(machine.run(['update']).code).toBeNull();
+      // Nobody knows what the new version did with the data before it stopped, so it does not go back.
+      machine.change({ faults: ['up', 'unhealthy'] });
       machine.calls();
+      expect(machine.run(['update']).code).toBe(1);
+      expect(steps(machine)).toEqual([expect.stringMatching(/^backup /), 'official-build get hub provisioner workspace', 'up --no-build']);
+      machine.change({ faults: [] });
       expect(machine.run(['update']).code).toBe(0);
-      expect(lines(machine)).toContain('up --no-build');
+      expect(steps(machine)).toContain('up --no-build');
       expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.8.0.');
     });
 

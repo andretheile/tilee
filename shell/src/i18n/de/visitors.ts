@@ -11,7 +11,7 @@ export const visitors = {
   'Too many requests': 'Zu viele Anfragen',
   'Wait a minute, then try again.': 'Warte eine Minute und versuch es dann noch einmal.',
   'Nothing here yet': 'Hier ist noch nichts',
-  'To put a tile on your page, open its share window.': 'Leg eine Kachel über ihren Teilen-Dialog auf deine Seite.',
+  'To put a tile on your page, open its share window.': 'Leg ein Tile über seinen Teilen-Dialog auf deine Seite.',
   '{name} hasn’t put anything on this page yet.': '{name} hat noch nichts auf diese Seite gelegt.',
   "{name}'s page": 'Seite von {name}',
   'Back to your board': 'Zurück zu deinem Board',
@@ -21,7 +21,7 @@ export const visitors = {
   'Only you can see it. For everyone else, there’s no page at this address.':
     'Nur du siehst sie. Für alle anderen gibt es unter dieser Adresse keine Seite.',
   '{n} tile is set to show on your page. It appears when you switch the page on.|{n} tiles are set to show on your page. They appear when you switch the page on.':
-    '{n} Kachel soll auf deine Seite. Sie erscheint, sobald die Seite eingeschaltet ist.|{n} Kacheln sollen auf deine Seite. Sie erscheinen, sobald die Seite eingeschaltet ist.',
+    '{n} Tile soll auf deine Seite. Es erscheint, sobald die Seite eingeschaltet ist.|{n} Tiles sollen auf deine Seite. Sie erscheinen, sobald die Seite eingeschaltet ist.',
   'Open page settings': 'Seiteneinstellungen öffnen',
   'View your page as': 'Deine Seite ansehen als',
   'This is how {who} would see your page.': 'Du siehst deine Seite so, wie {who} sie sehen würde.',
@@ -32,7 +32,7 @@ export const visitors = {
   '{title}, by {name}': '{title}, von {name}',
   '{title}, by {name} (@{handle})': '{title}, von {name} (@{handle})',
   // --- A public link (visitors/) --------------------------------------------------------------
-  'Shared tile': 'Geteilte Kachel',
+  'Shared tile': 'Geteiltes Tile',
   'It may no longer be shared. Ask for a new link.': 'Vielleicht wird es nicht mehr geteilt. Frag nach einem neuen Link.',
   'Shared by {name} on {app}': 'Geteilt von {name}, auf {app}',
   // --- Explore (visitors/) -----------------------------------------------------------------------

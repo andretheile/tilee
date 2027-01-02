@@ -1,0 +1,15 @@
+# With compose/traefik.yaml: host names of their own for public sites of accounts, brought to the
+# hub's widget port with the hub's routers' source range and Strict-Transport-Security header. Needs
+# SITE_HOSTS_RULE in .env; with compose/traefik.acme.yaml, uncomment the certresolver line.
+# docs/running-a-server.md, "A site at a host name of its own".
+
+services:
+  hub:
+    labels:
+      traefik.http.routers.board-sites.rule: "${SITE_HOSTS_RULE:?set SITE_HOSTS_RULE in .env, such as Host(`notes.example.org`)}"
+      traefik.http.routers.board-sites.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.board-sites.tls: "true"
+      # traefik.http.routers.board-sites.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.board-sites.middlewares: board-source-range,board-hsts
+      # The hub's widget port: the service compose/traefik.yaml defines for WIDGET_HOST.
+      traefik.http.routers.board-sites.service: board-widgets
