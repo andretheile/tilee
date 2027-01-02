@@ -230,7 +230,7 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
     await docker(before.page, undefined, '');
     await choose(before.page, 'What do you want to set up?', /^Chat and boards/);
     await choose(before.page, 'How do people get to your Tilee?', /^Only in your home network/);
-    await fill(before.page, /^Your own user name here/, 'mira');
+    await fill(before.page, /^Your username here/, 'mira');
     const open = before.page.getByRole('link', { name: 'Open' });
     await expect(open).toBeVisible(minutes(15));
     await expect(before.page.getByRole('button', { name: 'To the overview' })).toBeVisible(minutes(1));
