@@ -2,7 +2,7 @@
 // that each can be turned into words while the next is being said. What is quiet leaves the device
 // never. It works on samples alone, in frames of 20 ms, and so does the same in a test.
 
-/** Samples a second, as the server's speech service takes them (speech/server.py). */
+/** Samples a second, as the server's speech service takes them (docker/speech/server.py). */
 export const RATE = 16_000;
 const FRAME = RATE / 50;
 

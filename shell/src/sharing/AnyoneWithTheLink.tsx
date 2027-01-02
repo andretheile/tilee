@@ -1,6 +1,7 @@
 // The part of a tile's Share dialog about its public link.
 
 import { useEffect, useRef, useState } from 'react';
+import { copyText } from '../parts/copy.ts';
 import { WithHint } from '../parts/Hint.tsx';
 import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
@@ -39,7 +40,7 @@ function Address({ url, steps, onRevoke }: { url: string; steps: Steps; onRevoke
   }, [copied]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
       setCopied(true);
     } catch {
       // No clipboard access: select the address so it can be copied by hand.

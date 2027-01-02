@@ -1,0 +1,22 @@
+# With compose/proxy.yaml and compose/one-name.yaml, for a server that has no name at all: the board at
+# https://<address>, the tiles at https://<address>:8443. In .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/address.yaml
+#   BOARD_HOST=203.0.113.10
+#   WIDGET_HOST=203.0.113.10:8443
+#
+# Let's Encrypt gives certificates for a public IP address too, only with its profile "shortlived": they
+# hold for about six days, and Caddy gets a new one well before, so port 80 or 443 must stay reachable
+# from the internet. A browser names no server when it calls an address, so Caddy is told which
+# certificate to show (default_sni). docs/running-a-server.md, "Without a name", says what does not work so.
+
+services:
+  caddy:
+    environment:
+      CADDY_GLOBAL: default_sni ${BOARD_HOST}
+      CADDY_TLS: |-
+        tls {
+          issuer acme {
+            profile shortlived
+          }
+        }

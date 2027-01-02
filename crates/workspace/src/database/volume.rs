@@ -40,7 +40,7 @@ pub fn has_one() -> Result<bool> {
     if cluster.names()?.is_empty() {
         return Ok(false);
     }
-    let damaged = |why: &str| no(format!("{CLUSTER} {why}: it is damaged; see docker/README.md, \"When the database does not start\""));
+    let damaged = |why: &str| no(format!("{CLUSTER} {why}: it is damaged; see docs/running-a-server.md, \"When the database does not start\""));
     let version = match cluster.open_file("PG_VERSION") {
         Err(Errno::NOENT) => return damaged("holds files but no PG_VERSION"),
         Err(error) => return damaged(&format!("has a PG_VERSION that cannot be opened ({})", Refusal::from(error))),
@@ -48,9 +48,10 @@ pub fn has_one() -> Result<bool> {
     };
     match version.as_deref().map(str::trim) {
         Some(MAJOR) => Ok(true),
-        Some(other) => {
-            no(format!("{CLUSTER} was made by PostgreSQL {}, this image has {MAJOR}; see docker/README.md, \"A major upgrade\"", other.chars().take(20).collect::<String>()))
-        }
+        Some(other) => no(format!(
+            "{CLUSTER} was made by PostgreSQL {}, this image has {MAJOR}; see docs/running-a-server.md, \"A major upgrade\"",
+            other.chars().take(20).collect::<String>()
+        )),
         None => damaged("has a PG_VERSION that cannot be read"),
     }
 }

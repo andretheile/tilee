@@ -99,7 +99,7 @@ describe('a question to somebody whose chat is paired', () => {
   it('is in the language of the one who is asked, and says when the first yes is entered in the tile', async () => {
     await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } });
     await asking.ask('alice', ['bob', 'carol'], { answers: ['Ja', 'Nein'], change: DRIVES });
-    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.');
+    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nTile „Fahrten“ von Alice. Alice sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name ins Tile.');
   });
 });
 

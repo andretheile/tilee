@@ -308,7 +308,7 @@ describe('the settings', () => {
     }
     expect((await world.api('GET', '/api/board', { as: 'ruth' })).body.galleryProposals).toBeUndefined();
     expect((await library.entry('alice', id)).proposal).toBeUndefined();
-    expect(await world.admin('galleries')).toContain("No App at the gallery's host (compose.gallery.yaml): people share a tile with everyone by a download.");
+    expect(await world.admin('galleries')).toContain("No App at the gallery's host (compose/gallery.yaml): people share a tile with everyone by a download.");
   });
 
   it('the administrator’s command names the repository, the App and what was proposed, never a key', async () => {

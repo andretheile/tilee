@@ -3,7 +3,7 @@
 # each for x86-64 and arm64 under one name, signed, with an entry in Sigstore's public log; and on the
 # release's page the installers for macOS, Windows and Linux, the program that makes a computer at home the
 # AI of a server (crates/ai), the checksums of the images and the signed list of every release. The workspace
-# has OpenCode, whose licence lets anyone pass it on, and no other vendor's program. docker/README.md, "The
+# has OpenCode, whose licence lets anyone pass it on, and no other vendor's program. docs/running-a-server.md, "The
 # ready server" and "Official builds", says what a server does with them.
 #
 #   a tag v0.6.0         <version> (0.6.0) and latest
@@ -51,7 +51,7 @@
 #
 # Each job has only the rights it needs, and none that signs runs code of the repository; no other
 # secret is used. Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own
-# image, by its digest, its version beside it (docker/README.md, "Raising a version").
+# image, by its digest, its version beside it (docs/running-a-server.md, "Raising a version").
 #
 # One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build and
 # .github/actions/known-holes.

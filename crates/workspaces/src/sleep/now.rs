@@ -493,6 +493,7 @@ impl<'a> Now<'a> {
             let whose = match woke_for {
                 Why::Viewer => "a viewer",
                 Why::Publish => "a source's publish",
+                Why::Push => "a push",
                 _ => "a refresh",
             };
             return self.fails(kept, Trouble::Full, &format!("the running workspaces fill the memory budget, and a wake for {whose} makes no room"), woke_for);

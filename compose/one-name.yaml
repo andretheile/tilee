@@ -1,0 +1,17 @@
+# With compose/proxy.yaml, for a server that has only one name (a DynDNS or MyFRITZ! name, say): the board
+# at https://<name>, the tiles at https://<name>:8443. In .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml
+#   BOARD_HOST=home.example.org
+#   WIDGET_HOST=home.example.org:8443
+#
+# Another port than 443 is another origin, so the page keeps its tiles apart as with two names; what one
+# name costs is in docs/running-a-server.md, "With only one name". Both are served with one certificate, which
+# needs ports 80 or 443 reachable from the internet, and 8443 beside them. Browsers open 8443 like any
+# other port; a company's network may not.
+
+services:
+  caddy:
+    ports:
+      - "8443:8443"
+      - "8443:8443/udp"

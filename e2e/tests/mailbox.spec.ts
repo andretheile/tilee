@@ -266,7 +266,7 @@ test.describe('switched on', () => {
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
     await expect(body.locator('.mailbox-vendor')).toHaveText('ChatGPT kann deine E-Mail nicht selbst lesen. Verbinde dein Postfach hier.');
-    expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender gibt es die Kachel „Kalender“ in der Galerie.');
+    expect(await readHint(dialog, G('Mailbox'), G)).toContain('Für deinen Kalender gibt es das Tile „Kalender“ in der Galerie.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');
     await expect(form.locator('.mailbox-first')).toHaveText('Schalte zuerst bei web.de in den Einstellungen deines Postfachs den IMAP-Zugriff ein.');

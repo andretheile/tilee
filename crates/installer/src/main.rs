@@ -28,7 +28,7 @@ Sets up a Tilee of your own on this computer and looks after it, in a window of 
 Settings (environment):
   TILEE_DOCKER        Docker's program, where it is in no usual place
   TILEE_AI            tilee-ai, in place of the release's
-  TILEE_SERVER_IMAGE  another image of the ready server (docker/README.md, \"The ready server\")
+  TILEE_SERVER_IMAGE  another image of the ready server (docs/running-a-server.md, \"The ready server\")
   TILEE_IMAGES=here   takes the images board-hub, board-workspace and board-provisioner of this computer";
 
 /// The page is loaded anew within seconds, or somebody closed it.

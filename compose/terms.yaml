@@ -1,0 +1,14 @@
+# The terms of use at /terms and /nutzungsbedingungen, which a person accepts when they make an
+# account. Needs the file ./terms.md, mounted read-only. docs/running-a-server.md, "The terms of use".
+
+services:
+  hub:
+    environment:
+      TERMS_FILE: /run/board/terms.md
+    volumes:
+      - type: bind
+        source: ./terms.md
+        target: /run/board/terms.md
+        read_only: true
+        bind:
+          create_host_path: false

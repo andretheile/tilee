@@ -11,28 +11,28 @@ export const workbench = {
     'Dieser Job wurde inzwischen geändert. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   // --- What the buttons of a tile do outside of it --------------------------------------------------
   'Buttons in tiles don’t work here yet. An admin has to update this server first.':
-    'Knöpfe in Kacheln gehen hier noch nicht. Ein Admin muss diesen Server zuerst aktualisieren.',
-  'Your AI needs an update before buttons in tiles work.': 'Deine KI braucht erst ein Update, bevor Knöpfe in Kacheln gehen.',
-  'This tile now asks for something else. Look at it again.': 'Diese Kachel verlangt jetzt etwas anderes. Sieh es dir noch einmal an.',
+    'Knöpfe in Tiles gehen hier noch nicht. Ein Admin muss diesen Server zuerst aktualisieren.',
+  'Your AI needs an update before buttons in tiles work.': 'Deine KI braucht erst ein Update, bevor Knöpfe in Tiles gehen.',
+  'This tile now asks for something else. Look at it again.': 'Dieses Tile verlangt jetzt etwas anderes. Sieh es dir noch einmal an.',
   'These buttons no longer exist.': 'Diese Knöpfe gibt es nicht mehr.',
   'What the buttons of “{title}” may do': 'Was die Knöpfe von „{title}“ dürfen',
-  'What its buttons may do…': 'Was ihre Knöpfe dürfen …',
-  'Its buttons are on': 'Ihre Knöpfe sind an',
-  'The buttons of this tile are off': 'Die Knöpfe dieser Kachel sind aus',
+  'What its buttons may do…': 'Was seine Knöpfe dürfen …',
+  'Its buttons are on': 'Seine Knöpfe sind an',
+  'The buttons of this tile are off': 'Die Knöpfe dieses Tiles sind aus',
   'Switch the buttons off': 'Knöpfe ausschalten',
   'The buttons work once you allow them.': 'Die Knöpfe gehen, sobald du sie erlaubst.',
   'This tile wants more than you allowed. Its buttons work again once you agree.':
-    'Diese Kachel will mehr, als du erlaubt hast. Ihre Knöpfe gehen wieder, sobald du zustimmst.',
+    'Dieses Tile will mehr, als du erlaubt hast. Seine Knöpfe gehen wieder, sobald du zustimmst.',
   'Switched off {when}.': '{when} ausgeschaltet.',
   'Allowed {when}.': '{when} erlaubt.',
   'This tile wants more than you allowed. Its buttons do nothing until you agree.':
-    'Diese Kachel will mehr, als du erlaubt hast. Bis du zustimmst, tun ihre Knöpfe nichts.',
+    'Dieses Tile will mehr, als du erlaubt hast. Bis du zustimmst, tun seine Knöpfe nichts.',
   'The buttons of this tile do something outside of Tilee. They only work once you allow them.':
-    'Die Knöpfe dieser Kachel tun etwas außerhalb von Tilee. Sie gehen erst, wenn du sie erlaubst.',
+    'Die Knöpfe dieses Tiles tun etwas außerhalb von Tilee. Sie gehen erst, wenn du sie erlaubst.',
   'They may do this': 'Das dürfen sie',
   'New#action': 'Neu',
   '{name} (new)': '{name} (neu)',
-  'also by itself, while you look at the tile': 'auch von selbst, solange du die Kachel ansiehst',
+  'also by itself, while you look at the tile': 'auch von selbst, solange du das Tile ansiehst',
   'They use your keys {names}': 'Sie nutzen deine Schlüssel {names}',
   'They use none of your keys.': 'Sie nutzen keinen deiner Schlüssel.',
   'Only you can press them. Others see neither the buttons nor the answers.':
@@ -54,42 +54,42 @@ export const workbench = {
   Jobs: 'Jobs',
   'Another job is running': 'Gerade läuft ein anderer Job',
   'Your tiles keep refreshing while a job runs. If you stop it, what it wrote stays.':
-    'Deine Kacheln aktualisieren sich weiter, während ein Job läuft. Was er geschrieben hat, bleibt beim Stoppen erhalten.',
+    'Deine Tiles aktualisieren sich weiter, während ein Job läuft. Was er geschrieben hat, bleibt beim Stoppen erhalten.',
   '{title}: progress': '{title}: Fortschritt',
-  '{title} is running. You can follow it on the tile {widget}.': '{title} läuft. Den Fortschritt siehst du auf der Kachel {widget}.',
+  '{title} is running. You can follow it on the tile {widget}.': '{title} läuft. Den Fortschritt siehst du auf dem Tile {widget}.',
   '{title} has changed. See what the job runs now on the tile {widget}.':
-    '{title} wurde inzwischen geändert. Sieh dir auf der Kachel {widget} an, was der Job jetzt ausführt.',
+    '{title} wurde inzwischen geändert. Sieh dir auf dem Tile {widget} an, was der Job jetzt ausführt.',
   'Nobody started {title} within 24 hours. You can start the job on the tile {widget}.':
-    'Niemand hat {title} innerhalb von 24 Stunden gestartet. Du kannst den Job auf der Kachel {widget} starten.',
+    'Niemand hat {title} innerhalb von 24 Stunden gestartet. Du kannst den Job auf dem Tile {widget} starten.',
   '{title} wasn’t started. You can still do that on the tile {widget}.':
-    '{title} wurde nicht gestartet. Das geht auch später, auf der Kachel {widget}.',
+    '{title} wurde nicht gestartet. Das geht auch später, auf dem Tile {widget}.',
   'The builder asks to start “{title}”': 'Der Builder möchte „{title}“ starten',
   'The builder wants to start {title} of {widget}. It can take up to {limit}. Your tiles keep refreshing meanwhile.':
-    'Der Builder möchte {title} von {widget} starten. Das kann bis zu {limit} dauern. Deine Kacheln aktualisieren sich derweil weiter.',
+    'Der Builder möchte {title} von {widget} starten. Das kann bis zu {limit} dauern. Deine Tiles aktualisieren sich derweil weiter.',
   // --- A tile's set-up card: its steps, the line of its project, its dialog (TileSetup) ------------
   'Set-up': 'Einrichtung',
   'Set-up: {done} of {n} done': 'Einrichtung: {done} von {n} erledigt',
   '{done} of {n} done': '{done} von {n} erledigt',
   'Show the steps': 'Schritte zeigen',
   'Set up': 'Einrichten',
-  'Show the tile': 'Kachel zeigen',
+  'Show the tile': 'Tile zeigen',
   'You’ll find the steps again under “Set-up” in the tile’s menu.':
-    'Du findest die Schritte wieder unter „Einrichtung“ im Menü der Kachel.',
+    'Du findest die Schritte wieder unter „Einrichtung“ im Menü des Tiles.',
   'Set-up of {title}': 'Einrichtung von {title}',
   'This tile needs a few steps from you. Each one starts only when you press its button.':
-    'Diese Kachel braucht noch ein paar Schritte von dir. Jeder startet erst, wenn du seinen Knopf drückst.',
-  'Possible once the program for this tile is ready.': 'Geht, sobald das Programm für diese Kachel bereit ist.',
+    'Dieses Tile braucht noch ein paar Schritte von dir. Jeder startet erst, wenn du seinen Knopf drückst.',
+  'Possible once the program for this tile is ready.': 'Geht, sobald das Programm für dieses Tile bereit ist.',
   'Possible after the previous step.': 'Geht nach dem vorigen Schritt.',
-  'The packages for this tile are ready.': 'Die Pakete für diese Kachel sind bereit.',
-  'The program for this tile is ready.': 'Das Programm für diese Kachel ist bereit.',
-  'The packages for this tile are being installed.': 'Die Pakete für diese Kachel werden installiert.',
-  'The program for this tile is being downloaded.': 'Das Programm für diese Kachel wird geholt.',
-  'The program for this tile is being set up.': 'Das Programm für diese Kachel wird eingerichtet.',
-  'The program for this tile couldn’t be set up: {why}': 'Das Programm für diese Kachel ließ sich nicht einrichten: {why}',
-  'The program for this tile couldn’t be set up.': 'Das Programm für diese Kachel ließ sich nicht einrichten.',
-  'The program for this tile isn’t here yet.': 'Das Programm für diese Kachel ist noch nicht da.',
+  'The packages for this tile are ready.': 'Die Pakete für dieses Tile sind bereit.',
+  'The program for this tile is ready.': 'Das Programm für dieses Tile ist bereit.',
+  'The packages for this tile are being installed.': 'Die Pakete für dieses Tile werden installiert.',
+  'The program for this tile is being downloaded.': 'Das Programm für dieses Tile wird geholt.',
+  'The program for this tile is being set up.': 'Das Programm für dieses Tile wird eingerichtet.',
+  'The program for this tile couldn’t be set up: {why}': 'Das Programm für dieses Tile ließ sich nicht einrichten: {why}',
+  'The program for this tile couldn’t be set up.': 'Das Programm für dieses Tile ließ sich nicht einrichten.',
+  'The program for this tile isn’t here yet.': 'Das Programm für dieses Tile ist noch nicht da.',
   'Open projects in the settings': 'Projekte in den Einstellungen öffnen',
-  'Running. You can follow it at the top of the tile.': 'Läuft. Den Stand siehst du oben auf der Kachel.',
+  'Running. You can follow it at the top of the tile.': 'Läuft. Den Stand siehst du oben auf dem Tile.',
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
   // A cover on a phone whose content runs below its frame: the button at its foot that opens it.
   'What arrives is only data. It never starts your AI and never counts as an instruction.':
@@ -98,7 +98,7 @@ export const workbench = {
     '„{title}“ ist noch nicht fertig. Die Push-Adresse gibt es, sobald der Builder fertig ist.',
   'Push address of “{title}”': 'Push-Adresse von „{title}“',
   'Another system can send this tile its data, such as a server with your training plan. It posts JSON to this address, and the tile shows it at once.':
-    'Ein anderes System kann dieser Kachel ihre Daten schicken, etwa ein Server mit deinem Trainingsplan. Es sendet JSON an diese Adresse, und die Kachel zeigt es sofort.',
+    'Ein anderes System kann diesem Tile seine Daten schicken, etwa ein Server mit deinem Trainingsplan. Es sendet JSON an diese Adresse, und das Tile zeigt es sofort.',
   Address: 'Adresse',
   'Last used {when}.': 'Zuletzt benutzt {when}.',
   'Not used yet.': 'Noch nicht benutzt.',
@@ -108,18 +108,36 @@ export const workbench = {
   'Revoke the address? Anyone still using it will get an error.': 'Adresse widerrufen? Wer sie noch nutzt, bekommt dann einen Fehler.',
   'New address': 'Neue Adresse',
   'Anyone who knows this address can replace the tile’s data. People you share the tile with see that too.':
-    'Wer diese Adresse kennt, kann die Daten der Kachel ersetzen. Das sehen auch alle, mit denen du sie teilst.',
+    'Wer diese Adresse kennt, kann die Daten des Tiles ersetzen. Das sehen auch alle, mit denen du es teilst.',
   'A new address replaces the old one at once. You can send 60 pushes a minute, 1 MB each.':
     'Eine neue Adresse ersetzt die alte sofort. Möglich sind 60 Pushes pro Minute mit je 1 MB.',
   'Create address': 'Adresse erstellen',
+  // Where the tile's script takes what is sent (PushAddress, SetupSteps).
+  'Another system can send data to this tile. It posts JSON to this address, and the tile’s script works out what to show.':
+    'Ein anderes System kann diesem Tile Daten schicken. Es sendet JSON an diese Adresse, und das Skript des Tiles macht daraus die Anzeige.',
+  'Anyone who knows this address can change what the tile shows. People you share the tile with see that too.':
+    'Wer diese Adresse kennt, kann ändern, was das Tile zeigt. Das sehen auch alle, mit denen du es teilst.',
+  'Enter this address where the data comes from.': 'Trag diese Adresse dort ein, wo die Daten herkommen.',
+  'This step is done as soon as something has arrived.': 'Dieser Schritt ist erledigt, sobald etwas angekommen ist.',
+  'The app Health Auto Export sends this iPhone’s health data here. Install it and then press the two other buttons. Each one opens the app with an export filled in. Only the paid version sends by itself.':
+    'Die App Health Auto Export schickt die Gesundheitsdaten dieses iPhones hierher. Installier sie und drück dann die beiden anderen Knöpfe. Jeder öffnet die App mit einem ausgefüllten Export. Von selbst sendet nur die bezahlte Version.',
+  'Get the app': 'App laden',
+  'Health values': 'Gesundheitswerte',
+  Workouts: 'Trainings',
+  'Send health values': 'Gesundheitswerte senden',
+  'Send workouts': 'Trainings senden',
+  'Open your board on the iPhone that has the health data. You’ll find the next steps there.':
+    'Öffne dein Board auf dem iPhone mit den Gesundheitsdaten. Dort findest du die nächsten Schritte.',
+  'The health data goes to this server. Whoever runs the server can read it. You choose on the iPhone which values are sent.':
+    'Die Gesundheitsdaten gehen an diesen Server. Wer ihn betreibt, kann sie lesen. Auf dem iPhone wählst du, welche Werte gesendet werden.',
   // --- Connect: a widget's connect script ----------------------------------------------------------
   '“{title}” has its own script that connects it to a service. It runs only for you. What it stores is never shown here.':
-    '„{title}“ hat ein eigenes Skript, das sie mit einem Dienst verbindet. Es läuft nur für dich. Was es speichert, wird hier nie gezeigt.',
+    '„{title}“ hat ein eigenes Skript, das es mit einem Dienst verbindet. Es läuft nur für dich. Was das Skript speichert, wird hier nie gezeigt.',
   'Cancel connection': 'Verbindung abbrechen',
   'Connecting “{title}”…': 'Verbindung für „{title}“ wird gestartet …',
   'Open the service’s page': 'Öffne die Seite des Dienstes',
   'This link comes from the tile “{title}”. Only open it if you want to connect {host}.':
-    'Dieser Link kommt von der Kachel „{title}“. Öffne ihn nur, wenn du {host} verbinden willst.',
+    'Dieser Link kommt vom Tile „{title}“. Öffne ihn nur, wenn du {host} verbinden willst.',
   'The script says:': 'Das Skript sagt:',
   'The script’s link isn’t an https address, so it isn’t shown.':
     'Der Link des Skripts ist keine https-Adresse. Deshalb wird er nicht angezeigt.',
@@ -146,11 +164,11 @@ export const workbench = {
   'Your AI is offline. You’ll see your keys when it’s back.':
     'Deine KI ist offline. Deine Schlüssel und Passwörter siehst du, sobald sie wieder da ist.',
   'Keys are for your tiles’ scripts. You need an AI of your own first.':
-    'Schlüssel und Passwörter sind für die Skripte deiner Kacheln. Dafür brauchst du erst eine eigene KI.',
+    'Schlüssel und Passwörter sind für die Skripte deiner Tiles. Dafür brauchst du erst eine eigene KI.',
   'Your AI is waking up. Changes apply once it’s awake.': 'Deine KI wird geweckt. Änderungen gelten, sobald sie wach ist.',
   'Your AI is offline. You can change keys when it’s back.': 'Deine KI ist offline. Schlüssel kannst du ändern, sobald sie wieder da ist.',
   'Your AI is starting. You can enter keys in a moment.': 'Deine KI startet. Gleich kannst du Schlüssel und Passwörter eingeben.',
-  'Needed by your tiles': 'Das brauchen deine Kacheln',
+  'Needed by your tiles': 'Das brauchen deine Tiles',
   'Your keys': 'Deine Schlüssel',
   '{used} of {max}': '{used} von {max}',
   'Stored.': 'Gespeichert.',
@@ -162,7 +180,7 @@ export const workbench = {
   'Keep the saved one': 'Gespeicherten behalten',
   'Needed by {widgets}': 'Gebraucht von {widgets}',
   'Used by {widgets}': 'Genutzt von {widgets}',
-  'Used by no tile': 'Von keiner Kachel genutzt',
+  'Used by no tile': 'Von keinem Tile genutzt',
   'Set {when}': 'Gesetzt {when}',
   'Delete {name}?': '{name} löschen?',
   'Delete {name}? Scripts that use this key won’t get it any more.':
@@ -172,7 +190,7 @@ export const workbench = {
   '{name} is saved.': '{name} ist gespeichert.',
   Value: 'Wert',
   'A script only gets keys that its tile names. Ask the builder to name this one there.':
-    'Ein Skript bekommt nur Schlüssel, die seine Kachel nennt. Bitte den Builder, diesen dort zu nennen.',
+    'Ein Skript bekommt nur Schlüssel, die sein Tile nennt. Bitte den Builder, diesen dort zu nennen.',
   // --- Settings: Publishing (Sources) -----------------------------------------
   Sources: 'Quellen',
   'The key of {name}': 'Der Schlüssel von {name}',
@@ -185,7 +203,7 @@ export const workbench = {
   'End {name}? Its key stops working at once. What it published stays.':
     '{name} beenden? Der Schlüssel funktioniert dann sofort nicht mehr. Veröffentlichtes bleibt.',
   'End it': 'Beenden',
-  'Tiles: {names}': 'Kacheln: {names}',
+  'Tiles: {names}': 'Tiles: {names}',
   'Sites: {names}': 'Websites: {names}',
   'Expired on {day}. Nothing more can be published here.': 'Am {day} abgelaufen. Hier kann nichts mehr veröffentlicht werden.',
   'Valid until {day}.': 'Gültig bis zum {day}.',
@@ -193,12 +211,12 @@ export const workbench = {
   'No project publishes here yet.': 'Noch veröffentlicht hier kein Projekt.',
   'Last published {when}: the data of {name}.': 'Zuletzt veröffentlicht {when}: die Daten von {name}.',
   'Last published {when}: the site {name}, {version}.': 'Zuletzt veröffentlicht {when}: die Website {name}, {version}.',
-  'Last published {when}: the tile {name}, {version}.': 'Zuletzt veröffentlicht {when}: die Kachel {name}, {version}.',
+  'Last published {when}: the tile {name}, {version}.': 'Zuletzt veröffentlicht {when}: das Tile {name}, {version}.',
   'Its data was saved.': 'Seine Daten wurden gespeichert.',
   'Waiting for your AI.': 'Es wartet auf deine KI.',
   'Refused: this name is already used by something from elsewhere.':
     'Abgelehnt: Diesen Namen nutzt schon etwas, das nicht von dieser Quelle stammt.',
-  'Not accepted: the builder is still working on this tile.': 'Nicht übernommen: Der Builder arbeitet noch an dieser Kachel.',
+  'Not accepted: the builder is still working on this tile.': 'Nicht übernommen: Der Builder arbeitet noch an diesem Tile.',
   'Refused: this account can’t have more sites.': 'Abgelehnt: Mehr Websites sind für dieses Konto nicht erlaubt.',
   'Not accepted: your AI couldn’t be woken.': 'Nicht übernommen: Deine KI ließ sich nicht wecken.',
   'Unclear whether it was accepted: there was no answer.': 'Unbekannt, ob es übernommen wurde: Es kam keine Antwort.',
@@ -211,16 +229,16 @@ export const workbench = {
   'Put new ones on my board right away': 'Neues gleich auf mein Board legen',
   'Valid until (optional)': 'Gültig bis (optional)',
   'Enter the names of tiles and sites, with commas between them. A source only replaces what it published itself.':
-    'Trag die Namen der Kacheln und Websites ein, mit Kommas dazwischen. Eine Quelle ersetzt nur, was sie selbst veröffentlicht hat.',
+    'Trag die Namen der Tiles und Websites ein, mit Kommas dazwischen. Eine Quelle ersetzt nur, was sie selbst veröffentlicht hat.',
   'A name has up to 40 characters: lowercase letters, digits and hyphens.':
     'Ein Name hat höchstens 40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche.',
   '“{name}” doesn’t work as a name. Use up to 40 lowercase letters, digits and hyphens.':
     '„{name}“ geht nicht als Name. Erlaubt sind höchstens 40 Kleinbuchstaben, Ziffern und Bindestriche.',
-  'A source can publish up to {n} tiles.': 'Eine Quelle darf höchstens {n} Kacheln veröffentlichen.',
+  'A source can publish up to {n} tiles.': 'Eine Quelle darf höchstens {n} Tiles veröffentlichen.',
   'A source can publish up to {n} sites.': 'Eine Quelle darf höchstens {n} Websites veröffentlichen.',
   // --- Settings: Database --------------------------------------------------------------------------
   'Tiles can’t have a database here yet. An admin has to update this server first.':
-    'Kacheln können hier noch keine Datenbank haben. Ein Admin muss diesen Server zuerst aktualisieren.',
+    'Tiles können hier noch keine Datenbank haben. Ein Admin muss diesen Server zuerst aktualisieren.',
   'Your AI is offline. You’ll see the database when it’s back.': 'Deine KI ist offline. Die Datenbank siehst du, sobald sie wieder da ist.',
   'No database yet. It comes with an AI of your own.': 'Noch keine Datenbank. Sie kommt mit deiner eigenen KI.',
   'The database isn’t answering right now. Try again in a moment.': 'Die Datenbank antwortet gerade nicht. Versuch es gleich noch einmal.',
@@ -241,8 +259,8 @@ export const workbench = {
   'No tables yet': 'Noch keine Tabellen',
   Refresh: 'Aktualisieren',
   'No database yet. It’s created when the builder or a tile needs it.':
-    'Noch keine Datenbank. Sie entsteht, sobald der Builder oder eine Kachel sie braucht.',
-  'No tables yet. Tiles create them when they need some.': 'Noch keine Tabellen. Kacheln legen sie an, sobald sie welche brauchen.',
+    'Noch keine Datenbank. Sie entsteht, sobald der Builder oder ein Tile sie braucht.',
+  'No tables yet. Tiles create them when they need some.': 'Noch keine Tabellen. Tiles legen sie an, sobald sie welche brauchen.',
   'Tell the builder what you want to collect over time, such as every run with its records.':
     'Sag dem Builder, was du über die Zeit sammeln willst, etwa jedes Training mit seinen Werten.',
   Tables: 'Tabellen',
@@ -251,7 +269,7 @@ export const workbench = {
   'Run it on this server': 'Auf diesem Server laufen lassen',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
   'Tiles can’t connect to services here yet. An admin has to update this server first.':
-    'Kacheln können hier noch keine Dienste verbinden. Ein Admin muss diesen Server zuerst aktualisieren.',
+    'Tiles können hier noch keine Dienste verbinden. Ein Admin muss diesen Server zuerst aktualisieren.',
   'You don’t need to paste anything right now.': 'Gerade musst du nichts einfügen.',
   'That’s too long. Only paste what the site showed.': 'Das ist zu lang. Füge nur ein, was die Website angezeigt hat.',
   'Not saved: {reason}': 'Nicht gespeichert: {reason}',
@@ -286,7 +304,7 @@ export const workbench = {
   'Not connected yet': 'Noch nicht verbunden',
   'Not connected, last seen {when}': 'Nicht verbunden, zuletzt gesehen {when}',
   'You need a computer with Docker. It has to be on when your AI or your tiles should work. It connects to this server over HTTPS, so you don’t have to open a port.':
-    'Du brauchst einen Computer mit Docker. Er muss laufen, wenn deine KI oder deine Kacheln arbeiten sollen. Er verbindet sich über HTTPS mit diesem Server, und du musst keinen Port öffnen.',
+    'Du brauchst einen Computer mit Docker. Er muss laufen, wenn deine KI oder deine Tiles arbeiten sollen. Er verbindet sich über HTTPS mit diesem Server, und du musst keinen Port öffnen.',
   'Replace key': 'Schlüssel ersetzen',
   'Disconnect your computer': 'Computer trennen',
   'A new key disconnects your computer at once.': 'Ein neuer Schlüssel trennt deinen Computer sofort.',
@@ -406,7 +424,7 @@ export const workbench = {
     'Der Schlüssel dieses Computers endet. Dein Board liegt dann wieder auf diesem Server, und du kannst es sofort ändern. Für deine KI verbindest du wieder einen Computer oder lässt sie hier laufen.',
   // A board that lives on the hub.
   'This tile only stays up to date with an AI of your own. It shows what it last had.':
-    'Diese Kachel bleibt nur mit einer eigenen KI aktuell. Gerade zeigt sie den letzten Stand.',
+    'Dieses Tile bleibt nur mit einer eigenen KI aktuell. Gerade zeigt es den letzten Stand.',
   'Your computer didn’t take over these files correctly. If {n} more try fails, they’re kept here for you.|Your computer didn’t take over these files correctly. If {n} more tries fail, they’re kept here for you.':
     'Dein Computer hat diese Dateien nicht richtig übernommen. Klappt es nach {n} weiteren Versuch nicht, werden sie hier für dich aufbewahrt.|Dein Computer hat diese Dateien nicht richtig übernommen. Klappt es nach {n} weiteren Versuchen nicht, werden sie hier für dich aufbewahrt.',
   'Your computer didn’t take over these files correctly. Next time they stay here and are kept for you.':
@@ -420,12 +438,12 @@ export const workbench = {
   'Your board is waiting for your computer. Changes aren’t saved until it connects.':
     'Dein Board wartet auf deinen Computer. Bis er sich verbindet, werden Änderungen nicht gespeichert.',
   'Files from you': 'Dateien von dir',
-  'picture "{key}" of the tile {widget}': 'Bild „{key}“ der Kachel {widget}',
-  'picture "{key}" of the removed tile {widget}, until {date}': 'Bild „{key}“ der entfernten Kachel {widget}, bis {date}',
+  'picture "{key}" of the tile {widget}': 'Bild „{key}“ des Tiles {widget}',
+  'picture "{key}" of the removed tile {widget}, until {date}': 'Bild „{key}“ des entfernten Tiles {widget}, bis {date}',
   'in the chat, removed after 30 days': 'im Chat, nach 30 Tagen entfernt',
   'in the chat, until {date}': 'im Chat, bis {date}',
   'A deleted file is gone for good. Files from the chat and pictures of removed tiles disappear after 30 days.':
-    'Eine gelöschte Datei ist für immer weg. Dateien aus dem Chat und Bilder entfernter Kacheln verschwinden nach 30 Tagen von selbst.',
+    'Eine gelöschte Datei ist für immer weg. Dateien aus dem Chat und Bilder entfernter Tiles verschwinden nach 30 Tagen von selbst.',
   // --- Projects: repositories and packages from PyPI ---
   'No licence given.': 'Keine Lizenz angegeben.',
   'Licence, according to the repository: {what} ({file})': 'Lizenz laut Repository: {what} ({file})',
@@ -487,7 +505,7 @@ export const workbench = {
   'No projects yet. Ask the builder for one. Give it the repository’s address or the page on PyPI.':
     'Noch keine Projekte. Bitte den Builder darum und nenne die Adresse des Repositorys oder die Seite auf PyPI.',
   'Remove the project {name}? Its folder will be emptied. Its tiles will stop working.':
-    'Das Projekt {name} entfernen? Sein Ordner wird geleert. Seine Kacheln funktionieren dann nicht mehr.',
+    'Das Projekt {name} entfernen? Sein Ordner wird geleert. Seine Tiles funktionieren dann nicht mehr.',
   'Answered': 'Beantwortet',
   'Done.': 'Erledigt.',
   ready: 'bereit',
@@ -529,7 +547,7 @@ export const workbench = {
   'Only you can turn this on, here on this page.': 'Das kannst nur du einschalten, hier auf dieser Seite.',
   'More settings': 'Weitere Einstellungen',
   'Not saved yet. “Save” applies all values shown.': 'Noch nicht gespeichert. „Speichern“ übernimmt alle gezeigten Werte.',
-  'Purpose, says the tile: {purpose}': 'Zweck laut Kachel: {purpose}',
+  'Purpose, says the tile: {purpose}': 'Zweck laut Tile: {purpose}',
   'You agreed when you added “{title}”.': 'Du hast zugestimmt, als du „{title}“ hinzugefügt hast.',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
   'Your board has no AI of its own yet, so a connector has nothing to do.':
@@ -537,58 +555,57 @@ export const workbench = {
   'New connector': 'Neuer Connector',
   'Its name': 'Sein Name',
   'Lowercase letters, digits and “-”. Tiles use this name to run there.':
-    'Kleinbuchstaben, Ziffern und „-“. Kacheln nutzen diesen Namen, um dort zu laufen.',
+    'Kleinbuchstaben, Ziffern und „-“. Tiles nutzen diesen Namen, um dort zu laufen.',
   'Create connector': 'Connector anlegen',
   'The key of “{name}”': 'Der Schlüssel von „{name}“',
   'You’ll only see it this once. Copy it now and give it to your connector. Anyone who has it can run the tiles you allow, with their passwords.':
-    'Du siehst ihn nur dieses eine Mal. Kopiere ihn jetzt und gib ihn deinem Connector. Wer ihn hat, kann deine erlaubten Kacheln samt ihren Passwörtern ausführen.',
+    'Du siehst ihn nur dieses eine Mal. Kopiere ihn jetzt und gib ihn deinem Connector. Wer ihn hat, kann deine erlaubten Tiles samt ihren Passwörtern ausführen.',
   'The connector’s key': 'Der Schlüssel des Connectors',
   'Connected since {when}': 'Verbunden seit {when}',
   Connected: 'Verbunden',
   'You changed your password, so this key has expired. Create a new one and give it to the connector.':
     'Du hast dein Passwort geändert, deshalb ist der Schlüssel abgelaufen. Erstelle einen neuen und gib ihn dem Connector.',
-  'Tiles that run there': 'Kacheln, die dort laufen',
+  'Tiles that run there': 'Tiles, die dort laufen',
   'None yet. Ask the builder for a tile for “{name}” and allow it on your board.':
-    'Noch keine. Bitte den Builder um eine Kachel für „{name}“ und erlaube sie auf deinem Board.',
+    'Noch keine. Bitte den Builder um ein Tile für „{name}“ und erlaube es auf deinem Board.',
   Allowed: 'Erlaubt',
   'Not allowed yet': 'Noch nicht erlaubt',
   'Changed, needs your OK again': 'Geändert, du musst neu zustimmen',
-  'Its files aren’t here yet': 'Ihre Dateien sind noch nicht da',
+  'Its files aren’t here yet': 'Seine Dateien sind noch nicht da',
   'Can’t run there': 'Kann dort nicht laufen',
   'No connector of this name': 'Kein Connector mit diesem Namen',
   'See what runs': 'Ansehen, was läuft',
   'Look and allow': 'Ansehen und erlauben',
   'Remove the connector': 'Connector entfernen',
   'The key ends, and none of these tiles run at home any more. To run them again, you need a new connector and have to allow each tile.':
-    'Der Schlüssel endet, und keine dieser Kacheln läuft mehr zu Hause. Später brauchst du einen neuen Connector und musst jede Kachel neu erlauben.',
+    'Der Schlüssel endet, und keins dieser Tiles läuft mehr zu Hause. Später brauchst du einen neuen Connector und musst jedes Tile neu erlauben.',
   'The connector stops at once, until you give it the new key.': 'Der Connector hält sofort an, bis du ihm den neuen Schlüssel gibst.',
   'every {n} minute|every {n} minutes': 'jede Minute|alle {n} Minuten',
   'every {n} hour|every {n} hours': 'jede Stunde|alle {n} Stunden',
   'every {n} day|every {n} days': 'jeden Tag|alle {n} Tage',
   'This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}.':
-    'Diese Kachel braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an.',
+    'Dieses Tile braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an.',
   'This tile runs at your connector “{name}”. Its files aren’t here yet. You can allow it after that.':
-    'Diese Kachel läuft an deinem Connector „{name}“. Ihre Dateien sind noch nicht da. Danach kannst du sie erlauben.',
-  'Your connector “{name}” isn’t connected. The tile shows what it last had.':
-    'Dein Connector „{name}“ ist nicht verbunden. Die Kachel zeigt den letzten Stand.',
+    'Dieses Tile läuft an deinem Connector „{name}“. Seine Dateien sind noch nicht da. Danach kannst du es erlauben.',
+  'Your connector “{name}” isn’t connected. The tile shows what it last had.': 'Dein Connector „{name}“ ist nicht verbunden. Das Tile zeigt den letzten Stand.',
   'Changed: allow it at home again': 'Geändert: zu Hause neu erlauben',
-  'Allow this tile to run at home?': 'Darf diese Kachel zu Hause laufen?',
-  'You’ll find this again under “At home” in the tile’s menu.': 'Du findest das wieder unter „Zu Hause“ im Menü der Kachel.',
+  'Allow this tile to run at home?': 'Darf dieses Tile zu Hause laufen?',
+  'You’ll find this again under “At home” in the tile’s menu.': 'Du findest das wieder unter „Zu Hause“ im Menü des Tiles.',
   '{title} at home': '{title} zu Hause',
   'At home': 'Zu Hause',
   'Saved. The new addresses apply from the next run.': 'Gespeichert. Die neuen Adressen gelten ab dem nächsten Lauf.',
-  'Allowed. The tile now runs at your connector.': 'Erlaubt. Die Kachel läuft jetzt an deinem Connector.',
+  'Allowed. The tile now runs at your connector.': 'Erlaubt. Das Tile läuft jetzt an deinem Connector.',
   'This tile runs at your connector “{name}” in your home network. Allowed {when}.':
-    'Diese Kachel läuft an deinem Connector „{name}“ in deinem Heimnetz. Erlaubt {when}.',
+    'Dieses Tile läuft an deinem Connector „{name}“ in deinem Heimnetz. Erlaubt {when}.',
   'This tile runs at your connector “{name}” in your home network once you allow it.':
-    'Diese Kachel läuft an deinem Connector „{name}“ in deinem Heimnetz, sobald du es erlaubst.',
+    'Dieses Tile läuft an deinem Connector „{name}“ in deinem Heimnetz, sobald du es erlaubst.',
   'Its files have changed. It only runs again when you agree.':
-    'Ihre Dateien haben sich geändert. Sie läuft erst wieder, wenn du zustimmst.',
+    'Seine Dateien haben sich geändert. Es läuft erst wieder, wenn du zustimmst.',
   'How often': 'Wie oft',
-  'Its files aren’t here yet. You can allow it after that.': 'Ihre Dateien sind noch nicht da. Danach kannst du sie erlauben.',
+  'Its files aren’t here yet. You can allow it after that.': 'Seine Dateien sind noch nicht da. Danach kannst du es erlauben.',
   'These files run there': 'Diese Dateien laufen dort',
   'Read them before you agree. This code runs in your home network.': 'Lies sie, bevor du zustimmst. Dieser Code läuft in deinem Heimnetz.',
-  'What it can reach at home': 'Was sie zu Hause erreicht',
+  'What it can reach at home': 'Was es zu Hause erreicht',
   'Only these addresses, and nothing else in your home network.': 'Nur diese Adressen, sonst nichts in deinem Heimnetz.',
   'Nothing in your home network.': 'Nichts in deinem Heimnetz.',
   'Save addresses': 'Diese Adressen speichern',
@@ -596,12 +613,12 @@ export const workbench = {
   'Stop allowing this': 'Nicht mehr erlauben',
   'Stop allowing this?': 'Nicht mehr erlauben?',
   'Stop allowing this? The tile no longer runs at your connector.':
-    'Nicht mehr erlauben? Die Kachel läuft dann nicht mehr an deinem Connector.',
+    'Nicht mehr erlauben? Das Tile läuft dann nicht mehr an deinem Connector.',
   'This file isn’t text, so it can’t be shown here.': 'Diese Datei ist kein Text. Sie lässt sich hier nicht zeigen.',
   'This is encrypted in your browser for your connector “{name}”. Even the server can’t read it.':
     'Das wird in deinem Browser für deinen Connector „{name}“ verschlüsselt. Auch der Server kann es nicht lesen.',
   'This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}. Then you can enter its keys.':
-    'Diese Kachel braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an. Danach kannst du ihre Schlüssel und Passwörter eingeben.',
+    'Dieses Tile braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an. Danach kannst du seine Schlüssel und Passwörter eingeben.',
   'Your connector “{name}” isn’t connected. After that, you can enter its keys.':
     'Dein Connector „{name}“ ist nicht verbunden. Danach kannst du seine Schlüssel und Passwörter eingeben.',
   'Your connector “{name}” is starting. You can enter its keys in a moment.':
@@ -619,12 +636,12 @@ export const workbench = {
     'Der Connector hat nicht geantwortet. In der Liste siehst du, was gespeichert ist.',
   'The connector didn’t save it.': 'Der Connector hat es nicht gespeichert.',
   'The connector didn’t delete it.': 'Der Connector hat es nicht gelöscht.',
-  'This tile’s script doesn’t run: {reason}': 'Das Skript dieser Kachel läuft nicht: {reason}',
+  'This tile’s script doesn’t run: {reason}': 'Das Skript dieses Tiles läuft nicht: {reason}',
   'Can’t run there: {reason}': 'Kann dort nicht laufen: {reason}',
   'Save the key on the computer at home. It goes in the file connector-token next to compose.connector.yaml, in a copy of this repository. Only you should be able to read it. Then start the connector with this command:':
     'Speichere den Schlüssel auf dem Computer zu Hause. Er gehört in die Datei connector-token neben compose.connector.yaml, in einer Kopie dieses Repositorys. Nur du darfst sie lesen können. Starte den Connector dann mit diesem Befehl:',
-  'Docker has to run there. Every step is in docker/README.md, in the section “A connector at home”.':
-    'Dort muss Docker laufen. Jeder Schritt steht in docker/README.md, im Abschnitt „A connector at home“.',
+  'Docker has to run there. Every step is in docs/running-a-server.md, in the section “A connector at home”.':
+    'Dort muss Docker laufen. Jeder Schritt steht in docs/running-a-server.md, im Abschnitt „A connector at home“.',
   // --- the mailbox (Settings, Mailbox) ---
   'Claude can read mail and calendar from your Claude account. That’s the better way. Connect them at claude.ai and allow reading there. Leave sending and deleting on “ask”.':
     'Claude kann E-Mail und Kalender aus deinem Claude-Konto lesen. Das ist der bessere Weg. Verbinde sie auf claude.ai und erlaube dort das Lesen. Lass Senden und Löschen auf „fragen“.',
@@ -699,12 +716,12 @@ export const workbench = {
   // A script of the person's own: its tile, its form, its card in the gallery, and what can go wrong.
   'A script of your own': 'Ein eigenes Skript',
   'Write a few lines in Python, JavaScript or for the shell. The tile shows what they print. Only you see it, and no AI is involved.':
-    'Schreib ein paar Zeilen in Python, JavaScript oder für die Shell. Die Kachel zeigt, was sie ausgeben. Nur du siehst sie, und eine KI ist nicht beteiligt.',
+    'Schreib ein paar Zeilen in Python, JavaScript oder für die Shell. Das Tile zeigt, was sie ausgeben. Nur du siehst es, und eine KI ist nicht beteiligt.',
   'Write a script': 'Skript schreiben',
   'Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days': 'Backup: fertig, 03:12\nPlatte: 61 % belegt\nWebsite: seit 41 Tagen da',
   'Change the script…': 'Skript ändern …',
   'Script of “{title}”': 'Skript von „{title}“',
-  'The tile shows what it prints.': 'Die Kachel zeigt, was es ausgibt.',
+  'The tile shows what it prints.': 'Das Tile zeigt, was das Skript ausgibt.',
   'Your change isn’t saved.': 'Deine Änderung ist nicht gespeichert.',
   'Keep writing': 'Weiterschreiben',
   'Written in': 'Geschrieben in',
@@ -714,7 +731,7 @@ export const workbench = {
   'Every day': 'Jeden Tag',
   'Every {days} days': 'Alle {days} Tage',
   'A run takes a minute at most. The tile shows the last lines.':
-    'Ein Lauf dauert höchstens eine Minute. Die Kachel zeigt die letzten Zeilen.',
+    'Ein Lauf dauert höchstens eine Minute. Das Tile zeigt die letzten Zeilen.',
   'Also while nobody looks at the board': 'Auch wenn niemand auf das Board schaut',
   'Otherwise it only runs when your AI is awake, for example because you open the board. This server limits how often it wakes the AI.':
     'Sonst läuft es nur, wenn deine KI wach ist, etwa weil du das Board öffnest. Dieser Server begrenzt, wie oft sie dafür aufwacht.',

@@ -1,8 +1,7 @@
-// One Tilee on a server of its own, set up and run as docker/README.md tells an operator to. This is the
+// One Tilee on a server of its own, set up and run as docs/running-a-server.md tells an operator to. This is the
 // only file here that knows how Tilee is installed and what its parts are called: when a part moves to
 // another program, its command changes here and the journeys stay as they are.
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../../support/hub.ts';
 import { command } from './docker.ts';
@@ -11,15 +10,15 @@ import { Machine } from './machine.ts';
 import { currentRun } from './run.ts';
 
 /** What an operator gets with the repository and the commands need. */
-const CHECKOUT = ['scripts', 'docker', 'package.json', ...fs.readdirSync(ROOT).filter((file) => /^compose.*\.yaml$/.test(file))];
+const CHECKOUT = ['scripts', 'docker', 'compose', 'compose.yaml', 'package.json'];
 
 /** How a Tilee is set up differently from the others. */
 export interface Setup {
-  /** Compose files beside those every one has, such as compose.link.yaml. */
+  /** Compose files beside those every one has, such as compose/link.yaml. */
   compose?: string[];
   /** Lines of its .env beside those every one has. */
   env?: Record<string, string>;
-  /** Set up with the ready server's one command (docker/README.md, "The ready server") by an operator of this handle, instead of from a checkout. */
+  /** Set up with the ready server's one command (docs/running-a-server.md, "The ready server") by an operator of this handle, instead of from a checkout. */
   ready?: string;
 }
 
@@ -65,7 +64,7 @@ export class Tilee {
     try {
       await machine.bring('/srv/tilee', [...CHECKOUT.map((part) => path.join(ROOT, part)), path.join(ROOT, 'e2e', 'journeys', 'support', 'compose.journeys.yaml')]);
       const lines = {
-        COMPOSE_FILE: ['compose.yaml', 'compose.proxy.yaml', ...compose, 'compose.journeys.yaml'].join(':'),
+        COMPOSE_FILE: ['compose.yaml', 'compose/proxy.yaml', ...compose, 'compose.journeys.yaml'].join(':'),
         BOARD_HOST: host,
         WIDGET_HOST: tilesHost,
         ACME_EMAIL: `operator@${host}`,
@@ -117,9 +116,9 @@ export class Tilee {
   }
 
   /**
-   * One more machine that runs workspaces for this Tilee, joined as docker/README.md says ("Workspaces on
+   * One more machine that runs workspaces for this Tilee, joined as docs/running-a-server.md says ("Workspaces on
    * other machines"); `env` are lines of that machine's own .env. This Tilee was set up with
-   * compose.link.yaml.
+   * compose/link.yaml.
    */
   async withMachine(name: string, env: Record<string, string> = {}): Promise<Machine> {
     const machine = await Machine.rent(name);
@@ -173,7 +172,7 @@ export class Tilee {
 
   /**
    * Its operator builds the hub from code they changed, whose repository they name, as
-   * docker/README.md ("Official builds") tells them to.
+   * docs/running-a-server.md ("Official builds") tells them to.
    */
   async runChanged(): Promise<void> {
     await this.machine.run('docker build --quiet --tag board-hub:latest -', { input: 'FROM board-hub:latest\nENV BUILD_SOURCE=https://git.internal/somebody/tilee\n' });
@@ -207,7 +206,7 @@ export class Tilee {
 
   /**
    * Puts such a backup on this server, which is new, with nobody on it: the hub's data and, for each of
-   * `handles`, the workspace, as docker/README.md has it under "Restoring". Everybody signs in again.
+   * `handles`, the workspace, as docs/running-a-server.md has it under "Restoring". Everybody signs in again.
    */
   async restore(backup: string, handles: string[]): Promise<void> {
     await this.machine.bring('/srv/restore', [`${backup}/.`]);

@@ -11,7 +11,7 @@
 #   docker exec board-hub tilee-hub admin <command>
 #
 # The base images are fixed by digest and pnpm by version;
-# "Raising a version" in docker/README.md says how to change them. What the programs are made of is
+# "Raising a version" in docs/running-a-server.md says how to change them. What the programs are made of is
 # fixed by Cargo.lock, and what the page is by pnpm-lock.yaml.
 
 # Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64), read with
@@ -97,6 +97,8 @@ RUN set -eu; \
 COPY --from=programs /src/target/release/tilee-hub /src/target/release/tilee-picture /usr/local/bin/
 COPY --from=age /usr/local/bin/age /usr/local/bin/age-plugin-batchpass /usr/local/bin/
 COPY --from=page /src/shell/dist /usr/share/tilee/page
+# The licences of the scripts that the hub brings along for tiles.
+COPY crates/scripts/carried/LICENSE.md /usr/share/tilee/libraries/
 # The gallery's starters and ideas, and the copy of the product's gallery of shared ideas, which every
 # build carries.
 COPY gallery/ideas.json /usr/share/tilee/gallery/ideas.json

@@ -1,0 +1,15 @@
+# For a model on another machine whose program asks for a key (MODEL_URL): the key is in the file ./model-key,
+# mounted read-only. docs/running-a-server.md, "The model on another machine that the server reaches".
+
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      MODEL_KEY_FILE: /run/secrets/model-key
+    volumes:
+      - type: bind
+        source: ./model-key
+        target: /run/secrets/model-key
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,6 +1,8 @@
 //! The models that this program knows, each a file that somebody published for llama.cpp, with its checksum. All of them may
 //! be used and passed on by anybody (Apache 2.0), and all can call tools, which an agent does all the time.
 
+use std::path::Path;
+
 use tilee_rules::agents::ServedName;
 
 use crate::engine::Card;
@@ -93,6 +95,11 @@ impl Model {
 
     pub fn file(&self) -> &'static str {
         self.source.url.rsplit('/').next().unwrap_or_default()
+    }
+
+    /// Whether all of it is in this folder.
+    pub fn is_in(&self, folder: &Path) -> bool {
+        std::fs::metadata(folder.join(self.file())).is_ok_and(|there| there.len() == self.source.size)
     }
 }
 

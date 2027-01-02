@@ -1,0 +1,17 @@
+# With compose/model.yaml: the model on NVIDIA's graphics cards of this server, all of them. The server needs
+# NVIDIA's driver and its Container Toolkit. docs/running-a-server.md, "The model on the server itself".
+
+services:
+  model:
+    # The same release of llama.cpp as in compose/model.yaml, for CUDA 12.
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13741@sha256:10d74142ccd8580406e68b1da47d449abec619627e80fb1cce10fc75734fdc3a
+    # The toolkit puts the driver's libraries into the container as it starts, and enters them in its index.
+    read_only: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities:
+                - gpu

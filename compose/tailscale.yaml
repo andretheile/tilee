@@ -1,0 +1,61 @@
+# TLS in front of the hub through Tailscale's Funnel, instead of Caddy: for a server at home that nobody
+# can call from outside, or where the router shall stay as it is. The container calls Tailscale, and
+# people reach the board at https://<machine>.<tailnet>.ts.net and the tiles on port 8443 of the same
+# name. They need no account and no program. The encryption ends in this container, which gets the
+# certificate itself: Tailscale's servers pass on what they cannot read.
+#
+# The operator needs a free account at Tailscale. The ready server (crates/ready) sets everything up;
+# by hand, see docs/running-a-server.md, "Through Tailscale". In .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose/tailscale.yaml
+#   BOARD_HOST=tilee.example.ts.net
+#   WIDGET_HOST=tilee.example.ts.net:8443
+
+# One value for both places that need it: this container's address, and the hub's only trusted proxy.
+x-proxy-address: &proxy-address ${CADDY_ADDRESS:-192.168.240.250}
+
+services:
+  hub:
+    ports: !reset []
+    environment:
+      PUBLIC_ORIGIN: https://${BOARD_HOST:?set BOARD_HOST in .env}
+      WIDGET_ORIGIN: https://${WIDGET_HOST:?set WIDGET_HOST in .env}
+      # Tailscale's program writes the visitor's address into X-Forwarded-For, whatever the visitor sent.
+      TRUSTED_PROXIES: *proxy-address
+      CLIENT_ADDRESS_HEADER: ""
+
+  tailscale:
+    # docs/running-a-server.md, "Raising a version".
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    container_name: board-tailscale
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # Its daemon alone, without a network device of its own: it needs no right of the machine. What it
+    # serves is set once with `tailscale funnel` and kept in its volume.
+    command: ["tailscaled", "--tun=userspace-networking", "--statedir=/var/lib/tailscale"]
+    volumes:
+      # The machine's key at Tailscale and the certificate's.
+      - tailscale:/var/lib/tailscale
+    networks:
+      default:
+        ipv4_address: *proxy-address
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # As in compose/proxy.yaml: a fixed subnet, so that the address can be fixed.
+  default:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${HUB_NETWORK_SUBNET:-192.168.240.0/24}
+
+volumes:
+  tailscale:
+    name: board-tailscale

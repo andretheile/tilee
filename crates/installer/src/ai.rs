@@ -1,6 +1,7 @@
 //! This computer as the server's AI. The program `tilee-ai` (crates/ai) does all of it, and a release has it for each system:
 //! it is fetched when somebody wants that, says which open models fit this computer, and once the server runs it is given the
-//! code by which it connects. From then on it goes on by itself, without the installer.
+//! code by which it connects. From then on it goes on by itself, without the installer, which keeps what it fetched so that
+//! another model of those that are here can be chosen without a connection.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -9,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 use tilee_setup::{ELSEWHERE, Fits, ForAi, Looks};
 
 use crate::computer::{Computer, System, command, last_lines};
-use crate::setup::{Folder, Said, download};
+use crate::setup::{Folder, NoConnection, Said, download};
 
 /// Where a release has its files, each version below its own tag.
 const RELEASES: &str = "https://github.com/andretheile/tilee/releases/download";
@@ -19,10 +20,19 @@ fn gigabytes(model: &Fits, german: bool) -> String {
     if german { said.replace('.', ",") } else { said }
 }
 
+/// What it takes to have this model here, in both languages.
+fn takes(model: &Fits) -> (String, String) {
+    if model.here {
+        ("already on this computer".to_owned(), "schon auf diesem Rechner".to_owned())
+    } else {
+        (format!("{} to download", gigabytes(model, false)), format!("{} zum Herunterladen", gigabytes(model, true)))
+    }
+}
+
 /// `tilee-ai`, once it was needed.
 pub struct Ai<'a> {
     computer: &'a Computer,
-    /// With the folder it was fetched to, which goes with the round.
+    /// With a folder for what it says, which goes with the round.
     fetched: Option<(PathBuf, Folder)>,
     /// What was chosen.
     model: Option<Fits>,
@@ -50,6 +60,13 @@ impl<'a> Ai<'a> {
     async fn choose(&mut self, version: &str, said: &Said<'_>) -> Option<String> {
         loop {
             let looks = said.step("Checking this computer's graphics card", "Prüfe die Grafikkarte dieses Rechners", self.looks(version, said)).await?;
+            if looks.offline && looks.models.is_empty() {
+                said.say(
+                    "A new model has to be downloaded, and there is no internet connection right now. Nothing was changed.",
+                    "Ein neues Modell muss erst heruntergeladen werden, und gerade gibt es keine Internetverbindung. Es wurde nichts geändert.",
+                );
+                return None;
+            }
             let Some(card) = looks.card else {
                 said.say(
                     "This computer has no graphics card that can run a model. It needs one with 8 GB, or a Mac with an M chip and 16 GB. Another computer can become the AI later. You set that up on the page, in Settings, Server AI.",
@@ -83,13 +100,20 @@ impl<'a> Ai<'a> {
                     &format!("{card} ist Teil des Prozessors dieses Rechners. Ein Modell läuft darauf, aber jede Antwort dauert Minuten."),
                 );
             }
-            let gb = looks.models.iter().map(|model| (gigabytes(model, false), gigabytes(model, true))).collect::<Vec<_>>();
+            if looks.offline {
+                said.say(
+                    "There is no internet connection right now. So you can choose only a model that is already on this computer.",
+                    "Gerade gibt es keine Internetverbindung. Du kannst deshalb nur ein Modell wählen, das schon auf diesem Rechner ist.",
+                );
+            }
             let mut answers = Vec::new();
-            for (n, (model, (en, de))) in looks.models.iter().zip(&gb).enumerate() {
-                let is_best = n == 0 && !looks.slow;
+            for (n, model) in looks.models.iter().enumerate() {
+                let (en, de) = takes(model);
+                // Without a connection a better one may be missing from these.
+                let is_best = n == 0 && !looks.slow && !looks.offline;
                 answers.push((
-                    format!("{}: {en} to download{}", model.name, if is_best { ". Recommended: the best one that fits" } else { "" }),
-                    format!("{}: {de} zum Herunterladen{}", model.name, if is_best { ". Empfohlen: das beste, das passt" } else { "" }),
+                    format!("{}: {en}{}", model.name, if is_best { ". Recommended: the best one that fits" } else { "" }),
+                    format!("{}: {de}{}", model.name, if is_best { ". Empfohlen: das beste, das passt" } else { "" }),
                 ));
             }
             answers.push(("None: go on without it".to_owned(), "Keins: ohne weitermachen".to_owned()));
@@ -131,16 +155,12 @@ impl<'a> Ai<'a> {
                 &format!("Dieser Rechner ist schon die KI von {server}. Das endet, wenn du ihn hier wählst."),
             );
         }
+        let (en, de) = takes(best);
         let own = (
+            format!("This computer's own (recommended): the open model {} on {card}, {en}. Nobody needs a subscription or a key. No AI company sees what people write.", best.name),
             format!(
-                "This computer's own (recommended): the open model {} on {card}, {} to download. Nobody needs a subscription or a key. No AI company sees what people write.",
-                best.name,
-                gigabytes(best, false)
-            ),
-            format!(
-                "Die eigene dieses Rechners (empfohlen): das offene Modell {} auf {card}, {} zum Herunterladen. Niemand braucht ein Abo oder einen Schlüssel. Keine KI-Firma sieht, was ihr schreibt.",
-                best.name,
-                gigabytes(best, true)
+                "Die eigene dieses Rechners (empfohlen): das offene Modell {} auf {card}, {de}. Niemand braucht ein Abo oder einen Schlüssel. Keine KI-Firma sieht, was ihr schreibt.",
+                best.name
             ),
         );
         let other = if is_chat {
@@ -173,7 +193,11 @@ impl<'a> Ai<'a> {
 
     async fn looks(&mut self, version: &str, said: &Said<'_>) -> Result<Looks> {
         let said = self.runs(version, &["looks"], said).await?;
-        serde_json::from_str(said.lines().last().unwrap_or_default()).context("tilee-ai said something else")
+        let mut looks: Looks = serde_json::from_str(said.lines().last().unwrap_or_default()).context("tilee-ai said something else")?;
+        if looks.offline {
+            looks.models.retain(|model| model.here);
+        }
+        Ok(looks)
     }
 
     /// Has the program connect to the server, which then goes on by itself.
@@ -181,12 +205,19 @@ impl<'a> Ai<'a> {
         let arguments = [code, "--model", model, "--in-background"];
         let connects = self.runs(version, &arguments, said);
         said.step("Setting up this computer as the AI", "Richte diesen Rechner als KI ein", connects).await?;
-        let size = self.model.as_ref().filter(|chosen| chosen.name == model);
-        let (en, de) = size.map(|model| (format!(" ({})", gigabytes(model, false)), format!(" ({})", gigabytes(model, true)))).unwrap_or_default();
-        said.say(
-            &format!("This computer is now the server's AI. It downloads the model{en} by itself and can answer after that. The AI starts whenever you sign in to this computer."),
-            &format!("Dieser Rechner ist jetzt die KI des Servers. Er holt das Modell{de} von selbst und antwortet, sobald es da ist. Die KI startet jedes Mal, wenn du dich an diesem Rechner anmeldest."),
-        );
+        let chosen = self.model.as_ref().filter(|chosen| chosen.name == model);
+        if chosen.is_some_and(|model| model.here) {
+            said.say(
+                "This computer is now the server's AI. It can answer once the model is loaded, which takes a few minutes at most. The AI starts whenever you sign in to this computer.",
+                "Dieser Rechner ist jetzt die KI des Servers. Er antwortet, sobald das Modell geladen ist. Das dauert höchstens ein paar Minuten. Die KI startet jedes Mal, wenn du dich an diesem Rechner anmeldest.",
+            );
+        } else {
+            let (en, de) = chosen.map(|model| (format!(" ({})", gigabytes(model, false)), format!(" ({})", gigabytes(model, true)))).unwrap_or_default();
+            said.say(
+                &format!("This computer is now the server's AI. It downloads the model{en} by itself and can answer after that. The AI starts whenever you sign in to this computer."),
+                &format!("Dieser Rechner ist jetzt die KI des Servers. Er holt das Modell{de} von selbst und antwortet, sobald es da ist. Die KI startet jedes Mal, wenn du dich an diesem Rechner anmeldest."),
+            );
+        }
         if self.computer.system == System::Windows {
             said.say("Its window “Tilee AI” in the taskbar shows the progress. Leave it open.", "Ihr Fenster „Tilee AI“ in der Taskleiste zeigt, wie weit sie ist. Lass es offen.");
         }
@@ -200,6 +231,9 @@ impl<'a> Ai<'a> {
         }
         let removes = self.runs(version, &["remove"], said);
         said.step("Deleting the model from this computer", "Lösche das Modell von diesem Rechner", removes).await?;
+        if let Err(why) = self.computer.forgets_ai() {
+            eprintln!("tilee-server: the program of the AI stays here: {why:#}");
+        }
         Some("y".to_owned())
     }
 
@@ -228,10 +262,51 @@ impl<'a> Ai<'a> {
         if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c)) {
             bail!("no version: {version:?}");
         }
-        let program = folder.path().join(name);
-        download(said.talk, &format!("{RELEASES}/v{version}/{name}"), &program).await?;
-        may_run(&program)?;
+        let all = self.computer.folder_of_ai();
+        let program = all.join(version).join(name);
+        if program.is_file() {
+            return Ok((program, folder));
+        }
+        let new = folder.path().join(name);
+        if let Err(why) = download(said.talk, &format!("{RELEASES}/v{version}/{name}"), &new).await {
+            // One of another version still knows the models that are here.
+            let before = versions(&all).into_iter().map(|version| version.join(name)).find(|program| program.is_file());
+            return before.filter(|_| why.is::<NoConnection>()).map(|before| (before, folder)).ok_or(why);
+        }
+        may_run(&new)?;
+        keeps(&new, &program).with_context(|| program.display().to_string())?;
+        for other in versions(&all).iter().filter(|other| !program.starts_with(other)) {
+            let _ = std::fs::remove_dir_all(other);
+        }
         Ok((program, folder))
+    }
+}
+
+/// The folders in this one, each with the program of one version.
+fn versions(all: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(all).into_iter().flatten().filter_map(|entry| Some(entry.ok()?.path())).collect()
+}
+
+/// Puts a program where it stays, all of it or nothing. That may be on another disk.
+fn keeps(program: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to.parent().context("a folder")?)?;
+    let part = to.with_extension("part");
+    std::fs::copy(program, &part)?;
+    Ok(std::fs::rename(&part, to)?)
+}
+
+impl Computer {
+    /// Where `tilee-ai` stays once it was fetched.
+    fn folder_of_ai(&self) -> PathBuf {
+        self.running().with_file_name("ai")
+    }
+
+    /// Deletes it, if it is there.
+    pub(crate) fn forgets_ai(&self) -> Result<()> {
+        match std::fs::remove_dir_all(self.folder_of_ai()) {
+            Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(why.into()),
+            _ => Ok(()),
+        }
     }
 }
 

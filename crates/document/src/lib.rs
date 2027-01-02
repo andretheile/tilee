@@ -130,7 +130,7 @@ fn headers(board_origin: &str, tiles_origin: &str, from: ScriptsFrom) -> Vec<(&'
 fn with_notice(page: &str, language: Language) -> String {
     let notice = match language {
         Language::En => "Some scripts of this tile can’t be loaded right now and are missing in this preview.",
-        Language::De => "Einige Skripte dieser Kachel lassen sich gerade nicht laden und fehlen in der Vorschau.",
+        Language::De => "Einige Skripte dieses Tiles lassen sich gerade nicht laden und fehlen in der Vorschau.",
     };
     let notice = format!(
         "<div role=\"status\" data-tilee-preview-notice style=\"position:fixed;left:0;right:0;bottom:0;z-index:2147483647;margin:0;\

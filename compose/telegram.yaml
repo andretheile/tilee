@@ -1,0 +1,15 @@
+# The server's Telegram bot. Needs its token in the file ./telegram-token, mounted read-only.
+# docs/running-a-server.md, "Telegram".
+
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      TELEGRAM_TOKEN_FILE: /run/secrets/telegram-token
+    volumes:
+      - type: bind
+        source: ./telegram-token
+        target: /run/secrets/telegram-token
+        read_only: true
+        bind:
+          create_host_path: false

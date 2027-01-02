@@ -5,8 +5,8 @@ export const chat = {
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'AI offline': 'KI offline',
   // --- A widget's own history: its versions, and removed widgets (WidgetHistory, History) -------------
-  'Put this in the tile.': 'Übernimm das in die Kachel.',
-  'Put this in the tile {name}.': 'Übernimm das in die Kachel {name}.',
+  'Put this in the tile.': 'Übernimm das ins Tile.',
+  'Put this in the tile {name}.': 'Übernimm das in das Tile {name}.',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'Next steps': 'Nächste Schritte',
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
@@ -41,7 +41,7 @@ export const chat = {
   'Ask the builder for something': 'Bitte den Builder um etwas',
   // The same, for a board without a workspace.
   'What the builder does': 'Was der Builder tut',
-  'It builds and changes your tiles and how your board looks.': 'Er baut und ändert deine Kacheln und wie dein Board aussieht.',
+  'It builds and changes your tiles and how your board looks.': 'Er baut und ändert deine Tiles und wie dein Board aussieht.',
   // --- Chat: messages and runs ---------------------------------------------------------------------
   'What your AI is doing': 'Was deine KI gerade tut',
   'The routine “{title}” is starting…': 'Die Routine „{title}“ startet …',
@@ -63,9 +63,9 @@ export const chat = {
   'Checking {agent}. This usually takes a minute or two. Messages you send now will be answered after that.':
     '{agent} wird geprüft, das dauert meist ein bis zwei Minuten. Was du jetzt schreibst, geht danach los.',
   '{agent} is paused until you resume it. Chat and routines wait, but your tiles keep refreshing.':
-    '{agent} macht Pause, bis du weitermachst. Chat und Routinen warten, die Kacheln aktualisieren sich weiter.',
+    '{agent} macht Pause, bis du weitermachst. Chat und Routinen warten, die Tiles aktualisieren sich weiter.',
   '{agent} is paused until {until}. Chat and routines wait, but your tiles keep refreshing.':
-    '{agent} macht Pause bis {until}. Chat und Routinen warten, die Kacheln aktualisieren sich weiter.',
+    '{agent} macht Pause bis {until}. Chat und Routinen warten, die Tiles aktualisieren sich weiter.',
   '{agent} is being signed out because the time you chose ended {when}. Sign in again to continue.':
     '{agent} wird abgemeldet, weil die Zeit, die du gewählt hast, {when} abgelaufen ist. Melde dich neu an, um weiterzumachen.',
   '{agent} was signed out {when} because the time you chose was up.':
@@ -141,23 +141,23 @@ export const chat = {
   'Written on Telegram': 'Auf Telegram geschrieben',
   // --- Routines: a proposal and what changed -------------------------------------------------------
   'It answers questions about your tiles and your day, and fills things in for you.':
-    'Er beantwortet Fragen zu deinen Kacheln und deinem Tag und trägt für dich ein.',
+    'Er beantwortet Fragen zu deinen Tiles und deinem Tag und trägt für dich ein.',
   // --- Open registration & Workspace settings ---
   'Files from your AI': 'Dateien von deiner KI',
   '{name}, removed after 30 days': '{name}, wird nach 30 Tagen entfernt',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  // Die Chats von Kacheln, unter dem Reiter des Assistenten.
-  'Start over in this tile chat. Earlier messages stay here.': 'In diesem Kachel-Chat neu beginnen. Frühere Nachrichten bleiben hier.',
+  // Die Chats der Tiles, unter dem Reiter des Assistenten.
+  'Start over in this tile chat. Earlier messages stay here.': 'In diesem Tile-Chat neu beginnen. Frühere Nachrichten bleiben hier.',
   '{title} (not on the board)': '{title} (nicht auf dem Board)',
   'Open a chat for {title}': 'Einen Chat für {title} öffnen',
   'Chat about: {title}': 'Chat über: {title}',
   'Chat about': 'Chat über',
   'Whole board': 'Ganzes Board',
-  'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
+  'Remove this tile chat?': 'Diesen Tile-Chat entfernen?',
   'Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it. Its Telegram topic stays, marked as removed. You can delete it there yourself.':
     'Den Chat von {title} entfernen? Seine Nachrichten verschwinden hier, offene Antworten brechen ab, und deine KI vergisst ihn. Sein Thema in Telegram bleibt, als entfernt markiert. Dort kannst du es selbst löschen.',
   'This tile is no longer on your board. If it comes back, its chat continues here.':
-    'Diese Kachel ist nicht mehr auf deinem Board. Kommt sie zurück, geht ihr Chat hier weiter.',
+    'Dieses Tile ist nicht mehr auf deinem Board. Kommt es zurück, geht sein Chat hier weiter.',
   'not on the board': 'nicht auf dem Board',
   'Remove the chat of {title}? Its messages here are deleted, its answers stop, and your AI forgets it.':
     'Den Chat von {title} entfernen? Seine Nachrichten verschwinden, offene Antworten brechen ab, und deine KI vergisst ihn.',
@@ -168,11 +168,11 @@ export const chat = {
   'Attach the files again before you send. They only went with the first try.':
     'Häng die Dateien noch einmal an, bevor du sendest. Sie gingen nur beim ersten Versuch mit.',
   'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
-  'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
-  'Chat of the tile {title}': 'Chat der Kachel {title}',
+  'Remove this tile chat': 'Diesen Tile-Chat entfernen',
+  'Chat of the tile {title}': 'Chat des Tiles {title}',
   'Ask about {title}': 'Frag zu {title}',
   'It keeps what it noted about you. A new chat of this tile will know it too.':
-    'Was er sich über dich gemerkt hat, bleibt. Auch ein neuer Chat dieser Kachel kennt es.',
+    'Was er sich über dich gemerkt hat, bleibt. Auch ein neuer Chat dieses Tiles kennt es.',
   'It keeps what it noted about you. A new chat of this folder will know it too.':
     'Was er sich über dich gemerkt hat, bleibt. Auch ein neuer Chat dieses Ordners kennt es.',
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',

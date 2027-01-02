@@ -163,8 +163,11 @@ fn a_workspace_runs_without_a_database_that_cannot_start_and_says_why() {
     for (before, expected) in [
         ("umount /var/lib/board/db", "there is no database volume at /var/lib/board/db; scripts/add-workspace <handle> --recreate adds it"),
         ("chmod 0755 /var/lib/board/db", "/var/lib/board/db is not prepared for this image (it must belong to db, mode 700)"),
-        ("cd /var/lib/board/db; mkdir 17; touch 17/base; chown -R db:db 17", "/var/lib/board/db/17 holds files but no PG_VERSION: it is damaged; see docker/README.md"),
-        ("cd /var/lib/board/db; mkdir 17; echo 16 > 17/PG_VERSION; chown -R db:db 17", "/var/lib/board/db/17 was made by PostgreSQL 16, this image has 17; see docker/README.md"),
+        ("cd /var/lib/board/db; mkdir 17; touch 17/base; chown -R db:db 17", "/var/lib/board/db/17 holds files but no PG_VERSION: it is damaged; see docs/running-a-server.md"),
+        (
+            "cd /var/lib/board/db; mkdir 17; echo 16 > 17/PG_VERSION; chown -R db:db 17",
+            "/var/lib/board/db/17 was made by PostgreSQL 16, this image has 17; see docs/running-a-server.md",
+        ),
         ("cd /var/lib/board/db; mkdir 17; echo 17 > 17/PG_VERSION; chown -R db:db 17; chmod 0700 17", "the database server did not start: "),
         ("cd /var/lib/board/db; ln -s /tmp 17", "/var/lib/board/db/17: "),
     ] {

@@ -5,8 +5,8 @@ export const settings = {
   'The settings couldn’t be loaded. Check your connection and reload the page.':
     'Die Einstellungen ließen sich nicht laden. Prüf deine Verbindung und lade die Seite neu.',
   // --- The account menu and the settings' entries (entry/AccountMenu.tsx, settings-place.ts) ------------
-  'Space for your tiles’ data': 'Platz für die Daten deiner Kacheln',
-  'Tile data: {used} of {limit}': 'Kachel-Daten: {used} von {limit}',
+  'Space for your tiles’ data': 'Platz für die Daten deiner Tiles',
+  'Tile data: {used} of {limit}': 'Tile-Daten: {used} von {limit}',
   'Space for your files and database': 'Platz für deine Dateien und deine Datenbank',
   'Files and database: {used} of {limit}': 'Dateien und Datenbank: {used} von {limit}',
   // The settings' headings, and the names of their entries.
@@ -18,7 +18,7 @@ export const settings = {
   Admin: 'Admin',
   // --- History (History) ---------------------------------------------------------------------------
   'Every saved version of your board. Restoring one doesn’t change tile data.':
-    'Alle gespeicherten Versionen deines Boards. Kacheldaten ändern sich beim Wiederherstellen nicht.',
+    'Alle gespeicherten Versionen deines Boards. Tile-Daten ändern sich beim Wiederherstellen nicht.',
   // --- Agents: the panel ---------------------------------------------------------------------------
   'You sign in on the provider’s website. Only the provider sees your password.':
     'Du meldest dich auf der Website des Anbieters an. Dein Passwort sieht nur er.',
@@ -39,16 +39,16 @@ export const settings = {
   'schedule daily every day repeat automatic prompt reminder remind alarm#search': 'Zeitplan täglich jeden Tag regelmäßig wiederholen automatisch Auftrag Erinnerung erinnern Wecker',
   'rule rules check watch warn conflict missing clash plan plans#search': 'Regel Regeln prüfen aufpassen warnen Konflikt fehlt Überschneidung Plan Pläne',
   'Telegram mail email messages push alerts reminder remind phone device#search': 'Telegram E-Mail Nachrichten Mitteilungen Benachrichtigungen Meldung Push Hinweis Alarm Erinnerung erinnern Handy Gerät',
-  'playbook instructions rules follow switch off#search': 'Playbook Anweisungen Regeln befolgen ausschalten abschalten',
-  'key secret token password API credentials#search': 'Token Secret Secrets Geheimnis Passwort Kennwort API Zugangsdaten',
-  'tables SQL storage space queries#search': 'Tabellen SQL Speicher Speicherplatz Abfragen',
-  'repository packages PyPI Python settings Einstellungen#search': 'Repository Pakete PyPI Python settings Einstellungen',
-  'repository sites push deploy#search': 'Repository Sites veröffentlichen',
-  'container computer server cloud hosted pairing#search': 'Container Computer Server Cloud gehostet koppeln',
-  'profile public website address link share search engines Explore#search': 'Profil öffentlich Website Adresse Link teilen Suchmaschinen Entdecken',
+  'playbook instructions rules follow switch off#search': 'Playbook Anweisungen Regeln befolgen ausschalten abschalten Kachel',
+  'key secret token password API credentials#search': 'Token Secret Secrets Geheimnis Passwort Kennwort API Zugangsdaten Kachel',
+  'tables SQL storage space queries#search': 'Tabellen SQL Speicher Speicherplatz Abfragen Kachel',
+  'repository packages PyPI Python settings Einstellungen#search': 'Repository Pakete PyPI Python settings Einstellungen Kachel',
+  'repository sites push deploy#search': 'Repository Sites veröffentlichen Kachel',
+  'container computer server cloud hosted pairing#search': 'Container Computer Server Cloud gehostet koppeln Kachel',
+  'profile public website address link share search engines Explore#search': 'Profil öffentlich Website Adresse Link teilen Suchmaschinen Entdecken Kachel',
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
-  'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine',
+  'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine Kachel',
   'admin users people members delete mail address username handle workspace terms#search':
     'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
   'admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search':
@@ -71,35 +71,35 @@ export const settings = {
   'A new password signs you out on all other devices.': 'Ein neues Passwort meldet dich auf allen anderen Geräten ab.',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
   'undo restore back version backup older earlier recover deleted removed tile changes#search':
-    'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Kachel Änderungen',
+    'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Tile Kachel Änderungen',
   'Sprache Deutsch German English Englisch translate translation#search': 'language Deutsch German English Englisch übersetzen Übersetzung',
   'Only in this browser. Your board and your routines keep running.': 'Nur in diesem Browser. Dein Board und deine Routinen laufen weiter.',
   'Only in this browser. Other devices stay signed in.': 'Nur in diesem Browser. Andere Geräte bleiben angemeldet.',
   'log out logout log off sign off leave switch account#search': 'ausloggen Logout abmelden verlassen Konto wechseln',
   'This is where your AI works and your tiles’ scripts run. It can be this server or your own computer.':
-    'Hier arbeitet deine KI und hier laufen die Skripte deiner Kacheln. Das kann dieser Server sein oder dein eigener Computer.',
+    'Hier arbeitet deine KI und hier laufen die Skripte deiner Tiles. Das kann dieser Server sein oder dein eigener Computer.',
   AI: 'KI',
   'Keys and passwords for your tiles. Each tile only gets its own.':
-    'Schlüssel und Passwörter für deine Kacheln. Jede Kachel bekommt nur ihre eigenen.',
-  'Data collected for your tiles. Scripts and your AI fill it.': 'Gesammelte Daten für deine Kacheln. Skripte und deine KI füllen sie.',
-  'A page of your own with tiles you show to others.': 'Eine eigene Seite mit Kacheln, die du anderen zeigst.',
+    'Schlüssel und Passwörter für deine Tiles. Jedes Tile bekommt nur seine eigenen.',
+  'Data collected for your tiles. Scripts and your AI fill it.': 'Gesammelte Daten für deine Tiles. Skripte und deine KI füllen sie.',
+  'A page of your own with tiles you show to others.': 'Eine eigene Seite mit Tiles, die du anderen zeigst.',
   'Decide who can create an account here. Each invitation makes one account.':
     'Leg fest, wer hier ein Konto anlegen kann. Jede Einladung ergibt ein Konto.',
   'Decide who may create an account here. Each invitation makes one account.':
     'Leg fest, wer hier ein Konto anlegen darf. Jede Einladung ergibt ein Konto.',
   // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
   'Sends you a message about the day every morning and orders your tiles to match.':
-    'Schickt dir jeden Morgen eine Nachricht zum Tag und ordnet deine Kacheln danach.',
-  'morning day summary order arrange routine automatic sort#search': 'Morgen Tag Überblick Reihenfolge anordnen Routine automatisch sortieren',
+    'Schickt dir jeden Morgen eine Nachricht zum Tag und ordnet deine Tiles danach.',
+  'morning day summary order arrange routine automatic sort#search': 'Morgen Tag Überblick Reihenfolge anordnen Routine automatisch sortieren Kacheln anordnen',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   'Some tiles come with instructions for your assistant. You can switch them off here.':
-    'Manche Kacheln bringen Anweisungen für deinen Assistenten mit. Hier kannst du sie ausschalten.',
+    'Manche Tiles bringen Anweisungen für deinen Assistenten mit. Hier kannst du sie ausschalten.',
   // --- Settings: Notifications (Channels) --------------------------
   'How your assistant reaches you outside the board. Choose here what it sends you.':
     'So erreicht dich dein Assistent außerhalb des Boards. Was er dir dort schickt, legst du hier fest.',
   // --- Settings: Publishing (Sources) -----------------------------------------
   'A project of yours can publish tiles and sites into this account. Its key can’t read anything.':
-    'Ein eigenes Projekt kann Kacheln und Websites in dieses Konto veröffentlichen. Sein Schlüssel kann nichts lesen.',
+    'Ein eigenes Projekt kann Tiles und Websites in dieses Konto veröffentlichen. Sein Schlüssel kann nichts lesen.',
   // --- Passkeys: signing in, Settings, the notice (Passkeys.tsx) ---------------
   'Sign in with your device’s fingerprint, face or PIN. Your password stays.':
     'Melde dich mit Fingerabdruck, Gesicht oder der PIN deines Geräts an. Dein Passwort bleibt.',
@@ -129,24 +129,24 @@ export const settings = {
     'Ein Konto für etwas Gemeinsames, etwa ein Projekt, mit eigenem Board und eigener Seite. Wer es verwaltet, wechselt hinein.',
   // --- A tile that knows its people -------------------------------------
   'Some shared tiles want to show your name and ask you first. You can change your answers here.':
-    'Manche geteilten Kacheln möchten deinen Namen zeigen und fragen dich vorher. Hier änderst du deine Antworten.',
+    'Manche geteilten Tiles möchten deinen Namen zeigen und fragen dich vorher. Hier änderst du deine Antworten.',
   // --- Projects: repositories and packages from PyPI ---
   'Programs your tiles can use, from a repository or PyPI. Each one only reaches the hosts you allow here. You can have up to {n}.':
-    'Programme, die deine Kacheln nutzen können, aus einem Repository oder von PyPI. Jedes erreicht nur die Hosts, die du hier erlaubst. Höchstens {n}.',
+    'Programme, die deine Tiles nutzen können, aus einem Repository oder von PyPI. Jedes erreicht nur die Hosts, die du hier erlaubst. Höchstens {n}.',
   'People here suggest these tiles and looks for the public gallery. An admin has to check each one before it is sent, because the username is shown.':
-    'Leute dieses Servers schlagen diese Kacheln und Looks für die öffentliche Galerie vor. Ein Admin muss jeden Vorschlag vor dem Abschicken prüfen, denn der Benutzername steht dabei.',
+    'Leute dieses Servers schlagen diese Tiles und Looks für die öffentliche Galerie vor. Ein Admin muss jeden Vorschlag vor dem Abschicken prüfen, denn der Benutzername steht dabei.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
-  'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät',
+  'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät Kachel',
   'A small program on a computer in your home, such as a Raspberry Pi. It lets tiles control devices on your home network. You allow each tile separately.':
-    'Ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi. Darüber steuern Kacheln Geräte in deinem Heimnetz. Jede Kachel erlaubst du einzeln.',
+    'Ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi. Darüber steuern Tiles Geräte in deinem Heimnetz. Jedes Tile erlaubst du einzeln.',
   // --- the mailbox (Settings, Mailbox) ---
   'Your assistant and its routines can read your mail, but not send or delete it.':
     'Dein Assistent und seine Routinen können deine Mails lesen, aber nicht senden oder löschen.',
   'mail email inbox IMAP Gmail Outlook calendar#search': 'E-Mail Mail Posteingang IMAP Gmail Outlook Kalender',
   'Your assistant only reads it while its internet is set to “{off}” or “{search}” ({place}).':
     'Dein Assistent liest sie nur, solange sein Internet auf „{off}“ oder „{search}“ steht ({place}).',
-  'For your calendar, use the Calendar tile from the gallery.': 'Für deinen Kalender gibt es die Kachel „Kalender“ in der Galerie.',
+  'For your calendar, use the Calendar tile from the gallery.': 'Für deinen Kalender gibt es das Tile „Kalender“ in der Galerie.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'Let AI apps such as Claude or ChatGPT use your board. They can do what your assistant can.':
     'Lass KI-Apps wie Claude oder ChatGPT auf dein Board. Sie dürfen so viel wie dein Assistent.',

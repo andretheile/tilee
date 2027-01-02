@@ -15,7 +15,7 @@ export const talk = {
   'What do you need, {name}?': 'Hallo {name}, worum geht’s?',
   'What do you need?': 'Worum geht’s?',
   'This chat can only talk. It can’t see your board, change tiles or search the web.':
-    'Dieser Chat kann nur reden. Er sieht dein Board nicht, ändert keine Kacheln und sucht nicht im Internet.',
+    'Dieser Chat kann nur reden. Er sieht dein Board nicht, ändert keine Tiles und sucht nicht im Internet.',
   'This chat can only talk. It can’t search the web.': 'Dieser Chat kann nur reden. Er sucht nicht im Internet.',
   'There is no AI for you here yet': 'Hier gibt es keine KI für dich',
   'Which AI answers here?': 'Welche KI antwortet hier?',

@@ -1,6 +1,6 @@
 # Journeys
 
-End-to-end tests of a whole Tilee, set up as [`docker/README.md`](../../docker/README.md) tells an operator to and used as people use it. Nothing in between is replaced: a journey's Tilee has the real hub, proxy, certificates, provisioner and a real workspace in a container for each person, on a server of its own, and people come to it with a browser.
+End-to-end tests of a whole Tilee, set up as [`docs/running-a-server.md`](../../docs/running-a-server.md) tells an operator to and used as people use it. Nothing in between is replaced: a journey's Tilee has the real hub, proxy, certificates, provisioner and a real workspace in a container for each person, on a server of its own, and people come to it with a browser.
 
 The browser tests in `e2e/tests/` cover every corner of the page in seconds, with a fake runner. A journey is for what those cannot show: that the parts work together, that a server survives what happens to servers, and that several servers get along. So there are few of them, and each tells a story from a person's side. An edge case of one part belongs in that part's own tests.
 
@@ -21,7 +21,7 @@ A failed journey prints what each page showed and the end of every container's l
 | Variable | What it does |
 |---|---|
 | `JOURNEYS_HUB`, `JOURNEYS_LINK`, `JOURNEYS_PROVISIONER`, `JOURNEYS_SERVER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
-| `JOURNEYS_AGENTS` | A workspace image with the agents' programs, as `docker/README.md` has you build it: `agents.spec.ts` runs only then. It has the real programs, each but Claude Code, pass their checks and work, with a stand-in for their vendors' models ([`e2e/fixtures/real-cli`](../fixtures/real-cli/start.mjs)) |
+| `JOURNEYS_AGENTS` | A workspace image with the agents' programs, as `docs/running-a-server.md` has you build it: `agents.spec.ts` runs only then. It has the real programs, each but Claude Code, pass their checks and work, with a stand-in for their vendors' models ([`e2e/fixtures/real-cli`](../fixtures/real-cli/start.mjs)) |
 | `JOURNEYS_OFFICIAL` | The version of an official build of this very commit, such as `0.6.0`: the journey in `official.spec.ts` that brings a server over to it runs only then, as `release.yml` does with what it has just published. `JOURNEYS_OFFICIAL_SIGNER` names who signed it when that is no release |
 
 ## Writing a journey

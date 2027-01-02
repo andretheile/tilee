@@ -357,7 +357,7 @@ fn about_one(about: &TileChat, language: Language) -> Question {
     let (text, buttons) = match (language, about.topic_wanted) {
         (En, None) => (format!("Create a topic here for your tile chat “{title}”? Otherwise its messages go to General."), vec![button("Yes", true), button("No", false)]),
         (De, None) => (
-            format!("Soll dein Kachel-Chat „{title}“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“."),
+            format!("Soll dein Tile-Chat „{title}“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“."),
             vec![button("Ja", true), button("Nein", false)],
         ),
         (En, Some(_)) => (format!("{} Its messages go to General.", decided(about, language)), vec![button("Create it after all", true)]),
@@ -370,7 +370,7 @@ fn about_one(about: &TileChat, language: Language) -> Question {
 fn about_several(all: &[TileChat], language: Language) -> Question {
     let text = match language {
         En => "Which of your tile chats should have their own topic here? Tap each one. Messages from the others go to General.",
-        De => "Welche deiner Kachel-Chats sollen hier ein eigenes Thema bekommen? Tipp sie an. Nachrichten der anderen landen in „Allgemein“.",
+        De => "Welche deiner Tile-Chats sollen hier ein eigenes Thema bekommen? Tipp sie an. Nachrichten der anderen landen in „Allgemein“.",
     };
     let button = |about: &TileChat| {
         let label = if gets_topic(about) { format!("✓ {}", title_of(about)) } else { title_of(about) };
@@ -395,7 +395,7 @@ fn decided(about: &TileChat, language: Language) -> String {
 
 /// The chat about a tile was removed since.
 fn gone(language: Language) -> &'static str {
-    if language == En { "This tile chat no longer exists." } else { "Diesen Kachel-Chat gibt es nicht mehr." }
+    if language == En { "This tile chat no longer exists." } else { "Diesen Tile-Chat gibt es nicht mehr." }
 }
 
 /// A title may be somebody else's, so nothing in it becomes a link.

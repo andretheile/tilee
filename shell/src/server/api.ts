@@ -3760,6 +3760,11 @@ export type NoticeEntry = {
   /** The failing began shortly after a change of the tile, which its history can take back. */
   changed?: boolean;
 }
+/** The scripts of these tiles failed while there was no internet. */
+| {
+  kind: 'no-internet';
+  tiles: Array<NoticeTile>;
+}
 | {
   kind: 'job-request';
   request: string;
@@ -6989,6 +6994,9 @@ export type WidgetReach = {
   label: string;
 };
 
+/** What the refresh script takes of what is sent to the tile's push address. */
+export type WidgetReceives = 'json' | 'apple-health';
+
 /** The script that fetches the tile's contents again and again. */
 export type WidgetRefresh = {
   command: string;
@@ -6998,6 +7006,8 @@ export type WidgetRefresh = {
   /** Outside its window too it runs while nobody looks: a workspace that sleeps is woken for it. */
   whileAsleep?: true;
   window?: RefreshWindow;
+  /** What is sent to the tile's push address goes to this script, and not into the tile as it is. */
+  receives?: WidgetReceives;
 };
 
 /** What a tile shows of the routine that keeps it current. */

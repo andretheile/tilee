@@ -1,5 +1,5 @@
 // A stand-in for the service that turns speech into words, on a port of this machine: POST /v1/words, as
-// speech/server.py answers it. A test says what it understands, and reads what it was sent.
+// docker/speech/server.py answers it. A test says what it understands, and reads what it was sent.
 
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';

@@ -1,6 +1,6 @@
 //! What whoever runs the server can watch of it.
 //!
-//! - Its numbers and what happens on it, for programs that they run beside it (`docker/README.md`, "Metrics for Prometheus",
+//! - Its numbers and what happens on it, for programs that they run beside it (`docs/running-a-server.md`, "Metrics for Prometheus",
 //!   and `docs/events.md`). These are asked for at a port of their own and never at the page's or the tiles', and beyond
 //!   this machine only with a token, one for each of the two. A token lies in a file, never in the environment.
 //! - Its load: the same numbers in words, for `tilee-hub admin load` and in the log. The command is a process of its own, so
@@ -43,7 +43,7 @@ struct Tokens {
     events: Option<String>,
 }
 
-const NUMBERS_TOKEN: Token = Token { setting: "METRICS_TOKEN_FILE", told: "METRICS_TOKEN", about: "docker/README.md, \"Metrics for Prometheus\"" };
+const NUMBERS_TOKEN: Token = Token { setting: "METRICS_TOKEN_FILE", told: "METRICS_TOKEN", about: "docs/running-a-server.md, \"Metrics for Prometheus\"" };
 const EVENTS_TOKEN: Token = Token { setting: "EVENTS_TOKEN_FILE", told: "EVENTS_TOKEN", about: "docs/events.md" };
 
 struct Token {
@@ -80,9 +80,9 @@ impl Monitoring {
         };
         if env.get("METRICS_PORT").is_none() {
             return match &tokens {
-                Tokens { numbers: Some(_), .. } => Err(Wrong("METRICS_TOKEN_FILE is set without METRICS_PORT: set both, or neither (compose.metrics.yaml sets both)".into())),
+                Tokens { numbers: Some(_), .. } => Err(Wrong("METRICS_TOKEN_FILE is set without METRICS_PORT: set both, or neither (compose/metrics.yaml sets both)".into())),
                 Tokens { events: Some(_), .. } => Err(Wrong(
-                    "EVENTS_TOKEN_FILE is set without METRICS_PORT: the events are read at the listener for Prometheus (compose.events.yaml goes with compose.metrics.yaml)".into(),
+                    "EVENTS_TOKEN_FILE is set without METRICS_PORT: the events are read at the listener for Prometheus (compose/events.yaml goes with compose/metrics.yaml)".into(),
                 )),
                 _ => Ok(Self { at: None, tokens }),
             };
@@ -98,7 +98,7 @@ impl Monitoring {
         if tokens.numbers.is_none() && !host.is_loopback() {
             return Err(Wrong(format!(
                 "METRICS_HOST {host} is not a loopback address: the listener for Prometheus is reachable there only with a token, so set METRICS_TOKEN_FILE \
-                 (compose.metrics.yaml; docker/README.md, \"Metrics for Prometheus\")"
+                 (compose/metrics.yaml; docs/running-a-server.md, \"Metrics for Prometheus\")"
             )));
         }
         if tokens.events.is_some() && tokens.events == tokens.numbers {

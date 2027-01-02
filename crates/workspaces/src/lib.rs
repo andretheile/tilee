@@ -13,7 +13,7 @@
 //!
 //! async fn refresh(workspaces: &Workspaces, account: &str, tile: TileName) -> Answer<String> {
 //!     let names = json!({ "widget": tile });
-//!     let trigger = Trigger::new(Refresh { widget: tile }).for_pages(names);
+//!     let trigger = Trigger::new(Refresh { widget: tile, sent: None }).for_pages(names);
 //!     let asked = workspaces.ask(account, trigger).await?;
 //!     Ok(asked.outcome().await.message.text)
 //! }

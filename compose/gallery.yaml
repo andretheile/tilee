@@ -1,0 +1,20 @@
+# The gallery's GitHub App, through which the hub proposes tiles to the gallery. Needs GALLERY_APP_ID
+# in .env and the App's private key in the file ./gallery-app-key.pem, mounted read-only.
+# docs/running-a-server.md, "Proposing tiles to the gallery".
+
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      GALLERY_APP_KEY_FILE: /run/secrets/gallery-app-key.pem
+      # The App's id, a number: no secret. The hub refuses to start without it.
+      GALLERY_APP_ID: ${GALLERY_APP_ID:-}
+      # The repository proposed to, <owner>/<name>: the product's gallery when not set.
+      GALLERY_PROPOSE_REPOSITORY: ${GALLERY_PROPOSE_REPOSITORY:-}
+    volumes:
+      - type: bind
+        source: ./gallery-app-key.pem
+        target: /run/secrets/gallery-app-key.pem
+        read_only: true
+        bind:
+          create_host_path: false

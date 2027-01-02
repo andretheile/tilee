@@ -100,7 +100,7 @@ The first makes a page out of the pictures of two labels, run with `--look`: for
 
 ### With and without the builder's look at its tile
 
-`bin/board see` lets a builder look at the tile that it makes. Whether that makes better tiles is measured with two labels, whose workspaces differ in nothing but the browser that draws the tile. It is a part of the workspace's image, and `WITH_BROWSER=0` leaves it out. For a workspace on your own computer ([docker/README.md](../docker/README.md#a-workspace-on-your-own-computer)), one after the other, over the same volumes, so that the agent stays signed in:
+`bin/board see` lets a builder look at the tile that it makes. Whether that makes better tiles is measured with two labels, whose workspaces differ in nothing but the browser that draws the tile. It is a part of the workspace's image, and `WITH_BROWSER=0` leaves it out. For a workspace on your own computer ([docs/running-a-server.md](../docs/running-a-server.md#a-workspace-on-your-own-computer)), one after the other, over the same volumes, so that the agent stays signed in:
 
 ```sh
 TILEE_WORKSPACE_IMAGE=tilee-workspace:seeing docker compose -f compose.workspace.yaml up -d --build

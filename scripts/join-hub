@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes this machine run workspaces for a hub on another machine, or starts its two containers again
 # after an update. Run on a machine without a hub, in a copy of this repository at the hub's version
-# (docker/README.md, "Workspaces on other machines").
+# (docs/running-a-server.md, "Workspaces on other machines").
 #
 #   scripts/join-hub              the first time: read the code that scripts/machines add printed at the
 #                                 hub, from the terminal or standard input, and join. Later: build and

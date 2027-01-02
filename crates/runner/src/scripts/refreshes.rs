@@ -115,24 +115,25 @@ impl Refreshes {
                 return None;
             }
             // Which one is first may be another by now.
-            let Some((tile, script)) = self.change(Schedules::begin) else { continue };
-            self.0.log.info("refresh.start", &[("widget", &tile), ("command", &script.script.command)]);
-            return Some(Due { tile, script, refreshes: self, since: Instant::now(), _turn: turn });
+            let Some((tile, script, sent)) = self.change(Schedules::begin) else { continue };
+            // Of what was sent the log has only how much it is.
+            self.0.log.info("refresh.start", &[("widget", &tile), ("command", &script.script.command), ("sent", &sent.as_ref().map_or(0, String::len))]);
+            return Some(Due { tile, script, sent, refreshes: self, since: Instant::now(), _turn: turn });
         }
     }
 
-    /// The hub asks for a tile's script to run at once, and waits for it. `look` is done before, for whoever may not know of
-    /// its latest change.
+    /// The hub asks for a tile's script to run at once, also to take what was sent to the tile, and waits for it. `look` is
+    /// done before, for whoever may not know of its latest change.
     pub fn answer<F: Future<Output = ()> + Send + 'static>(&self, kinds: &mut Kinds, look: impl Fn() -> F + Send + Sync + 'static) {
         let this = self.clone();
-        kinds.add(move |Refresh { widget }| this.clone().run_now(widget, look()));
+        kinds.add(move |Refresh { widget, sent }| this.clone().run_now(widget, sent, look()));
     }
 
-    async fn run_now(self, tile: TileName, look: impl Future<Output = ()>) -> Answer {
+    async fn run_now(self, tile: TileName, sent: Option<String>, look: impl Future<Output = ()>) -> Answer {
         self.begun().await;
         look.await;
         let (asked, answer) = oneshot::channel();
-        self.change(|schedules, now| schedules.ask(&tile, asked, now));
+        self.change(|schedules, now| schedules.ask(&tile, sent, asked, now));
         let ends = || Answer::failed("the runner is shutting down".into());
         tokio::select! {
             answer = answer => answer.unwrap_or_else(|_| ends()),
@@ -224,6 +225,8 @@ impl Refreshes {
 pub struct Due<'a> {
     pub tile: TileName,
     pub script: Refreshing,
+    /// What was sent to the tile, for this run to take.
+    pub sent: Option<String>,
     refreshes: &'a Refreshes,
     since: Instant,
     _turn: tokio::sync::MutexGuard<'a, ()>,
@@ -238,6 +241,7 @@ impl Due<'_> {
             Came::Well => log.info("refresh.done", &[("widget", tile), ("ms", &ms)]),
             Came::Held(why) => log.warn("refresh.not-started", &[("widget", tile), ("reason", &why.text)]),
             Came::Waits(why) => log.info("refresh.not-started", &[("widget", tile), ("reason", &why.text)]),
+            Came::Offline(why) => log.info("refresh.no-internet", &[("widget", tile), ("reason", &why.text.lines().last().unwrap_or_default())]),
             Came::Failed(why) => log.warn("refresh.failed", &[("widget", tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
         }
         refreshes.change(|schedules, now| schedules.ended(tile, script, ran, now));

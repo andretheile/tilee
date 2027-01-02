@@ -602,6 +602,75 @@
   color: var(--paint-5);
 }
 
+/* What Tilee is, told by a board's own means: a tile for each strength, in the colours of the mix, and white in them what
+   their pictures show. */
+:root[data-style='tilee'] .about-tiles {
+  --about-gap: 6px;
+}
+
+:root[data-style='tilee'] .about-tile {
+  border: 0;
+  border-radius: 8px;
+  background: var(--paint-2);
+  color: var(--on-paint-2);
+  box-shadow: none;
+}
+
+:root[data-style='tilee'] .about-tile h2 {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+:root[data-style='tilee'] .about-row-small h2 {
+  font-size: 18px;
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='home'] {
+  padding: 28px;
+  background: var(--paint-3);
+  color: var(--on-paint-3);
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='home'] h2 {
+  font-size: 28px;
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='plan'] {
+  background: var(--paint-6);
+  color: var(--on-paint-6);
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='share'] {
+  background: var(--paint-4);
+  color: var(--on-paint-4);
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='page'] {
+  background: var(--paint-1);
+  color: var(--on-paint-1);
+}
+
+:root[data-style='tilee'] .about-tile[data-strength='telegram'] {
+  background: var(--paint-5);
+  color: var(--on-paint-5);
+}
+
+:root[data-style='tilee'] .about-tile :is(.about-services li, .about-shared li, .about-run, .about-chat p) {
+  background: var(--paint-2);
+  color: var(--on-paint-2);
+}
+
+:root[data-style='tilee'] .about-net-pc span {
+  background: var(--paint-1);
+  color: var(--on-paint-1);
+}
+
+:root[data-style='tilee'] .about-net-family span {
+  background: var(--paint-6);
+  color: var(--on-paint-6);
+}
+
 :root[data-style='tilee'] .auth-shell {
   border: 0;
   border-radius: 8px;

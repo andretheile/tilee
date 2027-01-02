@@ -4,20 +4,19 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';
-import { linkTo } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
-import { BoardMark } from '../parts/icons.tsx';
 import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
+import { FrontBar } from '../parts/FrontBar.tsx';
 import { Markdown } from '../parts/Markdown.tsx';
 
 type System = 'mac' | 'windows' | 'linux';
 
 const FILES_URL = `${SOURCE_REPOSITORY_URL}/releases/latest/download`;
-const GUIDE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docker/README.md#the-ready-server`;
+const GUIDE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/running-a-server.md#the-ready-server`;
 const DOCKER_URL = 'https://docs.docker.com/engine/install/';
 const ARM_FILE = 'Tilee-Server-Linux-arm64.deb';
-/** As docker/README.md has it, "The ready server". */
+/** As docs/running-a-server.md has it, "The ready server". */
 const COMMAND = 'docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server';
 
 interface Download {
@@ -92,17 +91,7 @@ export function SelfHostPage() {
   return (
     <div className="front-page">
       <StandardLookUnlessBoard />
-      <header className="front-bar">
-        <a className="auth-brand front-home" href="/" onClick={linkTo('/')}>
-          <BoardMark size={26} />
-          <span className="auth-brand-name">{app}</span>
-        </a>
-        <nav className="front-links" aria-label={t('More about {app}', { app })}>
-          <a className="front-link" href={SOURCE_REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label={t('Source on GitHub')}>
-            GitHub
-          </a>
-        </nav>
-      </header>
+      <FrontBar here="selfhost" />
       <main className="selfhost">
         <div>
           <h1 className="front-title">{title}</h1>

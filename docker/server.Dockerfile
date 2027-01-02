@@ -1,5 +1,5 @@
 # The ready server's image: one program that sets a whole Tilee up on a machine with Docker and nothing
-# else, and looks after it (docker/README.md, "The ready server"): crates/ready. It holds the release's compose files
+# else, and looks after it (docs/running-a-server.md, "The ready server"): crates/ready. It holds the release's compose files
 # and scripts, and what those and the program need: bash, the Docker command-line program with Compose, ip,
 # curl, Python and a program that draws a link as a picture. The images of Tilee itself are not in it: it
 # fetches those of its own release and checks their signature. Build it from the root of the repository:
@@ -50,7 +50,9 @@ RUN set -eu; \
     docker compose version
 # What a checkout has at the same places, and only what running a server needs of it.
 COPY package.json LICENSE NOTICE THIRD-PARTY-NOTICES.md .env.example compose*.yaml /opt/tilee/
+COPY compose/ /opt/tilee/compose/
 COPY docker/Caddyfile docker/README.md /opt/tilee/docker/
+COPY docs/running-a-server.md /opt/tilee/docs/
 COPY scripts/ /opt/tilee/scripts/
 WORKDIR /opt/tilee
 ENTRYPOINT ["/usr/local/bin/tilee-ready"]

@@ -3,7 +3,7 @@
 //! they don't stay; here it is made ready, and started where it went.
 
 use std::collections::BTreeSet;
-use std::fs::{read_to_string, remove_file, write};
+use std::fs::{create_dir_all, read_to_string, remove_file, write};
 use std::time::Duration;
 
 use tilee_setup::{Question, Way};
@@ -109,8 +109,9 @@ impl Keeper {
         }
         // As `takes_way` has it, and maybe of a release from before that file.
         if way(&settings) == Way::Home && !url(&settings).starts_with("http://localhost:") {
-            std::fs::copy(self.server.release.join("compose.ipv6.yaml"), folder.join("compose.ipv6.yaml"))?;
-            self.server.set([("COMPOSE_FILE", self.server.compose_files(&["compose.ipv6.yaml"]))])?;
+            create_dir_all(folder.join("compose"))?;
+            std::fs::copy(self.server.release.join("compose/ipv6.yaml"), folder.join(self.server.compose_file("ipv6")))?;
+            self.server.set([("COMPOSE_FILE", self.server.compose_files(&["ipv6"]))])?;
         }
         _ = remove_file(folder.join(STOPPED));
         if !self.opens_ports().await {

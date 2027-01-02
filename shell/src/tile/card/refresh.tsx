@@ -10,6 +10,7 @@ import { canReach } from '../../rules/workspace.ts';
 import { errorSentence, HubError, notWoken, type BoardResponse, type RefreshStatus, type RefreshWindow } from '../../server/index.ts';
 import { openNotices } from '../../parts/show-place.ts';
 import { wall } from '../../parts/wall.ts';
+import { lacksInternet } from '../../shared/index.ts';
 import { joinAnd } from '../names.ts';
 import { refreshRefused, refreshTile, type Task } from '../tasks.ts';
 
@@ -19,11 +20,11 @@ export type TileInfo = BoardResponse['widgets'][string];
 
 /**
  * The one strip of a tile's refresh, if any: the secrets its last run missed (that first, whatever else
- * went wrong: setting them is what helps), a refresh the person asked for that did not run, or a last
- * run that failed (not while another runs). The script's own words are not on the tile: the notices
+ * went wrong: setting them is what helps), that there was no internet, a refresh the person asked for that did not run, or a
+ * last run that failed (not while another runs). The script's own words are not on the tile: the notices
  * and the tile's menu have them.
  */
-export type RefreshStrip = { kind: 'secrets'; names: readonly string[] } | { kind: 'retrying' } | { kind: 'not-run'; trigger: Task } | { kind: 'failed' };
+export type RefreshStrip = { kind: 'secrets'; names: readonly string[] } | { kind: 'retrying' } | { kind: 'offline' } | { kind: 'not-run'; trigger: Task } | { kind: 'failed' };
 
 /** The last refresh the person started for a tile, as the page knows it. */
 export const lastRefresh = (tasks: readonly Task[], name: string): Task | undefined => tasks.find((task) => task.type === 'refresh' && task.widget === name);
@@ -37,15 +38,16 @@ export function refreshStrip(info: TileInfo, board: BoardResponse, trigger: Task
   const missing = info.refresh.missingSecrets ?? [];
   if (info.refresh.retrying && runsNow(info, board) && (missing.length > 0 || info.refresh.ok === false)) return { kind: 'retrying' };
   if (missing.length > 0) return { kind: 'secrets', names: missing };
+  if (trigger?.status !== 'pending' && (lacksInternet(trigger) || (info.refresh.ok === false && lacksInternet(info.refresh)))) return { kind: 'offline' };
   if (trigger?.status === 'failed') return { kind: 'not-run', trigger };
   if (info.refresh.ok === false && trigger?.status !== 'pending') return { kind: 'failed' };
   return null;
 }
 
-/** Whether the strip of a tile's refresh is about something wrong: not while it is being tried again. */
+/** Whether the strip of a tile's refresh is about something wrong: not while it is being tried again, or nothing out there is reached. */
 export function refreshTrouble(info: TileInfo, board: BoardResponse, trigger: Task | undefined): boolean {
   const strip = refreshStrip(info, board, trigger);
-  return strip !== null && strip.kind !== 'retrying';
+  return strip !== null && strip.kind !== 'retrying' && strip.kind !== 'offline';
 }
 
 /**
@@ -53,7 +55,7 @@ export function refreshTrouble(info: TileInfo, board: BoardResponse, trigger: Ta
  * in the page's language), or why the refresh the person asked for did not run.
  */
 export function refreshWords(strip: RefreshStrip | null, status: RefreshStatus | undefined): string | null {
-  if (strip?.kind === 'failed' && status?.ok === false) return saidText(status.message.trim(), status.messageSaid) || t('The refresh script failed without saying why.');
+  if ((strip?.kind === 'failed' || strip?.kind === 'offline') && status?.ok === false) return saidText(status.message.trim(), status.messageSaid) || t('The refresh script failed without saying why.');
   if (strip?.kind === 'not-run' && strip.trigger.message) return saidText(strip.trigger.message, strip.trigger.messageSaid);
   return null;
 }
@@ -88,6 +90,16 @@ export function RefreshProblem({ title, strip, onSecrets }: { title: string; str
             {t('Enter key')}
           </button>
         )}
+      </div>
+    );
+  }
+  // Nothing is wrong with the tile, and nobody here can change it.
+  if (strip.kind === 'offline') {
+    const sentence = t('No internet connection');
+    return (
+      <div className="tile-refresh-error tile-offline" role="note" title={sentence}>
+        <AlertIcon size={12} />
+        <p>{sentence}</p>
       </div>
     );
   }
@@ -132,7 +144,7 @@ export function refreshView(status: RefreshStatus, trigger: Task | undefined, se
   let label: string;
   if (sending && waking) label = waitingWord();
   else if (busy) label = t('Refreshing…');
-  else if (state === 'failing' && !status.missingSecrets?.length) label = t('Refresh failed');
+  else if (state === 'failing' && !status.missingSecrets?.length && !lacksInternet(status)) label = t('Refresh failed');
   else if (last && (state === 'ok' || status.lastSuccess)) label = t('Updated {when}', { when: relativeTime(last, now) });
   else label = t('Not refreshed yet');
   const details = [

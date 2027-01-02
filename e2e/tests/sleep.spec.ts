@@ -651,11 +651,11 @@ test('sharing a widget that asks the database says, in English and German, that 
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel ungefähr erkennen, wann deine KI zuletzt wach war.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an diesem Tile ungefähr erkennen, wann deine KI zuletzt wach war.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('lookup', '„Lookup“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel erkennen, wann deine KI wach ist.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an diesem Tile erkennen, wann deine KI wach ist.');
   await page.keyboard.press('Escape');
 
   // A workspace the provisioner does not start and stop: its answers say nothing of it, and the dialog neither.

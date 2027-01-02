@@ -101,7 +101,7 @@ pub fn commands() -> Commands {
     Commands::new().at(
         "site-host [<handle> <name> <host> | --remove <host>]",
         "Give a public site of an account (sites/<name>/ of its workspace) a host name of its own: the hub then answers that host with the site and nothing else, while its tile is on \
-         the account's page. The proxy needs a rule for the host (docker/README.md). Without arguments, list them.",
+         the account's page. The proxy needs a rule for the host (docs/running-a-server.md). Without arguments, list them.",
         site_host,
     )
 }
@@ -120,7 +120,7 @@ async fn site_host(mut order: Order) -> Result<(), Failed> {
             return Ok(());
         }
         save(&file, &others).map_err(cannot)?;
-        order.say(format!("{host} no longer answers with a site. Take its rule out of the proxy too (docker/README.md, \"A site at a host name of its own\")."));
+        order.say(format!("{host} no longer answers with a site. Take its rule out of the proxy too (docs/running-a-server.md, \"A site at a host name of its own\")."));
         return Ok(());
     }
     if let Ok([]) = order.words() {
@@ -154,7 +154,7 @@ async fn site_host(mut order: Order) -> Result<(), Failed> {
     let handle = account.handle;
     order.say(format!(
         "{host} now answers with the site {handle}/{name}{instead}, while that site is public: a tile of it on the page of {handle}, and the page on. \
-         The proxy needs a rule for the host too (docker/README.md, \"A site at a host name of its own\")."
+         The proxy needs a rule for the host too (docs/running-a-server.md, \"A site at a host name of its own\")."
     ));
     Ok(())
 }

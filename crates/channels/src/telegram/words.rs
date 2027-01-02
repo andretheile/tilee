@@ -77,7 +77,7 @@ impl Says {
             (En, Self::TooLong) => format!("Not sent: a message can have at most {MESSAGE} characters."),
             (De, Self::TooLong) => format!("Nicht gesendet: Eine Nachricht darf höchstens {MESSAGE} Zeichen haben."),
             (En, Self::UnknownTopic) => "This topic doesn’t belong to any of your tile chats, so your message wasn’t sent. Write in General to reach your assistant.".into(),
-            (De, Self::UnknownTopic) => "Dieses Thema gehört zu keinem deiner Kachel-Chats, deshalb wurde deine Nachricht nicht gesendet. Schreib deinem Assistenten in \
+            (De, Self::UnknownTopic) => "Dieses Thema gehört zu keinem deiner Tile-Chats, deshalb wurde deine Nachricht nicht gesendet. Schreib deinem Assistenten in \
                                          „Allgemein“."
                 .into(),
             (En, Self::Refused(why)) => format!("Not sent to your assistant: {}", reason(&why, En)),

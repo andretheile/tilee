@@ -3,10 +3,10 @@
 
 import { call, copies, drawn, language, make, outside, pictured, t, withLinks } from './kit.js';
 
-/** An answer's first words are its name: "At home: a small computer". */
+/** An answer's first words are its name: "At home: a small computer". What follows stands below it, as a sentence of its own. */
 function named(answer) {
   const [, name, rest] = /^(.+?)[.:]\s+(.+)$/s.exec(answer) ?? [null, answer, ''];
-  return rest ? [make('strong', {}, name), make('span', {}, rest)] : [make('strong', {}, name)];
+  return rest ? [make('strong', {}, name), make('span', {}, rest[0].toUpperCase() + rest.slice(1))] : [make('strong', {}, name)];
 }
 
 // ---- What Tailscale is for: Tilee on this computer; an address, and a tunnel to it; the family with the link.

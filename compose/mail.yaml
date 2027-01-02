@@ -1,0 +1,24 @@
+# Mail through a relay of yours. Needs MAIL_FROM, SMTP_HOST and SMTP_USER in .env and the relay's
+# password in the file ./smtp-password, mounted read-only. docs/running-a-server.md, "Mail".
+
+services:
+  hub:
+    environment:
+      # Required: compose stops with these messages while .env lacks them.
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
+      # Optional: empty is the hub's default (docs/running-a-server.md, "Mail").
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      MAIL_PER_HOUR: ${MAIL_PER_HOUR:-}
+      ADMIN_MAIL: ${ADMIN_MAIL:-}
+      # Fixed: where the file below is mounted.
+      SMTP_PASSWORD_FILE: /run/secrets/smtp-password
+    volumes:
+      - type: bind
+        source: ./smtp-password
+        target: /run/secrets/smtp-password
+        read_only: true
+        bind:
+          create_host_path: false

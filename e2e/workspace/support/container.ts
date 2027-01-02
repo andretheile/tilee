@@ -71,6 +71,8 @@ export async function newPlace(): Promise<(setting: Setting) => Promise<Running>
       BOARD_PROJECTS_TEST_CA: '/opt/out-there.pem',
       BOARD_PROJECTS_TEST_PYPI: `https://${HOST}/simple/`,
     };
+    // The server stands for the internet, which a script that fails is asked for. A test may give it another place, or none.
+    const internet = { BOARD_INTERNET_TEST_HOSTS: `cdn.jsdelivr.net=127.0.0.1:${port}` };
     const mail = mailServer && { BOARD_MAIL_TEST_HOSTS: `${SERVER}=${MAIL}:993`, BOARD_MAIL_TEST_CA: '/opt/mail-server.pem' };
     // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
     // that are mounted on their own then. A box at home has a volume for its homes alone (`compose.connector.yaml`), but Docker
@@ -86,7 +88,7 @@ export async function newPlace(): Promise<(setting: Setting) => Promise<Running>
       ${pip ? `echo '127.0.0.1 ${HOST}' >> /etc/hosts; echo '${pip}' > /etc/pip.conf` : ''}
       install -d -o db -g db -m 0700 /var/lib/board/db
       echo '${outThere?.authority ?? ''}' > /opt/out-there.pem; echo '${mailServer?.authority ?? ''}' > /opt/mail-server.pem`;
-    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...mail, ...more }).map(([name, value]) => `${name}=${value}`);
+    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...internet, ...projects, ...mail, ...more }).map(([name, value]) => `${name}=${value}`);
     const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, ...(home ? ['--connector'] : [])], {
       env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes, ...(home && { BOOT_MOUNTS: 'home workspace tmp' }) },
       stdio: ['pipe', 'pipe', 'pipe'],

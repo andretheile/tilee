@@ -7,6 +7,7 @@ use tilee_setup::Room;
 
 use crate::program::Program;
 use crate::server::{CADDY, Server};
+use crate::way::is_name;
 
 /// Where a Linux within a Windows has its drives, each as a folder: Docker Desktop's own, and any other.
 pub const DRIVES_OF_DESKTOP: &str = "/run/desktop/mnt/host";
@@ -16,6 +17,8 @@ pub const DRIVES: &str = "/mnt";
 pub struct Computer {
     /// In the network at home.
     address: Option<Ipv4Addr>,
+    /// What the router there calls it, if it does.
+    pub name: Option<String>,
     /// What the person is called on it.
     pub person: String,
     /// Docker starts with it.
@@ -29,6 +32,7 @@ impl Computer {
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         Self {
             address: given("TILEE_ADDRESS").parse().ok(),
+            name: Some(given("TILEE_NAME")).filter(|name| is_name(name)),
             person: given("TILEE_PERSON"),
             starts_docker: !given("TILEE_DOCKER_STARTS").is_empty(),
             has_own_linux: !given("TILEE_OWN_LINUX").is_empty(),

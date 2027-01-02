@@ -1,5 +1,5 @@
 # A server as somebody would rent one: Ubuntu with its own Docker, and nothing of Tilee. Every Tilee of
-# the journeys (e2e/journeys/) runs inside one, set up with the commands of docker/README.md: the
+# the journeys (e2e/journeys/) runs inside one, set up with the commands of docs/running-a-server.md: the
 # names, networks and volumes are the real ones, several servers fit on one computer, and removing
 # the container removes everything a journey made.
 FROM docker:29.1.3-dind@sha256:173f284a4299164772a90f52b373e73e087583c0963f1334c9995f190ef6f3f5 AS docker

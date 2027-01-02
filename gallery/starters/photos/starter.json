@@ -14,7 +14,7 @@
   },
   "de": {
     "title": "Fotos",
-    "description": "Die Fotos aus einem geteilten iCloud-Album, eins nach dem anderen. Neue erscheinen von selbst. Ist das Album groß, siehst du 20 am Tag, bis jedes Foto dran war. Den Link bekommt niemand zu sehen, die Fotos aber alle, mit denen du die Kachel teilst.",
+    "description": "Die Fotos aus einem geteilten iCloud-Album, eins nach dem anderen. Neue erscheinen von selbst. Ist das Album groß, siehst du 20 am Tag, bis jedes Foto dran war. Den Link bekommt niemand zu sehen, die Fotos aber alle, mit denen du das Tile teilst.",
     "connect": "Album verbinden",
     "steps": { "add": "Dein Album verbinden: der Link eines geteilten iCloud-Albums" }
   }

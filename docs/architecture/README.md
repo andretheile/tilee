@@ -32,7 +32,7 @@ Nothing is told twice. These have a reader or a use of their own, and the chapte
 | [`docs/between-servers.md`](../between-servers.md) | The protocol between two servers. Tests hold the program to it |
 | [`docs/events.md`](../events.md) | Every event a monitoring program can read. Tests hold the program to it |
 | [`docs/operator-guide.md`](../operator-guide.md) | What a server keeps apart and what stays open, in full, for whoever runs one |
-| [`docker/README.md`](../../docker/README.md) | Running a server: every setting and command |
+| [`docs/running-a-server.md`](../running-a-server.md) | Running a server: every setting and command |
 | [`docs/deployments.md`](../deployments.md) | How a commit reaches a stage |
 | [`docs/publishing.md`](../publishing.md) | Publishing a tile or a site from another repository |
 | [`DESIGN.md`](../../DESIGN.md) | How it looks |

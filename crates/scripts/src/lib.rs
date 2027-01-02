@@ -1,5 +1,5 @@
-//! The scripts that tiles load from the two code hosts, jsDelivr and cdnjs. The hub fetches each one once, keeps it and
-//! serves it from the tiles' origin. So a tile goes on working whatever becomes of the host, and the host never hears
+//! The scripts that tiles load from the two code hosts, jsDelivr and cdnjs. The hub fetches each one once, or brings it
+//! along, keeps it and serves it from the tiles' origin. So a tile goes on working whatever becomes of the host, and the host never hears
 //! who looks at it.
 //!
 //! A tile names a script by its address at the host, as it always has, and gets it at the hub under the same path
@@ -19,6 +19,7 @@
 mod address;
 mod admin;
 mod bounds;
+mod carried;
 mod coming;
 mod failed;
 mod fetched;

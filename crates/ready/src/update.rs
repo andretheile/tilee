@@ -6,7 +6,7 @@
 
 use std::fs::{File, create_dir, read_dir, remove_file, rename};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tilee_setup::Runs;
@@ -17,6 +17,7 @@ use crate::program::{Failed, Program};
 use crate::reach::says_whether;
 use crate::server::{Server, version_of};
 use crate::talk::{Done, Ended, Talk, Told, stop, words};
+use crate::way::part;
 
 /// The program of the release that is taken.
 const NEWEST: &str = "board-server:latest";
@@ -96,7 +97,7 @@ impl Keeper {
         is_gone(&unfinished)?;
         create_dir(&unfinished)?;
         let replaced = read_dir(&self.server.release)?.map(|entry| Ok(folder.join(entry?.file_name()))).collect::<io::Result<Vec<_>>>()?;
-        let files = replaced.into_iter().chain([self.server.env_file()]).filter(|file| file.exists());
+        let files = replaced.into_iter().chain(self.moved_files()?).chain([self.server.env_file()]).filter(|file| file.exists());
         let words: Vec<String> = ["-a".into()].into_iter().chain(files).chain([unfinished.clone()]).map(|word| word.to_string_lossy().into_owned()).collect();
         log.runs(Program::new("cp", &words.iter().map(String::as_str).collect::<Vec<_>>())).await?;
         is_gone(&folder.join(KEPT))?;
@@ -218,8 +219,24 @@ impl Keeper {
 
     /// The release's files into the server's folder. `.env` and what the operator wrote beside it are not among them.
     pub async fn places_files(&self) -> Done {
-        let files = self.server.release.join(".");
-        Ok(self.talk.log.runs(Program::new("cp", &["-R", &files.to_string_lossy(), &self.server.folder.to_string_lossy()])).await?)
+        let (files, folder) = (self.server.release.join("."), &self.server.folder);
+        self.talk.log.runs(Program::new("cp", &["-R", &files.to_string_lossy(), &folder.to_string_lossy()])).await?;
+        let named = self.server.settings().get("COMPOSE_FILE");
+        let now = |file: &str| part(file).map(|part| format!("compose/{part}.yaml")).filter(|now| folder.join(now).exists());
+        let names = named.split(':').map(|file| now(file).unwrap_or_else(|| file.to_owned())).collect::<Vec<_>>().join(":");
+        if names != named {
+            self.server.set([("COMPOSE_FILE", names)])?;
+        }
+        for file in self.moved_files()?.into_iter().filter(|file| file.exists()) {
+            remove_file(file)?;
+        }
+        Ok(())
+    }
+
+    /// Where the optional compose files of this release were until 0.7.1: beside compose.yaml, `compose.proxy.yaml` for
+    /// `compose/proxy.yaml`.
+    fn moved_files(&self) -> io::Result<Vec<PathBuf>> {
+        read_dir(self.server.release.join("compose"))?.map(|entry| Ok(self.server.folder.join(format!("compose.{}", entry?.file_name().to_string_lossy())))).collect()
     }
 
     /// The images that the server needs, by the files of this release: signed ones, unless this machine's own were asked for.
