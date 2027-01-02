@@ -91,8 +91,6 @@ export const sharing = {
   'the other server didn’t accept it': 'vom anderen Server nicht angenommen',
   'replaced by a newer offer': 'durch ein neueres Angebot ersetzt',
   // --- The share dialog (sharing/) ----------------------------------------------------------
-  'Can look': 'Nur ansehen',
-  'Can tick and add': 'Abhaken und ergänzen',
   'Share “{title}”': '„{title}“ teilen',
   'They only see this tile. People who can edit change its content, but not the tile itself.':
     'Sie sehen nur dieses Tile. Wer bearbeiten darf, ändert den Inhalt, aber nicht das Tile selbst.',

@@ -4,11 +4,10 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';
-import { linkTo } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
-import { BoardMark } from '../parts/icons.tsx';
 import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
+import { FrontBar } from '../parts/FrontBar.tsx';
 import { Markdown } from '../parts/Markdown.tsx';
 
 type System = 'mac' | 'windows' | 'linux';
@@ -92,17 +91,7 @@ export function SelfHostPage() {
   return (
     <div className="front-page">
       <StandardLookUnlessBoard />
-      <header className="front-bar">
-        <a className="auth-brand front-home" href="/" onClick={linkTo('/')}>
-          <BoardMark size={26} />
-          <span className="auth-brand-name">{app}</span>
-        </a>
-        <nav className="front-links" aria-label={t('More about {app}', { app })}>
-          <a className="front-link" href={SOURCE_REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label={t('Source on GitHub')}>
-            GitHub
-          </a>
-        </nav>
-      </header>
+      <FrontBar here="selfhost" />
       <main className="selfhost">
         <div>
           <h1 className="front-title">{title}</h1>

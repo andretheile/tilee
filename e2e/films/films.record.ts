@@ -6,7 +6,7 @@
 //   DRAFT=1 pnpm films              only a sheet of pictures of each, to look at
 //
 // They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small files of those in the
-// documentation pages (/help/tiles) to shell/src/clips/. It needs ffmpeg and qrencode. The people and their boards are made
+// documentation pages (/help/tiles) and at /about (minute) to shell/src/clips/. It needs ffmpeg and qrencode. The people and their boards are made
 // up, stand-ins play the AI, the computer at home and Telegram, and nothing is installed.
 
 import fs from 'node:fs';
@@ -848,5 +848,5 @@ test('minute', async ({ browser }) => {
     await film.show(4000);
   });
   await last.context().close();
-  if (!process.env.DRAFT) joined('minute', [['cards', 'opening'], ['home', 'begins'], ['home', 'model'], ['home', 'unplugged'], ['home', 'builds'], ['build', 'instead'], ['telegram', 'writes'], ['together', 'adds'], ['page', 'live'], ['page', 'family'], ['cards', 'closing']]);
+  if (!process.env.DRAFT) joined('minute', [['cards', 'opening'], ['home', 'begins'], ['home', 'model'], ['home', 'unplugged'], ['home', 'builds'], ['build', 'instead'], ['telegram', 'writes'], ['together', 'adds'], ['page', 'live'], ['page', 'family'], ['cards', 'closing']], 'live');
 });

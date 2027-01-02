@@ -22,6 +22,8 @@ const GIF_WIDTH = 960;
 const GIF_FPS = 12.5;
 const SMALL_WIDTH = 1280;
 const FRAME = 1000 / FPS;
+/** What is said stands below this. */
+const SAID_FROM = 960;
 
 /** The stage is dove blue, which leads the standard look, and what is said on it is in the look's ink and type. */
 const STAGE = STANDARD_MIX[0]!;
@@ -372,8 +374,11 @@ export class Film {
   }
 }
 
-/** One film (`<name>.mp4`) of parts of others that are recorded already, each softly in place of the one before. */
-export function joined(name: string, parts: readonly (readonly [film: string, part: string])[]): void {
+/**
+ * One film (`<name>.mp4`) of parts of others that are recorded already, each softly in place of the one before, with a small
+ * one beside it. The small one's picture is the end of its part `picture`, without what is said there.
+ */
+export function joined(name: string, parts: readonly (readonly [film: string, part: string])[], picture: string): void {
   const SOFT = 0.32;
   const file = (film: string, ending: string) => path.join(OUT, `${film}${ending}`);
   const spans = parts.map(([film, part]) => {
@@ -381,14 +386,19 @@ export function joined(name: string, parts: readonly (readonly [film: string, pa
     if (!span) throw new Error(`the film ${film} has no part ${part}`);
     return { film, from: span[0], frames: span[1] - span[0] };
   });
+  const shown = parts.findIndex(([, part]) => part === picture);
   const cut = spans.map(({ from, frames }, n) => `[${n}]trim=start_frame=${from}:end_frame=${from + frames},setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[p${n}]`);
   let at = 0;
+  let pictureAt = 0;
   const soft = spans.slice(1).map((_, n) => {
     at += spans[n]!.frames / FPS - SOFT;
+    if (n === shown) pictureAt = at - 1;
     return `[${n === 0 ? 'p0' : `x${n}`}][p${n + 1}]xfade=transition=fade:duration=${SOFT}:offset=${at.toFixed(2)}[x${n + 1}]`;
   });
   run('ffmpeg', ['-v', 'error', '-y', ...spans.flatMap(({ film }) => ['-i', file(film, '.mp4')]), '-filter_complex', [...cut, ...soft].join(';'), '-map', `[x${spans.length - 1}]`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file(name, '.mp4')]);
+  run('ffmpeg', ['-v', 'error', '-y', '-i', file(name, '.mp4'), '-vf', `scale=${SMALL_WIDTH}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file(name, '.small.mp4')]);
+  run('ffmpeg', ['-v', 'error', '-y', '-ss', pictureAt.toFixed(2), '-i', file(name, '.mp4'), '-frames:v', '1', '-vf', `drawbox=y=${SAID_FROM}:w=iw:h=${HEIGHT - SAID_FROM}:color=${STAGE.replace('#', '0x')}:t=fill,scale=${SMALL_WIDTH}:-2:flags=lanczos`, '-q:v', '5', file(name, '.small.jpg')]);
   console.log(`${name}: ${(at + spans.at(-1)!.frames / FPS).toFixed(1)} s, MP4 ${(fs.statSync(file(name, '.mp4')).size / 1e6).toFixed(1)} MB`);
 }
 
