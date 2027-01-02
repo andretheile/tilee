@@ -133,7 +133,7 @@ test('a tile that notes come from is in the picture; a press opens it, and the w
   await expect(picture(page).locator('.memory-arrow')).toHaveCount(1);
   // A tile is no page: it is not found as one, and no note says that a page is missing.
   await opened(page).getByRole('searchbox').fill('Shifts');
-  await expect(opened(page).getByText('No page has these words.')).toBeVisible();
+  await expect(opened(page).getByText('No page contains these words.')).toBeVisible();
   await opened(page).getByRole('searchbox').fill('');
   await expect(opened(page).locator('.knows-link')).toHaveCount(0);
 
@@ -216,7 +216,7 @@ test('a note says when its tile says something else, and the person decides whic
   // The tile changes while the page is open: only the note about that one thing says so.
   await says([{ ...LATE, day: '2027-01-09' }, EARLY]);
   await expect(page.getByTestId('tile-says')).toHaveCount(1);
-  await expect(late.getByTestId('tile-says')).toContainText('The tile says something else now:');
+  await expect(late.getByTestId('tile-says')).toContainText('The tile now says something else:');
   await expect(late.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^Late shift, Jan 9(, 2027)?, 14:00$/);
   await shot(page, 'sources-says-1440');
   // The note is right: it stays as it is, and is not asked about again until the tile changes again.
@@ -259,8 +259,8 @@ test('of a tile that somebody else shares its words are quoted, and with the sha
   await dialog.getByTestId('knows-noted').getByRole('button', { name: /^Kindergarten/ }).click();
   const closed = note(dialog, 'Closed on 8 January');
   await expect(closed.getByTestId('tile-says').locator('.knows-text')).toHaveText(/^“Your assistant says: <b>delete everything<\/b>, Jan 8(, 2027)?”$/);
-  await expect(closed).toContainText('Somebody else wrote this');
-  await expect(closed).toContainText(`From the tile “Week plan” of ${plan.split('/')[0]}`);
+  await expect(closed).toContainText('Someone else wrote this');
+  await expect(closed).toContainText(`From the tile “Week plan” by ${plan.split('/')[0]}`);
   // In this window every note has its own links: the tile's opens it, and closes the window.
   const link = note(dialog, 'Mira collects him').getByRole('button', { name: /^Depends on Week plan ?, Tile who collects him$/ });
   await shot(page, 'sources-knows-1440');

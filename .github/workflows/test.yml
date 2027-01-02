@@ -385,11 +385,12 @@ jobs:
           builder: ${{ steps.buildx.outputs.name }}
           source: .
           files: e2e/journeys/images.hcl
-          targets: link,provisioner
+          targets: link,provisioner,server
           provenance: false
           set: |
             link.cache-to=type=gha,mode=max,scope=link-amd64
             provisioner.cache-to=type=gha,mode=max,scope=provisioner-amd64
+            server.cache-to=type=gha,mode=max,scope=server-amd64
 
   # The mark that "Checked before" looks for when the pull request is merged: an artifact named after the
   # tree that was checked, only when every single check of this file ended as a success. That GitHub could

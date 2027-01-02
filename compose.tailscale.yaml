@@ -4,7 +4,7 @@
 # name. They need no account and no program. The encryption ends in this container, which gets the
 # certificate itself: Tailscale's servers pass on what they cannot read.
 #
-# The operator needs a free account at Tailscale. The ready server (scripts/server) sets everything up;
+# The operator needs a free account at Tailscale. The ready server (crates/ready) sets everything up;
 # by hand, see docker/README.md, "Through Tailscale". In .env:
 #
 #   COMPOSE_FILE=compose.yaml:compose.tailscale.yaml

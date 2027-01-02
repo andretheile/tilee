@@ -340,7 +340,7 @@ describe('the runner', () => {
     await setUp(400);
     await send('one');
     await waitFor(async () => ((await chat()).run === null ? true : undefined), 3000);
-    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Your AI did not answer.' });
+    expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', text: 'Your AI didn’t answer.' });
   });
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {
@@ -364,7 +364,7 @@ describe('the runner', () => {
     // The runner is told to stop it, and the next message runs.
     await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string; run: string }).type === 'run-cancel');
     expect(await nextRun(2)).toMatchObject({ run: second.id });
-    expect((await chat()).messages.some((m) => m.notice === 'failed' && /No word from your AI/.test(m.text))).toBe(true);
+    expect((await chat()).messages.some((m) => m.notice === 'failed' && /Your AI didn’t respond for 5 minutes/.test(m.text))).toBe(true);
   });
 });
 

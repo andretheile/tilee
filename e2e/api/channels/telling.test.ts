@@ -88,7 +88,7 @@ describe('what does not arrive at once', () => {
       return remarks.length > 0 && remarks;
     });
     expect(remark).toMatchObject({ channel: 'telegram', textSaid: { code: 'channel.telegram.daily_limit' } });
-    expect(remark!.text).toContain('40 messages went there today');
+    expect(remark!.text).toContain('the limit of 40 messages a day is reached');
     expect((await channelsOf(world, 'alice')).telegram!.sentToday).toBe(40);
     await world.pass(DAY_MS);
     await answer('a new day');
@@ -163,7 +163,7 @@ describe('by mail', () => {
     expect(first!.subject).toBe('Example: Weekly money');
     expect(first!.text).toContain('You spent 120 EUR. {app} stays as typed.');
     expect(first!.text).toContain('• See it (https://example.org/s).');
-    expect(first!.text).toContain('because you switched mail on in Settings, Notifications.');
+    expect(first!.text).toContain('You can switch mail off in Settings, Notifications.');
     expect(mail.log.some((line) => line.includes('120 EUR'))).toBe(false);
     await mail.api('PATCH', '/api/channels/mail', { as: 'ann', body: { on: false } });
     await anns.reports(weekly, 'again');

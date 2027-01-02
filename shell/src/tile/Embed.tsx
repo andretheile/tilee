@@ -96,8 +96,8 @@ export function EmbedBody({
         <p className="tile-notice-heading">{owner ? t('Waiting for your consent') : t('Not shown')}</p>
         <p className="tile-notice-text">
           {owner
-            ? tx('This tile shows a page of {host}. It appears once you allow that site.', { host: <strong className="embed-host">{embed.host}</strong> })
-            : tx('This tile shows a page of {host}. Its owner hasn’t allowed that site.', { host: <strong className="embed-host">{embed.host}</strong> })}
+            ? tx('This tile shows a page from {host}. It appears when you allow that site.', { host: <strong className="embed-host">{embed.host}</strong> })
+            : tx('This tile shows a page from {host}. Its owner hasn’t allowed that site.', { host: <strong className="embed-host">{embed.host}</strong> })}
         </p>
         {owner && onAllow && (
           <button type="button" className="button button-small" onClick={onAllow}>
@@ -127,7 +127,7 @@ export function EmbedBody({
 
 /** The note in an embed's tile bar: where it comes from, and why it may stay empty. */
 export function EmbedNote({ embed }: { embed: EmbedInfo }) {
-  const text = t('Shows {url}. If this tile stays empty, {host} doesn’t allow other pages to show it. The board can’t tell.', { url: embed.url, host: embed.host });
+  const text = t('Shows {url}. If this tile stays empty, {host} probably doesn’t let other pages show it.', { url: embed.url, host: embed.host });
   return (
     <span className="tile-embed-note" title={text} aria-label={text} role="note">
       <FrameIcon size={13} />

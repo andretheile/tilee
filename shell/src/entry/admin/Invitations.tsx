@@ -34,15 +34,15 @@ export function NewLink({ made }: { made: NewInvitation }) {
         {made.invitation.note ? t('Link for {note}', { note: made.invitation.note }) : t('Your new link')}
       </p>
       <div className="newlink-row">
-        <input ref={inputRef} className="input newlink-link" readOnly value={made.link} aria-label={t("The invitation's link")} onFocus={(event) => event.target.select()} />
+        <input ref={inputRef} className="input newlink-link" readOnly value={made.link} aria-label={t('The invitation’s link')} onFocus={(event) => event.target.select()} />
         <button type="button" className="button" onClick={copy}>
           {copied === 'yes' ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
           {copied === 'yes' ? t('Copied') : t('Copy')}
         </button>
       </div>
-      {copied === 'failed' && <p className="field-hint">{t('The link is selected: copy it with your keyboard or the menu.')}</p>}
+      {copied === 'failed' && <p className="field-hint">{t('The link is selected. Copy it with your keyboard.')}</p>}
       <p className="field-hint">
-        {t("Send it yourself, for example in a message. It works once, until {date}. You'll only see it here now: if you lose it, withdraw the invitation and make a new one.", {
+        {t('It works once, until {date}. Copy it now, because you’ll only see it this once.', {
           date: dayText(made.invitation.expiresAt),
         })}
       </p>
@@ -74,7 +74,7 @@ export function WaitingRow({ invitation, busy, onWithdraw }: { invitation: Invit
             }}
             onNo={() => setAsking(false)}
           >
-            {invitation.note ? t('Withdraw the invitation for {note}?', { note: invitation.note }) : t('Withdraw this invitation?')} {t('The link stops working at once.')}
+            {invitation.note ? t('Withdraw the invitation for {note}?', { note: invitation.note }) : t('Withdraw this invitation?')} {t('The link will stop working.')}
           </AskFirst>
         )}
       </div>
@@ -123,9 +123,9 @@ export function UsedRow({ invitation, now }: { invitation: Invitation; now: numb
 export function Ended({ invitations }: { invitations: readonly Invitation[] }) {
   return (
     <details className="fold fold-plain inv-ended">
-      <summary>{t('{n} invitation was withdrawn or ran out|{n} invitations were withdrawn or ran out', { n: invitations.length })}</summary>
+      <summary>{t('{n} invitation was withdrawn or expired|{n} invitations were withdrawn or expired', { n: invitations.length })}</summary>
       <div className="fold-body">
-        <ul className="inv-list" aria-label={t('Invitations that ended')}>
+        <ul className="inv-list" aria-label={t('Ended invitations')}>
           {invitations.map((invitation) => (
             <li key={invitation.id} className="inv" data-state={invitation.state}>
               <span className="inv-mark" aria-hidden="true">

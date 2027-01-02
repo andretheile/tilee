@@ -316,6 +316,16 @@ describe('scripts/backup when the look at the database fails', () => {
     expect([text(`${beside('notes')}/one`), text(beside('trip'))]).toEqual(['in a folder', 'a file']);
   });
 
+  it('a server that is just the chat is backed up with its file spaces, of which it has none, and without the image that copies them', () => {
+    const w = world({});
+    for (const volume of fs.readdirSync(w.state).filter((name) => name.startsWith('vol-board-ws-'))) fs.rmSync(path.join(w.state, volume));
+    const target = tmp('rv4-backup-');
+    const r = spawnSync('/bin/bash', [path.join(PR, 'backup'), target, '--files'], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state } });
+    expect(r.status, r.stderr).toBe(0);
+    const [dir] = fs.readdirSync(target).filter((name) => name !== 'files');
+    expect(fs.existsSync(path.join(target, dir!, 'board-hub-data.tar.gz'))).toBe(true);
+  });
+
   it('a file space that cannot be copied whole is named, and everything else is backed up', () => {
     const w = world({ image: true });
     fs.mkdirSync(path.join(w.state, 'files'));

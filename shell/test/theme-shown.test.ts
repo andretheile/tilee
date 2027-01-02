@@ -87,7 +87,7 @@ describe('a look of the person’s own', () => {
   it('that was not removed says why', async () => {
     const removed = removeLook('cookbook');
     sent[0]!.answer({ trigger: '1', outcome: { id: '1', type: 'board-edit', ok: false, message: '' } });
-    await expect(removed).rejects.toThrow('It couldn’t be removed.');
+    await expect(removed).rejects.toThrow('Couldn’t remove it.');
     expect(sent[0]!.route).toBe('DELETE /api/looks/cookbook');
   });
 });

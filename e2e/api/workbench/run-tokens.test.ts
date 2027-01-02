@@ -69,7 +69,7 @@ test("a run's token does nothing that is its person's, and only the builder's re
 test('the builder tries a script by refreshing its tile, and hears what it said', async () => {
   const waiting = withRun(await running('builder'), 'POST', '/api/workspace/refresh/todo?wait=1');
   const { id } = await waitFor(() => triggers(runner, 'refresh')[0]);
-  const message = 'It ran without WEATHER_API_KEY, which is not set.';
+  const message = 'It ran without WEATHER_API_KEY, which isn’t set.';
   await world.answer('alice', id, true, message);
   expect((await waiting).body).toEqual({ trigger: id, ok: true, message });
   expect((await withRun(await running('assistant'), 'POST', '/api/workspace/refresh/todo')).status).toBe(403);

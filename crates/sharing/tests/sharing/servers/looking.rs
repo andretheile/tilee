@@ -187,7 +187,7 @@ async fn it_is_shown_for_some_days_while_its_server_is_away() {
     let waits = json!({ "owner": anna(), "title": { "title": "Budget", "de": { "title": "Haushalt" } }, "waits": true });
     assert_eq!((&board["widgets"], &board["ended"]), (&json!({}), &json!({ at("budget"): waits })));
     let problem = board["problems"].as_array().unwrap().iter().find(|problem| problem["file"] == "board.json").unwrap();
-    assert_eq!(problem["message"], format!("{} cannot be shown at the moment: the server it is from has not sent it", at("budget")));
+    assert_eq!(problem["message"], format!("{} can’t be shown right now: its server hasn’t sent it", at("budget")));
     two.network.set(HERE, was);
     two.later(DAY).await;
     assert!(two.board().await["widgets"][at("budget")].is_object());

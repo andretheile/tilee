@@ -93,7 +93,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
   await expect(routines.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   // What stays true at every level is behind the title's "?".
   expect(await readHint(dialog, 'Internet')).toContain(
-    'Strangers write the text on the web, and it can mislead a run that reads it. This level decides what such a run could send out. It can’t prevent it from being misled.',
+    'Text on the internet can mislead your AI. This level limits what it could then send out.',
   );
   // No level uses the list and it is empty: it is not shown.
   await expect(section.getByTestId('internet-sites')).toHaveCount(0);
@@ -108,7 +108,7 @@ test('the settings: a level per kind, the sites only when used, what stays true;
   await assistant.getByRole('radio', { name: /^Search and your sites/ }).check();
   await expect(section.locator('.internet-kind[data-kind="assistant"] .model-status')).toHaveText('Saved.');
   const sites = section.getByTestId('internet-sites');
-  await expect(sites).toContainText('The list is empty. Until you add a site, a run at this level can only search.');
+  await expect(sites).toContainText('Empty so far. Without websites it can only search.');
   const input = sites.getByLabel('Add a site');
   // An address is refused, with the hub's reason; capitals are only lowered.
   await input.fill('https://example.org/news');
@@ -152,16 +152,16 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   const panel = await openChat(page);
   const notices = panel.locator('.chat-notice[data-notice="command"] p');
   await send(page, 'assistant', '/web');
-  await expect(notices.last()).toHaveText(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
+  await expect(notices.last()).toHaveText(`The assistant’s internet access is “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
   await send(page, 'assistant', '/web sites');
-  await expect(notices.last()).toHaveText(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty: add sites in Settings, Your AI.`);
+  await expect(notices.last()).toHaveText(`The assistant’s internet access is now “sites”. ${INTERNET_LEVEL_TEXT.sites} Your list of sites is empty. Add sites in Settings, Your AI.`);
   await expect.poll(() => models(page)).toMatchObject({ assistant: 'sites' });
 
   await send(page, 'assistant', 'Look it up');
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble').last()).toHaveText('Answered (search).');
   const internet = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(internet).toHaveCount(1);
-  await expect(internet).toHaveText('Claude cannot keep pages to a list of sites; this run searched only.');
+  await expect(internet).toHaveText('Claude cannot keep pages to a list of sites. This run only searched.');
   await expect(internet).toHaveAttribute('data-tone', 'muted');
   await shot(page, 'chat-notice-light', panel);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -171,7 +171,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   // The builder always has the internet: /web there changes nothing.
   await panel.getByRole('tab', { name: 'Builder' }).click();
   await send(page, 'builder', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('The builder always has the internet');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('The builder always has internet access');
   await expect.poll(() => models(page)).toMatchObject({ assistant: 'sites' });
 
   // A runner that gave more than the level: the run is stopped at once, its answer never comes, and
@@ -181,7 +181,7 @@ test('/web sets the assistant\'s level; less than asked is said once and calmly,
   await send(page, 'assistant', 'Again');
   await expect(internet).toHaveCount(2);
   await expect(internet.last()).toHaveAttribute('data-tone', 'warning');
-  await expect(internet.last()).toContainText('This run had more internet than you chose: you chose “off”, and it could open any page. It was stopped at once.');
+  await expect(internet.last()).toContainText('You chose “off”, but this run could open any page. It was stopped at once.');
   const stopped = await runner.waitForTrigger('run-cancel');
   expect(stopped.run).toBe(runner.received.filter((t) => t.type === 'agent-run').at(-1)!.run);
   await expect(panel.locator('.chat-live')).toHaveCount(0);
@@ -201,9 +201,9 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   // The hub stopped it with the chat's own stop.
   expect((await runner.waitForTrigger('run-cancel')).run).toBe(run.run);
   const given = row.getByTestId('routine-given');
-  await expect(given).toHaveText('Given more internet than you chose: Any page, not “Off”. It was stopped at once.');
+  await expect(given).toHaveText('This run had more internet than allowed: Any page instead of “Off”. It was stopped at once.');
   await expect(given).toHaveAttribute('data-more', '');
-  await expect(row.locator('.routine-last')).toContainText('Stopped at once: this run had more internet than you chose.');
+  await expect(row.locator('.routine-last')).toContainText('Stopped: this run had more internet access than you chose.');
   await shot(page, 'routine-given-more-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
   await shot(page, 'routine-given-more-dark', dialog);
@@ -213,7 +213,7 @@ test('a routine\'s run given more internet than chosen is stopped at once: the c
   const warning = panel.locator('.chat-notice[data-notice="internet"]');
   await expect(warning).toHaveCount(1);
   await expect(warning).toHaveAttribute('data-tone', 'warning');
-  await expect(warning).toContainText('Mail digest: This run had more internet than you chose: you chose “off”, and it could open any page. It was stopped at once.');
+  await expect(warning).toContainText('Mail digest: You chose “off”, but this run could open any page. It was stopped at once.');
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveCount(0);
 });
 
@@ -274,7 +274,7 @@ test('a routine\'s own level: the panel shows and sets it, and an agent\'s propo
   await expect.poll(() => changed).toBe(200);
   dialog = await openRoutines(page);
   const again = dialog.getByRole('group', { name: 'Routine “News reader”: needs your answer' });
-  await expect(again.getByTestId('routine-wants-internet')).toContainText('This routine wants to open pages on your listed sites.');
+  await expect(again.getByTestId('routine-wants-internet')).toContainText('This routine wants to open the sites you’ve listed.');
   const change = again.locator('.routine-change[data-field="internet"]');
   await expect(change.locator('.routine-change-before')).toHaveText('Search');
   await expect(change.locator('.routine-change-after')).toHaveText('Search and your sites');
@@ -293,12 +293,12 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   });
   let agents = await openAgents(page);
   let section = await agentChecks(agents, 'claude');
-  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it keeps to searching in assistant and routine runs.');
+  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether the assistant and routines only search.');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
   expect(await runner.waitForTrigger('agent-check')).toMatchObject({ internet: 'search' });
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'confirmed');
-  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('In assistant and routine runs it opens no page; at most it searches the web.');
+  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('The assistant and routines open no web page. At most they search.');
   await expect(section.locator('.separation-failed')).toHaveCount(0);
   await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
   const steps = section.getByTestId('separation-steps').locator('tbody tr');
@@ -326,7 +326,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   agents = await openAgents(page);
   section = await agentChecks(agents, 'claude');
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'unconfirmed');
-  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it can reach the internet in assistant and routine runs.');
+  await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether the assistant and routines can reach the internet.');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
   await agents.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -337,7 +337,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   const network = section.locator('[data-point="network"]');
   await expect(network).toHaveAttribute('data-state', 'open');
   await expect(network.locator('.separation-chip')).toHaveText('Open by your choice');
-  await expect(network.locator('.separation-text')).toHaveText('In assistant and routine runs it can search the web and open any page.');
+  await expect(network.locator('.separation-text')).toHaveText('The assistant and routines can search and open any web page.');
   await expect(section.locator('.separation-failed')).toHaveCount(0);
   const chip = await network.locator('.separation-chip').evaluate((el) => getComputedStyle(el).backgroundColor);
   const neutral = await section.locator('[data-point="tools"]').evaluate(async (el) => {
@@ -388,8 +388,8 @@ test('a level the agent cannot give here is marked with what it gets instead, an
   await runner.reportAgents({ claude: agent({ internetLevels: ['off', 'search'] }) });
   const dialog = await openAgentSettings(page);
   const assistant = dialog.getByRole('radiogroup', { name: 'Internet for Assistant' });
-  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t limit pages to your sites; it will search only.');
-  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude can’t open any page; it will search only.');
+  await expect(assistant.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t stick to your sites, so it will only search.');
+  await expect(assistant.locator('[data-level="open"] .internet-level-cannot')).toHaveText('Claude can’t open just any page, so it will only search.');
   await expect(assistant.locator('[data-cannot]')).toHaveCount(2);
   await expect(dialog.getByTestId('internet-pending')).toHaveCount(0);
   await assistant.getByRole('radio', { name: /^Search and your sites/ }).check();
@@ -404,7 +404,7 @@ test('a level the agent cannot give here is marked with what it gets instead, an
 
   const panel = await openChat(page);
   await send(page, 'assistant', '/web');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude can’t limit pages to your sites; it will search only.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('Claude can’t stick to your sites, so it will only search.');
 });
 
 // The runner's rule: a run is never given more than asked. A run whose agent
@@ -426,13 +426,13 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   const dialog = await openAgentSettings(page);
   const routinesChoice = dialog.getByRole('radiogroup', { name: 'Internet for Routines' });
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveText(
-    'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
+    'Claude can’t switch off web search, so nothing starts at “off”: choose another AI, or one of the levels “search” or “open”.',
   );
   await expect(routinesChoice.locator('[data-level="off"] .internet-level-cannot')).toHaveAttribute('data-fit', 'refuses');
   // "Your sites" it gives less of: a note, not a warning.
   await expect(routinesChoice.locator('[data-cannot]')).toHaveCount(2);
   await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveAttribute('data-fit', 'stricter');
-  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t limit pages to your sites; it will search only.');
+  await expect(routinesChoice.locator('[data-level="sites"] .internet-level-cannot')).toHaveText('Claude can’t stick to your sites, so it will only search.');
   await dialog.getByTestId('internet-settings').scrollIntoViewIfNeeded();
   await shot(page, 'settings-refuses-light', dialog);
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -453,11 +453,11 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   expect(proposed.status).toBe(201);
   const routines = await openRoutines(page);
   await expect(routines.getByRole('group', { name: 'Routine “Proposed digest”: needs your answer' }).getByTestId('routine-internet-fit')).toContainText(
-    'It won’t start the way it is now. Claude can’t switch its web search off',
+    'It can’t start like this. Claude can’t switch off web search',
   );
   const news = routines.locator('.routine-row').filter({ hasText: 'Morning news' });
   await expect(news.getByTestId('routine-will-not-start')).toHaveText(
-    'Won’t start. Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”. It follows your level for routines, in Settings, Your AI, Internet.',
+    'Won’t start. Claude can’t switch off web search, so nothing starts at “off”: choose another AI, or one of the levels “search” or “open”. It uses your level for routines in Settings, Your AI, Internet.',
   );
   await expect(routines.locator('.routine-row').filter({ hasText: 'Weather' }).getByTestId('routine-will-not-start')).toHaveCount(0);
   await shot(page, 'routines-refuses-light', routines);
@@ -466,14 +466,14 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   await page.emulateMedia({ colorScheme: 'light' });
   // The form says it too.
   await news.getByRole('button', { name: 'Edit Morning news' }).click();
-  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'won’t start' })).toContainText('Claude can’t switch its web search off');
+  await expect(routines.locator('.routine-form .field-hint').filter({ hasText: 'nothing starts' })).toContainText('Claude can’t switch off web search');
   await routines.getByRole('button', { name: 'Cancel' }).click();
   await routines.getByRole('button', { name: 'Close', exact: true }).click();
 
   // /web: the assistant at "off" will not start either, and says what to do.
   const panel = await openChat(page);
   await send(page, 'assistant', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs won’t start at “off”. Choose another AI or the level “search” or “open”.');
   // A run that did not start: the runner's sentence, readable, and a button to the settings.
   await send(page, 'assistant', 'What is new?');
   const notice = panel.locator('.chat-notice[data-notice="unavailable"]').last();

@@ -159,7 +159,7 @@ function TilesStep({ card, bring, setChoosing }: StepProps & { setChoosing: (cho
           card.skip();
         }}
         onAdded={(titles) => {
-          bring(t('Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.', { n: titles.length }), 'tiles');
+          bring(t('Added 1 tile. Open it and add something.|Added {n} tiles. Open one and add something.', { n: titles.length }), 'tiles');
           setChoosing(false);
           card.leave('tiles');
         }}
@@ -174,7 +174,7 @@ function LookStep({ card, bring, onDone }: StepProps & { onDone: () => void }) {
       <h3 className="first-step-title">{t('Choose your look')}</h3>
       <FirstLook
         onDone={(look) => {
-          if (look) bring(t('Your board has the look {look} now.', { look }), 'look');
+          if (look) bring(t('Your board now has the look {look}.', { look }), 'look');
           card.lookAnswered();
           onDone();
         }}
@@ -209,7 +209,7 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
         <h2 className="tile-title" id={headingId} tabIndex={-1} ref={heading}>
           {t('First steps')}
         </h2>
-        <button type="button" className="button button-small" title={t('First steps, in the account menu, brings it back.')} onClick={card.hide}>
+        <button type="button" className="button button-small" title={t('You can find them in the account menu afterwards.')} onClick={card.hide}>
           {t('Hide')}
         </button>
       </div>
@@ -221,7 +221,7 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
         )}
         {view === 'end' && (
           <p className="first-steps-lead" role="status">
-            {t('Everything is set up. Add another tile any time with +.')}
+            {t('Everything is set up. Add more tiles with +.')}
           </p>
         )}
         {view === 'ai' && (

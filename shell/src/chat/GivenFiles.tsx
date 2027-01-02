@@ -32,7 +32,7 @@ function OneFile({ file: { name, size, url, picture, expired } }: { file: Given[
     return (
       <span className="chat-given-expired">
         <FileIcon size={13} />
-        <span>{t('{name} — removed after 30 days', { name })}</span>
+        <span>{t('{name}, removed after 30 days', { name })}</span>
       </span>
     );
   }

@@ -25,7 +25,7 @@ export const foundNothing = (refusal: Refusal): Found => (refusal.kind === 'gone
 
 /** What a page that could not load says, in the page's language as it is now. */
 function loadErrorText(error: unknown): string {
-  if (error instanceof HubError) return t('The server answered {status}.', { status: String(error.status) });
+  if (error instanceof HubError) return t('The server answered with {status}.', { status: String(error.status) });
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -59,7 +59,7 @@ export function VisitorStatus({ loading, refused, retry, foot, children }: { loa
             <span className="public-status-icon" aria-hidden="true">
               <AlertIcon size={18} />
             </span>
-            <h1 className="status-title">{refused.kind === 'limited' ? t('Too many requests') : t("Can't load this page")}</h1>
+            <h1 className="status-title">{refused.kind === 'limited' ? t('Too many requests') : t('Can’t load this page')}</h1>
             <p className="status-text">{refused.kind === 'limited' ? t('Wait a minute, then try again.') : loadErrorText(refused.error)}</p>
             <button type="button" className="button" onClick={retry}>
               {t('Try again')}

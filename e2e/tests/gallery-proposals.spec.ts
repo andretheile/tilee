@@ -98,14 +98,14 @@ async function everyoneStage(page: Page, entry: string, german = false): Promise
 async function propose(page: Page, entry: string, german = false, name = 'keep-a-note'): Promise<void> {
   const say = (text: string, values: Record<string, string> = {}) => (german ? inGerman(text, values) : text.replace(/\{(\w+)\}/g, (_, n: string) => values[n] ?? ''));
   const stage = await everyoneStage(page, entry, german);
-  await expect(stage.getByText(say('Consent text, version {version}. It is kept with the proposal.', { version: GALLERY_PROPOSAL_CONSENT_VERSION }))).toBeVisible();
-  await expect(stage.getByTestId('contribute-english-hint')).toHaveText(say('The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.'));
+  await expect(stage.getByText(say('Consent text, version {version}. It’s saved with the suggestion.', { version: GALLERY_PROPOSAL_CONSENT_VERSION }))).toBeVisible();
+  await expect(stage.getByTestId('contribute-english-hint')).toHaveText(say('Write the title and description in English.'));
   // Filled in: the entry's name, the tile's title and text.
   await expect(stage.getByLabel(say('Name of the idea'))).toHaveValue('echo');
   await expect(stage.getByLabel(say('Title'), { exact: true })).toHaveValue('Note');
   await expect(stage.getByLabel(say('Description'), { exact: true })).toHaveValue('A note to keep');
   await stage.getByLabel(say('Name of the idea')).fill(name);
-  const button = stage.getByRole('button', { name: say('Propose it for everyone') });
+  const button = stage.getByRole('button', { name: say('Suggest it for everyone') });
   await expect(button).toBeDisabled();
   await stage.getByTestId('everyone-consent').locator('input').check();
   await button.click();
@@ -130,7 +130,7 @@ async function chief(browser: Browser, server: ServerHub, options: Parameters<Br
   };
 }
 
-async function openProposals(page: Page, label = 'Proposed for everyone'): Promise<Locator> {
+async function openProposals(page: Page, label = 'Suggested for everyone'): Promise<Locator> {
   await page.goto('/');
   await openSetting(page, label);
   const dialog = page.locator('dialog.settings-dialog');
@@ -161,7 +161,7 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
   await propose(page, person.entry);
   const mine = card(page, person.entry);
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await expect(mine.getByTestId('proposal')).toContainText('Proposed for everyone. This server’s administrator looks at it next.');
+  await expect(mine.getByTestId('proposal')).toContainText('Suggested. This server’s admin decides next.');
   // The card keeps its one door; taking back is in the dialog.
   await expect(mine.getByRole('button', { name: 'Copies for others' })).toBeVisible();
   await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
@@ -175,11 +175,11 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
     await expect(row).toContainText('Note');
     await expect(row).toContainText(`by ${person.handle}`);
     // The administrator is the one it waits for.
-    await expect(row).toContainText('Proposed for everyone. You decide whether to send it or decline it.');
+    await expect(row).toContainText('Suggested. Send it or decline it.');
     await shot(dialog, 'admin-list');
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = dialog.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-state')).toHaveText('Proposed for everyone. You decide whether to send it or decline it.');
+    await expect(opened.getByTestId('proposal-state')).toHaveText('Suggested. Send it or decline it.');
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
     await expect(opened.frameLocator('iframe').getByText('an example')).toBeVisible({ timeout: 15_000 });
     await shot(dialog, 'admin-opened');
@@ -195,7 +195,7 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
 
     // The person sees the link, without loading the page again.
     await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'sent');
-    await expect(mine.getByRole('link', { name: 'Open the proposal at the gallery' })).toHaveAttribute('href', `https://github.com/andretheile/tilee-gallery/pull/${number}`);
+    await expect(mine.getByRole('link', { name: 'Open the suggestion in the gallery' })).toHaveAttribute('href', `https://github.com/andretheile/tilee-gallery/pull/${number}`);
     await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
     await shot(mine, 'card-sent');
 
@@ -214,7 +214,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
   const person = await offeredBy(world, 'gq-decline-', 'de', { name: 'Doris Person' });
   await propose(person.page, person.entry, true, 'note-declined');
   const mine = card(person.page, person.entry);
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Proposed for everyone. This server’s administrator looks at it next.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Suggested. This server’s admin decides next.'));
 
   const admin = await chief(browser, server);
   try {
@@ -223,21 +223,21 @@ test('declined with a sentence, in German: the person reads it and may propose a
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = dialog.getByTestId('proposal-opened');
     await opened.getByRole('button', { name: 'Decline' }).click();
-    await opened.getByLabel('A sentence for the person (optional)').fill('Die Leseliste kann das schon.');
+    await opened.getByLabel('Reason (optional)').fill('Die Leseliste kann das schon.');
     await opened.locator('form.proposal-decline').getByRole('button', { name: 'Decline' }).click();
     await expect(opened.getByTestId('proposal-state')).toHaveAttribute('data-state', 'declined');
   } finally {
     await admin.close();
   }
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'declined');
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Not taken: this server’s administrator didn’t send it.'));
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Declined by this server’s admin.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('The admin wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await shot(mine, 'card-declined-de');
   // Proposed again from the dialog: the stage is open again, with what the administrator wrote.
   const stage = await everyoneStage(person.page, person.entry, true);
   await expect(stage).toHaveAttribute('data-state', 'open');
-  await expect(stage.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
-  await expect(stage.getByRole('button', { name: inGerman('Propose it for everyone') })).toBeVisible();
+  await expect(stage.getByTestId('proposal')).toContainText(inGerman('The admin wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
+  await expect(stage.getByRole('button', { name: inGerman('Suggest it for everyone') })).toBeVisible();
 });
 
 test('taken back while it waits, at a phone’s width', async ({ world, server }) => {
@@ -252,7 +252,7 @@ test('taken back while it waits, at a phone’s width', async ({ world, server }
   const stage = await everyoneStage(person.page, person.entry);
   await stage.getByRole('button', { name: 'Take it back' }).click();
   await expect(stage).toHaveAttribute('data-state', 'open');
-  await expect(stage.getByRole('button', { name: 'Propose it for everyone' })).toBeVisible();
+  await expect(stage.getByRole('button', { name: 'Suggest it for everyone' })).toBeVisible();
   expect(await person.page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);
   await person.page.keyboard.press('Escape');
   await expect(mine.getByTestId('proposal')).toHaveCount(0);
@@ -313,7 +313,7 @@ test('a new version after the gallery took the idea: what changed in words, both
   await runner.commit('Echo changed', { ...head, 'widgets/echo/index.html': `${head['widgets/echo/index.html']}<!-- changed -->` });
   const dialog = await copiesFromCard(page, person.entry);
   const outdated = dialog.getByTestId('copy-outdated');
-  await expect(outdated).toContainText('Your tile changed since you offered version 1.');
+  await expect(outdated).toContainText('Your tile is newer than version 1.');
   const asked = runner.waitForTrigger('agent-run', (t) => (t.prompt ?? '').includes('widgets/echo/'));
   await outdated.getByRole('button', { name: 'Make a new copy' }).click();
   const run = (await asked) as Trigger & { run: string };
@@ -325,18 +325,18 @@ test('a new version after the gallery took the idea: what changed in words, both
   const update = dialog.getByTestId('copy-update');
   await expect(update.locator('.copy-stage[data-stage="copy"]')).toContainText('A new copy, version 2');
   await expect(outdated).toHaveCount(0);
-  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.']);
+  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Scripts, keys and addresses stay the same.']);
   await expect(update.locator('.copy-stage[data-stage="server"]')).toContainText('Version 2 in this server’s gallery');
   await expect(update.locator('.copy-stage[data-stage="everyone"]')).toContainText('Version 2 in the gallery for everyone');
-  await expect(update.getByTestId('last-card')).toContainText('With last time’s card: “Note”, credited to Andre Example.');
+  await expect(update.getByTestId('last-card')).toContainText('Same card as last time: “Note”, credited to Andre Example.');
   await expect(update.getByRole('textbox')).toHaveCount(0);
-  const button = update.getByRole('button', { name: 'Offer version 2 and propose it' });
+  const button = update.getByRole('button', { name: 'Offer version 2 and suggest it' });
   await expect(button).toBeDisabled();
   await update.getByTestId('server-consent').getByRole('checkbox').check();
   await expect(button).toBeDisabled();
   await update.getByTestId('everyone-consent').getByRole('checkbox').check();
   await button.click();
-  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toContainText('Version 2. People here can take it.');
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toContainText('Version 2 is in the gallery.');
   await expect(dialog.locator('.copy-stage[data-stage="everyone"]').getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
   // Last time's name and card, the idea's next version, of the entry's new version: nothing typed.
   const proposal = (await person.call('GET', `/api/library/${person.entry}?lang=en`)).body.proposal;
@@ -351,12 +351,12 @@ test('a new version while its proposal waits, in German at a phone’s width: on
   const dialog = await copiesFromCard(page, person.entry, true);
   const update = dialog.getByTestId('copy-update');
   await expect(update.locator('.copy-stage[data-stage="copy"]')).toContainText(inGerman('A new copy, version {version}', { version: '2' }));
-  await expect(update.getByTestId('copy-changes')).toContainText(inGerman('Its made-up example data changes.'));
-  await expect(update).toContainText(inGerman('It replaces your proposal that is still open.'));
+  await expect(update.getByTestId('copy-changes')).toContainText(inGerman('The example data'));
+  await expect(update).toContainText(inGerman('Replaces your open suggestion.'));
   expect(await page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);
   await update.getByTestId('server-consent').getByRole('checkbox').check();
   await update.getByTestId('everyone-consent').getByRole('checkbox').check();
-  await update.getByRole('button', { name: inGerman('Offer version {version} and propose it', { version: '2' }) }).click();
+  await update.getByRole('button', { name: inGerman('Offer version {version} and suggest it', { version: '2' }) }).click();
   await expect(dialog.locator('.copy-stage[data-stage="everyone"]').getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
   // One proposal of the entry, of its new version, the idea still at version 1 (the gallery took none).
   const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'), { readOnly: true });
@@ -416,12 +416,12 @@ test('a send that failed because the gallery has the version already: the person
   const panel = await openNotices(page);
   const failed = noticeOf(panel, 'proposal-failed');
   await expect(failed).toContainText('“Note” couldn’t go to the gallery for everyone');
-  await expect(failed).toContainText('The gallery has version 2 of it already. Propose it again as the next version.');
+  await expect(failed).toContainText('The gallery already has version 2. Suggest it again as the next version.');
   await failed.getByRole('button', { name: 'Look at it' }).click();
   const stage = page.locator('dialog.share-dialog .copy-stage[data-stage="everyone"]');
-  await expect(stage.getByTestId('gallery-has')).toContainText('the gallery has version 2 of it already');
+  await expect(stage.getByTestId('gallery-has')).toContainText('The gallery already has version 2.');
   await stage.getByTestId('everyone-consent').locator('input').check();
-  await stage.getByRole('button', { name: 'Propose it for everyone' }).click();
+  await stage.getByRole('button', { name: 'Suggest it for everyone' }).click();
   await expect(stage.getByTestId('gallery-has')).toHaveCount(0);
   const proposal = (await person.call('GET', `/api/library/${person.entry}?lang=en`)).body.proposal;
   expect(proposal).toMatchObject({ name: 'note-failed', version: 3, state: 'waiting', galleryHas: null });
@@ -435,12 +435,12 @@ test('the gallery has a newer version that came another way: the person is told 
   const name = stage.getByLabel('Name of the idea');
   await name.fill('note-ahead');
   await stage.getByTestId('everyone-consent').locator('input').check();
-  const button = stage.getByRole('button', { name: 'Propose it for everyone' });
+  const button = stage.getByRole('button', { name: 'Suggest it for everyone' });
   await button.click();
   const newer = stage.getByTestId('gallery-newer');
-  await expect(newer).toContainText('The gallery already has version 3 of “note-ahead”. Yours replaces it as version 4');
+  await expect(newer).toContainText('Version 3 of “note-ahead” is already there. Yours replaces it as version 4');
   await expect(newer).toContainText('Or give it another name.');
-  await expect(stage).toContainText('It becomes version 4 there.');
+  await expect(stage).toContainText('Becomes version 4 there.');
   expect(await page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);
   await shot(page, 'gallery-newer');
   // Another name is another tile.
@@ -448,16 +448,16 @@ test('the gallery has a newer version that came another way: the person is told 
   await expect(newer).toHaveCount(0);
   await name.fill('note-ahead');
   await button.click();
-  await expect(stage.getByTestId('proposal')).toContainText('Version 4. Proposed for everyone');
+  await expect(stage.getByTestId('proposal')).toContainText('Version 4. Suggested.');
   await shot(page, 'proposed-as-4');
 
   // It goes with the tile, which is offered again.
   const server = page.locator('dialog.share-dialog .copy-stage[data-stage="server"]');
-  await expect(server).toContainText('Version 1. People here can take it.');
+  await expect(server).toContainText('Version 1 is in the gallery.');
   await server.getByRole('button', { name: 'Withdraw' }).click();
   await server.getByRole('group', { name: 'Withdraw it?' }).getByRole('button', { name: 'Withdraw' }).click();
   await server.getByTestId('server-consent').getByRole('checkbox').check();
   await server.getByRole('button', { name: 'Offer it here' }).click();
-  await expect(server).toContainText('Version 2. People here can take it.');
+  await expect(server).toContainText('Version 2 is in the gallery.');
   expect((await person.call('GET', '/api/library/prepared/echo')).body.entry).toMatchObject({ id: person.entry, version: 2 });
 });

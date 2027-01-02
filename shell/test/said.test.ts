@@ -153,7 +153,7 @@ describe('the page', () => {
       { code: 7 },
     ];
     for (const said of odd) expect(saidText('As it came.', said as never), JSON.stringify(said)).toBe('As it came.');
-    expect(saidText('As it came.', { code: 'chat.signed_in', values: { agent: 'ChatGPT' } })).toBe('ChatGPT ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.');
+    expect(saidText('As it came.', { code: 'chat.signed_in', values: { agent: 'ChatGPT' } })).toBe('ChatGPT ist wieder verbunden. Schick deine Nachricht noch einmal.');
   });
 
   it('keeps a sentence of its own and one of the hub, read when shown', () => {

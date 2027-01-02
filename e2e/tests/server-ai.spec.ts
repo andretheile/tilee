@@ -21,7 +21,7 @@ const TITLE = 'Qwen3.5 32B';
 /** OpenCode for the server's model, as a runner reports it: there, and nobody signs in to it. */
 const SERVER_AI: AgentState = { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' };
 /** OpenCode for a person's own keys, of which there is none yet. */
-const OPENCODE: AgentState = { installed: true, version: '2.6.7', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no key of a provider yet.', detailSaid: { code: 'agent.opencode.no_key' } };
+const OPENCODE: AgentState = { installed: true, version: '2.6.7', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no provider key yet.', detailSaid: { code: 'agent.opencode.no_key' } };
 const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
 /** A server with a model, on which nothing has to answer: no test here goes so far. */
@@ -40,7 +40,7 @@ const test = base.extend<{ world: World }, { server: ServerHub }>({
 });
 
 /** Whose computer answers, wherever somebody meets the server's AI. */
-const READS = `${TITLE} runs on the server owner’s computer. They could read this chat.`;
+const READS = `It runs on ${TITLE}, on a computer of the person who runs this server. They can read along.`;
 
 /** The models of the server as an administrator has them, with one of them open. */
 async function openModel(page: Page, title: string) {
@@ -60,9 +60,7 @@ test('a new person is asked nothing about an AI: the one of the server is theirs
 
   // The workspace is not there yet: the page waits for it, also after a reload, and asks for nothing.
   await expect(page.getByRole('heading', { name: 'Server AI is almost ready' })).toBeVisible();
-  await expect(page.getByText(`It is ${TITLE}, and you don’t need a subscription or a sign-in.`)).toBeVisible();
   await expect(page.getByText(READS)).toBeVisible();
-  await expect(page.getByText('You can connect another AI at any time, in Settings, Your AI.')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
   await fitsWidth(page);
   await page.screenshot({ path: testInfo.outputPath('welcome-server-ai.png'), fullPage: true });
@@ -113,16 +111,16 @@ test('who may not use it is asked, and connects OpenCode with the key of a provi
   const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
   // Only what is in the workspace, and never the server's.
   await expect(choices.locator('.choice-name')).toHaveText(['OpenCode']);
-  await expect(choices).toContainText('With your own key from OpenRouter, Mistral or another provider.');
+  await expect(choices).toContainText('With your key from OpenRouter, Mistral or another provider.');
   await choices.getByText('OpenCode', { exact: true }).click();
   await page.getByRole('button', { name: 'Connect OpenCode' }).click();
-  await expect(page.getByText('OpenCode works with a key from a provider such as OpenRouter.')).toBeVisible();
+  await expect(page.getByText('OpenCode needs a key from a provider such as OpenRouter.')).toBeVisible();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
 
   const provider = page.getByRole('combobox', { name: 'Provider' });
   const key = page.getByRole('textbox', { name: 'Key' });
   await expect(provider).toHaveValue('openrouter');
-  await expect(page.getByRole('link', { name: 'Make a key at openrouter.ai' })).toHaveAttribute('href', 'https://openrouter.ai/keys');
+  await expect(page.getByRole('link', { name: 'Create a key at openrouter.ai' })).toHaveAttribute('href', 'https://openrouter.ai/keys');
   await provider.selectOption('Another provider');
   await key.fill('made-up');
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
@@ -194,7 +192,7 @@ test('an administrator lets everyone use it, or only the accounts that they choo
   await admin.goto('/');
   const model = await openModel(admin, TITLE);
   await expect(model).toContainText('Set up with this server');
-  const add = model.getByRole('combobox', { name: 'Name or handle' });
+  const add = model.getByRole('combobox', { name: 'Name or username' });
   await expect(add).toHaveCount(0);
 
   // It is gone for all of them at once, and given to one it is there again for that one.
@@ -203,7 +201,7 @@ test('an administrator lets everyone use it, or only the accounts that they choo
   await expect(cleo).toHaveCount(0);
   await add.fill('somebody');
   await model.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(model.getByRole('alert')).toHaveText('Nobody here has that name or handle.');
+  await expect(model.getByRole('alert')).toHaveText('Nobody here has that name or username.');
   await add.fill(`@${people[0]!.handle}`);
   await add.press('Enter');
   await expect(add).toHaveValue('');
@@ -248,9 +246,9 @@ test('an administrator connects a computer at home that has the AI, and sees how
         await expect(adds).toHaveCount(0);
         const row = page.getByRole('list', { name: 'Models' }).locator('.account-row');
         await expect(row).toContainText('Chief’s PC');
-        await expect(row).toContainText('It is connected and getting ready.');
+        await expect(row).toContainText('It’s getting ready.');
         home.does({ is: 'fetching', model: MODEL, percent: 42 });
-        await expect(row).toContainText(`It is downloading the model ${TITLE}: 42 %.`);
+        await expect(row).toContainText(`It’s downloading ${TITLE}: 42 %.`);
         // Who may use it can be said while it comes. At first it is whoever connected it, and nobody else.
         await expect(row.locator('.model-people')).toContainText('@chief');
         home.does({ is: 'serving', model: MODEL, context: 65_536 });
@@ -262,7 +260,7 @@ test('an administrator connects a computer at home that has the AI, and sees how
 
         home.off();
         await expect(row.locator('.inv-chip')).toHaveText('Away', { timeout: 30_000 });
-        await expect(row).toContainText('It is switched off, asleep or not connected.');
+        await expect(row).toContainText('The computer is off, asleep or not connected.');
 
         await row.getByRole('button', { name: 'Disconnect' }).click();
         await row.getByRole('group', { name: 'Disconnect' }).getByRole('button', { name: 'Disconnect' }).click();
@@ -304,7 +302,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('add-a-paid-model.png') });
         await add.click();
-        await expect(adds.getByRole('alert')).toContainText('OpenRouter doesn’t take this key.');
+        await expect(adds.getByRole('alert')).toContainText('OpenRouter doesn’t accept this key.');
         await key.fill(KEY);
         await add.click();
 
@@ -312,11 +310,11 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await expect(adds).toHaveCount(0);
         const row = page.locator('[data-model="large-5"]');
         await expect(row.locator('summary')).toContainText(/Paid, through OpenRouter\s*Nobody yet\s*\$0 in/);
-        await expect(row).toContainText('What people write goes to OpenRouter and to Acme. OpenRouter allows adults only.');
-        await row.getByRole('combobox', { name: 'Name or handle' }).fill('mara example');
+        await expect(row).toContainText('What people write goes to OpenRouter and Acme. OpenRouter is for adults only.');
+        await row.getByRole('combobox', { name: 'Name or username' }).fill('mara example');
         await row.getByRole('button', { name: 'Add', exact: true }).click();
         await expect(row.locator('.model-people')).toContainText('$0 of $5');
-        const limit = row.getByRole('spinbutton', { name: 'Limit for each person a month' });
+        const limit = row.getByRole('spinbutton', { name: 'Monthly limit per person' });
         await limit.fill('0');
         await expect(row.getByText('Whole dollars, from 1 to 1,000.')).toBeVisible();
         await limit.fill('20');
@@ -328,7 +326,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await expect(name).toHaveAttribute('placeholder', 'Large 5');
         await name.fill(MODEL);
         await name.press('Enter');
-        await expect(row.getByRole('alert')).toHaveText('Another AI model of this server is called that already.');
+        await expect(row.getByRole('alert')).toHaveText('Another model already has this name.');
         await name.fill(' Family  AI ');
         await name.press('Enter');
         await expect(row.locator('.inv-person').first()).toHaveText('Family AI');
@@ -344,7 +342,7 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await member.goto('/');
         await openSetting(member, 'Models', { exact: true });
         const builder = member.getByRole('combobox', { name: 'Model for Builder' });
-        await expect(builder.locator('option')).toHaveText([`default: ${TITLE}`, `${TITLE}: Set up with this server`, 'Family AI: By Acme, through OpenRouter']);
+        await expect(builder.locator('option')).toHaveText([`default: ${TITLE}`, `${TITLE}: Set up with this server`, 'Family AI: From Acme, through OpenRouter']);
         await builder.selectOption('large-5');
         await expect(member.locator('[data-kind="builder"]')).toContainText('Saved.');
 

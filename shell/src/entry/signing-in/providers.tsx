@@ -83,21 +83,21 @@ export function ProviderButtons({ providers, invite, divider = true, disabled = 
 }
 
 const FAILURES: Record<OidcCallbackFailure, (registration: Registration | null) => string> = {
-  oidc_cancelled: () => t('The sign-in with the other service was cancelled there. Nothing changed.'),
-  oidc_failed: () => t("The sign-in with the other service didn't work. Try again."),
-  oidc_expired: () => t('The sign-in with the other service took more than 10 minutes. Start again.'),
-  oidc_unreachable: () => t("The other service doesn't answer right now. Try again in a while."),
+  oidc_cancelled: () => t('The sign-in with the other service was cancelled.'),
+  oidc_failed: () => t('The sign-in with the other service didn’t work. Try again.'),
+  oidc_expired: () => t('The sign-in with the other service took too long. Start again.'),
+  oidc_unreachable: () => t('The other service isn’t answering right now. Try again later.'),
   oidc_busy: () => t('Too many sign-ins right now. Try again in a few minutes.'),
   // Where boards start with an invitation, a new one needs one; elsewhere a board adds the sign-in.
   oidc_unknown: (registration) =>
     registration === 'invite'
-      ? t('No account uses this sign-in yet. A new account starts with an invitation: open its link and continue with the service there. If you have an account here, sign in with your password and add the sign-in in {place}.', { place: settingsPlace('sign-ins') })
-      : t('No account uses this sign-in yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
-  oidc_suspended: () => t('This account is suspended by the person who runs this server.'),
-  oidc_taken: () => t('Another account uses this sign-in already, so it wasn’t added.'),
-  oidc_exists: () => t('Your account has a sign-in with this service already.'),
-  oidc_closed: () => t("No account uses this sign-in yet, and new accounts can't be made on this server right now."),
-  oidc_full: () => t("No account uses this sign-in yet, and there's no room for a new account on this server right now."),
+      ? t('This sign-in doesn’t belong to an account yet. If you have one, sign in with your password and add it in {place}. Otherwise you need an invitation.', { place: settingsPlace('sign-ins') })
+      : t('This sign-in doesn’t belong to an account yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
+  oidc_suspended: () => t('The person who runs this server has suspended this account.'),
+  oidc_taken: () => t('This sign-in already belongs to another account.'),
+  oidc_exists: () => t('Your account already has a sign-in with this service.'),
+  oidc_closed: () => t('This sign-in doesn’t belong to an account yet. This server isn’t taking new accounts right now.'),
+  oidc_full: () => t('This sign-in doesn’t belong to an account yet. This server has no room for a new one right now.'),
   oidc_stale: () => t('The other service didn’t ask you to sign in again. Sign out there, then confirm again.'),
 };
 

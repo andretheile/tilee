@@ -11,7 +11,7 @@ function stateText(state: TalkState, sendsItself: boolean): string {
     case 'opening':
       return t('Opening the microphone…');
     case 'listening':
-      return sendsItself ? t('Listening. A pause sends it.') : t('Listening');
+      return sendsItself ? t('Listening. Pause to send.') : t('Listening');
     case 'writing':
       return t('Writing it down…');
     case 'sending':

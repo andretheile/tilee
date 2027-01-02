@@ -111,7 +111,7 @@ function Trouble({ children, other, onGoOn }: { children: string; other: ServerA
       <p>{children}</p>
       {other && (
         <button type="button" className="button button-small" onClick={() => onGoOn(other)}>
-          {t('Go on with {model}', { model: calledHere(other) })}
+          {t('Continue with {model}', { model: calledHere(other) })}
         </button>
       )}
     </>
@@ -128,8 +128,8 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
       <div className="talk-about">
         <p>
           {hasBoards
-            ? t('This chat can only talk. It doesn’t see your board, change tiles or look things up on the internet.')
-            : t('This chat can only talk. It doesn’t look things up on the internet.')}
+            ? t('This chat can only talk. It can’t see your board, change tiles or search the web.')
+            : t('This chat can only talk. It can’t search the web.')}
         </p>
         <p>{whoReads(ai)}</p>
       </div>
@@ -137,7 +137,7 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
   );
 }
 
-const whyNot = (): string => t('This chat works with the AI of this server, and your account isn’t allowed to use it. The person who runs the server can change that.');
+const whyNot = (): string => t('Your account isn’t allowed to use this server’s AI. The person who runs the server can change that.');
 
 function NotForYou() {
   // Whoever runs the server comes here first where the chat is all there is, and it has no AI yet.
@@ -147,7 +147,7 @@ function NotForYou() {
     <div className="talk-beginning">
       <h2>{setsUp ? t('Which AI answers here?') : t('There is no AI for you here yet')}</h2>
       <div className="talk-about">
-        <p>{setsUp ? t('Connect a computer with a graphics card, or add a paid model with a key. Everyone here can talk with it then.') : whyNot()}</p>
+        <p>{setsUp ? t('Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.') : whyNot()}</p>
       </div>
       {setsUp && (
         <a className="button button-primary talk-sets-up" href={settingsPath('server-ai')}>
@@ -169,7 +169,7 @@ function Line({ line: { role, text, at, ended }, onAgain }: { line: TalkLine; on
   return (
     <div className="talk-line" data-role="answer" title={fullTime(at)}>
       {text && <Markdown text={text} />}
-      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer was too long, so it stops here.') : t('The answer was cut off here.')}</p>}
+      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer got too long and stops here.') : t('The answer was cut off here.')}</p>}
       <div className="talk-does">
         <Copy text={text} />
         {onAgain && (
@@ -275,7 +275,7 @@ function Composer({ talk, writes, ai, offers, onSent, onGo, children }: Composer
         />
         <div className="talk-tools">
           {offers.length > 1 && <Picker ai={ai} offers={offers} onPick={(model) => pick(talk, model)} />}
-          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks before it answers. Better for hard questions, but slower.')} onClick={() => thinks.set(!isThinking)}>
+          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks first. Better for hard questions, but slower.')} onClick={() => thinks.set(!isThinking)}>
             <ThinkIcon size={14} />
             {t('Think longer')}
           </button>

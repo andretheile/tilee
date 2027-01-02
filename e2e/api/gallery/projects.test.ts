@@ -185,7 +185,7 @@ describe('who takes it', () => {
     const apply = await bob.asks.asked('project-apply');
     expect(await outcome(() => bob.sets(apply, 'no index reachable'), taken.body.trigger)).toMatchObject({
       ok: false,
-      message: 'The packages of the project garmin_sync could not be installed, so nothing was taken: no index reachable',
+      message: 'The packages of the project garmin_sync couldn’t be installed, so nothing was added: no index reachable',
       messageSaid: { code: 'library.take.project_failed' },
     });
     expect(await bob.names()).toEqual([]);

@@ -12,9 +12,9 @@ import { openSetting, readHint } from '../support/menu.ts';
 const agent = (change: Partial<AgentState> = {}): AgentState => ({ installed: true, version: '1.0.0', signedIn: false, method: null, expiresAt: null, detail: '', ...change });
 
 const SIGN_OUT_TEXT =
-  'This removes the sign-in of GitHub Copilot here, but not at GitHub. To revoke it there, go to Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
+  'GitHub keeps the sign-in. You can revoke it there under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.';
 const POLICY_TEXT =
-  'The organisation that pays for your subscription has switched GitHub Copilot off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.';
+  'The organisation that pays for your subscription has switched GitHub Copilot off for you. Ask its admins to allow it, or choose another AI in Settings, Your AI.';
 
 async function noSideScroll(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -64,13 +64,13 @@ for (const [kind, viewport, touch] of [
     const dialog = page.getByRole('dialog', { name: 'Connect GitHub Copilot' });
     await dialog.getByRole('button', { name: 'Start sign-in' }).click();
     expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'copilot', login: expect.stringMatching(/^lg_/) });
-    await expect(dialog.getByText("Open GitHub's device page")).toBeVisible();
+    await expect(dialog.getByText('Open GitHub’s device page')).toBeVisible();
     await expect(dialog.getByTestId('signin-host')).toHaveText('github.com');
     await expect(dialog.locator('.signin-url')).toHaveText(COPILOT_DEVICE_PAGE);
     await expect(dialog.getByText('Enter this code there, then come back')).toBeVisible();
     await expect(dialog.getByLabel('Code to enter')).toHaveText('WDJB-MJHT');
     await expect(dialog.getByTestId('signin-code-note')).toHaveText(
-      'Enter it on GitHub and confirm there, then come back here. GitHub Copilot goes on by itself, and this page tells you.',
+      'Enter it on GitHub and confirm there. Then come back here.',
     );
     // Nothing is pasted back: no field for a code.
     await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
@@ -122,7 +122,7 @@ for (const [kind, viewport, touch] of [
     const settings = page.locator('dialog.settings-dialog');
     await openSetting(settings.page(), 'Models');
     expect(await readHint(settings, 'Internet')).toContain(
-      'GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.',
+      'GitHub Copilot searches through GitHub. It has to be signed in with a GitHub account for that.',
     );
     await noSideScroll(page, viewport.width);
     await settings.getByRole('button', { name: 'Close' }).first().click();

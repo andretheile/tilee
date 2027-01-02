@@ -88,11 +88,11 @@ asked() {
   return 1
 }
 
-# age of the workspaces' image, from standard input to standard output, with the key in the file $2: $1 is --encrypt or
-# --decrypt.
+# age of the hub's image (docker/age.sh), from standard input to standard output, with the key in the file $2: $1 is
+# --encrypt or --decrypt.
 age() {
   docker run --rm --interactive --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --log-driver none \
-    --user "$(id -u):$(id -g)" --mount "type=bind,source=$2,target=/key,readonly" --entrypoint sh "$WORKSPACE_IMAGE" \
+    --user "$(id -u):$(id -g)" --mount "type=bind,source=$2,target=/key,readonly" --entrypoint sh "$(backup_image)" \
     -c 'exec 3</key; AGE_PASSPHRASE_FD=3 AGE_PASSPHRASE_WORK_FACTOR=18 AGE_PASSPHRASE_MAX_WORK_FACTOR=18 exec age "$1" -j batchpass' sh "$1"
 }
 
@@ -121,7 +121,7 @@ os.replace(file + '.new', file)
 EOF
 }
 
-# One run at a time, and none while the ready server's program changes the server (scripts/server, alone).
+# One run at a time, and none while the ready server's program changes the server (alone, in crates/ready/src/keeper.rs).
 alone() {
   mkdir -p "$WORK"
   exec 8>>"$COPIES/lock"
@@ -266,7 +266,7 @@ size_now() {
   done < <(docker volume ls --format '{{.Name}}')
   [[ ${#mounts[@]} -gt 0 ]] || die "there is no data of a Tilee on this machine"
   # A file may go while it is counted.
-  docker run --rm --network none --user 0 --log-driver none "${mounts[@]}" --entrypoint sh "$WORKSPACE_IMAGE" -c 'du -sk /data 2>/dev/null | cut -f1' </dev/null
+  docker run --rm --network none --user 0 --log-driver none "${mounts[@]}" --entrypoint sh "$(backup_image)" -c 'du -sk /data 2>/dev/null | cut -f1' </dev/null
 }
 
 # Fails with the reason in WHY. Not in a subshell, which would keep that to itself.
@@ -411,7 +411,7 @@ case "${1:-}" in
   nightly) nightly ;;
   list) list ;;
   key) need_set; cat "$COPIES/key" ;;
-  # A password from standard input, as rclone's file wants it (scripts/server).
+  # A password from standard input, as rclone's file wants it (crates/ready/src/backup.rs).
   obscure) fetch_rclone; docker run --rm --interactive --network none --log-driver none "$RCLONE_IMAGE" obscure - --config= ;;
   fetch) shift; fetch "$@" ;;
   # The key and the id stay for the copies that stay.

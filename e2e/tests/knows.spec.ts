@@ -94,7 +94,7 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   await expect(noted.locator('[data-path="knee.md"] .knows-entry-meta')).toHaveText('TopicDec 18, 2026');
   await expect(noted.getByTestId('knows-older').locator('.knows-entry-title')).toHaveText(['Training']);
   await expect(noted.getByTestId('knows-left')).toContainText('plan.pdf');
-  await expect(noted.getByTestId('knows-left')).toContainText('It is no text file.');
+  await expect(noted.getByTestId('knows-left')).toContainText('Not a text file.');
   // The builder's instructions, with their switch, as the window for them showed them.
   await expect(dialog.getByTestId('playbook-text')).toHaveText(PLAYBOOK);
   await expect(dialog.getByRole('switch', { name: 'The assistant follows the instructions for “Coach”' })).toBeChecked();
@@ -105,9 +105,9 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   const facts = dialog.getByTestId('knows-fact');
   await expect(facts).toHaveCount(2);
   await expect(facts.nth(0)).toContainText('Hurts from about 8 km on.');
-  await expect(facts.nth(0)).toContainText('You said so, Dec 18, 2026');
+  await expect(facts.nth(0)).toContainText('From you, Dec 18, 2026');
   await expect(facts.nth(1)).toContainText('From your calendar, Dec 12, 2026');
-  await expect(facts.nth(1)).toContainText('Somebody else wrote this');
+  await expect(facts.nth(1)).toContainText('Someone else wrote this');
   await expect(dialog.locator('.knows-from')).toContainText('The long run');
   await shot(page, 'knows-page-1440-light');
   // Along a link, and back to all of them.
@@ -124,11 +124,11 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   await dialog.getByLabel('Change this note').fill('Hurts from about 12 km on.');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(facts.nth(0)).toContainText('Hurts from about 12 km on.');
-  await expect(facts.nth(0)).toContainText('You corrected it');
+  await expect(facts.nth(0)).toContainText('Corrected by you');
   await expect(facts.nth(0).getByRole('button', { name: /The long run/ })).toBeVisible();
   const done = dialog.getByTestId('knows-done');
   // Coach has no chat of its own yet, so there is no conversation to speak of.
-  await expect(done).toHaveText(/^That is what its notes say now\.\s*Undo$/);
+  await expect(done).toHaveText(/^Changed\.\s*Undo$/);
   expect(runner.notes.files.get('memory/tiles/coach/knee.md')).toMatch(/12 km on\. \[\[long-run\|the run it hurts after\]\] <!-- f-knee0001 corrected -->/);
   await done.getByRole('button', { name: 'Undo' }).click();
   await expect(facts.nth(0)).toContainText('Hurts from about 8 km on.');
@@ -137,7 +137,7 @@ test('what a tile’s assistant knows: its pages, one read along its links, corr
   // A note deleted, then the page, and the page put back.
   await facts.nth(1).getByRole('button', { name: /^Delete No jumping/ }).click();
   await expect(facts).toHaveCount(1);
-  await expect(done).toContainText('It no longer finds this in its notes.');
+  await expect(done).toContainText('It’s deleted from the notes.');
   await dialog.getByRole('button', { name: 'Delete this page' }).click();
   await expect(noted.locator('[data-path="long-run.md"]')).toBeVisible();
   await expect(noted.locator('[data-path="knee.md"]')).toHaveCount(0);
@@ -173,7 +173,7 @@ test('while an assistant works nothing is written, and a note that is another on
   await field.fill('Fine again.');
   runner.notes.working = true;
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByTestId('knows-error')).toHaveText('Your assistant is working. Try again when it has answered.');
+  await expect(dialog.getByTestId('knows-error')).toHaveText('Your assistant is answering right now. Try again after that.');
   await expect(field).toHaveValue('Fine again.');
 
   // The assistant wrote the same note meanwhile.
@@ -181,7 +181,7 @@ test('while an assistant works nothing is written, and a note that is another on
   const file = 'memory/tiles/coach/knee.md';
   runner.notes.files.set(file, runner.notes.files.get(file)!.replace('about 8 km', 'about 5 km'));
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByTestId('knows-error')).toHaveText('This was changed in the meantime. You see it as it is now.');
+  await expect(dialog.getByTestId('knows-error')).toHaveText('This has just changed. You see the new version.');
   await expect(dialog.locator('.knows-now')).toContainText('Hurts from about 5 km on.');
   await expect(field).toHaveValue('Fine again.');
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -244,7 +244,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
   const dialog = page.getByRole('dialog', { name: 'What “Coach” knows' });
   await expect(dialog.getByTestId('knows-wish')).toHaveValue('Be stricter with me.');
   await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
-  await dialog.getByRole('button', { name: 'You said so in “Coach”, Dec 18' }).click();
+  await dialog.getByRole('button', { name: 'From you in “Coach”, Dec 18' }).click();
   await expect(dialog).toHaveCount(0);
   const answer = panel.locator('.chat-msg[data-role="agent"]').first();
   await expect(answer).toBeFocused();
@@ -255,7 +255,7 @@ test('how it should be reaches that chat’s runs; a note opens the answer that 
   await dialog.getByTestId('knows-noted').getByRole('button', { name: /Left knee/ }).click();
   await dialog.getByRole('button', { name: /^Delete Hurts/ }).click();
   const done = dialog.getByTestId('knows-done');
-  await expect(done).toContainText('It no longer finds this in its notes. This conversation may still remember it.');
+  await expect(done).toContainText('It’s deleted from the notes. It may still remember this in this conversation.');
   await shot(page, 'knows-deleted-1440-light');
   await done.getByRole('button', { name: 'New conversation' }).click();
   await expect(done).toHaveCount(0);

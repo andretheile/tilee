@@ -78,7 +78,7 @@ function TakenOffNotice({ taken, onUndo, onEnd }: { taken: TakenOff | null; onUn
     >
       {taken && (
         <>
-          <span>{t('“{title}” is off the board. You find it under +.', { title: taken.title })}</span>
+          <span>{t('“{title}” is off the board. You can bring it back with +.', { title: taken.title })}</span>
           <button ref={undo} type="button" className="button button-small" onClick={onUndo}>
             {t('Undo')}
           </button>

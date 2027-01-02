@@ -123,7 +123,7 @@ describe('what the run says back', () => {
     await end(first.body.run.id, { model: 'claude-fable-5', effortIgnored: true });
     const after = await messages('builder');
     expect(after.find((m) => m.role === 'agent')).toMatchObject({ text: 'Done.', model: 'claude-fable-5' });
-    expect(after.at(-1)).toMatchObject({ role: 'notice', notice: 'model', text: expect.stringMatching(/did not accept the thinking level “max”.*the builder.*\/effort/) });
+    expect(after.at(-1)).toMatchObject({ role: 'notice', notice: 'model', text: expect.stringMatching(/didn’t accept the thinking level “max”.*the builder.*\/effort/) });
 
     const second = await send('Again', 'builder');
     await triggerOf(second.body.run.id);
@@ -132,7 +132,7 @@ describe('what the run says back', () => {
       body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'There is an issue with the selected model (fable). It may not exist or you may not have access to it.' }, commit: null }] },
     });
     const notices = (await messages('builder')).filter((m) => m.notice === 'model');
-    expect(notices.at(-1)?.text).toMatch(/refused the model “fable”, the setting for the builder\. Choose another in Settings, Your AI, or with \/model\./);
+    expect(notices.at(-1)?.text).toMatch(/refused the builder’s model “fable”\. Choose another one in Settings, Your AI, or with \/model\./);
     // An answer without a model has no model line.
     const third = await send('Thanks', 'builder');
     await triggerOf(third.body.run.id);
@@ -190,7 +190,7 @@ describe("the models a workspace's CLI listed", () => {
     expect((await messages('builder')).at(-1)).toMatchObject({
       role: 'notice',
       notice: 'model',
-      text: 'Google AI does not take the thinking level “low” with the model “gemini-4-neon-high”, whose name ends in another level, so this run used “gemini-4-neon” at “low”.',
+      text: 'Google AI can’t use the thinking level “low” with “gemini-4-neon-high”. This run used “gemini-4-neon” at “low”.',
     });
     // A name that is not the start of the setting's says nothing.
     const second = await send('Again', 'builder');
@@ -214,10 +214,10 @@ describe('chat commands', () => {
     it(`/model and /effort in the ${conversation} conversation change its setting, like the settings do`, async () => {
       expect((await command('/model', conversation)).text).toMatch(new RegExp(`^The ${conversation} uses “opus” \\(the default\\)\\. Choices: opus, sonnet, haiku, fable`));
       expect((await command('/model sonnet', conversation)).text).toBe(`The ${conversation} now uses “sonnet”. A larger model uses more of your allowance.`);
-      expect((await command('/model not a name!', conversation)).text).toMatch(/^“not a name!” is not a model name\. Choices: opus, sonnet, haiku, fable/);
-      expect((await command('/effort', conversation)).text).toMatch(new RegExp(`^The ${conversation} thinks at Claude's own level \\(the default\\)\\. Levels: low, medium, high, xhigh, max\\.$`));
-      expect((await command('/effort HIGH', conversation)).text).toBe(`The ${conversation} now thinks at “high”. A higher level uses more of your allowance.`);
-      expect((await command('/effort ultra', conversation)).text).toBe('“ultra” is not a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
+      expect((await command('/model not a name!', conversation)).text).toMatch(/^“not a name!” isn’t a model name\. Choices: opus, sonnet, haiku, fable/);
+      expect((await command('/effort', conversation)).text).toMatch(new RegExp(`^The ${conversation} uses Claude’s own thinking level \\(the default\\)\\. Levels: low, medium, high, xhigh, max\\.$`));
+      expect((await command('/effort HIGH', conversation)).text).toBe(`The ${conversation}’s thinking level is now “high”. A higher level uses more of your allowance.`);
+      expect((await command('/effort ultra', conversation)).text).toBe('“ultra” isn’t a thinking level of Claude. Levels: low, medium, high, xhigh, max.');
       const settings = (await world.api<ModelsResponse>('GET', '/api/agents/models', { as: 'alice' })).body.settings.claude;
       expect(settings[conversation]).toEqual({ model: 'sonnet', effort: 'high' });
       // The other conversation and routines keep theirs.
@@ -226,8 +226,8 @@ describe('chat commands', () => {
 
       const run = await send('Go on', conversation);
       expect(await triggerOf(run.body.run.id)).toMatchObject({ model: 'sonnet', effort: 'high' });
-      expect((await command('/model default', conversation)).text).toBe(`The ${conversation} uses the default again: “opus”.`);
-      expect((await command('/effort default', conversation)).text).toBe(`The ${conversation} thinks at Claude's own level again.`);
+      expect((await command('/model default', conversation)).text).toBe(`The ${conversation} uses “opus” again (the default).`);
+      expect((await command('/effort default', conversation)).text).toBe(`The ${conversation} uses Claude’s own thinking level again.`);
     });
 
     it(`/new, /stop and /help in the ${conversation} conversation, and no run starts`, async () => {
@@ -238,7 +238,7 @@ describe('chat commands', () => {
       expect((await command('/stop', conversation)).text).toBe('Nothing is running in this conversation.');
       const run = await send('A long job', conversation);
       await triggerOf(run.body.run.id);
-      expect((await command('/stop', conversation)).text).toBe('Stopping the run that is going.');
+      expect((await command('/stop', conversation)).text).toBe('Stopping the run.');
       await runner.waitFor((e) => e.event === 'trigger' && (e.data as Trigger).type === 'run-cancel' && (e.data as Trigger).run === run.body.run.id);
 
       expect(await command('/new', conversation)).toMatchObject({ role: 'notice', notice: 'conversation', text: 'New conversation' });

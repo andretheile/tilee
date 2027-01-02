@@ -205,7 +205,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
-**It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
+**It costs** a program with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
+
+**That program is Rust, and was Bash at first.** In January 2027 it had two thousand lines of Bash, and the page of Tilee Server had begun to ask it for more than questions. In Rust the compiler checks that each sentence is there in both languages and that no fault is passed over, and both ends of the talk with the page are built from one description (`crates/setup`). The scripts it starts stay Bash: they are short, and a person starts them too.
 
 ## 21. A server's own model is asked through the hub
 
@@ -354,6 +356,24 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 **Why not back.** Boards hold what people made. The setting deletes nothing, so an operator can hide them by hand, but no button offers it.
 
 **It costs** a second wording where a sentence speaks of the board, such as on the sign-in page. Where it only meant the account, it now says so on every server.
+
+## 30. On Windows Tilee Server brings its own Linux
+
+**Question.** On a Windows computer the server ran in Docker Desktop. That only runs while somebody is signed in, opens its window when it likes, has terms of its own, and a person who knows nothing of Docker has to look after it. How does a Tilee run there without it?
+
+**Decided.** Tilee Server makes a small Linux for Tilee alone in WSL 2, the part of Windows that has a place for one: an Alpine as it is published, known by its checksum, with Docker from Alpine's packages. A scheduled task of Windows starts it with the computer, and looks every five minutes whether it is still there. All else is as it was: the same image of the server's program, the same questions, only that Docker is called through `wsl.exe`.
+
+**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd`, and brings itself up to date each time before that.
+
+**Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
+
+**One that is in Docker Desktop moves only when somebody says so.** Two Dockers at once cannot both have the ports, so Tilee stands still while the last of it is copied. Images and volumes go from one Docker into the other, as they are. The old one is deleted later, by a button, once somebody has seen that everything arrived; until then it is what brings a failed move back.
+
+**A Mac keeps Docker Desktop.** It has no such place for a Linux. We would have to bring and care for a virtual machine.
+
+**It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
+
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
 
 ## Put off
 

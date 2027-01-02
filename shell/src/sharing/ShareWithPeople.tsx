@@ -61,7 +61,7 @@ export function ShareWithPeople({ tile, persons, steps, field }: { tile: string;
           key={proposal.code}
           proposal={proposal}
           onAgain={setProposal}
-          onDone={(share) => backToField(t('Offered to {name}. They see it once they take it.', { name: farPerson(share) }))}
+          onDone={(share) => backToField(t('{name} still has to accept the tile.', { name: farPerson(share) }))}
           onBack={() => backToField(null)}
         />
       ) : (

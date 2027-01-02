@@ -315,13 +315,13 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(res.status).toBe(409);
     expect(res.body.error).toEqual({
       code: 'agent_unavailable',
-      message: 'The time you chose for Claude is up. Sign in again in Settings, Your AI, to use it.',
+      message: 'Claude was signed out after the time you chose. Sign in again in Settings, Your AI.',
       // The sentence's code beside it, for the page to say it in its language.
       messageSaid: { code: 'access.time_up', values: { agent: 'Claude' } },
     });
     await world.round('routines');
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
-    expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: the time you chose for Claude was up.' });
+    expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: Claude was signed out after the time you chose.' });
     // Signed in again: available; signed out by the user before the time: not signed in, and nothing else.
     await report(REPORT);
     expect((await send('hello again')).status).toBe(202);
@@ -357,7 +357,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     clock = await world.pass(13 * HOUR);
     const refused = await send('hello');
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Google AI is up. Sign in again in Settings, Your AI, to use it.' });
+    expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'Google AI was signed out after the time you chose. Sign in again in Settings, Your AI.' });
     // The runner signs it out for that: the end stays for the page to say so.
     await report(only(false));
     expect(await access('antigravity')).toMatchObject({ signedInUntil: iso(START + HOUR + 12 * HOUR) });

@@ -42,8 +42,8 @@ export function AgentChoices({ agents, serverAi, picked, name, labelledBy, onPic
           <input type="radio" name={name} value={agent} checked={picked === agent} onChange={() => onPick(agent)} />
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
-            {agent === 'opencode' && <span className="choice-note">{t('With your own key from OpenRouter, Mistral or another provider.')}</span>}
-            {agent === 'server' && <span className="choice-note">{t('{model}. You don’t need a subscription or a sign-in.', { model: serverAi ? calledHere(serverAi) : '' })}</span>}
+            {agent === 'opencode' && <span className="choice-note">{t('With your key from OpenRouter, Mistral or another provider.')}</span>}
+            {agent === 'server' && <span className="choice-note">{t('{model}. No subscription or sign-in needed.', { model: serverAi ? calledHere(serverAi) : '' })}</span>}
           </span>
           <span className="choice-radio" aria-hidden="true" />
         </label>

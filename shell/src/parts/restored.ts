@@ -55,7 +55,7 @@ export function versionLines(
   const folder = /^widgets\/([^/]+)\/$/.exec(restored.title ?? '')?.[1];
   const title = folder === undefined ? restored.title : titleOf(folder);
   return {
-    subject: own || title === null ? t('Back to the version of {time}', { time }) : t('“{title}” back to the version of {time}', { title, time }),
+    subject: own || title === null ? t('Back to the version from {time}', { time }) : t('“{title}” back to the version from {time}', { title, time }),
     author: actor ? '' : t('you#restored it'),
   };
 }

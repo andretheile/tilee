@@ -22,21 +22,21 @@ impl Failed {
     /// Its name for programs and for the log, and what an agent is told.
     pub const fn for_agents(self) -> (&'static str, &'static str) {
         match self {
-            Self::Lookup => ("lookup", "The mail server's name could not be looked up."),
+            Self::Lookup => ("lookup", "The mail server’s name wasn’t found."),
             Self::NotPublic => ("not_public", "The mail server's name leads to an address that is not public (this machine, a private or reserved network), so it is not reached."),
             Self::Helper => ("helper", "The mail helper could not be started."),
             Self::There(fail) => match fail {
                 Fail::Input => ("input", "The runner could not put this question to the mail helper."),
                 Fail::Connect => ("connect", "The mail server could not be reached."),
-                Fail::Timeout => ("timeout", "The mail server did not answer in time."),
-                Fail::Certificate => ("certificate", "The mail server's certificate is not valid for its name, so nothing was sent to it."),
+                Fail::Timeout => ("timeout", "The mail server didn’t answer in time."),
+                Fail::Certificate => ("certificate", "The mail server’s certificate isn’t valid for its name, so nothing was sent to it."),
                 Fail::Tls => ("tls", "The mail server did not speak TLS as expected."),
                 Fail::Auth => (
                     "mail_refused",
                     "The mail server refused the user name or password. Nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.",
                 ),
                 Fail::Unavailable => ("unavailable", "The mail server is not available right now."),
-                Fail::Protocol => ("protocol", "The mail server gave an answer that cannot be read here."),
+                Fail::Protocol => ("protocol", "The mail server sent an unreadable answer."),
                 Fail::TooLarge => ("too_large", "The mail server sent more than this workspace reads at once."),
                 Fail::NoFolder => ("no_folder", "There is no folder of that name; bin/board mail folders lists them."),
                 Fail::NoMessage => ("no_message", "There is no mail with this id in that folder."),

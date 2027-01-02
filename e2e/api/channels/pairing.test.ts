@@ -37,7 +37,7 @@ it('a code shown to a signed-in session pairs the chat that sends it, once', asy
   expect(JSON.stringify(before)).not.toContain(bare);
   expect(kept().includes(bare)).toBe(false);
   world.telegram.text(70001, `/start ${bare.toLowerCase()}`);
-  expect((await world.said(70001, 'paired with @alice on Example')).body).not.toHaveProperty('parse_mode');
+  expect((await world.said(70001, 'connected to @alice on Example')).body).not.toHaveProperty('parse_mode');
   expect((await channelsOf(world, 'alice')).telegram).toMatchObject({ paired: true, pairingUntil: null });
   // Used up: another chat that sends it is a stranger, and the first chat stays alice's.
   world.telegram.text(70002, code);
@@ -77,13 +77,13 @@ it('wrong codes are limited per chat and in all: past the limit even the right c
   expect(await isPaired(world, 'alice')).toBe(false);
   // Another chat with the same code pairs.
   world.telegram.text(71002, code);
-  await world.said(71002, 'paired with @alice');
+  await world.said(71002, 'connected to @alice');
   // Twenty chats with five wrong codes each shut out nobody: a fresh chat with a right code pairs.
   expect((await world.api('DELETE', '/api/channels/telegram', { as: 'alice' })).status).toBe(200);
   const again = await pairingCode(world, 'alice');
   for (let chat = 0; chat < 20; chat++) wrong(72000 + chat);
   world.telegram.text(73000, again.code);
-  await world.said(73000, 'paired with @alice');
+  await world.said(73000, 'connected to @alice');
   // The fixed sentence has a budget for the whole server: far fewer than a hundred answers went out.
   expect(world.telegram.sent.filter(({ text }) => text.includes(STRANGER)).length).toBeLessThanOrEqual(30);
 });
@@ -102,23 +102,23 @@ it('a paired chat stays its account’s, whatever code it sends', async () => {
   // Another account's code, from a chat that is alice's (a link someone sent her): refused, naming alice; nothing moves.
   const bait = await pairingCode(world, 'bert');
   world.telegram.text(74002, `/start ${bait.code.replaceAll('-', '')}`);
-  expect((await world.said(74002, 'This chat is paired with @alice on Example, so that code was not used')).text).toContain('unpair it first on the board of @alice, in Settings, Notifications');
+  expect((await world.said(74002, 'This chat is already connected to @alice on Example, so the code wasn’t used')).text).toContain('Send /unpair first.');
   expect([await isPaired(world, 'alice'), await isPaired(world, 'bert')]).toEqual([true, false]);
   // Its own code pairs it again.
   world.telegram.text(74002, (await pairingCode(world, 'alice')).code);
-  await world.telegram.waitFor(() => world.telegram.to(74002).filter(({ text }) => text.includes('paired with @alice')).length === 3);
+  await world.telegram.waitFor(() => world.telegram.to(74002).filter(({ text }) => text.includes('connected to @alice')).length === 3);
   // Unpaired on the board, its number is forgotten, and it may be bert's.
   expect((await world.api<ChannelsResponse>('DELETE', '/api/channels/telegram', { as: 'alice' })).body.telegram?.paired).toBe(false);
   expect(world.db.prepare("SELECT COUNT(*) AS n FROM channel_links WHERE chat_id = '74002'").get()).toEqual({ n: 0 });
   world.telegram.text(74002, 'hello?');
   await world.said(74002, STRANGER);
   world.telegram.text(74002, bait.code);
-  await world.said(74002, 'paired with @bert');
+  await world.said(74002, 'connected to @bert');
 });
 
 it('a paired chat whose code-shaped message finds its tries used up is told so', async () => {
   await pairTelegram(world, world.telegram, 'alice', 80201);
   wrong(80201);
   world.telegram.text(80201, 'WRNG-XYZA-BCDK');
-  await world.said(80201, 'this chat has sent too many codes in the last 10 minutes');
+  await world.said(80201, 'This chat has sent too many codes');
 });

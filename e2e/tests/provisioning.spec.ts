@@ -80,7 +80,7 @@ async function provisionerHub(browser: Browser): Promise<ProvisionerHub> {
 async function accept(page: Page, link: string, handle: string, name: string): Promise<void> {
   await page.goto(link);
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
   await expect(page).toHaveURL(/\/welcome$/);
@@ -133,15 +133,15 @@ test('a workspace that could not be made: the person is told, the administrator 
 
     // The person: the fixed sentences, never the provisioner's message.
     const strip = person.getByTestId('workspace-strip');
-    await expect(strip).toContainText("Your AI’s place couldn't be set up");
-    await expect(strip).toContainText(/The person who runs .+ has been told and will fix it\. You don't need to do anything\./);
+    await expect(strip).toContainText('Your AI couldn’t be set up');
+    await expect(strip).toContainText(/The person who runs .+ knows about it\. You don’t need to do anything\./);
     expect(await person.content()).not.toContain('not on this machine');
     expect(await person.content()).not.toContain('image_missing');
     // The choice is kept; the sign-in cannot start yet.
     await person.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('ChatGPT', { exact: true }).click();
     await person.getByRole('button', { name: 'Connect ChatGPT' }).click();
     await expect(person.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
-    await expect(person.getByText("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toBeVisible();
+    await expect(person.getByText('Your AI couldn’t be set up yet. Your choice is saved.')).toBeVisible();
     await expect(person.getByRole('button', { name: 'Start sign-in' })).toBeDisabled();
 
     // The administrator: the account's row in Accounts, with "Try again".
@@ -150,7 +150,7 @@ test('a workspace that could not be made: the person is told, the administrator 
     const dialog = admin.getByRole('dialog', { name: 'Accounts' });
     const row = dialog.locator('.account-row[data-handle="otto"]');
     const chip = row.getByTestId('workspace-chip');
-    await expect(chip).toHaveText("The workspace couldn't be made");
+    await expect(chip).toHaveText('The workspace couldn’t be created');
     expect(await admin.content()).not.toContain('not on this machine');
     // On a phone the row stays folded: the chip and "Try again" wrap under its lines, and nothing sticks out.
     await admin.setViewportSize({ width: 390, height: 844 });
@@ -164,16 +164,16 @@ test('a workspace that could not be made: the person is told, the administrator 
     expect(fits.wide).toEqual([]);
     await admin.setViewportSize({ width: 1280, height: 720 });
     await row.getByRole('button', { name: 'Try again to make the workspace of @otto' }).click();
-    await expect(chip).toHaveText('Waiting to be made…');
+    await expect(chip).toHaveText('Waiting to be created…');
     await expect(row.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
 
     // A new job, with a new token; the person's page is being set up again, and the sign-in can start.
     const second = await stand.waitForJob((j) => j.handle === 'otto' && j.id !== first.id);
     expect(second.token).not.toBe(first.token);
-    await expect(person.getByText("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toHaveCount(0);
+    await expect(person.getByText('Your AI couldn’t be set up yet. Your choice is saved.')).toHaveCount(0);
     await person.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(person.getByRole('button', { name: 'Starting…' })).toBeDisabled();
-    await expect(person.getByText('It is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
+    await expect(person.getByText('Almost ready. The sign-in starts by itself.')).toBeVisible();
 
     await stand.step(second.id, 'accepted');
     await expect(chip).toHaveText('Setting up the workspace…');

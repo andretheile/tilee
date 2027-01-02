@@ -12,16 +12,15 @@ export function NameField({ value, onChange, autoFocus = false }: { value: strin
     <label className="field">
       <span className="field-label">{t('Your name')}</span>
       <input className="input" name="name" autoComplete="name" maxLength={40} required autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} />
-      <span className="field-hint">{hasBoards ? t('People you share with see it. Up to 40 characters, without “@” or brackets.') : t('Up to 40 characters, without “@” or brackets.')}</span>
     </label>
   );
 }
 
 function aboutHandle(fixed: boolean): string {
-  if (!hasBoards) return fixed ? t('Set by your invitation. You sign in with it.') : t("You sign in with it. Lowercase letters, digits, - and _. It can't be changed later.");
-  return fixed
-    ? t('Set by your invitation. Your public name here, in the address of your page and next to everything you share.')
-    : t("Your public name here, in the address of your page and next to everything you share. Lowercase letters, digits, - and _. It can't be changed later.");
+  if (fixed) return t('Set by your invitation. You sign in with it.');
+  return hasBoards
+    ? t('Everyone can see it. You can’t change it later.')
+    : t('You sign in with it. You can’t change it later.');
 }
 
 /** Under the field of the handle; `fixed`: the invitation says which. */

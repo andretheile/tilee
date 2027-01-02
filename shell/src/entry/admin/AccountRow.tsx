@@ -36,7 +36,7 @@ function Summary({ account, own, now }: Pick<RowProps, 'account' | 'own' | 'now'
       </span>
       <span className="inv-sub">
         {own && <span>{t('You')}</span>}
-        {account.admin && <span>{t('Administrator')}</span>}
+        {account.admin && <span>{t('Admin')}</span>}
         {hasBoards && account.workspace.setup?.state === 'ready' && <span>{account.workspace.agentConnected ? t('AI connected') : t('no AI connected yet')}</span>}
         {account.lastSeen && <span title={fullTime(account.lastSeen)}>{t('last seen {when}', { when: relativeTime(account.lastSeen, now) })}</span>}
       </span>
@@ -48,7 +48,7 @@ function Facts({ account, now }: Pick<RowProps, 'account' | 'now'>) {
   return (
     <ul className="account-facts">
       {account.kind === 'page' ? (
-        <li>{account.managers.length > 0 ? t('Page account, managed by {handles}', { handles: account.managers.map((m) => `@${m}`).join(', ') }) : t('Page account, no manager left')}</li>
+        <li>{account.managers.length > 0 ? t('Page account, managed by {handles}', { handles: account.managers.map((m) => `@${m}`).join(', ') }) : t('Page account without a manager')}</li>
       ) : (
         <li data-testid="account-address">{account.address ? account.address.display : t('No e-mail address')}</li>
       )}
@@ -127,7 +127,7 @@ export function AccountRow({ account, own, now, open, onRetry, onOpen, onClose, 
             {hasBoards && builder !== undefined && (
               <MayUse
                 label={t('Builder for {handle}', { handle: at })}
-                hint={t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
+                hint={t('Without the builder, this person can’t build or change tiles. Tiles, data and the chat stay.')}
                 on={builder}
                 onTurn={(on) => ask('PUT /api/admin/accounts/{handle}/builder', { handle, body: { on } })}
                 onError={setError}

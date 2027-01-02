@@ -52,7 +52,7 @@ export function WishField({ set, saved, labelled, onSaved }: { set: SetKey; save
       />
       <div className="knows-wish-foot">
         <p className="field-hint" id={hintId}>
-          {t('In your own words, for example: be stricter with me. It changes how it talks and what it looks at. It doesn’t get to do more because of it.')}
+          {t('For example: be stricter with me.')}
         </p>
         <button type="submit" className="button button-primary" disabled={!changed || phase === 'saving'}>
           {phase === 'saving' && <SpinnerIcon size={12} />} {phase === 'saved' && !changed ? t('Saved') : t('Save')}

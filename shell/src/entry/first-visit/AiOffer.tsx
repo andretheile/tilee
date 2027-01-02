@@ -17,7 +17,6 @@ import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { still } from '../../parts/lite.ts';
 import { useKept } from '../../server/index.ts';
-import { calledHere } from '../../words/model-names.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
@@ -45,13 +44,13 @@ interface Props {
 
 /** What the person gets with an AI of their own, in one sentence. */
 const whatForText = (noBuilder: boolean): string =>
-  noBuilder ? t('Ask the assistant about your day and your data. It can also change them for you.') : t("Say what you'd like to see, and your own AI builds it.");
+  noBuilder ? t('Ask the assistant about your day and your data. It can change them too.') : t('Say what you’d like to see. Your AI builds it.');
 
 const notMade = (workspace: WorkspaceStep) => workspace.kind === 'making' && workspace.setup.state === 'failed';
 
 function titleOf({ workspace, agent }: Props, byItself: boolean): string {
-  if (workspace.kind === 'waiting') return t('Your board waits for your computer');
-  if (notMade(workspace)) return t("Your board isn't ready yet");
+  if (workspace.kind === 'waiting') return t('Your board is waiting for your computer');
+  if (notMade(workspace)) return t('Your board isn’t ready yet');
   if (agent) return t('Your AI is connected');
   return byItself ? t('{agent} is almost ready', { agent: AGENT_SERVICES.server }) : t('Connect your AI');
 }
@@ -90,8 +89,8 @@ function Content({ chosen, byItself, headingId, ...props }: Props & { chosen: Ag
   if (workspace.kind === 'waiting') {
     return (
       <>
-        <p>{t('Nothing on your board can change until your own computer has connected.')}</p>
-        <p>{t('Start it there with the command {place} showed you with its key; if you no longer have it, Replace key there shows a new one.', { place: settingsPlace('workspace') })}</p>
+        <p>{t('Connect your computer. Nothing on your board can change before that.')}</p>
+        <p>{t('Start it with the command {place} showed you. “Replace key” there shows a new one.', { place: settingsPlace('workspace') })}</p>
         <div className="first-step-actions">
           <Onward onClick={() => onWorkspaceSettings()}>{t('Open the settings')}</Onward>
           <button type="button" className="button" onClick={() => onWorkspaceSettings(true)}>
@@ -114,7 +113,7 @@ function Connected({ onWrite }: Props) {
     <>
       <p>
         {noBuilder
-          ? t('Ask the assistant about your day and your data. It can also change them for you.')
+          ? t('Ask the assistant about your day and your data. It can change them too.')
           : t('Tell the builder what you’d like on your board.')}
       </p>
       <div className="first-step-actions">
@@ -131,11 +130,9 @@ function Chosen({ agent, workspace, byItself }: { agent: AgentName; workspace: W
     return (
       <>
         {workspace.kind === 'making' ? <WorkspaceStrip workspace={workspace.setup} /> : <LoadingRows n={2} />}
-        <p>{t('{agent} needs no sign-in: you can write to it as soon as its place is ready.', { agent: AGENT_SERVICES[agent] })}</p>
+        <p>{t('{agent} needs no sign-in. You can write right away.', { agent: AGENT_SERVICES[agent] })}</p>
         {serverAi && <p>{whoReads(serverAi)}</p>}
-        {byItself ? (
-          <p>{t('You can connect another AI at any time, in {place}.', { place: settingsPlace('agents') })}</p>
-        ) : (
+        {byItself ? null : (
           <div className="first-step-actions">
             <button type="button" className="link-button" onClick={() => chooseForLater(null)}>
               {t('Choose another')}
@@ -149,14 +146,14 @@ function Chosen({ agent, workspace, byItself }: { agent: AgentName; workspace: W
     return (
       <>
         <WorkspaceStrip workspace={workspace.setup} />
-        <p>{t('Then you sign in to {agent}: the page for it opens here by itself.', { agent: AGENT_SERVICES[agent] })}</p>
+        <p>{t('Then you sign in to {agent}. Its page opens by itself.', { agent: AGENT_SERVICES[agent] })}</p>
       </>
     );
   }
   // The person was busy elsewhere on the page when the workspace was there: nothing opened over it.
   return (
     <>
-      <p role="status">{t('Everything is ready for your sign-in.')}</p>
+      <p role="status">{t('Ready for you to sign in.')}</p>
       <div className="first-step-actions">
         <Onward onClick={() => beginAtOnce(agent, beginRequest)}>{t('Connect {agent}', { agent: AGENT_SERVICES[agent] })}</Onward>
       </div>
@@ -201,7 +198,7 @@ function Offer(props: Props & { headingId: string }) {
       return (
         <>
           <p>{lead}</p>
-          <p>{t('With {app}, your AI runs on your own computer, and it needs Docker there. You can use ready-made tiles without it.', { app })}</p>
+          <p>{t('With {app}, your AI runs on your own computer. You need Docker for it.', { app })}</p>
           <div className="first-step-actions">
             <Onward onClick={() => onWorkspaceSettings()}>{t('Show me the steps')}</Onward>
             <NotNow onNotNow={onNotNow} />
@@ -211,7 +208,7 @@ function Offer(props: Props & { headingId: string }) {
     case 'none':
       return (
         <>
-          <p>{t('{app} has no room for your own AI on this account at the moment. Ask the person who runs it. You can still use ready-made tiles.', { app })}</p>
+          <p>{t('{app} has no room for an AI of your own on this account right now. Ask the person who runs {app}.', { app })}</p>
           <div className="first-step-actions">
             <NotNow alone onNotNow={onNotNow} />
           </div>
@@ -225,7 +222,7 @@ function Offer(props: Props & { headingId: string }) {
         return (
           <>
             <p>{lead}</p>
-            <p>{t('Your AI is offline. You can sign in and out once it is back.')}</p>
+            <p>{t('Your AI is offline. You can sign in and out when it’s back.')}</p>
             <div className="first-step-actions">
               <NotNow alone onNotNow={onNotNow} />
             </div>
@@ -273,11 +270,11 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
         if (picked) void run(() => go(picked));
       }}
     >
-      <p>{isServers && me?.noBuilder !== true ? t("Say what you'd like to see, and it builds it.") : lead}</p>
-      {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up didn’t work last time. You can try again.')}</p>}
+      <p>{isServers && me?.noBuilder !== true ? t('Say what you’d like to see. It builds it.') : lead}</p>
+      {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up didn’t work. Try again.')}</p>}
       {isServers ? (
         <>
-          <p>{t('{agent} is {model} here. You don’t need a subscription or a sign-in.', { agent: AGENT_SERVICES.server, model: calledHere(serverAi) })}</p>
+          <p>{t('{agent} needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server })}</p>
           <p>{whoReads(serverAi)}</p>
         </>
       ) : (

@@ -30,7 +30,7 @@ export function LooksShelf({ filter, q }: { filter: GalleryFilter; q: string }) 
     <Shelf
       heading={t('Looks')}
       alone={alone}
-      empty={q ? t('No look fits “{q}”.', { q }) : t('Nobody has shared a look yet. You can share one of yours in the settings, under Look.')}
+      empty={q ? t('No look fits “{q}”.', { q }) : t('Nobody has shared a look yet. You can share yours in the settings under “Look”.')}
       count={looks.length}
       id="gallery-looks"
       hideEmpty={!alone}
@@ -128,7 +128,7 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
   return (
     <>
       <p data-name={one.name}>
-        <CheckIcon size={11} /> <span>{t('Your look “{title}” is version {version} of it.', { title: own ? ownLookTitle(own) : one.name, version: formatNumber(one.version) })}</span>
+        <CheckIcon size={11} /> <span>{t('Your look “{title}” is still version {version}.', { title: own ? ownLookTitle(own) : one.name, version: formatNumber(one.version) })}</span>
         <button
           type="button"
           className="button button-small"
@@ -137,7 +137,7 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
           disabled={busy !== null}
           onClick={() => (one.changed ? setAsking(true) : renew())}
         >
-          {busy && !asking && <SpinnerIcon size={12} />} {t('Take version {version}', { version })}
+          {busy && !asking && <SpinnerIcon size={12} />} {t('Use version {version}', { version })}
         </button>
       </p>
       {asking && (
@@ -152,7 +152,7 @@ function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; ti
             setAsking(false);
           }}
         >
-          {t('You changed this look. Version {version} replaces yours, and your changes are lost.', { version })}
+          {t('You changed this look. Version {version} overwrites your changes.', { version })}
         </AskFirst>
       )}
       <Failed>{error}</Failed>
@@ -170,7 +170,7 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
   const proposal = mine.proposed?.proposal ?? null;
   return (
     <>
-      {mine.isRemoved && <p className="gallery-proposal-reason">{t('An administrator took this look out of the gallery. Only you still see it here.')}</p>}
+      {mine.isRemoved && <p className="gallery-proposal-reason">{t('An admin removed this look from the gallery. Only you still see it here.')}</p>}
       <div className="gallery-actions">
         <button type="button" className="button" aria-describedby={titleId} aria-expanded={open === 'withdraw'} onClick={() => setOpen('withdraw')}>
           {t('Withdraw')}
@@ -182,7 +182,7 @@ function Mine({ look, mine, titleId }: { look: GalleryLook; mine: SharedLook; ti
         )}
         {open === 'withdraw' && (
           <AskFirst about={t('Withdraw “{title}”?', { title: look.title })} yes={t('Withdraw')} busy={busy !== null} onYes={() => void run(() => withdrawLook(look.id))} onNo={() => setOpen(null)}>
-            {t('Withdraw “{title}” from the gallery? Anyone who took it keeps theirs, and yours stays on your board.', { title: look.title })}
+            {t('Withdraw “{title}” from the gallery? Everyone keeps their copy, and so do you.', { title: look.title })}
           </AskFirst>
         )}
       </div>

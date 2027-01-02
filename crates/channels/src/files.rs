@@ -168,8 +168,8 @@ pub(crate) fn below_mail(text: String, files: &[Named], language: Language) -> S
     }
     let names: Vec<_> = files.iter().map(|(_, name)| &name[..]).collect();
     let place = match language {
-        Language::En => "Files with it, on your board in the assistant's chat under this message",
-        Language::De => "Dateien dazu, auf deinem Board im Chat des Assistenten unter dieser Nachricht",
+        Language::En => "Files in the assistant’s chat on your board",
+        Language::De => "Dateien im Chat des Assistenten auf deinem Board",
     };
     format!("{text}\n\n{place}: {}", names.join(", "))
 }

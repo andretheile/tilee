@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.ipv6.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -76,7 +76,7 @@ const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'OPE
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 
 /** Other programs than the hub, with an environment of their own. */
-const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|runner|trial|workspace)\//;
+const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|ready|runner|trial|workspace)\//;
 
 /** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {

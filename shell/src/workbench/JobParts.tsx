@@ -119,7 +119,7 @@ export function JobAskField({ answer, disabled }: { answer: JobAnswer; disabled?
       />
       {wrong && (
         <p className="job-ask-wrong" id={`${id}-wrong`}>
-          {t('The job doesn’t take this day. Pick another one.')}
+          {t('This day isn’t possible. Pick another one.')}
         </p>
       )}
     </div>

@@ -90,7 +90,7 @@ export function StartersToTry({ id, tokens }: { id: string; tokens: ThemeTokens 
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}
-      <p className="auth-more-text">{t('You don’t need an AI to use tiles. To build your own, connect one you already have, such as Claude or ChatGPT.')}</p>
+      <p className="auth-more-text">{t('Ready-made tiles work without an AI. To build your own, connect one such as Claude or ChatGPT.')}</p>
       <p className="auth-more-text">
         <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
           {t('See the whole gallery')}

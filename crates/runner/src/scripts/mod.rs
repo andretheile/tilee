@@ -302,7 +302,7 @@ pub mod tests {
         assert_eq!(answer, json!({ "ok": false, "message": "ended by SIGTERM", "messageSaid": { "code": "refresh.signal", "values": { "signal": "SIGTERM" } } }));
         write(&stand.workspace, "clock", &refresh(&[]), "#!/nothing/here\n");
         let answer = stand.asks("refresh", json!({ "widget": "clock" })).await;
-        assert_eq!(answer["message"], "could not start: the script or its interpreter (#! line) was not found");
+        assert_eq!(answer["message"], "couldn’t start: the script or its interpreter (#! line) was not found");
         write(&stand.workspace, "clock", &refresh(&[]), "#!/bin/sh\n");
         assert_eq!(stand.asks("refresh", json!({ "widget": "clock" })).await, json!({ "ok": true, "message": "" }));
         assert_eq!(stand.asks("refresh", json!({ "widget": "other" })).await["message"], "widget \"other\" has no refresh script");
@@ -324,7 +324,7 @@ pub mod tests {
         let script = "#!/bin/sh\n[ -n \"$API_KEY\" ] || exit 0\necho API_KEY=second-value > $BOARD_SECRETS_OUT\necho \"it was $API_KEY, now second-value\" >&2; exit 1\n";
         let stand = Stand::with(&[("clock", refresh(&["API_KEY"]), script)], json!({})).await;
         assert_eq!(stand.status("clock", |status| status["ok"] == true).await["missingSecrets"], json!(["API_KEY"]));
-        assert_eq!(stand.asks("refresh", json!({ "widget": "clock" })).await["message"], "It ran without API_KEY, which is not set.");
+        assert_eq!(stand.asks("refresh", json!({ "widget": "clock" })).await["message"], "It ran without API_KEY, which isn’t set.");
         crate::secrets::tests::set(&stand.secrets, "API_KEY", "first-value");
         let status = stand.status("clock", |status| status["ok"] == false).await;
         assert_eq!(status["message"], "it was [secret API_KEY], now [secret API_KEY]");

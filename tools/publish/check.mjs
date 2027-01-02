@@ -55,7 +55,7 @@ const SENTENCES = {
   from: 'Leave "from" out: the hub writes it, with the source and its version.',
   control_characters: 'The title or the description has a control character or one that changes the direction of text.',
   too_large: 'This file is larger than 1 MB.',
-  email: 'An email address is in this line.',
+  email: 'This line contains an e-mail address.',
   looks_like_key: 'Something in this line looks like a key or a token.',
 };
 const NEVER_PUBLISHED = ['refresh', 'connect', 'jobs', 'queries', 'embed', 'site', 'from', 'project'];

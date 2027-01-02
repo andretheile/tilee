@@ -31,7 +31,7 @@ export function TileSays({ fact, tiles, busy, onTakeOver, onRight }: { fact: Not
   const text = says === 'gone' ? '' : thingText(says.thing);
   return (
     <div className="knows-now knows-tile-says" data-testid="tile-says">
-      <p className="field-hint">{says === 'gone' ? t('This is no longer in the tile.') : text ? t('The tile says something else now:') : t('The tile says something else now.')}</p>
+      <p className="field-hint">{says === 'gone' ? t('This is no longer in the tile.') : text ? t('The tile now says something else:') : t('The tile now says something else.')}</p>
       {text && (
         <p className="knows-text" dir="auto">
           {/* What somebody else's tile says is quoted, as their notes are. */}

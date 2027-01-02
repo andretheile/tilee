@@ -28,7 +28,7 @@ export function useRoutineRun() {
 
 function runError(error: unknown): string {
   if (error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)) return t('Your AI is offline, so the routine can’t run now.');
-  if (error instanceof HubError && error.code === 'routine_running') return t('A routine is running already. Try again when it is done.');
+  if (error instanceof HubError && error.code === 'routine_running') return t('A routine is already running. Try again when it’s done.');
   return errorSentence(error);
 }
 
@@ -58,10 +58,10 @@ export function routineView(routine: WidgetRoutine, sending: boolean, waking: bo
       ? waitingWord()
       : t('Running…')
     : turn
-      ? t('{name} waits for its turn', { name })
+      ? t('{name} is next', { name })
       : when
-        ? t('Kept current by {name}, {when}', { name, when })
-        : t('Kept current by {name}', { name });
+        ? t('{name} keeps this up to date, last {when}', { name, when })
+        : t('{name} keeps this up to date', { name });
   const lastRun = (at: string) =>
     !failed
       ? t('Last run {time}', { time: fullTime(at) })
@@ -70,9 +70,9 @@ export function routineView(routine: WidgetRoutine, sending: boolean, waking: bo
         ? t('Last run {time} ({message})', { time: fullTime(at), message: saidText(last.message, last.messageSaid) })
         : t('Last run {time} (failed)', { time: fullTime(at) });
   const details = [
-    t('The routine “{name}” keeps this tile current.', { name }),
+    t('The routine “{name}” keeps this tile up to date.', { name }),
     last && lastRun(last.at),
-    routine.enabled && routine.nextRun ? t('Next run {when}', { when: relativeTime(routine.nextRun, now) }) : t('It is off: it runs only when you run it.'),
+    routine.enabled && routine.nextRun ? t('Next run {when}', { when: relativeTime(routine.nextRun, now) }) : t('It’s off. It only runs when you start it.'),
   ].filter((line): line is string => Boolean(line));
   return { running, waiting, failed, turn, wakes: running && waking, label, details };
 }

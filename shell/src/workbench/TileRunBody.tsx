@@ -67,7 +67,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
     <>
       <About run={run} connector={connector} />
       {run.digest === null ? (
-        <p className="first-step-reason">{t('The files of this tile haven’t arrived yet. You can allow it once they are here.')}</p>
+        <p className="first-step-reason">{t('Its files aren’t here yet. You can allow it after that.')}</p>
       ) : (
         <Files files={run.files} />
       )}
@@ -95,7 +95,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
       ) : (
         done && (
           <p className="secret-status" role="status">
-            <CheckIcon size={12} /> {done === 'addresses' ? t('The new addresses are kept. The script reaches them from its next run.') : t('Allowed. It runs at your connector from now on.')}
+            <CheckIcon size={12} /> {done === 'addresses' ? t('Saved. The new addresses apply from the next run.') : t('Allowed. The tile now runs at your connector.')}
           </p>
         )
       )}
@@ -111,12 +111,12 @@ function About({ run: { state, approved, reason, refresh }, connector: name }: {
     <>
       <p className="tile-setup-lead">
         {state === 'approved'
-          ? t('This tile’s script runs on your connector “{name}”, in your home network. You allowed it {when}.', { name, when: relativeTime(approved!.at, now) })
-          : t('This tile’s script runs on your connector “{name}”, in your home network, once you allow it here.', { name })}
+          ? t('This tile runs at your connector “{name}” in your home network. Allowed {when}.', { name, when: relativeTime(approved!.at, now) })
+          : t('This tile runs at your connector “{name}” in your home network once you allow it.', { name })}
       </p>
       {state === 'changed' && (
         <p className="dialog-notice" role="status" data-testid="tile-run-changed">
-          {t('Its files have changed since you allowed it. The script stops until you allow these files.')}
+          {t('Its files have changed. It only runs again when you agree.')}
         </p>
       )}
       {state === 'refused' && reason && <p className="first-step-reason">{t('This tile’s script doesn’t run: {reason}', { reason: reasonText(reason) })}</p>}
@@ -147,9 +147,9 @@ function Files({ files }: Pick<TileRun, 'files'>) {
   return (
     <section className="tile-run-files" aria-labelledby={id}>
       <h5 className="tile-run-heading" id={id}>
-        {t('The files it runs')}
+        {t('These files run there')}
       </h5>
-      <p className="field-hint">{t('Read them before you allow it: this is the code that will run in your home network.')}</p>
+      <p className="field-hint">{t('Read them before you agree. This code runs in your home network.')}</p>
       {files.map((file) => (
         <OneFile key={file.path} file={file} />
       ))}
@@ -205,7 +205,7 @@ function Places({ run: { reaches, state }, addresses, refused, busy, same, onTyp
       {reaches.length > 0 ? (
         <>
           <h5 className="tile-run-heading" id={id}>
-            {t('What it may reach at home')}
+            {t('What it can reach at home')}
           </h5>
           {reaches.map((place) => (
             <label key={place.name} className="field">
@@ -228,17 +228,17 @@ function Places({ run: { reaches, state }, addresses, refused, busy, same, onTyp
             </label>
           ))}
           <p className="field-hint">
-            <LockIcon size={12} /> {t('The script can reach exactly these addresses and nothing else in your home network.')}
+            <LockIcon size={12} /> {t('Only these addresses, and nothing else in your home network.')}
           </p>
         </>
       ) : (
-        <p className="field-hint">{t('It reaches nothing in your home network.')}</p>
+        <p className="field-hint">{t('Nothing in your home network.')}</p>
       )}
       <div className="first-step-actions">
         {(!approved || reaches.length > 0) && (
           <button type="submit" className="button button-small button-primary" disabled={busy !== null || same}>
             {busy === 'allow' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
-            {approved ? t('Keep these addresses') : t('Allow at home')}
+            {approved ? t('Save addresses') : t('Allow at home')}
           </button>
         )}
       </div>
@@ -262,7 +262,7 @@ function TakeBack({ at, busy, onTakeBack }: { at: string; busy: string | null; o
           onYes={() => void onTakeBack().then((gone) => gone && setAsking(false))}
           onNo={() => setAsking(false)}
         >
-          {t('Stop allowing this? Nothing of this tile runs at your connector until you allow it again.')}
+          {t('Stop allowing this? The tile no longer runs at your connector.')}
         </AskFirst>
       )}
     </div>

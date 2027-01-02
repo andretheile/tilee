@@ -84,7 +84,7 @@ export function OwnCss({ css }: { css: string | undefined }) {
   return (
     <div className="view-banner" role="status">
       <WarningIcon size={15} />
-      <p>{t('Your own CSS hides the way to the settings, so your board shows without it.')}</p>
+      <p>{t('Your CSS hides the way to the settings, so it’s off.')}</p>
       <button type="button" className="button button-small" onClick={() => openSettings('look')}>
         {t('Look at it')}
       </button>

@@ -129,7 +129,7 @@ async fn what_a_workspace_does_not_take_is_kept_for_its_person_for_30_days() {
     let reason = "it has the value of the secret API_KEY,\nwhich the workspace cannot publish";
     assert_eq!(sends(&hub, PUBLISHED, &files, &handed["id"], json!([{ "path": "widgets/notes/index.html", "reason": reason }])).await.0, 200);
     let news = hub.news();
-    assert!(news[1].contains("but not all of it: widgets/notes/index.html. These files are kept for you until 2026-12-01"), "{news:?}");
+    assert!(news[1].contains("except for widgets/notes/index.html. Download these files here by 2026-12-01"), "{news:?}");
 
     let left = hub.answers("cara", "GET", "/api/me/workspace/left", "").await;
     assert_eq!(left.headers()["content-disposition"], "attachment; filename=\"board-not-taken-2026-11-01.json\"");
@@ -169,7 +169,7 @@ async fn a_board_without_what_was_handed_over_is_refused_three_times() {
     }
     // The person is told once.
     let news = hub.news();
-    assert!(news.len() == 1 && news[0].contains("it did not keep widgets/notes/index.html, widgets/notes/widget.json as"), "{news:?}");
+    assert!(news.len() == 1 && news[0].contains("because widgets/notes/index.html, widgets/notes/widget.json didn’t arrive correctly"), "{news:?}");
     assert_eq!(sends(&hub, PUBLISHED, &files, &handed["id"], json!([])).await.0, 200);
     let left = hub.asks("cara", "GET", "/api/me/workspace/left", "").await.1;
     assert_eq!((&left["by"], paths(&left["files"])), (&json!("tries"), vec!["widgets/notes/index.html", "widgets/notes/widget.json"]));

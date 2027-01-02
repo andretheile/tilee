@@ -72,19 +72,19 @@ function Standing({ full }: { full: AdminProposalFull }) {
     <>
       <h3 className="settings-heading">{title}</h3>
       <p className="field-hint">
-        {handle ? t('{path}, version {version}, proposed by {handle} {when}.', { path, version, handle, when }) : t('{path}, version {version}, proposed by an account deleted since, {when}.', { path, version, when })}
+        {handle ? t('{path}, version {version}, suggested by {handle} {when}.', { path, version, handle, when }) : t('{path}, version {version}, suggested by a deleted account, {when}.', { path, version, when })}
       </p>
       <p role="status" data-testid="proposal-state" data-state={state}>
         {proposalStateText(state, true)}
-        {replaces !== null && ` ${t('It replaces version {version} at the gallery.', { version: replaces })}`}
+        {replaces !== null && ` ${t('Replaces version {version} in the gallery.', { version: replaces })}`}
       </p>
       {full.project && (
         <p className="field-hint" data-testid="proposal-project">
           {projectSentence(full.project)}
         </p>
       )}
-      {checkFailedAt && <p className="field-hint">{t('The gallery hasn’t answered since {when}; this is what it said before.', { when: fullTime(checkFailedAt) })}</p>}
-      {state === 'declined' && reason && <p className="field-hint">{t('Your sentence: “{reason}”', { reason })}</p>}
+      {checkFailedAt && <p className="field-hint">{t('The gallery hasn’t answered since {when}. This is the last known state.', { when: fullTime(checkFailedAt) })}</p>}
+      {state === 'declined' && reason && <p className="field-hint">{t('Your reason: “{reason}”', { reason })}</p>}
       {failure && state === 'waiting' && (
         <p className="dialog-notice" role="alert" data-testid="proposal-failure">
           {hostFailure(failure)}
@@ -105,11 +105,11 @@ function Standing({ full }: { full: AdminProposalFull }) {
 function projectSentence({ kind, name, from, to }: NonNullable<AdminProposalFull['project']>): string {
   switch (kind) {
     case 'there':
-      return t('It runs the project {name}, which the gallery has as it is: only the tile goes.', { name });
+      return t('The project {name} is already in the gallery. Only the tile goes.', { name });
     case 'new':
-      return t('It runs the project {name}, which the gallery doesn’t have: projects/{name}/ goes with it, version {version}.', { name, version: to });
+      return t('The project {name} is new to the gallery: projects/{name}/ goes too, version {version}.', { name, version: to });
     case 'changed':
-      return t('It runs the project {name}, which the gallery has at another lock or with other hosts: projects/{name}/ goes with it as version {version}, replacing version {from}, for every tile that names it.', { name, version: to, from: from ?? 0 });
+      return t('The gallery has the project {name} with other packages or hosts: projects/{name}/ goes as version {version}. It replaces version {from} for every tile that uses it.', { name, version: to, from: from ?? 0 });
   }
 }
 
@@ -169,7 +169,7 @@ function DeclineForm({ busy, onDecline, onCancel }: { busy: Decision | null; onD
       }}
     >
       <label className="field-label" htmlFor="proposal-reason">
-        {t('A sentence for the person (optional)')}
+        {t('Reason (optional)')}
       </label>
       <input id="proposal-reason" className="input" value={reason} maxLength={REASON_MAX} onChange={(event) => setReason(event.target.value)} />
       <div className="inline-form">
@@ -209,7 +209,7 @@ function Files({ full: { of, name, files, project, projectFiles, problems } }: {
       {project && projectFiles.length > 0 && (
         <section className="settings-section" data-testid="proposal-project-files">
           <h3 className="settings-heading">{t('Every file of projects/{name}/', { name: project.name })}</h3>
-          <p className="field-hint">{t('Its packages come from PyPI at exactly these versions and hashes, and it may reach only these hosts. Look at the package and the hosts before you send it: the gallery’s maintainers decide whether everyone gets them.')}</p>
+          <p className="field-hint">{t('Check the package and the hosts. The project can’t load or reach anything else.')}</p>
           {projectFiles.map(({ path, content }) => (
             <OfferFile key={path} file={{ path: `projects/${project.name}/${path}`, content }} problems={problems} />
           ))}

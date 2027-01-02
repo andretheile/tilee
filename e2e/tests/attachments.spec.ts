@@ -37,7 +37,7 @@ async function shot(page: Page, name: string, target?: Locator) {
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
-const chips = (page: Page) => page.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file');
+const chips = (page: Page) => page.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file');
 
 test('attached with the button: two files go to the hub with their chips, the agent gets them, and the message keeps them after a reload', async ({ world }) => {
   const { page, runner } = await ready(world, 'atb');
@@ -109,7 +109,7 @@ test('dropped on the chat, a chip removed before sending, a file too large, and 
   await panel.getByLabel('Files to attach').setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) });
   const big = chips(page).filter({ hasText: 'export.zip' });
   await expect(big).toHaveAttribute('data-state', 'failed');
-  await expect(big.getByRole('alert')).toHaveText('Larger than 25 MB, so it can’t be attached.');
+  await expect(big.getByRole('alert')).toHaveText('Too large. The limit is 25 MB.');
   await shot(page, 'attach-too-large', panel);
   await expect(panel.getByRole('button', { name: 'Send' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Remove export.zip' }).click();
@@ -126,7 +126,7 @@ test('dropped on the chat, a chip removed before sending, a file too large, and 
   const six = Array.from({ length: 6 }, (_, i) => ({ name: `part-${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`part ${i}`) }));
   await panel.getByLabel('Files to attach').setInputFiles(six);
   await expect(chips(page)).toHaveCount(5);
-  await expect(panel.locator('.chat-attach-error')).toHaveText('At most 5 files per message: one wasn’t attached.');
+  await expect(panel.locator('.chat-attach-error')).toHaveText('You can attach up to 5 files per message. One wasn’t attached.');
 });
 
 test('a picture pasted into the input is attached', async ({ world }) => {
@@ -152,7 +152,7 @@ test('a workspace without a file space says why, and attaches nothing', async ({
   const { page } = await ready(world, 'atn', { usage: false });
   const panel = await openChat(page);
   await panel.getByRole('button', { name: 'Attach files' }).click();
-  await expect(panel.locator('.chat-attach-error')).toHaveText('You can attach files once this server is updated. Ask your administrator.');
+  await expect(panel.locator('.chat-attach-error')).toHaveText('You can’t attach files until this server is updated. Ask your admin.');
   await expect(chips(page)).toHaveCount(0);
 });
 

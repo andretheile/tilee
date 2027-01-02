@@ -389,7 +389,7 @@ async fn whoever_asks_too_often_waits() {
     }
     for path in [&wrong, &own] {
         let waits = hub.gets(path, &[]).await;
-        assert_eq!((refused(&waits), waits.header("retry-after"), waits.text().as_str()), (429, "60", "Too many requests; try again in a minute."));
+        assert_eq!((refused(&waits), waits.header("retry-after"), waits.text().as_str()), (429, "60", "Too many requests. Try again in a minute."));
     }
     assert_eq!(hub.gets(PUBLIC, &[]).await.status, 200, "it is counted by itself");
     hub.clock.move_by(MINUTE);

@@ -88,13 +88,13 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   await consent.check();
   await offerHere.click();
   await expect(stage(card, 'server')).toHaveAttribute('data-state', 'done');
-  await expect(stage(card, 'server')).toContainText('Version 1. People here can take it.');
+  await expect(stage(card, 'server')).toContainText('Version 1 is in the gallery.');
   const listed = await api(page, origin, 'GET', '/api/library?lang=en');
   expect((listed.body.entries as { widget: string; mine: boolean; version: number }[]).find((e) => e.widget === 'echo')).toMatchObject({ mine: true, version: 1 });
   await shot(page, 'chat-copy-after-offer', chat);
   await inDialog(async (copies) => {
     await expect(stage(copies, 'server')).toHaveAttribute('data-state', 'done');
-    await expect(stage(copies, 'server')).toContainText('Version 1. People here can take it.');
+    await expect(stage(copies, 'server')).toContainText('Version 1 is in the gallery.');
   });
 
   // A later run changes the tile: the quiet hint under that answer, from the hub; no hint under the copy's answer.
@@ -103,11 +103,11 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   await runner.runEvents(run.run, [{ type: 'end', ok: true, text: 'Echo shows the time now.', error: null, commit: runner.head?.sha ?? null, widgets: ['echo'] }]);
   const hint = chat.getByTestId('changed-hint');
   await expect(hint).toHaveCount(1);
-  await expect(hint).toContainText('“Echo” is in the gallery as version 1 and has changed since.');
+  await expect(hint).toContainText('“Echo” is in the gallery as version 1. Your tile is newer.');
   await expect(chat.locator('.chat-next').last()).toHaveAttribute('data-run', run.run);
   await shot(page, 'chat-hint', chat);
   await inDialog(async (copies) => {
-    await expect(copies.getByTestId('copy-outdated')).toContainText('Your tile changed since you offered version 1.');
+    await expect(copies.getByTestId('copy-outdated')).toContainText('Your tile is newer than version 1.');
   });
 
   // "Make a new copy" sends the dialog's message; the builder makes it, and its answer has the one step.
@@ -122,10 +122,10 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   await expect(hint).toHaveCount(0);
   const cards = chat.locator('.chat-copy[data-widget="echo"]');
   await expect(cards).toHaveCount(1);
-  await expect(chat.locator('.chat-copy-later')).toHaveText(['A later answer has the newer copy of “Echo”.']);
+  await expect(chat.locator('.chat-copy-later')).toHaveText(['There’s a newer copy of “Echo” further down.']);
   const update = cards.getByTestId('copy-update');
   await expect(stage(update, 'copy')).toContainText('A new copy, version 2');
-  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Its scripts, the keys it asks for and the addresses it contacts stay as they are.']);
+  await expect(update.getByTestId('copy-changes').locator('li')).toHaveText(['Its page changes.', 'Scripts, keys and addresses stay the same.']);
   // No "Not now" in the chat: the answer stays where it is.
   await expect(update.getByRole('button', { name: 'Not now' })).toHaveCount(0);
   const offerNext = update.getByRole('button', { name: 'Offer version 2' });
@@ -137,16 +137,16 @@ test('a copy for others from the builder’s chat: asked in words, offered under
   });
   await update.getByTestId('server-consent').getByRole('checkbox').check();
   await offerNext.click();
-  await expect(stage(cards, 'server')).toContainText('Version 2. People here can take it.');
+  await expect(stage(cards, 'server')).toContainText('Version 2 is in the gallery.');
 
   // After a reload the answers show the state of now: offered, with no button left to press.
   await page.reload();
   await page.getByRole('tab', { name: 'Builder' }).click();
-  await expect(stage(chat.locator('.chat-copy[data-widget="echo"]'), 'server')).toContainText('Version 2. People here can take it.');
+  await expect(stage(chat.locator('.chat-copy[data-widget="echo"]'), 'server')).toContainText('Version 2 is in the gallery.');
   await expect(chat.getByRole('button', { name: /Offer/ })).toHaveCount(0);
   await expect(chat.getByTestId('changed-hint')).toHaveCount(0);
   await inDialog(async (copies) => {
-    await expect(stage(copies, 'server')).toContainText('Version 2. People here can take it.');
+    await expect(stage(copies, 'server')).toContainText('Version 2 is in the gallery.');
   });
 
   // At a phone's width the card stays within the screen.

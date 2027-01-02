@@ -19,7 +19,7 @@ test('one command and a few answers: a Tilee of one’s own, which the family us
   // Everybody goes on while the operator updates it; a backup is made first.
   expect(await tilee.ready('update')).toContain('✓');
   expect(await tilee.machine.run('ls /var/lib/docker/volumes/tilee/_data/before-update/*/board-hub-data.tar.gz')).toContain('before-update');
-  expect(await tilee.ready('check')).toMatch(/✓ The server runs.*✓ Workspaces are made.*✓ https:\/\/\S+ has its certificate/s);
+  expect(await tilee.ready('check')).toMatch(/✓ The server runs.*✓ New accounts get their workspace automatically.*✓ https:\/\/\S+ has its certificate/s);
   await mira.live();
   await mira.ask('assistant', 'We are out of milk', 'adds-milk.sh');
   await expect(theo.inside('todo', mira).getByRole('checkbox', { name: 'Milk' })).toBeVisible();

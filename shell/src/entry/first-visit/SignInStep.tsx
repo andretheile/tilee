@@ -54,13 +54,13 @@ function StayForm({ stay, onStay, failed, waiting, onStart }: StayProps) {
       {failed ? (
         <p className="form-error" role="alert">
           {mailed
-            ? t("Your AI’s place couldn't be set up yet, so the sign-in can't start. We'll e-mail you when it's ready; your choice is kept.")
-            : t("Your AI’s place couldn't be set up yet, so the sign-in can't start. Your choice is kept.")}
+            ? t('Your AI couldn’t be set up yet. We’ll e-mail you when it’s ready.')
+            : t('Your AI couldn’t be set up yet. Your choice is saved.')}
         </p>
       ) : (
         waiting && (
           <p className="signin-waiting" role="status">
-            <SpinnerIcon size={13} /> {t('It is almost ready. The sign-in starts by itself in a moment.')}
+            <SpinnerIcon size={13} /> {t('Almost ready. The sign-in starts by itself.')}
           </p>
         )
       )}
@@ -77,7 +77,7 @@ function Ended({ login }: { login: LoginView }) {
         <AlertIcon size={16} />
       </span>
       <div>
-        <p className="signin-outcome-title">{t("The sign-in didn't finish")}</p>
+        <p className="signin-outcome-title">{t("The sign-in didn’t finish")}</p>
         {login.message && <p className="signin-outcome-text">{saidText(login.message, login.messageSaid)}</p>}
         {own && <p className="signin-outcome-text">{own.failedNote}</p>}
       </div>
@@ -132,7 +132,7 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
       </h1>
       <p className="auth-lead">
         {own?.lead ??
-          t("You sign in on {vendor}'s own website, in a new tab. {app} never sees your password.", {
+          t('You sign in on {vendor}’s website in a new tab. {app} never sees your password.', {
             vendor: AGENT_VENDORS[login.agent],
             app: appName,
           })}
@@ -183,7 +183,6 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
           </div>
         ) : (
           <>
-            <span className="signin-note">{t('The sign-in stops by itself after 10 minutes.')}</span>
             <button type="button" className="button" onClick={closeLogin}>
               {t('Cancel sign-in')}
             </button>

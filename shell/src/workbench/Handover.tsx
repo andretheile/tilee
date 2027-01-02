@@ -13,13 +13,13 @@ export function HandoverWaits({ notHeld, triesLeft }: { notHeld: WorkspacePairin
     <div className="field-hint workspace-handover-note" data-tone="warning" data-testid="workspace-handover-waits">
       <p>
         {triesLeft > 0
-          ? t('Your computer didn’t keep these files of the board as the server handed them over. If it doesn’t after {n} more try, the hand-over ends without them, and they are kept for you here.|Your computer didn’t keep these files of the board as the server handed them over. If it doesn’t after {n} more tries, the hand-over ends without them, and they are kept for you here.', { n: triesLeft })
-          : t('Your computer didn’t keep these files of the board as the server handed them over. The next time it sends the board, the hand-over ends without them, and they are kept for you here.')}
+          ? t('Your computer didn’t take over these files correctly. If {n} more try fails, they’re kept here for you.|Your computer didn’t take over these files correctly. If {n} more tries fail, they’re kept here for you.', { n: triesLeft })
+          : t('Your computer didn’t take over these files correctly. Next time they stay here and are kept for you.')}
       </p>
       <ul className="workspace-handover-files">
         {notHeld.map((file) => (
           <li key={file.path}>
-            <code>{file.path}</code>: {file.why === 'missing' ? t('it is missing on your computer') : t('your computer has another text of it')}
+            <code>{file.path}</code>: {file.why === 'missing' ? t('it is missing on your computer') : t('your computer has different text in it')}
           </li>
         ))}
       </ul>
@@ -33,8 +33,8 @@ export function HandoverLeft({ left }: { left: NonNullable<WorkspacePairing['han
     <div className="field-hint workspace-handover-note" data-testid="workspace-handover-left">
       <p>
         {left.by === 'administrator'
-          ? t('The person who runs this server ended the wait for your computer. The board the server held then is kept for you until {when}.', { when: fullTime(left.until) })
-          : t('When your computer took over your board, it didn’t take these files. They are kept for you until {when}.', { when: fullTime(left.until) })}
+          ? t('The person who runs this server stopped the wait for your computer. Your board from back then is kept until {when}.', { when: fullTime(left.until) })
+          : t('Your computer didn’t take over these files. They’re kept for you until {when}.', { when: fullTime(left.until) })}
       </p>
       <ul className="workspace-handover-files">
         {left.files.map((file) => (

@@ -30,7 +30,7 @@ export function AuthLayout({ title, lead, children, wide = false, picture = fals
               {hasBoards && <HelpMark />}
             </div>
             {/* What this is, in one sentence; the help says more. */}
-            <p className="auth-text">{hasBoards ? t('Personal apps you can change until they fit.') : t('A chat with AI, for the people on this server.')}</p>
+            <p className="auth-text">{hasBoards ? t('Personal apps you can change until they fit.') : t('A chat with AI for the people on this server.')}</p>
             {picture && hasBoards && <FamilyWeek />}
             <RepositoryLinks className="auth-links" />
           </aside>
@@ -38,7 +38,7 @@ export function AuthLayout({ title, lead, children, wide = false, picture = fals
             <h1 className="auth-title">{title}</h1>
             {lead && <p className="auth-lead">{lead}</p>}
             {/* Said before an address is typed: without a cookie each code ends in "This page has expired". */}
-            {picture && <FormError message={navigator.cookieEnabled ? null : t('Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.')} />}
+            {picture && <FormError message={navigator.cookieEnabled ? null : t('Your browser blocks all cookies, and signing in needs one. Allow them for this page, then reload it.')} />}
             {children}
           </main>
         </div>

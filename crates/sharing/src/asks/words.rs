@@ -75,16 +75,16 @@ fn became(entered: Entered, language: Language) -> &'static str {
     match (entered, language) {
         (Entered::Made, En) => "Entered in the tile.",
         (Entered::Made, De) => "In die Kachel eingetragen.",
-        (Entered::Changed, En) => "Not in the tile: somebody changed the place for it meanwhile.",
-        (Entered::Changed, De) => "Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert.",
-        (Entered::Gone, En) => "Not in the tile: the place for it is gone.",
-        (Entered::Gone, De) => "Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr.",
-        (Entered::NoRight, En) => "Not in the tile: you may no longer change the tile.",
+        (Entered::Changed, En) => "Not entered: someone has changed that place since.",
+        (Entered::Changed, De) => "Nicht eingetragen: Jemand hat die Stelle inzwischen geändert.",
+        (Entered::Gone, En) => "Not entered: that place no longer exists.",
+        (Entered::Gone, De) => "Nicht eingetragen: Die Stelle gibt es nicht mehr.",
+        (Entered::NoRight, En) => "Not entered: you can’t change this tile any more.",
         (Entered::NoRight, De) => "Nicht eingetragen: Du darfst die Kachel nicht mehr ändern.",
-        (Entered::Unnamed, En) => "Not in the tile: the tile doesn’t have the name.",
+        (Entered::Unnamed, En) => "Not entered: the tile doesn’t know the name.",
         (Entered::Unnamed, De) => "Nicht eingetragen: Die Kachel hat den Namen nicht.",
-        (Entered::Failed, En) => "Not in the tile: it couldn’t be saved.",
-        (Entered::Failed, De) => "Nicht eingetragen: Es konnte nicht gespeichert werden.",
+        (Entered::Failed, En) => "Not entered: it couldn’t be saved.",
+        (Entered::Failed, De) => "Nicht eingetragen: Das Speichern hat nicht geklappt.",
     }
 }
 
@@ -116,7 +116,7 @@ pub(super) fn who_sees(ask: &Ask, asker: &str, owner: &str, language: Language) 
     if ask.change.iter().flat_map(|change| &change.values).any(|(_, value)| is_their_name(value)) {
         sees.push_str(match language {
             En => " If you’re the first to say yes, your name goes into the tile.",
-            De => " Wenn du als Erstes Ja sagst, kommt dein Name in die Kachel.",
+            De => " Sagst du als Erstes Ja, kommt dein Name in die Kachel.",
         });
     }
     sees
@@ -131,7 +131,7 @@ pub(super) fn enters(change: &Carried, yes: &str, language: Language) -> String 
     let said = |value: &Value| {
         let words = match value {
             value if is_their_name(value) => ("their name", "der Name"),
-            Value::String(text) if text == "$today" => ("the day somebody says yes", "der Tag, an dem jemand Ja sagt"),
+            Value::String(text) if text == "$today" => ("the day someone says yes", "der Tag, an dem jemand Ja sagt"),
             Value::Bool(true) => ("yes", "ja"),
             Value::Bool(false) => ("no", "nein"),
             Value::Null => ("empty", "leer"),

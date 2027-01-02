@@ -36,7 +36,7 @@ describe('the cards of a builder', () => {
     const page = await world.shell('alice');
     await agents.end('alice', run, '');
     const { data } = await page.waitFor(({ data }) => (data as any)?.message?.role === 'agent');
-    const said = { text: 'I found something in the gallery that may fit.', textSaid: { code: 'chat.offers_only' }, offers: [{ entry: id }, { entry: 'st_todo', sentence: 'A plain list. With a line.' }] };
+    const said = { text: 'I found something in the gallery that may help.', textSaid: { code: 'chat.offers_only' }, offers: [{ entry: id }, { entry: 'st_todo', sentence: 'A plain list. With a line.' }] };
     expect((data as any).message).toMatchObject(said);
     expect(await lastAnswer(world, 'alice')).toMatchObject(said);
     // A run that has ended offers no more.

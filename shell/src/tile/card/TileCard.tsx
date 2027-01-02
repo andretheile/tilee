@@ -111,7 +111,7 @@ function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
 export function ChangesWait() {
   return (
     <p className="tile-needs-workspace" role="status" data-testid="tile-changes-wait">
-      {t('The network is down. Keep this page open, and your changes will be saved.')}
+      {t('You’re offline. Keep this page open, and your changes will still be saved.')}
     </p>
   );
 }

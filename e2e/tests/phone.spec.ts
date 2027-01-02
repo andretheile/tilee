@@ -375,7 +375,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
     await page.goto(`/${handle}`);
     const off = page.getByTestId('own-page-off');
     await expect(off.getByRole('heading', { name: 'Your page is off' })).toBeVisible();
-    await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and will show once the page is on.');
+    await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is set to show on your page. It appears when you switch the page on.');
     expect(await sideways(page), `the page that is off at ${size.width}x${size.height}`).toBeLessThanOrEqual(0);
     for (const link of await off.getByRole('link').all()) {
       await expectTappable(link, `${await link.textContent()} at ${size.width}`);

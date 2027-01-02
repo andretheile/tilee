@@ -44,7 +44,7 @@ export function EmbedConsentDialog({ embed, onClose }: { embed: EmbedInfo; onClo
         <header className="dialog-head">
           <div>
             <h2 id="embed-title">{t('Show {host} on your board?', { host: embed.host })}</h2>
-            <p className="dialog-lead">{t('A tile of yours shows a page of another site.')}</p>
+            <p className="dialog-lead">{t('One of your tiles shows a page from another site.')}</p>
           </div>
           <CloseButton onClick={() => ref.current?.close()} />
         </header>
@@ -54,12 +54,12 @@ export function EmbedConsentDialog({ embed, onClose }: { embed: EmbedInfo; onClo
         </p>
         <ul className="embed-facts">
           <li>
-            {tx('{host} can see the internet address of everyone who sees this tile: you, the people you share it with, and the visitors of your page if it is on your page.', {
+            {tx('{host} will see the IP address of everyone who sees this tile: you, the people you share it with, and visitors to your page.', {
               host: <strong>{embed.host}</strong>,
             })}
           </li>
-          <li>{t('It runs its own scripts inside the tile and can keep its own cookies there. It can’t reach your board, your data or your other tiles.')}</li>
-          <li>{t('The builder can add embeds, but only you can allow a site. You can undo this in the same way.')}</li>
+          <li>{t('The site can run its own scripts and store cookies inside the tile. It can’t reach your board, your data or your other tiles.')}</li>
+          <li>{t('The builder can make a tile like this, but only you can allow the site. You can take that back here too.')}</li>
         </ul>
         {error && (
           <p className="form-error" role="alert">

@@ -85,7 +85,7 @@ function Connected({ agent, serverAi, headingRef }: { agent: AgentName; serverAi
             {hasSignIn(agent) ? t('{agent} is connected', { agent: label }) : t('{agent} is ready', { agent: label })}
           </h1>
           {!hasSignIn(agent) && serverAi && <p className="signin-outcome-text">{whoReads(serverAi)}</p>}
-          <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
+          <p className="signin-outcome-text">{t('Your board is ready. Next, choose some tiles.')}</p>
         </div>
       </div>
       <div className="onb-foot">

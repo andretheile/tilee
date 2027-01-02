@@ -93,7 +93,7 @@ export function MemoryOpen({ notebook }: { notebook?: Notebook }) {
           />
         </section>
       ) : !centre ? (
-        <p className="memory-empty">{t('It fills as you talk with your assistant.')}</p>
+        <p className="memory-empty">{t('Empty so far. It fills up as you talk to your assistant.')}</p>
       ) : view === 'all' ? (
         <Everything pages={all} own={own.size} others={from ?? []} onGo={(key) => go(key)} onTile={openTile} />
       ) : (
@@ -159,7 +159,7 @@ const hasOlder = (outline: NotesOutline): boolean => outline.entries.some((entry
 
 function OlderWords({ set }: { set: SetKey }) {
   const around = useSurroundings();
-  return set === null ? t('Older notes') : t('Older notes of “{title}”', { title: nameOfSet(around, set) });
+  return set === null ? t('Older notes') : t('Older notes from “{title}”', { title: nameOfSet(around, set) });
 }
 
 /** In place of the picture, while there is no page: why, and what can be done. */
@@ -168,7 +168,7 @@ function Nothing({ shown: { none, known }, older, onOlder }: { shown: Shown; old
   return (
     <div className="memory-empty">
       {none !== null ? (
-        <p>{t('No notes yet. Write one, and it shows here.')}</p>
+        <p>{t('No notes yet.')}</p>
       ) : known.error ? (
         <>
           <p className="form-error" role="alert">
@@ -182,7 +182,7 @@ function Nothing({ shown: { none, known }, older, onOlder }: { shown: Shown; old
         waking ? <WaitingForWorkspace /> : <LoadingRows />
       ) : (
         <>
-          <p>{older.length > 0 ? t('Your assistant has notes from before there were pages. It can sort them into pages that are linked with each other; then you see them here.') : t('It fills as you talk with your assistant.')}</p>
+          <p>{older.length > 0 ? t('Your assistant has older notes. It can sort them into pages, and then you’ll see them here.') : t('Empty so far. It fills up as you talk to your assistant.')}</p>
           {older.map((key) => (
             <button key={key ?? ''} type="button" className="button" onClick={() => onOlder(key)}>
               <OlderWords set={key} />
@@ -206,7 +206,7 @@ function Trouble({ shown: { none, known } }: { shown: Shown }) {
       {/* The person's own notes are here at once, while a workspace that sleeps takes its time. */}
       {none === null && known.outlines === null && !known.error && (
         <p className="field-hint memory-trouble" role="status">
-          {t('What your assistant knows is on its way.')}
+          {t('Your assistant’s notes will be here in a moment.')}
         </p>
       )}
     </>

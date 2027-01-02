@@ -202,7 +202,7 @@ async fn a_copy_gets_a_free_name_and_a_place() {
     // A page that did not see it yet does not take it off, and a moment later one does.
     let empty = async || hub.asks("cara", "PUT", "/api/layout", r#"{ "pinned": [] }"#).await.1["outcome"].clone();
     let kept = empty().await;
-    assert_eq!(kept["message"], r#"Kept "todo-2", "other-2", which was put on the board a moment ago."#);
+    assert_eq!(kept["message"], r#"Kept "todo-2", "other-2", which was just added to the board."#);
     assert_eq!(kept["messageSaid"]["code"], "hubboard.kept");
     hub.clock.move_by(3_000);
     assert_eq!(empty().await["message"], "");

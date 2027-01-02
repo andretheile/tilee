@@ -96,17 +96,17 @@ function mustText({ must }: FitRule, tiles: readonly FitTile[]): string {
 export function uncheckedText({ why, tile, name }: { why: FitWhyNot; tile: string; name?: string }): string {
   switch (why) {
     case 'tile':
-      return t('The tile “{tile}” isn’t on your board any more, or no longer shared with you.', { tile });
+      return t('The tile “{tile}” is gone or no longer shared with you.', { tile });
     case 'version':
-      return t('The tile “{tile}” stores its data differently now than when you switched on the rule.', { tile });
+      return t('The tile “{tile}” now stores its data differently.', { tile });
     case 'list':
-      return name ? t('The tile “{tile}” has no list “{name}” any more.', { tile, name }) : t('A list the rule reads isn’t in the tile “{tile}” any more.', { tile });
+      return name ? t('The tile “{tile}” no longer has a list “{name}”.', { tile, name }) : t('A list this rule needs is missing in the tile “{tile}”.', { tile });
     case 'field':
-      return name ? t('No entry in the tile “{tile}” has “{name}” any more.', { tile, name }) : t('A field the rule reads is in no entry of the tile “{tile}” any more.', { tile });
+      return name ? t('No entry in the tile “{tile}” has “{name}” any more.', { tile, name }) : t('A field this rule needs is missing in the tile “{tile}”.', { tile });
     case 'date':
-      return name ? t('“{name}” in the tile “{tile}” holds no date that can be read.', { tile, name }) : t('The tile “{tile}” holds no date that can be read any more.', { tile });
+      return name ? t('“{name}” in the tile “{tile}” has no readable date.', { tile, name }) : t('The tile “{tile}” no longer has a readable date.', { tile });
     case 'long':
-      return t('A list in the tile “{tile}” is too long to be checked: more than {n} entries.', { tile, n: FIT_LIST_MAX });
+      return t('A list in the tile “{tile}” has more than {n} entries. That’s too long to check.', { tile, n: FIT_LIST_MAX });
   }
 }
 
@@ -119,12 +119,12 @@ export function resultTexts(result: FitResult, rule: FitRule, tiles: readonly Fi
     const parts: string[] = [];
     if (missing > 0) parts.push(namedText(t('{n} day has no entry|{n} days have no entry', { n: missing }), gaps.filter((gap) => gap.missing)));
     if (count > missing) parts.push(namedText(t('{n} of {all} entries doesn’t fit|{n} of {all} entries don’t fit', { n: count - missing, all: looked - missing }), gaps.filter((gap) => !gap.missing)));
-    if (asked.asked === 0) parts.push(t('None of these days is in this time.'));
-    else if (count === 0) parts.push(t('{n} day with an entry, and it fits.|{n} days, each with an entry, and all fit.', { n: asked.asked }));
+    if (asked.asked === 0) parts.push(t('None of these days is in this period.'));
+    else if (count === 0) parts.push(t('{n} day with an entry, and it fits.|{n} days with an entry, and all fit.', { n: asked.asked }));
     if (left > 0) parts.push(t('{n} day is left out.|{n} days are left out.', { n: left }));
     return parts;
   }
-  if (looked === 0) return [rule.each.day === undefined ? t('There is no entry to look at yet.') : t('There is no entry to look at in this time.')];
+  if (looked === 0) return [rule.each.day === undefined ? t('There’s no entry to check yet.') : t('There’s no entry to check in this period.')];
   if (count === 0) return [t('{n} entry, and it fits.|{n} entries, and all fit.', { n: looked })];
   return [namedText(t('{n} of {all} doesn’t fit|{n} of {all} don’t fit', { n: count, all: looked }), gaps)];
 }
@@ -144,6 +144,6 @@ export function doubts(result: FitResult, rule: FitRule): string[] {
   if (result.unread > 0) out.push(t('{n} entry couldn’t be read and is left out.|{n} entries couldn’t be read and are left out.', { n: result.unread }));
   const other = 'nothingIn' in rule.must ? rule.must.nothingIn : 'somethingIn' in rule.must ? rule.must.somethingIn : null;
   const same = Object.entries(other?.same ?? {})[0];
-  if (result.alone && same) out.push(t('“{theirs}” and “{mine}” never match. If one holds names and the other something else, this rule can’t find anything.', { theirs: same[0], mine: same[1] }));
+  if (result.alone && same) out.push(t('“{theirs}” and “{mine}” never match, so this rule can’t find anything.', { theirs: same[0], mine: same[1] }));
   return out;
 }

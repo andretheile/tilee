@@ -55,7 +55,6 @@ export function LookSettings({ board, boardName, places, shares, online, onBuild
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Choose a look')}</h3>
-        <p className="field-hint">{t('You try it on your board first, then decide whether to keep it.')}</p>
         {/* The one that the board has goes back to how it came. */}
         <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (wears(draft, { style }) ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
@@ -93,7 +92,7 @@ function Reaches({ online }: { online: boolean }) {
   if (online) return waits && <WaitingForWorkspace />;
   return (
     <p className="dialog-notice" role="status">
-      <PlugIcon size={13} /> {t('Your AI is offline, so the look can’t be changed now. Try again once it is back.')}
+      <PlugIcon size={13} /> {t('Your AI is offline. You can change the look when it’s back.')}
     </p>
   );
 }
@@ -106,7 +105,7 @@ interface PartProps {
 function LightOrDark({ theme, change }: PartProps) {
   return (
     <section className="settings-section">
-      <WithHint about={t('Light or dark')} hint={theme.mode === 'auto' && presetOf(theme).darkFirst && t('Neon is made for the dark, so Automatic shows it dark.')}>
+      <WithHint about={t('Light or dark')} hint={theme.mode === 'auto' && presetOf(theme).darkFirst && t('Neon is always dark with Automatic.')}>
         <h3 className="settings-heading">{t('Light or dark')}</h3>
       </WithHint>
       <Segmented

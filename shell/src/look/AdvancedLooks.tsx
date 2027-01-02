@@ -2,6 +2,7 @@
 // page is filled with, how a tile fills the screen, and CSS of the person's own. It is folded in until somebody wants it.
 
 import { useId, useState } from 'react';
+import { WithHint } from '../parts/Hint.tsx';
 import { Segmented } from '../parts/Segmented.tsx';
 import { prefersDark } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -28,11 +29,11 @@ export function AdvancedLooks({ theme, change, onTryCss }: AdvancedLooksProps) {
     <details className="fold fold-plain look-advanced" open={isOpen}>
       <summary>{t('Advanced looks')}</summary>
       <div className="fold-body">
-        {hasParts ? <Parts theme={theme} tokens={tokens} change={change} /> : <p className="field-hint">{t('This look draws its edges, titles and buttons in its own way. In “Calm” and its versions you can change them.')}</p>}
+        {hasParts ? <Parts theme={theme} tokens={tokens} change={change} /> : <p className="field-hint">{t('This look designs its own edges, titles and buttons. You can change them in “Calm”.')}</p>}
         <OwnCssFields theme={theme} change={change} onTry={onTryCss} />
         <div>
           <button type="button" className="button button-small" disabled={!theme.parts && !theme.css} onClick={() => change(withoutAdvanced)}>
-            {t('Undo what you set here')}
+            {t('Undo your changes here')}
           </button>
         </div>
       </div>
@@ -75,9 +76,9 @@ function Parts({ theme, tokens, change }: { theme: ThemeFile; tokens: ThemeToken
         onPick={(fill) => change((now) => withParts(now, { title: { ...now.parts?.title, fill } }))}
       />
       <section className="settings-section">
-        <h4 className="settings-heading">{t('Where the title stands')}</h4>
+        <h4 className="settings-heading">{t('Title position')}</h4>
         <Segmented
-          label={t('Where the title stands')}
+          label={t('Title position')}
           value={title?.align}
           choices={[
             { value: undefined, label: t('From the look') },
@@ -170,11 +171,12 @@ function OwnCssFields({ theme, change, onTry }: { theme: ThemeFile; change: Chan
   const label = { page: t('For the board'), tiles: t('Inside your own tiles') };
   return (
     <section className="settings-section look-css">
-      <h4 className="settings-heading">{t('Your own CSS')}</h4>
-      <p className="field-hint">
-        {t('With CSS you can change how everything on your board is drawn. It can also hide things you need, and an update of Tilee may break it. Only you see it, and a look with CSS can’t be shared.')}
-      </p>
-      <p className="field-hint">{t('Your board shows without it while something asks for your permission, and while the settings are open. So {address} always gets you back here.', { address: `${window.location.origin}/settings/look` })}</p>
+      <WithHint
+        about={t('Your own CSS')}
+        hint={`${t('Design your board freely. An update of Tilee may break it. You can’t share looks with CSS.')} ${t('Your CSS doesn’t apply in the settings. {address} always brings you back here.', { address: `${window.location.origin}/settings/look` })}`}
+      >
+        <h4 className="settings-heading">{t('Your own CSS')}</h4>
+      </WithHint>
       {PARTS_OF_CSS.map((part) => (
         <label key={part} className="field" htmlFor={`${id}-${part}`}>
           <span>{label[part]}</span>

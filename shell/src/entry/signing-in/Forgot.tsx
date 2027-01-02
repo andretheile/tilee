@@ -25,22 +25,22 @@ export function ForgotPage() {
   if (step.kind === 'loading' || !options) return <AuthLayout title={t('Forgot your password?')}>{null}</AuthLayout>;
   if (!options.codes) {
     return (
-      <AuthLayout title={t('Forgot your password?')} lead={t('To set a new password, ask the person who runs {app} for a link.', { app })}>
+      <AuthLayout title={t('Forgot your password?')} lead={t('Ask the person who runs {app} for a link.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
   }
   if (step.kind === 'address') {
     return (
-      <AuthLayout title={t('Forgot your password?')} lead={t("Enter the e-mail address of your account. We'll send you a code, and then you choose a new password.")}>
+      <AuthLayout title={t('Forgot your password?')} lead={t('We’ll send a code to your account’s e-mail address.')}>
         <AddressForm start={start} app={app} options={options} initial={step.address} message={step.message} />
         <div className="auth-links">{back}</div>
-        <p className="auth-note">{t('Your account has no e-mail address? Ask the person who runs {app} for a link to set a new password.', { app })}</p>
+        <p className="auth-note">{t('No e-mail address in your account? Ask the person who runs {app} for a link.', { app })}</p>
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("If {address} belongs to an account here, we've sent a code to it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} lead={tx('If {address} belongs to an account, a code is on its way.', { address: <strong>{step.address}</strong> })} />;
   }
   return <NewPassword handle={step.handle} app={app} onExpired={(message) => setStep({ kind: 'address', message })} />;
 }
@@ -69,7 +69,7 @@ function NewPassword({ handle, app, onExpired }: { handle: string | null; app: s
     }
   };
   return (
-    <AuthLayout title={t('Choose a new password')} lead={tx("for {handle}. You'll be signed out on your other devices.", { handle: <strong>@{handle}</strong> })}>
+    <AuthLayout title={t('Choose a new password')} lead={tx('For {handle}. You’ll be signed out on your other devices.', { handle: <strong>@{handle}</strong> })}>
       <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
         <input type="text" name="username" autoComplete="username" value={handle ?? ''} readOnly hidden />
         <PasswordField value={password} onChange={setPassword} label={t('New password')} autoFocus />

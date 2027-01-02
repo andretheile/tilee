@@ -29,22 +29,22 @@ export function errorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'routine_running':
-        return t('A routine is running already. Try again when it is done.');
+        return t('A routine is already running. Try again when it’s done.');
       case 'daily_limit':
-        return t('Today’s routine runs are used up. Routines wait for tomorrow.');
+        return t('All runs for today are used up. Routines continue tomorrow.');
       case 'no_active_agent':
         return t('Connect your AI first.');
       case 'not_signed_in':
-        return t('Connect your AI again first.');
+        return t('Reconnect your AI first.');
       case 'not_approved':
         return t('Allow this routine first.');
       case 'on_event_needs_widget':
-        return t('Choose the tile it keeps current first: only that tile can ask for it.');
+        return t('First choose the tile it keeps up to date.');
       default:
         return errorSentence(error);
     }
   }
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 /** "07:00", "07:00 and 19:00", "07:00, 11:00, 15:00 and 19:00". */
@@ -108,7 +108,7 @@ export function givenText(last: RoutineLastRun | null): { text: string; more: bo
   return less
     ? { text: t('Internet: {given}, less than “{asked}”', { given: levelName(given), asked: levelName(asked) }), more: false }
     : {
-        text: t('Given more internet than you chose: {given}, not “{asked}”. It was stopped at once.', { given: levelName(given), asked: levelName(asked) }),
+        text: t('This run had more internet than allowed: {given} instead of “{asked}”. It was stopped at once.', { given: levelName(given), asked: levelName(asked) }),
         more: true,
       };
 }
@@ -133,15 +133,15 @@ export function askerText(by: RoutineAsker): string {
     case 'user':
       return t('Run by you');
     case 'refresh':
-      return t('Asked for by its tile’s refresh script');
+      return t('Started by its tile’s script');
     case 'job':
-      return t('Asked for by a job of its tile');
+      return t('Started by a job of its tile');
   }
 }
 
 /** What differs between two of what a routine does: each field that does, as it was and as it is then. */
 export function differences(was: RoutineAllowed, is: RoutineAllowed, titleOf: (name: string) => string): { field: string; label: string; before: string; after: string }[] {
-  const speaks = (quiet: boolean) => (quiet ? t('only when there is something to say') : t('every time'));
+  const speaks = (quiet: boolean) => (quiet ? t('only when there’s something to say') : t('every time'));
   const keeps = (widget: string | null) => (widget ? titleOf(widget) : t('no tile'));
   const reaches = (level: InternetLevel | null) => (level ? levelName(level) : t('your level for routines'));
   const out: { field: string; label: string; before: string; after: string }[] = [];
@@ -179,7 +179,7 @@ export function routineInternet({ agents, level: forAll }: Runner, routine: Rout
 
 /** Where the routine's level is changed: its own in the form, else the user's for routines in the settings. */
 export function whereToChange(own: boolean): string {
-  return own ? t('Change its internet with Edit.') : t('It follows your level for routines, in {place}.', { place: settingsPlace('internet') });
+  return own ? t('You can change its internet under “Edit”.') : t('It uses your level for routines in {place}.', { place: settingsPlace('internet') });
 }
 
 /** The proposal's "When": the schedule, whether it is switched on, and whether it speaks every time. */

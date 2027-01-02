@@ -10,7 +10,7 @@ import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type W
 import { chooseInMenu, chooseToAdd, moreWays, openSetting, takenOff, takeOff, tileMenuEntry } from '../support/menu.ts';
 
 /** The step before another account's widget goes on the board, as the page says it. */
-const PAGE_SENTENCE = 'This tile comes from {name}, who may see what you type into it. Only add it if you trust them.';
+const PAGE_SENTENCE = 'This tile comes from {name}, who may be able to see what you type into it. Only add it if you trust them.';
 const catalog: Record<string, string> = de;
 const say = (lang: 'en' | 'de', key: string, values: Record<string, string> = {}) =>
   (lang === 'de' ? (catalog[key] ?? `(no German for ${key})`) : key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
@@ -60,7 +60,7 @@ test('a page shows a stranger what is on it, and a list member more', async ({ w
   await expect(stranger.locator('.page-name')).toContainText('Alice Example');
   await expect(stranger.locator('.page-handle')).toHaveText(`@${alice.handle}`);
   await expect(stranger.locator('.page-about-line')).toHaveText('Notes from the garden');
-  await expect(stranger.locator('.page-made')).toHaveText('Made by a user of Tilee');
+  await expect(stranger.locator('.page-made')).toHaveText('Made by someone on Tilee');
   await expect(tile(stranger, 'echo')).toBeVisible();
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
   await expect(stranger.locator('.tile-page')).toHaveCount(1);
@@ -105,7 +105,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   // The page is one of the ways that few need: closed at first.
   await expect(dialog.getByRole('checkbox', { name: /On my page/ })).toHaveCount(0);
   await moreWays(dialog);
-  await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
+  await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
   await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone who opens your page/);
   await expect(tile(stranger, 'echo')).toBeVisible();
@@ -167,7 +167,7 @@ test('the page can have an arrangement of its own, and the owner looks at it as 
   // "Use the board's order" takes the page's own arrangement away.
   await chooseInMenu(alice.page, 'Arrange');
   await alice.page.getByRole('radio', { name: 'Page' }).check();
-  await alice.page.getByRole('button', { name: "Use the board's order" }).click();
+  await alice.page.getByRole('button', { name: 'Use the board’s order' }).click();
   await alice.runner.waitForTrigger('board-edit', (t) => t.page === null);
   await expect(cellOf('version')).toHaveAttribute('style', /--x: 5/);
 });
@@ -221,7 +221,9 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
   await takeOff(board.locator(pinned(`@${alice.handle}/version`)));
   const off = await takenOff(board);
   await expect(off.getByRole('button', { name: /Version/ })).toHaveCount(0);
-  await off.getByRole('link', { name: 'Shared with me' }).click();
+  await board.keyboard.press('Escape');
+  await expect(off).toHaveCount(0);
+  await chooseToAdd(board, 'shared');
   await group.getByRole('button', { name: 'Put Version on my board' }).click();
   await confirmPut(board);
   await board.locator('.back-link').click();
@@ -240,7 +242,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
 // page settings. Everyone else gets the answer of an unknown handle, and learns nothing from the
 // page: it asks only the visitor's own session, and only the owner's paths for the owner.
 
-const OFF_SENTENCE = 'Only you can see it. To everyone else, there is no page at this address.';
+const OFF_SENTENCE = 'Only you can see it. For everyone else, there’s no page at this address.';
 
 for (const lang of ['en', 'de'] as const) {
   test(`[${lang}] before another account's widget goes on the board, a step says who wrote its page and that a page can pass on what is put into it`, async ({ world, server }) => {
@@ -293,10 +295,10 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   // Two widgets marked while the page is off wait there, and the page says how many.
   await share(alice.page, server.url, 'echo', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and will show once the page is on.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is set to show on your page. It appears when you switch the page on.');
   await share(alice.page, server.url, 'version', { page: true });
   await alice.page.reload();
-  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
+  await expect(off.getByTestId('own-page-waiting')).toHaveText('2 tiles are set to show on your page. They appear when you switch the page on.');
 
   // The button opens the page settings, where the page is switched on.
   await off.getByRole('link', { name: 'Open page settings' }).click();
@@ -312,11 +314,11 @@ test('one\'s own page that is off: the owner is told so, with the widgets that w
   await markPage(alice.page);
   await setPage(alice.page, server.url, { enabled: false });
   await expect(alice.page.getByRole('heading', { name: 'Your page is off' })).toBeVisible();
-  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are marked “On my page” and will show once the page is on.');
+  await expect(alice.page.getByTestId('own-page-waiting')).toHaveText('2 tiles are set to show on your page. They appear when you switch the page on.');
   expect(await isSamePage(alice.page)).toBe(true);
 });
 
-test('someone else\'s page that is off is no page, signed in or not, and the page asks nothing of the owner\'s for them', async ({ world, server }) => {
+test('someone else\'s page that is off is no page, and the page asks nothing of the owner\'s for them', async ({ world, server }) => {
   const alice = await alicePage(world);
   await share(alice.page, server.url, 'echo', { page: true });
   const unknown = await world.anonymous();

@@ -30,7 +30,7 @@ export function ShareLikeFolderDialog({ widget, title, folder, folderName, onClo
   return (
     <dialog {...modal} className="dialog folder-dialog" aria-labelledby={titleId} data-testid="share-like-folder">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Share “{tile}” with the same people as the rest of “{folder}”?', { tile: title, folder: folderName })} lead={t('That is {who}.', { who: joinAnd(who) })} onClose={onClose} />
+        <Head id={titleId} title={t('Share “{tile}” too, like the rest of “{folder}”?', { tile: title, folder: folderName })} lead={t('With {who}.', { who: joinAnd(who) })} onClose={onClose} />
         {error && (
           <p className="form-error" role="alert">
             {error}

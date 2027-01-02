@@ -57,7 +57,7 @@ export function NoteFact({ fact, links, tiles, others, says, readers, run, busy,
             source && <span>{source}</span>
           )}
           {run?.routine && <span>{t('Noted by the routine “{title}”', { title: run.routine })}</span>}
-          {fact.other && <span className="knows-other">{t('Somebody else wrote this')}</span>}
+          {fact.other && <span className="knows-other">{t('Someone else wrote this')}</span>}
         </p>
         <span className="knows-fact-actions">
           <button type="button" className="icon-button" aria-label={t('Change: {title}', { title: fact.text })} title={t('Change')} disabled={busy} onClick={onChange}>
@@ -92,7 +92,7 @@ function Link({ link, tiles, others, onOpen, onTile, onLook }: { link: NoteLinkS
   );
   const open = theirs ? () => onLook(theirs.owner.handle, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
   return open === null ? (
-    <span className="knows-link" data-missing="" title={t('There is no such page')}>
+    <span className="knows-link" data-missing="" title={t('This page doesn’t exist')}>
       {words}
     </span>
   ) : (

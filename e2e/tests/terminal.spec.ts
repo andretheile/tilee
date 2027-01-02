@@ -28,8 +28,8 @@ const prompt = (page: Page) => page.locator('.board-dock .chat-button');
 
 test('Chat is the prompt at the foot: it says what one can write, covers no tile, and gives its place to the open chat', async ({ world, server }) => {
   const { page } = await onTerminal(world, 'termchat', DESK);
-  await expect(prompt(page)).toHaveText('Ask, or say what to change', { useInnerText: true });
-  await expect(prompt(page)).toHaveAccessibleName('Chat: Ask, or say what to change');
+  await expect(prompt(page)).toHaveText('Ask a question or say what to change', { useInnerText: true });
+  await expect(prompt(page)).toHaveAccessibleName('Chat: Ask a question or say what to change');
   const line = await box(page, '.board-dock .chat-button');
   expect(line.width).toBeGreaterThan(DESK.width - 20);
   expect(line.y + line.height).toBeCloseTo(DESK.height, 0);
@@ -72,7 +72,7 @@ test('the prompt says how a request goes, in place of what one can write', async
   await expect(prompt(page)).toHaveAccessibleName('Chat: Answer ready');
   await openChat(page);
   await page.getByRole('button', { name: 'Close the chat' }).click();
-  await expect(prompt(page)).toHaveAccessibleName('Chat: Ask, or say what to change');
+  await expect(prompt(page)).toHaveAccessibleName('Chat: Ask a question or say what to change');
 });
 
 test('a tile\'s title stands in the line of its frame, Today is a frame with its name, and the tiles have the look\'s font', async ({ world }) => {

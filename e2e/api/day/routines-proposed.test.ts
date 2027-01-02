@@ -101,7 +101,7 @@ it('a run that waits for its turn does not start when its routine is changed mea
   await agents.end('alice', chat);
   await world.settled();
   expect(agents.asked('alice')).toBe(before);
-  expect((await routines())[0]!.lastRun).toMatchObject({ ok: false, message: 'Not started: the routine waits for you to allow it.' });
+  expect((await routines())[0]!.lastRun).toMatchObject({ ok: false, message: 'Not started: you haven’t allowed the routine yet.' });
 });
 
 it('one that a quiet routine proposes has a place in the chat, though that routine had nothing to say', async () => {

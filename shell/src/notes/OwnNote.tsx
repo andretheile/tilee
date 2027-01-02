@@ -28,7 +28,7 @@ export function OwnNoteShown({ note, titled, onOpen }: { note: OwnNote; titled: 
           <Markdown text={text} />
         </div>
       ) : (
-        <p className="field-hint">{t('Nothing stands here yet.')}</p>
+        <p className="field-hint">{t('Nothing here yet.')}</p>
       )}
       <button type="button" className="button button-small" onClick={() => onOpen(note.id)}>
         {t('Open this note')}

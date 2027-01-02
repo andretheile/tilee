@@ -62,7 +62,7 @@ test('the mix, one of its colours and the colour of a tile are changed in the se
   // All of them others at once, and back to what each has by itself, in the same mix.
   await colours.getByRole('button', { name: 'Mix them anew' }).click();
   await expect.poll(() => Object.keys(JSON.parse(runner.draft['theme.json'] ?? '{}').paints?.of ?? {}).sort()).toEqual(['echo', 'version']);
-  await colours.getByRole('button', { name: 'As they were at first' }).click();
+  await colours.getByRole('button', { name: 'Original colours' }).click();
   await expect.poll(() => JSON.parse(runner.draft['theme.json'] ?? '{}').paints).toEqual({ mix: own });
   await page.reload();
   await expect.poll(() => colourOf(page, 'version')).toBe(shownWith({ mix: own }, 'version'));

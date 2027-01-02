@@ -66,7 +66,7 @@ async fn files_go_along_with_a_message() {
     let read = format!("Here: [plan \"A\".png], [old.txt], [notes.txt], {NOBODYS} and [plan \"A\".png].");
     assert_eq!(world.telegram.said_to(ANNA).pop().unwrap().text, read);
     assert_eq!(given(&world.telegram.given_to(ANNA)), [("sendPhoto", "plan %22A%22.png", PICTURE, None), ("sendDocument", "notes.txt", NOTES, None)]);
-    let below = "Dateien dazu, auf deinem Board im Chat des Assistenten unter dieser Nachricht: plan \"A\".png, notes.txt";
+    let below = "Dateien im Chat des Assistenten auf deinem Board: plan \"A\".png, notes.txt";
     let mail = world.relay.mails().pop().unwrap().text;
     assert!(mail.contains(&read) && mail.contains(below), "{mail}");
     assert_eq!(world.shown_on(&phone)[0][1], read);
@@ -86,12 +86,7 @@ async fn files_go_along_with_a_message() {
     hub.sql("UPDATE channel_days SET sent = 38 WHERE channel = 'telegram'".into()).await;
     let went = hub.tell("anna", CHAT, Message::new("Look").said_in(&chat_of("todo", "To do")).with_files(files(&[NOTES, PICTURE]))).await.unwrap();
     assert_eq!(json!(went), json!([{ "channel": "telegram", "sent": true, "filesNotSent": [{ "ref": PICTURE, "reason": "daily_limit" }] }]));
-    assert_eq!(
-        hub.news(),
-        [
-            "anna in the chat of todo: The file plan \"A\".png was not sent to Telegram: 40 messages went there today, the most a day, and each file is one of them. It is here on the board."
-        ]
-    );
+    assert_eq!(hub.news(), ["anna in the chat of todo: The file plan \"A\".png wasn’t sent to Telegram: the limit of 40 messages a day is reached. You can open it here."]);
 }
 
 #[tokio::test]
@@ -105,21 +100,16 @@ async fn a_file_that_does_not_go_is_told_by_its_name() {
 
     telegram.fail("sendDocument", refuse(400, "Bad Request: wrong file", None));
     look(NOTES).await.unwrap();
-    assert_eq!(hub.news(), ["bo: The text went to Telegram, but not the file notes.txt: Telegram refused it (400, Bad Request: wrong file). It is here on the board."]);
+    assert_eq!(hub.news(), ["bo: The text went to Telegram, but Telegram refused the file notes.txt (400, Bad Request: wrong file). You can open it here."]);
     telegram.fail("sendDocument", Trouble::Garbage);
     look(NOTES).await.unwrap();
-    assert_eq!(
-        hub.news(),
-        [
-            "bo: The text went to Telegram; the file notes.txt perhaps did not: the connection broke off while it was being sent, and nothing is sent twice. It is here on the board."
-        ]
-    );
+    assert_eq!(hub.news(), ["bo: The text went to Telegram, but the file notes.txt may not have arrived because the connection broke off. You can open it here."]);
     // It was deleted between the text and the file.
     telegram.fail("sendMessage", refuse(429, "Too Many Requests", Some(1)));
     look(NOTES).await.unwrap();
     deleted.lock().unwrap().push(NOTES.into());
     hub.later(1000).await;
-    assert_eq!(hub.news(), ["bo: The text went to Telegram, but not the file notes.txt: it was deleted before it could go."]);
+    assert_eq!(hub.news(), ["bo: The text went to Telegram, but not the file notes.txt. It was deleted before."]);
     assert_eq!((telegram.said_to(BO).len(), telegram.given_to(BO).len()), (4, 0));
 
     // One waits as long as Telegram says, and goes no more after an hour.
@@ -130,7 +120,7 @@ async fn a_file_that_does_not_go_is_told_by_its_name() {
     telegram.fail("sendPhoto", refuse(429, "Too Many Requests", Some(20)));
     look(PICTURE).await.unwrap();
     hub.later(60 * MINUTE).await;
-    assert_eq!(hub.news(), ["bo: The text went to Telegram, but not the file plan \"A\".png: Telegram could not be reached for too long. It is here on the board."]);
+    assert_eq!(hub.news(), ["bo: The text went to Telegram, but not the file plan \"A\".png. Telegram couldn’t be reached for too long. You can open it here."]);
 
     // A text that does not go takes its files with it, and is all that the board says something of.
     telegram.fail("sendMessage", refuse(403, "Forbidden: bot was blocked by the user", None));
@@ -139,7 +129,7 @@ async fn a_file_that_does_not_go_is_told_by_its_name() {
     look(PICTURE).await.unwrap();
     hub.later(60 * MINUTE).await;
     let news = hub.news();
-    assert!(news.len() == 2 && news[0].starts_with("bo: Not sent to Telegram: Telegram refused it") && news[1].starts_with("bo: Not sent to Telegram: "), "{news:?}");
+    assert!(news.len() == 2 && news[0].starts_with("bo: Not sent: Telegram refused it") && news[1].starts_with("bo: Not sent: Telegram couldn’t be reached"), "{news:?}");
     assert_eq!((telegram.said_to(BO).len(), telegram.given_to(BO).len()), (6, 1));
 
     // Nothing more goes to a suspended account.
@@ -195,7 +185,7 @@ async fn files_hold_up_no_text_and_accounts_take_turns() {
     hub.later(0).await;
     assert_eq!(telegram.asked("sendDocument").len(), 6);
     let news = hub.news();
-    assert!(news.len() == 1 && news[0].starts_with("anna: The text went to Telegram; the file notes.txt perhaps did not"), "{news:?}");
+    assert!(news.len() == 1 && news[0].starts_with("anna: The text went to Telegram, but the file notes.txt may not have arrived"), "{news:?}");
 }
 
 #[tokio::test]

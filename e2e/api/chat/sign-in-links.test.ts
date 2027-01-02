@@ -43,7 +43,7 @@ async function refuses(agent: string, label: string, links: Record<string, strin
   for (const [why, url] of Object.entries(links)) {
     const { status, code, steps, stopped } = await shows(agent, url);
     expect([status, code, stopped], why).toEqual([403, 'link_host_not_allowed', true]);
-    expect(steps.at(-1), why).toMatchObject({ step: 'done', ok: false, message: expect.stringContaining(`${label} showed a sign-in link that is not its vendor's sign-in page`) });
+    expect(steps.at(-1), why).toMatchObject({ step: 'done', ok: false, message: expect.stringContaining(`${label} showed a sign-in link to an unknown page`) });
     expect(JSON.stringify(steps), why).not.toContain(url);
   }
 }

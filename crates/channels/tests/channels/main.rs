@@ -176,9 +176,9 @@ async fn forty_go_there_a_day_by_the_persons_clock() {
     assert_eq!(
         hub.news(),
         [
-            "anna in the chat of todo: Not sent by mail: 40 mails went out today, the most a day. It stays here on the board.",
-            "anna in the chat of todo: Not sent by mail: 40 mails went out today, the most a day. It stays here on the board.",
-            "anna in the chat of todo: Not sent to your devices: 40 notifications went there today, the most a day. It stays here on the board.",
+            "anna in the chat of todo: Not sent by mail: the limit of 40 mails a day is reached. You can read it here.",
+            "anna in the chat of todo: Not sent by mail: the limit of 40 mails a day is reached. You can read it here.",
+            "anna in the chat of todo: Not sent to your devices: the limit of 40 notifications a day is reached. You can read it here.",
         ]
     );
     hub.kit.clock.move_by(150 * MINUTE);
@@ -190,7 +190,7 @@ async fn forty_go_there_a_day_by_the_persons_clock() {
     hub.news();
     hub.sql("DELETE FROM account_addresses".into()).await;
     assert_eq!(why_not(tell().await.unwrap())[0], Some(WhyNot::NoAddress));
-    assert_eq!(hub.news(), ["anna in the chat of todo: Not sent by mail: your account has no confirmed address. It stays here on the board."]);
+    assert_eq!(hub.news(), ["anna in the chat of todo: Not sent by mail: your account has no confirmed address. You can read it here."]);
     assert_eq!(world.relay.mails().len(), 1);
 }
 
@@ -207,7 +207,7 @@ async fn a_push_service_that_is_away_is_tried_again() {
         hub.later(later).await;
         assert_eq!(world.shown_on(&phone).len(), tries);
     }
-    assert_eq!(hub.news(), ["anna in the chat of todo: Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board."]);
+    assert_eq!(hub.news(), ["anna in the chat of todo: Not sent to one of your devices: its notification service couldn’t be reached for too long. You can read it here."]);
 
     // It says itself when to come again. What nobody can be told within an hour is dropped.
     world.push.answer(&phone, 429, Some(1800));
@@ -221,7 +221,7 @@ async fn a_push_service_that_is_away_is_tried_again() {
 
     world.push.answer(&phone, 400, None);
     hub.tell("anna", DEVICE, Message::new("Hi")).await.unwrap();
-    assert_eq!(hub.news(), ["anna: Not sent to a device of yours: its push service refused it. It stays here on the board."]);
+    assert_eq!(hub.news(), ["anna: Not sent to one of your devices: its notification service refused it. You can read it here."]);
     let line = hub.step(|channels, everyone| Ok(channels.show_line(everyone, "anna", &BINS)?));
     assert!(line.await.unwrap());
     assert_eq!(hub.news(), Vec::<String>::new());
@@ -231,9 +231,7 @@ async fn a_push_service_that_is_away_is_tried_again() {
     hub.tell("anna", DEVICE, Message::new("Hi")).await.unwrap();
     assert_eq!(
         hub.news(),
-        [
-            "anna: A device of yours, Safari (iPhone), takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there."
-        ]
+        ["anna: Your device Safari (iPhone) no longer accepts notifications, so it was removed from the list. You can allow it again in Settings, Notifications."]
     );
     let (_, state) = hub.asks("anna", "GET", "/api/channels", Value::Null).await;
     assert_eq!(state["device"]["devices"].as_array().unwrap().len(), 1);

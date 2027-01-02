@@ -46,15 +46,15 @@ function Answered({ request, title, widgetTitle }: CardProps) {
         {request.state === 'started' ? <CheckIcon size={12} /> : ended ? <WarningIcon size={12} /> : <CloseIcon size={12} />}
         <span>
           {request.state === 'started'
-            ? tx('You started {title}. Its progress shows on the tile {widget}.', { title: <strong>{title}</strong>, widget: widgetTitle })
+            ? tx('{title} is running. You can follow it on the tile {widget}.', { title: <strong>{title}</strong>, widget: widgetTitle })
             : request.state === 'changed'
-              ? tx('Ended: {title} was changed after the builder asked, so nothing starts from here. Look at what it runs now on the tile {widget}.', {
+              ? tx('{title} has changed. See what the job runs now on the tile {widget}.', {
                   title: <strong>{title}</strong>,
                   widget: widgetTitle,
                 })
               : request.state === 'expired'
-                ? tx('Ended: nobody started {title} within 24 hours. You can start it on the tile {widget}.', { title: <strong>{title}</strong>, widget: widgetTitle })
-                : tx('Not started: {title}. You can start it on the tile {widget} later.', { title: <strong>{title}</strong>, widget: widgetTitle })}
+                ? tx('Nobody started {title} within 24 hours. You can start the job on the tile {widget}.', { title: <strong>{title}</strong>, widget: widgetTitle })
+                : tx('{title} wasn’t started. You can still do that on the tile {widget}.', { title: <strong>{title}</strong>, widget: widgetTitle })}
         </span>
       </p>
     </div>
@@ -72,7 +72,7 @@ function JobRequestCard({ request, title, widgetTitle }: CardProps) {
       <p className="routine-proposal-head">
         <JobIcon size={13} />
         <span>
-          {tx('The builder asks to start {title} of {widget}. It may run up to {limit}; refresh scripts go on meanwhile. Nothing runs until you start it.', {
+          {tx('The builder wants to start {title} of {widget}. It can take up to {limit}. Your tiles keep refreshing meanwhile.', {
             title: <strong>{title}</strong>,
             widget: widgetTitle,
             limit: limitText(request.definition.limit),

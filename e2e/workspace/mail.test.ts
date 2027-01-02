@@ -51,12 +51,12 @@ describe('a mailbox', { timeout: 60_000 }, () => {
   });
 
   test('is connected at the page, tried, and forgotten, and only the runner has the sign-in', async () => {
-    expect(await connect(' \n')).toMatchObject({ ok: false, message: 'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.' });
+    expect(await connect(' \n')).toMatchObject({ ok: false, message: 'The password can’t be empty, longer than 1 KB or contain a line break.' });
     expect(await connect()).toMatchObject({ ok: true, mailbox: { server: SERVER, refused: false } });
-    expect(await tries()).toMatchObject({ ok: true, message: `${SERVER} took the sign-in, and the inbox can be read.` });
+    expect(await tries()).toMatchObject({ ok: true, message: `The sign-in to ${SERVER} works, and the inbox can be read.` });
     // A provider locks an account that keeps trying, whatever is entered in between.
     await connect();
-    expect((await tries()).message).toMatch(/^The mailbox was tried less than a minute ago; try again in \d+ seconds\.$/);
+    expect((await tries()).message).toMatch(/^The mailbox was tried a moment ago\. Try again in \d+ seconds\.$/);
     expect(server.logins).toBe(1);
 
     expect(await workspace.asRoot(`stat -c '%U:%G %a' ${FILE}`)).toBe('runner:runner 600\n');

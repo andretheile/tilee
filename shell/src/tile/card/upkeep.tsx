@@ -52,7 +52,7 @@ export function useUpkeep(name: string, board: BoardResponse, info: TileInfo): U
       return {
         label: t('Run the routine “{name}” now', { name: title }),
         disabled: kept.running || kept.waiting || !reachable,
-        title: kept.waiting ? t('Allow the routine in the routines panel first') : reachable ? undefined : t('Your AI is offline'),
+        title: kept.waiting ? t('Allow the routine first, under Routines') : reachable ? undefined : t('Your AI is offline'),
         run: () => void routine.run(id),
       };
     }

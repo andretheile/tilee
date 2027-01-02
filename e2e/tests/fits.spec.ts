@@ -66,7 +66,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
   await expect(line).toHaveCount(0);
   await card.getByRole('button', { name: 'Watch this' }).click();
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('watches this: Every match has four cars. You find it in Settings, Rules and instructions, What must fit.');
+  await expect(page.locator('.chat-proposals [data-state="allowed"]')).toContainText('is watching this now: Every match has four cars. You’ll find it in Settings, Rules and instructions, What must fit.');
   await page.keyboard.press('Escape');
   await expect(line).toContainText('2 matches: too few cars');
 
@@ -85,7 +85,7 @@ test('a rule said in the chat is watched after "Watch this", says in Today what 
 
   // The builder gives the tile's data another form: the rule says so, and never that all is well.
   await runner.commit('Football keeps its cars otherwise', footballBoard(2));
-  await expect(row.getByTestId('rule-result')).toHaveText('The tile “Football” stores its data differently now than when you switched on the rule.', { timeout: 15_000 });
+  await expect(row.getByTestId('rule-result')).toHaveText('The tile “Football” now stores its data differently.', { timeout: 15_000 });
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   const notice = noticeOf(await openNotices(page), 'rule-unchecked');
   await expect(notice.locator('.notice-title')).toContainText('can no longer check “Every match has four cars”');
@@ -127,10 +127,10 @@ test('a proposal can be turned down, a rule switched off and deleted, and hostil
   // Switched off, it says so and nothing of a result.
   await row.locator('label.switch').click();
   await expect(row.getByRole('switch')).not.toBeChecked();
-  await expect(row.getByTestId('rule-result')).toHaveText('Switched off: it isn’t checked.');
+  await expect(row.getByTestId('rule-result')).toHaveText('Switched off.');
   const question = row.getByRole('group', { name: 'Delete Every match has a title?' });
   await row.getByRole('button', { name: 'Delete Every match has a title' }).dblclick();
-  await expect(question).toContainText('This can’t be undone. To stop it for a while, switch it off.');
+  await expect(question).toContainText('This can’t be undone.');
   await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(1);
@@ -174,5 +174,5 @@ test('a rule that asks for each day finds the day nobody has entered, until some
   expect(await store(days([0, 'Kim'], [1, 'Kim'], [2, 'Alex'], [4, 'Alex']))).toBe(200);
   await expect(line).toHaveCount(0, { timeout: 15_000 });
   const settings = await openSetting(page, 'What must fit');
-  await expect(settings.locator('.routine-row').getByTestId('rule-result')).toHaveText('4 days, each with an entry, and all fit. 1 day is left out.');
+  await expect(settings.locator('.routine-row').getByTestId('rule-result')).toHaveText('4 days with an entry, and all fit. 1 day is left out.');
 });

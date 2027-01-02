@@ -93,8 +93,8 @@ function OnComputer({ all, onAdded, onClose }: Props) {
       ) : (
         <p className="field-hint">
           {hasOne
-            ? t('For a computer that already runs Ollama, LM Studio, vLLM or llama.cpp. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.')
-            : t('For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. You don’t have to open anything in your network. Anyone who uses that computer can read what people write to its AI.')}
+            ? t('For a computer with Ollama, LM Studio, vLLM or llama.cpp. Whoever has the computer can read along.')
+            : t('For a PC with at least 8 GB of graphics memory, or a Mac with an M chip and 16 GB. Whoever has the computer can read along.')}
         </p>
       )}
       {error && (
@@ -138,18 +138,18 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
           <p>
             {system === 'windows'
               ? t('Press the Windows key, type “Terminal” and press Enter.')
-              : t('On a Mac, press Command and the space bar, type “Terminal” and press Enter.')}
+              : t('On a Mac, press Command and Space, type “Terminal” and press Enter.')}
           </p>
         </Step>
         <Step n={2} state="open" next={false} level={4} title={t('Paste this line and press Enter')}>
           <CopyField value={LINE[system](hasOne ? `${code} --mine` : code)} label={t('The line for that computer')} says={t('Copy line')} />
-          <p>{t('It works once, until {time}. Keep it to yourself. Anyone who has it can connect their own computer in its place.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
+          <p>{t('It works once, until {time}. Don’t share it.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
         </Step>
         <Step n={3} state="open" next={false} level={4} title={t('Let it work')}>
           <p>
             {hasOne
-              ? t('It finds the models you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one to use, and connects. The AI is available while the program runs and the computer is awake.')
-              : t('It picks a model that fits, downloads it (3 to 16 GB) and connects. You can watch the progress here. The AI is available while the program runs and the computer is awake.')}
+              ? t('It finds your models, asks which one to use and connects. Keep the program running and the computer awake.')
+              : t('It picks a model that fits, downloads it (3 to 16 GB) and connects. Keep the program running and the computer awake.')}
           </p>
         </Step>
       </ol>
@@ -180,7 +180,7 @@ export function LimitField({ text, onChange, note, children }: LimitFieldProps) 
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>
-        {t('Limit for each person a month')}
+        {t('Monthly limit per person')}
       </label>
       <span className="model-limit">
         <span aria-hidden="true">{'$'}</span>
@@ -213,7 +213,7 @@ export function KeyField({ value, onChange }: { value: string; onChange: (key: s
         <input className="input" type="password" autoComplete="off" spellCheck={false} maxLength={400} value={value} onChange={(event) => onChange(event.target.value)} />
       </label>
       <span className="field-hint">
-        {tx('You make one at {site}. The server keeps it encrypted, and nobody can see it here again.', {
+        {tx('Create one at {site}. Nobody can see it here afterwards.', {
           site: (
             <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">
               {/* i18n-ignore: an address */}
@@ -284,7 +284,7 @@ function Paid({ all, onAdded, onClose }: Props) {
       {!all.hasKey && <KeyField value={key} onChange={setKey} />}
       <PickModel offers={offers} picked={picked} onPick={setPicked} />
       <LimitField text={limit} onChange={setLimit} />
-      <p className="field-hint">{t('You pay for everyone who uses it. When someone reaches the limit, it stops for them until the next month.')}</p>
+      <p className="field-hint">{t('You pay for everyone. Anyone who reaches the limit has to wait until next month.')}</p>
       {adds.error && (
         <p className="form-error" role="alert">
           {adds.error}

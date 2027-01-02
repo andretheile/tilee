@@ -26,12 +26,12 @@ describe('"on my page"', () => {
     const shares = await pages.audiences('alice');
     expect(shares.todo).toEqual({ lists: [], instance: false, public: null, page: true });
     expect(shares.notes?.page).toBe(false);
-    expect((await pages.log('alice')).find(({ widget }) => widget === 'todo')?.change).toBe('Put on your page');
+    expect((await pages.log('alice')).find(({ widget }) => widget === 'todo')?.change).toBe('Added to your page');
     expect((await world.api('GET', '/api/workspace/shares', { token: 'alice' })).body.widgets.todo).toEqual({ lists: [], instance: false, public: false, page: true, edit: [] });
     // Left out it stays as it is.
     expect(await pages.share('alice', { lists: [pages.family] })).toMatchObject({ page: true, lists: [{ id: pages.family }] });
     expect(await pages.share('alice', { page: false })).toMatchObject({ page: false, lists: [] });
-    expect((await pages.log('alice'))[0]).toMatchObject({ widget: 'todo', change: 'Taken off your page' });
+    expect((await pages.log('alice'))[0]).toMatchObject({ widget: 'todo', change: 'Removed from your page' });
   });
 
   it('is said by the person, for a tile that is published', async () => {
