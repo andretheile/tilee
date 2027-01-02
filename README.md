@@ -56,7 +56,7 @@ Without such a graphics card Tilee runs too. Then everyone [connects an AI of th
 
 **Tried and measured:** on a PC with a Radeon card with 16 GB, Muse Glimmer 1.5 30B did 21 everyday tasks three times each and failed none. A task took the Assistant half a minute to 3 minutes. An app took the Builder mostly 4 to 10 minutes, which is slower than the large AIs. Here are [the results](eval/REPORT-2026-12-30.md), [the benchmark with all its tasks](eval/README.md) and [how to run it on your own computer](eval/local/README.md).
 
-**Not tried yet:** our tests go through the whole installation on Windows, on Linux and on a Mac with an Intel processor, all without a graphics card. We have not gone through it on a Mac with an M chip yet, where they only open the program. Nor have we measured the two smaller models, or a large one on a Mac or an NVIDIA card. [Tell us](https://github.com/andretheile/tilee/issues) how it goes on yours.
+**Not tried yet:** our tests go through the whole installation on Windows, on Linux and on a Mac with an Intel processor. None of these computers has a graphics card, so Tilee Server has not yet set up a model on a real one in our tests. On a Mac with an M chip they only open the program. We have not measured the two smaller models either, nor a large one on a Mac or an NVIDIA card. [Tell us](https://github.com/andretheile/tilee/issues) how it goes on yours.
 
 ## What it is
 
