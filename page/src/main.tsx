@@ -35,7 +35,11 @@ whenBuildServed(heardPageBuild);
 // A page that starts in German draws nothing until the German catalog is there, so that no English
 // text shows first. It never fails: without the catalog, the page starts in English (i18n/index.ts).
 // Not awaited here: the parts of the page (chunks.ts) import this script, so they would wait with it.
-void languageReady.then(() =>
+// At home an invitation leads to the page for new devices first, and has what it opens behind the # (docker/own-authority/page.html).
+// A browser that tries https by itself comes straight here with that.
+const sentTo = /^#(\/(?!\/).*)$/.exec(window.location.hash)?.[1];
+if (sentTo) window.location.replace(sentTo);
+else void languageReady.then(() =>
   createRoot(root).render(
     <StrictMode>
       <App />

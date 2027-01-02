@@ -140,6 +140,8 @@ pub enum Way {
     Address,
     /// Not at all from outside the home network.
     Home,
+    /// Nor here, but encrypted, with an authority of its own that each device has to trust once.
+    HomeEncrypted,
     /// Nobody can tell, or a newer program says something else.
     #[default]
     #[serde(rename = "", other)]

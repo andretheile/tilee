@@ -196,7 +196,7 @@ async fn state(State(installer): State<Arc<Installer>>, Json(Known { seen }): Js
     Json(json!({
         "number": number,
         "program": VERSION,
-        "newAddress": known.state.as_ref().filter(|state| state.way == Way::Home).and_then(|state| computer::moved_to(&state.url)),
+        "newAddress": known.state.as_ref().filter(|state| matches!(state.way, Way::Home | Way::HomeEncrypted)).and_then(|state| computer::moved_to(&state.url)),
         "bringsAi": computer.brings_ai(),
         "dockerStarts": computer.docker_starts(desktop),
         "desktop": desktop,

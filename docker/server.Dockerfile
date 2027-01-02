@@ -40,7 +40,7 @@ ARG DOCKER_VERSION_FIXED=29.10.2
 # From Debian's repository at build time, with its security updates.
 RUN set -eu; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl iproute2 nano procps python3 qrencode; \
+    apt-get install -y --no-install-recommends ca-certificates curl iproute2 nano openssl procps python3 qrencode; \
     rm -rf /var/lib/apt/lists/*
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
@@ -52,6 +52,7 @@ RUN set -eu; \
 COPY package.json LICENSE NOTICE THIRD-PARTY-NOTICES.md .env.example compose*.yaml /opt/tilee/
 COPY compose/ /opt/tilee/compose/
 COPY docker/Caddyfile docker/README.md /opt/tilee/docker/
+COPY docker/own-authority/ /opt/tilee/docker/own-authority/
 COPY docs/running-a-server.md /opt/tilee/docs/
 COPY scripts/ /opt/tilee/scripts/
 WORKDIR /opt/tilee

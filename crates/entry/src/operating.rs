@@ -109,7 +109,7 @@ async fn reset_password(order: Order) -> Result<(), Failed> {
     if !order.kit.change_all(move |everyone| Ok(ways_in::start_reset(everyone, &account.id, &kept)?)).await? {
         return Err(Failed::Because(format!("\"{handle}\" is a page account: it has no password, and nobody signs in to it")));
     }
-    order.out(format!("{}/reset/{code}", order.kit.settings.origin));
+    order.out(order.kit.settings.first_link(&format!("/reset/{code}")));
     order.say(format!("One-time link for \"{handle}\" to set a new password, valid for 24 hours. Earlier links stop working."));
     Ok(())
 }

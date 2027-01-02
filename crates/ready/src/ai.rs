@@ -9,7 +9,7 @@ use crate::people::{last_line, named};
 use crate::program::Program;
 use crate::server::{Server, version_of};
 use crate::talk::{Done, Ended, Told, Words, stop, words};
-use crate::way::url;
+use crate::way::origin;
 
 /// The providers that are asked for by name, as OpenCode calls them, and where each has its keys.
 const PROVIDERS: [(&str, &str, &str); 5] = [
@@ -149,7 +149,7 @@ impl Keeper {
 
     /// Nothing when that did not work.
     pub async fn takes_computer_away(&mut self) -> Done<String> {
-        let (version, server) = (self.version(), url(&self.server.settings()));
+        let (version, server) = (self.version(), origin(&self.server.settings()));
         self.has_done(Question::Ai(ForAi::Remove { version, server })).await
     }
 

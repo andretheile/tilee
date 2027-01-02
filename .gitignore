@@ -48,5 +48,7 @@ __pycache__/
 # The key of a model on another machine (compose/model-key.yaml), and models (compose/model.yaml).
 /model-key
 /models/
+# The authority of a server at home with certificates of its own (scripts/own-authority).
+/own-authority/
 # Copies of the backups in another place: its sign-in and their key (scripts/copies).
 /copies/

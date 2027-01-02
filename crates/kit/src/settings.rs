@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf, absolute};
 use std::str::FromStr;
 use std::time::Duration;
 
+use tilee_rules::hash::Sha256;
 use url::{Host, Url};
 
 /// The settings as the environment has them. An area reads its own ones where it is made, and [`Settings`] are those that
@@ -214,6 +215,8 @@ pub struct Settings {
     pub data_limit: u64,
     /// The handles of those who run the server.
     pub admins: Vec<String>,
+    /// The file with the authority of a server at home that signs its own certificates. No device trusts that one by itself.
+    pub own_authority: Option<Sha256>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -252,7 +255,16 @@ impl Settings {
             other_servers,
             data_limit: env.megabytes("DATA_LIMIT_MB", 200)?,
             admins: admins(env)?,
+            own_authority: env.get("OWN_AUTHORITY_FILE").map(of_authority).transpose()?,
         })
+    }
+
+    /// Where somebody opens this path who comes for the first time, perhaps with a new device. With an authority of its own that
+    /// is the page which has the device trust it and leads on (docker/own-authority/page.html). What comes behind the `#` no
+    /// browser sends on that way, which is not encrypted.
+    #[must_use]
+    pub fn first_link(&self, path: &str) -> String {
+        if self.own_authority.is_some() { format!("http://{}/#{path}", self.origin.host()) } else { format!("{}{path}", self.origin) }
     }
 
     #[must_use]
@@ -265,6 +277,11 @@ impl Settings {
     pub fn is_run_by(&self, handle: &str) -> bool {
         self.admins.iter().any(|admin| admin == handle)
     }
+}
+
+fn of_authority(file: &str) -> Result<Sha256, Wrong> {
+    let read = std::fs::read(file).map_err(|error| Wrong(format!("OWN_AUTHORITY_FILE cannot be read: {file} ({error})")))?;
+    Ok(Sha256::of(read))
 }
 
 fn admins(env: &Env) -> Result<Vec<String>, Wrong> {
@@ -320,6 +337,18 @@ mod tests {
         assert_eq!(env.megabytes("C", 5).unwrap_err().0, "C must be a whole number of megabytes from 1 to 1000000, got \"0\"");
         assert_eq!(env.minutes("D", 0, 30).unwrap_err().0, "D must be a whole number of minutes from 0 to 10080, got \"10081\"");
         assert_eq!((env.megabytes("E", 5), env.minutes("E", 0, 30)), (Ok(5 * 1024 * 1024), Ok(Duration::from_secs(1800))));
+    }
+
+    #[test]
+    fn a_server_that_signs_for_itself_leads_new_devices_past_the_page_for_them() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(&file, "its file").unwrap();
+        let hub = |more: &[(&str, &str)]| read(&[&[("MODE", "server"), ("PUBLIC_ORIGIN", "https://pc.fritz.box")], more].concat()).unwrap();
+        let path = file.path().to_str().unwrap();
+        assert_eq!(hub(&[]).first_link("/invite/a"), "https://pc.fritz.box/invite/a");
+        let own = hub(&[("OWN_AUTHORITY_FILE", path)]);
+        assert_eq!((own.first_link("/invite/a"), own.own_authority), ("http://pc.fritz.box/#/invite/a".to_owned(), Some(Sha256::of("its file"))));
+        assert!(read(&[("OWN_AUTHORITY_FILE", "/nowhere")]).unwrap_err().starts_with("OWN_AUTHORITY_FILE cannot be read: /nowhere "));
     }
 
     #[test]

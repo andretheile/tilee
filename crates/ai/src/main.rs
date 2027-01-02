@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
 use tilee_ai::engine::{self, Card, Engine, Start};
 use tilee_ai::fetch::{NotFetched, PATIENTLY, fetch};
-use tilee_ai::hub::{Hub, Over, Tells};
+use tilee_ai::hub::{Hub, Over, Tells, authority_of, net_of};
 use tilee_ai::looks::looks;
 use tilee_ai::models::{MODELS, Model};
 use tilee_ai::own::{Own, Programs};
@@ -168,7 +168,10 @@ async fn run(mut wishes: Wishes) -> Result<()> {
         entry.remove();
         let Kept { server, own, .. } = folder.kept()?;
         let is_told = match server {
-            Some(server) => async { Hub::new(&net, &server.origin, server.token)?.leaves().await }.await.is_ok(),
+            Some(server) => match net_of(server.authority.as_deref()) {
+                Ok(net) => async { Hub::new(&net, &server.origin, server.token)?.leaves().await }.await.is_ok(),
+                Err(_) => false,
+            },
             None => true,
         };
         // Windows deletes no folder with a file in it that is open.
@@ -244,13 +247,18 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
         // Only now, as people see the computer from then on.
         Some(Way::New(code)) => {
             let was = kept.server.clone().filter(|server| server.origin == code.origin).map(|server| server.token);
-            let token = Hub::connect(net, &code, &computer::name(), was).await;
-            if token.is_err() && goes_on_alone && kept.server.is_none() {
+            let connected = async {
+                let authority = authority_of(net, &code).await?;
+                let token = Hub::connect(&net_of(authority.as_deref())?, &code, &computer::name(), was).await?;
+                anyhow::Ok((authority, token))
+            };
+            let connected = connected.await;
+            if connected.is_err() && goes_on_alone && kept.server.is_none() {
                 entry.remove();
             }
-            let token = token.with_context(|| format!("{} did not take the code", code.origin))?;
+            let (authority, token) = connected.with_context(|| format!("{} did not take the code", code.origin))?;
             println!("This computer gives {} an AI now.", code.origin);
-            Server { origin: code.origin, token }
+            Server { origin: code.origin, token, authority }
         }
         Some(Way::Known(server)) => server,
         None => {
@@ -272,7 +280,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
     if goes_on_alone {
         return Ok(Done::StartsByItself);
     }
-    let hub = Hub::new(net, &server.origin, server.token.clone())?;
+    let hub = Hub::new(&net_of(server.authority.as_deref())?, &server.origin, server.token.clone())?;
     let at = server.origin.split("://").last().unwrap_or_default().to_owned();
     let named = has.served();
     let (does, says) = watch::channel(Does::Starting { model: named.clone() });

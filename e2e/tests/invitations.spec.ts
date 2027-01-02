@@ -147,7 +147,9 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
       await expect(visitor.getByText('It may have been used already or expired. Ask for a new one.')).toBeVisible();
 
       // Anna uses hers; the open tab follows without a reload.
-      await visitor.goto(annaLink);
+      // As it arrives from the page for devices at home (docker/own-authority/page.html) in a browser that tries https by itself.
+      await visitor.goto(annaLink.replace('/invite/', '/#/invite/'));
+      await visitor.waitForURL(annaLink);
       await visitor.getByLabel('Your name').fill('Anna Berg');
       await visitor.getByRole('textbox', { name: /^Your username/ }).fill('anna');
       await visitor.getByLabel('Password').fill(PASSWORD);

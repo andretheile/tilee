@@ -1,12 +1,12 @@
 //! The settings that can be changed here, and what each can be.
 
-use tilee_setup::Runs;
+use tilee_setup::{Runs, Way};
 
 use crate::keeper::{Back, Keeper};
 use crate::machine::memory;
 use crate::people::is_handle;
 use crate::talk::{Done, stop, words};
-use crate::way::{cannot, url};
+use crate::way::{cannot, url, way};
 
 /// docs/running-a-server.md has them all, and what each means.
 pub const SETTINGS: [&str; 10] = ["BOARDS", "APP_NAME", "ADMINS", "MAX_WORKSPACES", "PROVISION_MEMORY_BUDGET", "PASSKEYS", "MCP", "MAILBOXES", "PAGES", "SERVERS"];
@@ -118,6 +118,10 @@ impl Keeper {
             "BOARDS" if value == "off" && self.server.has_boards() => stop(words!(
                 "You can add boards, but you can't remove them again. People have tiles and files there.",
                 "Boards kannst du dazunehmen, aber nicht wieder entfernen. Dort liegen Tiles und Dateien."
+            )),
+            "MCP" | "SERVERS" if value == "on" && way(&settings) == Way::HomeEncrypted => stop(words!(
+                "{name} only works if Tilee can be opened from everywhere. Choose another way to your Tilee first.",
+                "{name} geht nur, wenn man Tilee von überall öffnen kann. Wähle zuerst einen anderen Weg zu deinem Tilee."
             )),
             _ if value == "on" && cannot(&settings).iter().any(|one| one == name) => stop(words!(
                 "{name} only works if Tilee has a name and is encrypted. Choose another way to your Tilee first.",

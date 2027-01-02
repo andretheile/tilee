@@ -51,7 +51,8 @@ const EXPLAINED = {
     t('Which way is right for you', 'Welcher Weg zu dir passt'),
     ['Tailscale', t('A company that connects this computer to the internet through a tunnel. Choose this if you are unsure. It works with every connection, and your router stays as it is.', 'Eine Firma, die diesen Rechner durch einen Tunnel mit dem Internet verbindet. Nimm das, wenn du unsicher bist. Es geht mit jedem Anschluss, und dein Router bleibt, wie er ist.')],
     [t('Your own router', 'Dein eigener Router'), t('People come straight to your internet connection. You need the password of your router and a name for your connection. With some cable and fibre connections this is impossible.', 'Alle kommen direkt über deinen Internetanschluss. Du brauchst das Passwort deines Routers und einen Namen für den Anschluss. An manchen Kabel- und Glasfaseranschlüssen geht es nicht.')],
-    [t('Only at home', 'Nur zu Hause'), t('Good for a first look. Outside your home nobody can open Tilee.', 'Gut für einen ersten Blick. Unterwegs kann niemand Tilee öffnen.')],
+    [t('Only at home', 'Nur zu Hause'), t('Nobody can open Tilee outside your home. At home it also works while your internet is down.', 'Unterwegs kann niemand Tilee öffnen. Zu Hause geht es auch, wenn das Internet ausfällt.')],
+    [t('Encrypted at home', 'Zu Hause verschlüsselt'), t('Tilee makes a certificate for this computer alone. Every phone and computer that opens Tilee has to get it once, which takes about two minutes. Without encryption nobody needs it, but others in your Wi-Fi could read along.', 'Tilee macht ein Zertifikat, das nur für diesen Rechner gilt. Jedes Handy und jeder Rechner, der Tilee öffnet, muss es einmal bekommen. Das dauert etwa zwei Minuten. Ohne Verschlüsselung braucht es niemand, aber andere in deinem WLAN könnten mitlesen.')],
     [t('A rented server', 'Ein gemieteter Server'), t('It already has an address on the internet. A name such as tilee.example.org is easier to remember, and some features need one.', 'Er hat schon eine Adresse im Internet. Einen Namen wie tilee.example.org merkt man sich leichter, und einige Funktionen brauchen ihn.')],
     [t('Changing it later', 'Später ändern'), t('You can choose another way here at any time. Tilee then gets a new address, and everyone signs in once more.', 'Du kannst hier jederzeit einen anderen Weg wählen. Tilee bekommt dann eine neue Adresse, und alle melden sich einmal neu an.')],
   ],
@@ -186,6 +187,7 @@ export const WAYS = {
   name: () => t('From everywhere, with your own name', 'Von überall, mit einem eigenen Namen'),
   address: () => t('From everywhere, at the server’s address', 'Von überall, über die Adresse des Servers'),
   home: (url) => (url.startsWith('http://localhost:') ? t('Only on this computer', 'Nur auf diesem Rechner') : t('Only in your home network', 'Nur in deinem Heimnetz')),
+  'home-encrypted': () => t('Only in your home network, encrypted', 'Nur in deinem Heimnetz, verschlüsselt'),
 };
 
 /** Whether this Tilee has boards, or is the plain chat alone. */

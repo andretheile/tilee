@@ -38,3 +38,5 @@ workspace-token
 eval/local/workspace-token
 # The token of a connector at home (compose.connector.yaml).
 connector-token
+# The authority of a server at home with certificates of its own (scripts/own-authority).
+own-authority

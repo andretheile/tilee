@@ -1,0 +1,67 @@
+# With compose/proxy.yaml and compose/one-name.yaml, for a server at home that nobody reaches from outside, also
+# without internet: https with a certificate of an authority that is this server's own. In .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/own-authority.yaml
+#   BOARD_HOST=server.fritz.box
+#   WIDGET_HOST=server.fritz.box:8443
+#
+# scripts/own-authority <name> makes the authority in the folder own-authority/, once. Each device has to trust
+# it: http://<name> shows how, and leads on to Tilee when that is done. docs/running-a-server.md, "At home, encrypted".
+
+services:
+  hub:
+    environment:
+      # Invitations lead to that page first, and a computer that gets the server's AI knows the authority by it.
+      OWN_AUTHORITY_FILE: /run/own-authority/root.crt
+    volumes:
+      - type: bind
+        source: ./own-authority/root.crt
+        target: /run/own-authority/root.crt
+        read_only: true
+        bind:
+          create_host_path: false
+
+  caddy:
+    environment:
+      # Where the address has no name, a browser names no server either. The authority's own key was thrown away when it was
+      # made; the one that signs here is good for this server alone. What it signed is kept until Caddy stops, as it would be
+      # of no use after the authority changed.
+      CADDY_GLOBAL: |-
+        storage file_system /run/caddy
+        default_sni ${BOARD_HOST}
+        auto_https disable_redirects
+        skip_install_trust
+        pki {
+          ca {
+            root {
+              cert /own-authority/root.crt
+            }
+            intermediate {
+              cert /own-authority/server.crt
+              key /own-authority/server.key
+            }
+          }
+        }
+      # Long enough for a server that was off for weeks and for clocks that differ.
+      CADDY_TLS: |-
+        tls {
+          issuer internal {
+            lifetime 720h
+          }
+        }
+      # A browser that had to insist on https would never see the page for a device that doesn't trust the authority yet.
+      CADDY_HSTS: max-age=0
+      CADDY_MORE: import /etc/caddy/own-authority/page.caddy
+    tmpfs:
+      - /run/caddy
+    volumes:
+      - ./docker/own-authority:/etc/caddy/own-authority:ro
+      - type: bind
+        source: ./own-authority
+        target: /own-authority
+        read_only: true
+        bind:
+          create_host_path: false
+    # The files are their owner's alone, who is not always root.
+    cap_add:
+      - DAC_OVERRIDE

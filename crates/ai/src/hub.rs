@@ -8,8 +8,9 @@ use bytes::{Bytes, BytesMut};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tilee_net::{Ask, Failure, Net, StatusCode, Url, header};
-use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
+use tilee_net::{Ask, Failure, Net, NotAnAuthority, Parts, StatusCode, Url, header};
+use tilee_rules::computer::{ANSWERS, AUTHORITY, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
+use tilee_rules::hash::Sha256;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{AbortHandle, Id, JoinSet};
 use tokio::time::{sleep, timeout};
@@ -64,6 +65,34 @@ pub struct Hub {
     token: ComputerToken,
 }
 
+/// The way to a server whose certificate comes from this authority, or from a public one.
+pub fn net_of(authority: Option<&str>) -> Result<Net, NotAnAuthority> {
+    Net::new(Parts { authorities: authority.iter().map(|file| file.as_bytes().to_vec()).collect(), ..Parts::default() })
+}
+
+/// The authority that signs the certificate of the server of this code, if that is its own. It comes unencrypted, and is known
+/// by what the code says of it.
+pub async fn authority_of(net: &Net, Code { origin, authority, .. }: &Code) -> Result<Option<String>, NoAuthority> {
+    let Some(expected) = authority else { return Ok(None) };
+    let mut url = address(origin)?;
+    _ = url.set_scheme("http");
+    _ = url.set_port(None);
+    url.set_path(AUTHORITY);
+    let file = net.ask_configured(Ask::get(url), WITHIN).await?.bytes(SAID).await?;
+    if Sha256::of(&file) != *expected {
+        return Err(NoAuthority::Another);
+    }
+    String::from_utf8(file.to_vec()).map(Some).map_err(|_| NoAuthority::Another)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum NoAuthority {
+    #[error("{0}")]
+    Net(#[from] Failure),
+    #[error("its certificate is not the one that the code names. Get a new code")]
+    Another,
+}
+
 impl Hub {
     pub fn new(net: &Net, origin: &str, token: ComputerToken) -> Result<Self, Failure> {
         Ok(Self { net: net.clone(), origin: address(origin)?, token })
@@ -71,7 +100,7 @@ impl Hub {
 
     /// Comes with a code, and gets the token by which the server knows this computer from now on. With the token `was` that it
     /// had there until now it is the same one still, for the same people.
-    pub async fn connect(net: &Net, Code { origin, secret }: &Code, name: &str, was: Option<ComputerToken>) -> Result<ComputerToken, NotDone> {
+    pub async fn connect(net: &Net, Code { origin, secret, .. }: &Code, name: &str, was: Option<ComputerToken>) -> Result<ComputerToken, NotDone> {
         let connects = Connects { secret: secret.clone(), name: name.to_owned(), was, speaks: SPEAKS };
         let mut url = address(origin)?;
         url.set_path(CONNECTS);
