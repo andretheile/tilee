@@ -2,7 +2,7 @@
 // words of a tile that has no data yet; then the tiles' pages, once they have drawn their data.
 
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 import { boardFiles, expect, pinned, test, uniqueHandle } from '../support/server.ts';
 
 /** The colours in the tile's frame as a person sees them, as `r,g,b`. */

@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, PASSWORD, signIn, test, uniqueHandle } from '../support/server.ts';

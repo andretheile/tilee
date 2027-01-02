@@ -2,8 +2,8 @@
 // what is still to be built. They say what is true now: a piece that Tilee has got leaves TO_BUILD, and the film is recorded again.
 
 import type { Browser, Page } from '@playwright/test';
-import { STANDARD_MIX } from '../../shell/src/shared/theme/paints.ts';
-import { STYLE_PRESETS } from '../../shell/src/shared/theme/presets.ts';
+import { STANDARD_MIX } from '../../page/src/shared/theme/paints.ts';
+import { STYLE_PRESETS } from '../../page/src/shared/theme/presets.ts';
 import { RUBIK } from './film.ts';
 
 const REPOSITORY = 'andretheile/tilee';

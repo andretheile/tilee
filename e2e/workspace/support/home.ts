@@ -1,7 +1,7 @@
 // Alice at her page, with a workspace in which agents answer her.
 
 import { expect } from 'vitest';
-import type { SignInAgent } from '../../../shell/src/rules/agent-words.ts';
+import type { SignInAgent } from '../../../page/src/rules/agent-words.ts';
 import type { AgentsResponse } from '../../api/support/types.ts';
 import { waitFor } from './wait.ts';
 import { createWorld, type World } from '../../api/support/world.ts';

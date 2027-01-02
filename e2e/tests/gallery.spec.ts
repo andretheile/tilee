@@ -6,12 +6,12 @@
 // builder's answer; a preview that asks for data, a query or a link and gets none, with nothing of it
 // reaching the hub; in English and German, on a phone and with the keyboard alone.
 //
-// The German words come from the page's catalog (shell/src/i18n/de.ts), so that these tests go on
+// The German words come from the page's catalog (page/src/i18n/de.ts), so that these tests go on
 // passing when the owner corrects the German.
 
 import type { Locator, Page, Request } from '@playwright/test';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../shell/src/gallery/rules.ts';
-import { de } from '../../shell/src/i18n/de.ts';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../page/src/gallery/rules.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { closeOpened, openCard } from '../support/gallery.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';

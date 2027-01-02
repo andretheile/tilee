@@ -5,7 +5,7 @@
 // languages; the document's `lang`; and a walk through the main screens in German at phone and at
 // desktop width, where no word of the page is cut off or sticks out of its button, tab or label.
 //
-// The German words come from the catalog itself (shell/src/i18n/de.ts), so that these tests go on
+// The German words come from the catalog itself (page/src/i18n/de.ts), so that these tests go on
 // passing when the owner corrects the German.
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';

@@ -1,11 +1,11 @@
 // Types for checking widget-sdk.js (tsconfig.json beside it). Nothing is built from it.
 
-type BoardThemeTokens = import('../../../../shell/src/shared/theme.ts').ThemeTokens;
+type BoardThemeTokens = import('../../../../page/src/shared/theme.ts').ThemeTokens;
 
 interface BoardSdkConfig {
   name: string;
   shellOrigin: string;
-  theme: import('../../../../shell/src/shared/theme.ts').ThemeTokenSet;
+  theme: import('../../../../page/src/shared/theme.ts').ThemeTokenSet;
   pictures?: Record<string, string>;
   /** The CSS of the board's look for its tiles (shared/looks.ts); absent where the style has none. */
   look?: string;
@@ -35,10 +35,10 @@ interface BoardMark {
 }
 
 /** `ready`; `waiting` for the owner's yes, which the board asks for; switched `off`; or `away`, as the workspace is not there now. */
-type BoardActions = import('../../../../shell/src/tile/frame-messages.ts').ActionsState;
+type BoardActions = import('../../../../page/src/tile/frame-messages.ts').ActionsState;
 
 /** An open question of the tile to its people: numbers, and names only of those who show theirs in it. */
-type BoardAsk = import('../../../../shell/src/rules/ask.ts').TileAsk;
+type BoardAsk = import('../../../../page/src/rules/ask.ts').TileAsk;
 
 // The base's classes (BASE_CSS): t-figure, t-lead, t-muted, t-label, t-row, t-chip (with t-warn, t-urgent), t-now, t-check, t-meter, t-button,
 // t-primary, t-field, t-fade, t-empty, t-blank, t-cover, t-detail; for an opened tile with pages t-app, t-menu, t-tabs, t-switch, t-popup (with t-danger), t-dialog, t-actions; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).

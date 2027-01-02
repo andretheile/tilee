@@ -3,7 +3,7 @@
 //! Every part is drawn from the same few things: what fills it, rings around it, corners and shadows. They are values, as
 //! everything of a look is, and a text that is written on a part is always one that reads there: the text is moved until it
 //! does, and a fill on which neither black nor white reads is moved first. So no part can be wrong in what it shows.
-//! The page draws all of them (`shell/src/shared/parts.ts`); a tile is given those that are inside it, as CSS.
+//! The page draws all of them (`page/src/shared/parts.ts`); a tile is given those that are inside it, as CSS.
 
 use std::fmt::Write;
 
@@ -666,7 +666,7 @@ fn inner<T: DeserializeOwned, E: Error>(value: Value) -> Result<T, E> {
 }
 
 // What each of them draws in a tile, over the SDK's base and the style's own rules, in the same layer. The page sends a tile
-// the same text (`shell/src/shared/parts.ts`).
+// the same text (`page/src/shared/parts.ts`).
 
 const TITLE: &str = "  @media (min-height: 101px) { :root[data-view='cover'] { --t-top: 12px; } }
 ";

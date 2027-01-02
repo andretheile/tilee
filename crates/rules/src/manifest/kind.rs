@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// What kind of tile a `widget.json` makes: what the tile has, and how far it may go. The page decides that too
-/// (`shell/src/rules/tile-kinds.ts`); `docs/test-vectors/tile-kinds.json` has the cases for both.
+/// (`page/src/rules/tile-kinds.ts`); `docs/test-vectors/tile-kinds.json` has the cases for both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(rename = "TileKind")]

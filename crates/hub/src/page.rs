@@ -72,7 +72,7 @@ impl<'a> Shows<'a> {
 
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
-        let folder = env.folder("SHELL_DIST_DIR", "shell/dist")?;
+        let folder = env.folder("PAGE_DIST_DIR", "page/dist")?;
         let manifests = [manifest(&settings.name, &folder), chat_manifest(settings, &folder)];
         let mut build = Build::new(folder);
         for (path, manifest) in ["/manifest.webmanifest", "/chat.webmanifest"].into_iter().zip(manifests) {
@@ -221,7 +221,7 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
     Ok((headers, kept_by_nobody, axum::response::Html(html)).into_response())
 }
 
-/// The document as `shell/index.html` has it, with what only the hub knows.
+/// The document as `page/index.html` has it, with what only the hub knows.
 fn fill(Document { html, build }: &Document, settings: &Settings, shows: Shows<'_>, frames: &BTreeSet<String>, is_findable: bool) -> String {
     let name = &settings.name;
     let frames: Vec<&str> = frames.iter().map(String::as_str).collect();
@@ -295,7 +295,7 @@ fn app(name: &str, at: &str, scope: &str, icons: &str, build: &Path) -> String {
         let shows = std::fs::read(build.join(&file)).map(|picture| format!("?{}", &sha256(picture)[..8])).unwrap_or_default();
         json!({ "src": format!("/{file}{shows}"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose })
     };
-    // The light ground of the page, as in shell/index.html.
+    // The light ground of the page, as in page/index.html.
     let ground = "#e4e8eb";
     json!({
         "name": name,
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn the_page_itself_has_what_is_filled() {
-        let html = include_str!("../../../shell/index.html");
+        let html = include_str!("../../../page/index.html");
         let document = Document { html: html.into(), build: "aB1".into() };
         let boards = settings("Boards");
         let (app, one) = (fill(&document, &boards, Shows::App, &BTreeSet::new(), false), fill(&document, &boards, Shows::Link("a"), &BTreeSet::new(), true));

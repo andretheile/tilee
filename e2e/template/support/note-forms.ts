@@ -1,6 +1,6 @@
 // A note and its links as bin/board reads them out of a page.
 
-import type { PageKind } from '../../../shell/src/server/api.ts';
+import type { PageKind } from '../../../page/src/server/api.ts';
 
 export type { PageKind };
 

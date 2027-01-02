@@ -4,16 +4,16 @@
 import fs from 'node:fs';
 import type { Browser, Page, TestInfo } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
-import type { ThemeFile } from '../../shell/src/shared/theme-file.ts';
-import type { ServerModels } from '../../shell/src/server/api.ts';
+import { DEFAULT_THEME } from '../../page/src/shared/theme.ts';
+import type { ThemeFile } from '../../page/src/shared/theme-file.ts';
+import type { ServerModels } from '../../page/src/server/api.ts';
 import { ModelStandIn } from '../api/support/model-stand-in.ts';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Files, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { modelComputer } from '../support/model-computer.ts';
 import { api } from '../support/page.ts';
 import { createAccount, expect, serverWorld, signIn, type World } from '../support/server.ts';
-import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
+import { firstStepsKey } from '../../page/src/entry/first-visit/marks.ts';
 
 export const DESK = { width: 1040, height: 572 };
 

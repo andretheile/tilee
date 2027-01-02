@@ -67,7 +67,7 @@ function onePixelPng(): Uint8Array {
 }
 
 /** A real font of the page's own (Plus Jakarta Sans, OFL), so that the browser has something to decode. */
-const FONT = () => fs.readFileSync(path.join(ROOT, 'shell', 'src', 'fonts', 'plus-jakarta-sans-latin.woff2'));
+const FONT = () => fs.readFileSync(path.join(ROOT, 'page', 'src', 'fonts', 'plus-jakarta-sans-latin.woff2'));
 
 /**
  * What a site may use, each written down in `#result` once it worked: a module script, `import()`,

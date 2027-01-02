@@ -8,7 +8,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { TileScript } from '../../page/src/rules/tile-script.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';

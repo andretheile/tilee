@@ -1,7 +1,7 @@
 // The phone's own order of the board: `phone` on an entry of `pinned`, on a folder and on a tile of a
 // folder, its place in the one column of a narrow screen. The check of board.json and what it ignores,
 // and the layout through PUT /api/layout to the runner. The order the page makes of it, and what its own
-// edits keep, are in shell/test/phone-order.test.ts.
+// edits keep, are in page/test/phone-order.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkedBoard, publish } from '../support/board.ts';

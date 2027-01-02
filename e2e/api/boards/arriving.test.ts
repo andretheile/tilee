@@ -1,8 +1,8 @@
 // What First steps suggest of the server's own library, as GET /api/library lists it: the design's two
-// worked results. How it is chosen is in shell/test/arriving.test.ts.
+// worked results. How it is chosen is in page/test/arriving.test.ts.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { suggest, type Answers } from '../../../shell/src/gallery/arriving.ts';
+import { suggest, type Answers } from '../../../page/src/gallery/arriving.ts';
 import type { LibraryEntry } from '../support/types.ts';
 import { createWorld, type World } from '../support/world.ts';
 

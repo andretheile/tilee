@@ -1,7 +1,7 @@
-// The German of the page's sentences, from its catalog (shell/src/i18n/de.ts), so that the tests go
+// The German of the page's sentences, from its catalog (page/src/i18n/de.ts), so that the tests go
 // on to hold when a translation changes.
 
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 
 const catalog: Record<string, string> = de;
 

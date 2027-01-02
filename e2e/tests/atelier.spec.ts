@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { adjustLook, openSetting } from '../support/menu.ts';
-import { themeBase } from '../../shell/src/shared/theme.ts';
+import { themeBase } from '../../page/src/shared/theme.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 

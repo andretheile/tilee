@@ -5,7 +5,7 @@
 // says whose page it is, in English and German, with keys and on a phone.
 
 import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type World } from '../support/server.ts';
 import { chooseInMenu, chooseToAdd, moreWays, openSetting, takenOff, takeOff, tileMenuEntry } from '../support/menu.ts';
 

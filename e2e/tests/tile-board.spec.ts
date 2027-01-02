@@ -3,7 +3,7 @@
 // and its theme.
 
 import { expect, test } from '@playwright/test';
-import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../page/src/shared/theme.ts';
 import { init, TileFrame } from '../support/tile-frame.ts';
 
 const BOB = { id: 'bob', name: 'Bob Brother' };

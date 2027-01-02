@@ -74,7 +74,7 @@ beforeAll(async () => {
   });
   // `hybrid`, so that the paths of a workspace of one's own answer for real too; passkeys on, so that
   // the passkeys' do.
-  world = await createWorld({ env: { SHELL_DIST_DIR: dist, WORKSPACE_MODE: 'hybrid', PASSKEYS: 'on' } });
+  world = await createWorld({ env: { PAGE_DIST_DIR: dist, WORKSPACE_MODE: 'hybrid', PASSKEYS: 'on' } });
   await world.addUsers('alice', 'bob');
   await publish(world, 'alice', boardFiles({ 'widgets/todo/index.html': PAGE }));
   const board = (await world.api('GET', '/api/board?view=published', { as: 'alice' })).body;

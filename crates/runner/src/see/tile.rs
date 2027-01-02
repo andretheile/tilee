@@ -174,7 +174,7 @@ impl Tile {
     }
 
     /// One line of the list is on the page's own colour, and has no room at its sides, as the page has it (`lineTokens` in
-    /// shell/src/shared/looks/tones.ts).
+    /// page/src/shared/looks/tones.ts).
     fn theme_on_a_line(&self, board: &Board<'_>) -> Value {
         let mut theme = board.theme.clone();
         theme["surface"] = theme["bg"].clone();

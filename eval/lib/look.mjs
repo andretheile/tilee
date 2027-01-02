@@ -205,7 +205,7 @@ async function choose(frame, source) {
   return element.click({ timeout: 2000 }).catch(() => element.evaluate((hidden) => (hidden.labels?.[0] ?? hidden).click()));
 }
 
-/** Presses or types as a person does: the pointer comes to the tile first, since the board stops a tile that gets the keyboard in another way (shell/src/parts/focus-guard.ts). */
+/** Presses or types as a person does: the pointer comes to the tile first, since the board stops a tile that gets the keyboard in another way (page/src/parts/focus-guard.ts). */
 async function act(page, selector, frame, one) {
   await page.locator(`${selector} iframe`).first().hover({ timeout: STEP_MS });
   if ('choose' in one) return choose(frame, one.choose);

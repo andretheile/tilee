@@ -160,7 +160,7 @@ test.describe('the look a tile is drawn in', () => {
     expect(await corners(broken)).toEqual(['5px', '2px']);
     expect(await width(broken)).toBe(without);
     const tile = await TileFrame.open(browser, chips);
-    await bring(tile, fs.readFileSync(new URL('../../shell/src/fonts/jetbrains-mono-latin.woff2', import.meta.url)));
+    await bring(tile, fs.readFileSync(new URL('../../page/src/fonts/jetbrains-mono-latin.woff2', import.meta.url)));
     // A fixed width for every letter: 8 of 24 pixels.
     await expect.poll(() => width(tile)).toBe(192);
     expect(without).not.toBe(192);

@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { nowLinesOf } from '../../shell/src/rules/now-lines.ts';
+import { nowLinesOf } from '../../page/src/rules/now-lines.ts';
 import { layoutProblemsInPage } from './checks.mjs';
 import { closeBrowser, NOW, openBoard, sizesFor, starterExample, starterPage, TODAY, until } from './harness.mjs';
 

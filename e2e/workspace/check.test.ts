@@ -2,7 +2,7 @@
 // step. The programs of the agents are stand-ins, which do the steps as the real ones would, or as a test wants them to.
 
 import { afterEach, describe, expect, test } from 'vitest';
-import type { SignInAgent } from '../../shell/src/rules/agent-words.ts';
+import type { SignInAgent } from '../../page/src/rules/agent-words.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';

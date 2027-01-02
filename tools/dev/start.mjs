@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// pnpm dev: the hub with the page as it is in shell/src, which reloads in the browser as it changes. Vite serves
-// the page at PUBLIC_ORIGIN (http://localhost:4400) and asks the hub for everything else (shell/vite.config.ts);
+// pnpm dev: the hub with the page as it is in page/src, which reloads in the browser as it changes. Vite serves
+// the page at PUBLIC_ORIGIN (http://localhost:4400) and asks the hub for everything else (page/vite.config.ts);
 // the hub is compiled first and is behind it at HUB_PORT. Ctrl-C ends both, and when one ends the other does.
 //
 // The hub's own settings are as ever, such as MODE, DATA_DIR and WORKSPACE_DIR; PORT and WIDGET_PORT are where a
@@ -37,11 +37,11 @@ const parts = [
       PUBLIC_ORIGIN: process.env.PUBLIC_ORIGIN || `http://localhost:${PORT}`,
       WIDGET_ORIGIN: process.env.WIDGET_ORIGIN || `http://localhost:${WIDGET_PORT}`,
       // The document as it is written, in which the hub fills in what only it knows.
-      SHELL_DIST_DIR: path.join(ROOT, 'shell'),
+      PAGE_DIST_DIR: path.join(ROOT, 'page'),
     },
   }),
-  spawn(process.execPath, [path.join(ROOT, 'shell', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort'], {
-    cwd: path.join(ROOT, 'shell'),
+  spawn(process.execPath, [path.join(ROOT, 'page', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort'], {
+    cwd: path.join(ROOT, 'page'),
     stdio: 'inherit',
     env: { ...process.env, HUB: `http://localhost:${HUB_PORT}`, RELOAD_PORT: String(RELOAD_PORT) },
   }),

@@ -5,7 +5,7 @@
 // of the model and how the computer answers (crates/model, crates/chat, crates/ai).
 
 import type { Browser, Page } from '@playwright/test';
-import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
+import { firstStepsKey } from '../../page/src/entry/first-visit/marks.ts';
 import { KEY, ModelStandIn } from '../api/support/model-stand-in.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';

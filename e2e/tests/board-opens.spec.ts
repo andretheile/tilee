@@ -1,5 +1,5 @@
 // What a page asks the hub for as it opens a board: where one showed last, its first script asks for the board
-// while the page's own code is still on its way (shell/src/early.ts), and nothing is asked for twice that an
+// while the page's own code is still on its way (page/src/early.ts), and nothing is asked for twice that an
 // answer has already.
 
 import type { Page } from '@playwright/test';

@@ -17,17 +17,17 @@ import { failureOf } from '../load/stats.mjs';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PASSWORD = 'a password of ten and more';
-/** The tiles that the front page offers to try (TO_TRY in shell/src/gallery/StartersToTry.tsx). */
+/** The tiles that the front page offers to try (TO_TRY in page/src/gallery/StartersToTry.tsx). */
 const TO_TRY = ['st_shopping', 'st_owes', 'st_chores'];
 /** How many tiles of the gallery are in sight before anybody scrolls. */
 const IN_SIGHT = 8;
-/** What a new board asks for beside itself (shell/src/server/kept.ts). */
+/** What a new board asks for beside itself (page/src/server/kept.ts). */
 const NEW_BOARD = ['connects', 'assets', 'shares', 'agents', 'jobs', 'onboarding', 'proposed', 'me', 'asks', 'notices', 'library?lang=en', 'signin/options', 'me/workspace'];
 
 /** The files that the page loads for a stranger, and those that it loads once they make an account. */
 function filesOfPage() {
-  const folder = path.join(REPO, 'shell', 'dist', 'assets');
-  if (!fs.existsSync(folder)) throw new Error('the page is not built: pnpm --filter @tilee/shell build');
+  const folder = path.join(REPO, 'page', 'dist', 'assets');
+  if (!fs.existsSync(folder)) throw new Error('the page is not built: pnpm --filter @tilee/page build');
   const all = fs.readdirSync(folder).filter((name) => /\.(js|css)$/.test(name));
   const those = (pattern) => all.filter((name) => pattern.test(name)).map((name) => `/assets/${name}`);
   return { stranger: those(/^(early|first|index|BoardApp|shared~.*BoardApp~SignedIn)-/), member: those(/^(SignedIn|shared~SignedIn~said-table)-/) };

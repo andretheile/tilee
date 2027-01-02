@@ -1,4 +1,4 @@
-//! What a person's devices say when something waits for them: the sentences of the bell (`shell/src/page/notices`), and where in
+//! What a person's devices say when something waits for them: the sentences of the bell (`page/src/page/notices`), and where in
 //! the page a press leads.
 
 use serde_json::Value;
@@ -140,7 +140,7 @@ mod tests {
     /// The page has the same sentences, in the bell and with their German.
     #[test]
     fn it_says_what_the_bell_says_and_leads_there() {
-        let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/src");
+        let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../page/src");
         let all_in = |folder| fs::read_dir(page.join(folder)).unwrap().map(|file| fs::read_to_string(file.unwrap().path()).unwrap()).collect::<String>();
         let (bell, german) = (all_in("page/notices"), all_in("i18n/de"));
         let (routine, tile) = (json!({ "id": "r", "title": "{routine}" }), json!({ "widget": "plants", "title": "{tile}" }));

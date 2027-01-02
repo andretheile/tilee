@@ -7,7 +7,7 @@
 // window; the marks; a phone; German.
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
 import { accountMenu, noticeOf, openHint, openNotices, openSetting, openSettings, settingsEntry, settingsList, settingsWindow } from '../support/menu.ts';
