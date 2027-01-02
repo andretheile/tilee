@@ -137,7 +137,7 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
   );
 }
 
-const whyNot = (): string => t('Your account isn’t allowed to use this server’s AI. The person who runs the server can change that.');
+const whyNot = (): string => t('Your account isn’t allowed to use this server’s AI. Only an admin can change that.');
 
 function NotForYou() {
   // Whoever runs the server comes here first where the chat is all there is, and it has no AI yet.
@@ -147,7 +147,7 @@ function NotForYou() {
     <div className="talk-beginning">
       <h2>{setsUp ? t('Which AI answers here?') : t('There is no AI for you here yet')}</h2>
       <div className="talk-about">
-        <p>{setsUp ? t('Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.') : whyNot()}</p>
+        <p>{setsUp ? t('You’re an admin, so you can set this up. Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.') : whyNot()}</p>
       </div>
       {setsUp && (
         <a className="button button-primary talk-sets-up" href={settingsPath('server-ai')}>

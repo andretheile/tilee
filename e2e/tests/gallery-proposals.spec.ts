@@ -161,7 +161,7 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
   await propose(page, person.entry);
   const mine = card(page, person.entry);
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
-  await expect(mine.getByTestId('proposal')).toContainText('Suggested. This server’s admin decides next.');
+  await expect(mine.getByTestId('proposal')).toContainText('Suggested. An admin of this server has to check it next.');
   // The card keeps its one door; taking back is in the dialog.
   await expect(mine.getByRole('button', { name: 'Copies for others' })).toBeVisible();
   await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
@@ -174,12 +174,13 @@ test('proposed, seen by the administrator, opened, sent, merged: both see where 
     const row = dialog.locator('.proposal-row').filter({ hasText: person.handle });
     await expect(row).toContainText('Note');
     await expect(row).toContainText(`by ${person.handle}`);
-    // The administrator is the one it waits for.
-    await expect(row).toContainText('Suggested. Send it or decline it.');
+    // The administrator reads the same as the person, so that nobody has to know which of the two they are.
+    await expect(row).toContainText('Suggested. An admin of this server has to check it next.');
+    await expect(dialog.locator('.settings-admins')).toHaveText('Only admins see this.');
     await shot(dialog, 'admin-list');
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = dialog.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-state')).toHaveText('Suggested. Send it or decline it.');
+    await expect(opened.getByTestId('proposal-state')).toHaveText('Suggested. An admin of this server has to check it next.');
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
     await expect(opened.frameLocator('iframe').getByText('an example')).toBeVisible({ timeout: 15_000 });
     await shot(dialog, 'admin-opened');
@@ -214,7 +215,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
   const person = await offeredBy(world, 'gq-decline-', 'de', { name: 'Doris Person' });
   await propose(person.page, person.entry, true, 'note-declined');
   const mine = card(person.page, person.entry);
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Suggested. This server’s admin decides next.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Suggested. An admin of this server has to check it next.'));
 
   const admin = await chief(browser, server);
   try {
@@ -230,7 +231,7 @@ test('declined with a sentence, in German: the person reads it and may propose a
     await admin.close();
   }
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'declined');
-  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Declined by this server’s admin.'));
+  await expect(mine.getByTestId('proposal')).toContainText(inGerman('Declined by an admin of this server.'));
   await expect(mine.getByTestId('proposal')).toContainText(inGerman('The admin wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await shot(mine, 'card-declined-de');
   // Proposed again from the dialog: the stage is open again, with what the administrator wrote.
@@ -297,7 +298,7 @@ test('a new version after the gallery took the idea: what changed in words, both
     await admin.page.goto('/');
     const panel = await openNotices(admin.page);
     const entry = noticeOf(panel, 'admin-proposal').filter({ hasText: `@${person.handle}` });
-    await entry.getByRole('button', { name: 'Open Proposals' }).click();
+    await entry.getByRole('button', { name: 'Open suggestions' }).click();
     const opened = admin.page.locator('dialog.settings-dialog').getByTestId('proposal-opened');
     await expect(opened).toContainText('Note');
     await opened.getByRole('button', { name: 'Send to the gallery' }).click();

@@ -13,7 +13,7 @@ import { databaseError, KEPT_PAGE, loadKept, removeKept, useLookedUp, useTablesA
 
 const KEPT_REASONS: Record<NoKeptFiles, () => string> = {
   workspace_offline: () => t('Your AI is offline. You’ll see the originals when it’s back.'),
-  not_protected: () => t('This server needs an update before it can keep originals.'),
+  not_protected: () => t('This server can’t keep originals yet. An admin has to update it first.'),
   no_file_space: () => t('There’s no space for files here, so no originals are kept.'),
   unavailable: () => t('There was no answer. Try again in a moment.'),
 };

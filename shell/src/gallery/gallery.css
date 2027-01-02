@@ -449,7 +449,7 @@
 }
 
 .proposal-opened > .button {
-  align-self: flex-start;
+  justify-self: start;
 }
 
 .gallery-chosen {

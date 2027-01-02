@@ -17,7 +17,7 @@ function refusal(error: unknown, own: Readonly<Record<string, () => string>>): s
     case 'project_in_the_way':
       return t('There’s already a project with this name. Remove or change it in {place} first.', { place: settingsPlace('projects') });
     case 'not_protected':
-      return t('This server needs an update for this tile. Ask your admin.');
+      return t('This tile doesn’t work here yet. An admin has to update this server first.');
     default:
       return own[error.code]?.() ?? errorSentence(error);
   }

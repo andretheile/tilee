@@ -17,7 +17,7 @@ import { isEditable } from '../parts/shortcut.ts';
 import { t } from '../i18n/index.ts';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { entryName, entryOf, isLeaving, type SettingsFocus, type SettingsSpot, type ShownEntry } from '../words/settings-place.ts';
-import { spotLead } from './entries.ts';
+import { entryHeading, spotLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
 import { isOffered, useHereWith, type Here } from './offered.ts';
 import { PartsContext } from './Part.tsx';
@@ -248,6 +248,7 @@ function Entry({ Content, entry, here, focus, contentRef, titleId, onBack, onClo
         </button>
       </header>
       <div className="settings-content" ref={contentRef} tabIndex={-1}>
+        {entry && entryHeading(entry) === 'admin' && <p className="settings-admins">{t('Only admins see this.')}</p>}
         {Content && <Content key={entry} focus={focus} onOpen={onOpen} onTitle={setOverride} onFirstSteps={onFirstSteps} />}
       </div>
       {children}

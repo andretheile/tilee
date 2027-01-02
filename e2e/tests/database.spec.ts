@@ -467,7 +467,7 @@ test('a widget of a workspace without a database says so with a clear code, and 
   await expect(weekly(page).locator('#state')).toHaveText(/^Error no_database: this workspace has no database for widgets yet/);
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.locator('.database-reason')).toHaveText('This server needs an update before tiles can have a database. Ask your admin.');
+  await expect(dialog.locator('.database-reason')).toHaveText('Tiles can’t have a database here yet. An admin has to update this server first.');
 });
 
 test('the settings show the tables with their columns and sizes, and the allowance; over it, a calm warning', async ({ world }) => {

@@ -123,7 +123,7 @@ export function usePasswordAgain(back: ConfirmPlace, remember: () => object = ()
             </button>
           ))}
         </div>
-        {loaded && usable.length === 0 && <p className="form-error">{t('No sign-in of your account works here right now. Ask the person who runs this server.')}</p>}
+        {loaded && usable.length === 0 && <p className="form-error">{t('No sign-in of your account works here right now. An admin has to fix this.')}</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}

@@ -13,7 +13,7 @@ export const administratorNotices: WordsOf<Kind> = {
     title: t('“{title}” is suggested for everyone', { title: notice.title }),
     sentence: notice.of === 'look' ? t('A look by @{handle}.', { handle: notice.handle }) : t('By @{handle}.', { handle: notice.handle }),
     action: {
-      label: t('Open Proposals'),
+      label: t('Open suggestions'),
       run: () => {
         openSettings('proposals');
         openProposal.set(notice.proposal);
@@ -38,6 +38,6 @@ export const administratorNotices: WordsOf<Kind> = {
   'admin-gallery-account': (notice) => ({
     title: t('The gallery account isn’t working'),
     sentence: hostFailure(notice.failure),
-    action: { label: t('Open Proposals'), run: () => openSettings('proposals') },
+    action: { label: t('Open suggestions'), run: () => openSettings('proposals') },
   }),
 };

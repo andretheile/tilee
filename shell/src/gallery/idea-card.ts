@@ -96,7 +96,7 @@ export function proposalError(error: unknown): string {
     case 'version':
       return t('The gallery has changed this idea since. Try again.');
     case 'too_many_proposals':
-      return t('Five of your suggestions are waiting for the admin. Withdraw one or wait.');
+      return t('An admin still has to check five of your suggestions. Withdraw one or wait.');
     case 'proposals_full':
       return t('Too many suggestions are waiting here right now. Try again later.');
     case 'consent_outdated':

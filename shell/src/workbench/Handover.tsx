@@ -33,7 +33,7 @@ export function HandoverLeft({ left }: { left: NonNullable<WorkspacePairing['han
     <div className="field-hint workspace-handover-note" data-testid="workspace-handover-left">
       <p>
         {left.by === 'administrator'
-          ? t('The person who runs this server stopped the wait for your computer. Your board from back then is kept until {when}.', { when: fullTime(left.until) })
+          ? t('An admin stopped the wait for your computer. Your board from back then is kept until {when}.', { when: fullTime(left.until) })
           : t('Your computer didn’t take over these files. They’re kept for you until {when}.', { when: fullTime(left.until) })}
       </p>
       <ul className="workspace-handover-files">

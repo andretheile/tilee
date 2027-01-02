@@ -19,10 +19,10 @@ export const talk = {
   'This chat can only talk. It can’t search the web.': 'Dieser Chat kann nur reden. Er sucht nicht im Internet.',
   'There is no AI for you here yet': 'Hier gibt es keine KI für dich',
   'Which AI answers here?': 'Welche KI antwortet hier?',
-  'Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.':
-    'Verbinde einen Computer mit Grafikkarte oder ein bezahltes Modell. Dann können alle hier mit der KI chatten.',
-  'Your account isn’t allowed to use this server’s AI. The person who runs the server can change that.':
-    'Dein Konto darf die KI dieses Servers nicht nutzen. Ändern kann das, wer den Server betreibt.',
+  'You’re an admin, so you can set this up. Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.':
+    'Du bist Admin und kannst das einrichten. Verbinde einen Computer mit Grafikkarte oder füge ein bezahltes Modell hinzu. Dann können alle hier damit chatten.',
+  'Your account isn’t allowed to use this server’s AI. Only an admin can change that.':
+    'Dein Konto darf die KI dieses Servers nicht nutzen. Ändern kann das nur ein Admin.',
   // --- Eine Unterhaltung ---
   Conversation: 'Unterhaltung',
   'No answer yet.': 'Noch keine Antwort.',

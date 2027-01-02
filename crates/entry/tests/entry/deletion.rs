@@ -199,7 +199,7 @@ async fn it_goes_on_wherever_a_hub_stopped() {
         assert_eq!(told.len(), usize::from(step != "mailed"), "{step}");
         for mail in told {
             assert_eq!(mail.subject, "Dein Konto bei Tilee wurde gelöscht");
-            assert!(mail.text.contains("Die Person, die Tilee betreibt, hat dein Konto") && mail.text.contains("Dein eigener Computer ist getrennt."), "{}", mail.text);
+            assert!(mail.text.contains("Ein Admin von Tilee hat dein Konto") && mail.text.contains("Dein eigener Computer ist getrennt."), "{}", mail.text);
         }
     }
 }

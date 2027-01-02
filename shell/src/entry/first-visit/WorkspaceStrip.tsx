@@ -6,7 +6,6 @@ import { t } from '../../i18n/index.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
 import type { WorkspaceSetup } from '../../server/index.ts';
 import { useAccount } from '../account.ts';
-import { useSurroundings } from '../surroundings.ts';
 
 /** After this long, the strip says that setting up the workspace takes longer than usual. */
 const SLOW_MS = 2 * 60_000;
@@ -20,7 +19,6 @@ export function useMailFollows(): boolean {
 
 /** `quiet`: only once it takes long or did not work, for a person who has something to do meanwhile. */
 export function WorkspaceStrip({ workspace, quiet = false }: { workspace: WorkspaceSetup; quiet?: boolean }) {
-  const { appName } = useSurroundings();
   const mailed = useMailFollows();
   const started = Date.parse(workspace.requestedAt ?? workspace.since ?? '');
   const now = useNowUntil(Number.isFinite(started) ? [started + SLOW_MS] : []);
@@ -36,8 +34,8 @@ export function WorkspaceStrip({ workspace, quiet = false }: { workspace: Worksp
           {/* Without an address (or without mail), the sentence about an e-mail is left out. */}
           <p className="ws-text">
             {mailed
-              ? t('The person who runs {app} knows about it. We’ll e-mail you when everything is ready.', { app: appName })
-              : t('The person who runs {app} knows about it. You don’t need to do anything.', { app: appName })}
+              ? t('An admin has to fix this. The admins already know. We’ll e-mail you when everything is ready.')
+              : t('An admin has to fix this. The admins already know.')}
           </p>
         </>
       ) : kind === 'slow' ? (

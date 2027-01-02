@@ -27,7 +27,7 @@ export function notThereSentence(why: unknown): string | null {
     case 'making':
       return t('Your AI is still being set up. Try again in a moment.');
     case 'failed':
-      return t('Your AI couldn’t be set up yet. The person who runs this server knows about it.');
+      return t('Your AI couldn’t be set up yet. An admin has to fix this. The admins already know.');
     case 'waiting':
       return t('Your board is meant to run on your own computer. You can’t change anything until you start it there. Or keep your board here, in {place}.', { place: settingsPlace('workspace') });
     default:

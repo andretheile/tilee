@@ -287,7 +287,7 @@ test('a forgotten password to the end: the address, the code, a new password, si
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${mail.server.url}/forgot`);
     await expect(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible();
-    await expect(page.getByText('No e-mail address in your account? Ask the person who runs Example for a link.')).toBeVisible();
+    await expect(page.getByText('No e-mail address in your account? Then only an admin of Example can give you a link.')).toBeVisible();
     await fitsWidth(page);
     const before = mail.relay.to(address).length;
     await typeAndEnter(page, address);
