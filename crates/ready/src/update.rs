@@ -60,6 +60,7 @@ impl Keeper {
         rename(backup, before)?;
         // The backup held the server still for some seconds, in which it answered nobody, Docker's question for its health neither.
         let is_well = self.server.is_healthy_within(Duration::from_secs(60)).await;
+        let old_faults = self.server.faults().await.unwrap_or_default();
         // What an update left half done that was broken off is nothing to go back to, unless it runs.
         if is_well || !begun.exists() {
             self.keeps_version().await?;
@@ -68,7 +69,11 @@ impl Keeper {
         self.talk.step(&words!("Downloading {new} and checking its signature", "Hole {new} und prüfe die Signatur"), self.fetches_images(&self.server.release)).await?;
         let has_way_back = self.back.is_some();
         self.back = has_way_back.then_some(Back::Version);
-        if let Err(told) = self.talk.step(&words!("Restarting the server", "Starte den Server neu"), self.switches(has_way_back)).await {
+        let mut switched = self.talk.step(&words!("Restarting the server", "Starte den Server neu"), self.switches(has_way_back)).await;
+        if switched.is_ok() {
+            switched = self.talk.step(&words!("Checking that everything works", "Prüfe, ob alles funktioniert"), self.has_no_new_fault(&old_faults)).await;
+        }
+        if let Err(told) = switched {
             self.talk.tell(&words!(
                 "The update to version {new} failed. Please report what is shown above: https://github.com/andretheile/tilee/issues",
                 "Die Aktualisierung auf Version {new} ist fehlgeschlagen. Bitte melde, was oben steht: https://github.com/andretheile/tilee/issues"
@@ -130,6 +135,21 @@ impl Keeper {
             _ = log.runs(Program::docker(&["logs", "--tail", "8", &self.server.hub])).await;
         }
         Ok(up?)
+    }
+
+    /// The new version tries itself: it reads everybody's data, and loads the page and the board of an administrator. What did
+    /// not work in the version before either is no reason to go back to it.
+    async fn has_no_new_fault(&self, before: &[String]) -> Done {
+        let whose = |fault: &str| fault.split_once(": ").map_or_else(|| fault.to_owned(), |(of, _)| of.to_owned());
+        let old: Vec<String> = before.iter().map(|fault| whose(fault)).collect();
+        let found = match self.server.faults().await {
+            // An older version was asked for, which cannot say.
+            Err(Failed { code: Some(2), .. }) => return Ok(()),
+            found => found?,
+        };
+        let new: Vec<String> = found.into_iter().filter(|fault| !old.contains(&whose(fault))).collect();
+        new.iter().for_each(|fault| self.talk.log.says(fault));
+        if new.is_empty() { Ok(()) } else { Err(Ended::Quietly) }
     }
 
     /// Whether the way back was broken off.

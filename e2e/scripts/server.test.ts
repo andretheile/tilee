@@ -1274,6 +1274,24 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
     });
 
+    it('goes back when the new version runs and finds that something does not work which did before', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ finds: { '0.7.0': ['bob: file is not a database'], '0.8.0': ['bob: not readable', 'mira: no such column: seen'] } });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toMatch(/Restarting the server … done Checking that everything works … that did not work: mira: no such column: seen The update to version 0\.8\.0 failed\..* Version 0\.7\.0 runs again\./);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
+      expect(steps(machine).slice(-5)).toEqual(['up --no-build', 'docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget']);
+      // What did not work before either holds no update up, and one from 0.7.0 finds out only now.
+      machine.change({ finds: { '0.7.0': ['bob: file is not a database'], '0.8.0': ['bob: not readable'] } });
+      expect(machine.run(['update']).code).toBe(0);
+      machine.release('0.9.0');
+      machine.change({ finds: { '0.8.0': 'cannot say', '0.9.0': ['/api/board: it answers with 500'] } });
+      expect(flowing(machine.run(['update'], [], { TILEE_LANGUAGE: 'de' }).out)).toContain('Prüfe, ob alles funktioniert … das hat nicht geklappt: /api/board: it answers with 500');
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
+    });
+
     it('goes back when there is no room for the copy of the data, and says so when the version before does not start either', () => {
       const machine = setUp();
       machine.release('0.8.0');

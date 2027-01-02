@@ -49,6 +49,9 @@ const FRESH = {
   typed: '',
   link: 'https://tilee.example.org',
   log: '',
+  /** Which version the hub has that runs, and what each finds when it tries itself; one from before 0.7.1 cannot say. */
+  runs: '0.7.0',
+  finds: {} as Record<string, string[] | 'cannot say'>,
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
   /** What Docker has beside the server's own containers: containers, volumes, networks and images, each by its name with its labels. */

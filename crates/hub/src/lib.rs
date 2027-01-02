@@ -6,6 +6,7 @@ mod archive;
 mod areas;
 mod for_apps;
 pub mod image;
+mod itself;
 mod monitoring;
 mod page;
 mod process;
@@ -195,5 +196,5 @@ pub async fn admin(env: &Env, words: &[String], clock: Clock, net: tilee_net::Pa
 async fn command(env: &Env, words: &[String], clock: Clock, net: &Net, console: Arc<dyn Console>) -> u8 {
     let says = Arc::clone(&console);
     let log = Log::new(Box::new(move |line| says.say(line)));
-    areas::commands(net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
+    areas::commands(env, net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }

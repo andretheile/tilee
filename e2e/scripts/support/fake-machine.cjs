@@ -52,6 +52,7 @@ module.exports = (name, dir) => {
     const { version } = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(process.argv[1])), 'package.json'), 'utf8'));
     if (s.faults.includes('up') || s.faults.includes(`up of ${version}`)) refuse('the hub does not start');
     s.stopped = false;
+    s.runs = version;
     s.hub = path.dirname(path.dirname(process.argv[1]));
     save();
     answer('started');
@@ -208,6 +209,12 @@ module.exports = (name, dir) => {
         s.suspended = [...s.suspended.filter((one) => one !== more[0]), ...(command === 'suspend' ? more : [])];
         save();
         answer('');
+      }
+      if (command === 'try-itself') {
+        const finds = s.finds[s.runs] ?? [];
+        if (finds === 'cannot say') refuse('there is no command try-itself', 2);
+        console.log(finds.join('\n'));
+        finds.length > 0 ? refuse('something does not work') : answer('');
       }
       if (command === 'models') s.models === null ? refuse('there is no command models', 2) : answer(JSON.stringify(s.models));
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));

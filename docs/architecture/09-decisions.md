@@ -379,7 +379,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Question.** Somebody at home presses "Update", and the new version does not start. A new version takes the databases forward when it opens them, and the one before refuses them then. What does a person do who knows nothing of any of this?
 
-**Decided.** Nothing. Just before the switch, the new release's program keeps what the version before starts from: the names of its images, its files with `.env`, and the server's own data. When the new version does not start, all of that comes back at once and the version before runs again.
+**Decided.** Nothing. Just before the switch, the new release's program keeps what the version before starts from: the names of its images, its files with `.env`, and the server's own data. When the new version does not start, or finds that something does not work, all of that comes back at once and the version before runs again.
 
 **The data always goes back too**, and not only after a step of the database. Each account has a file of its own, which is taken forward when somebody first opens it, so the version of one file says nothing of the others.
 
@@ -387,7 +387,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **The server stands still while it is copied**, after both containers have stopped, so nothing that somebody does falls between the copy and the switch.
 
-**Only while nobody can have used the new version.** Once it runs, the copy goes. After an update that was broken off, nobody knows how long the new version ran, and going back could lose days; so it does not go back then.
+**Only while hardly anybody can have used the new version.** Once it has tried itself, seconds after it started, the copy goes. After an update that was broken off, nobody knows how long the new version ran, and going back could lose days; so it does not go back then.
+
+**A hub that starts is not enough.** That it answers says nothing of a person whose data it cannot read, or of a page that stays empty. So the new version tries itself from inside (`tilee-hub admin try-itself`): it reads what is stored of every account, and loads the page and the board of an administrator with a sign-in of its own that ends right after. Nobody outside is asked, and it says whose data or what it was. The version before is asked first, so that something that was broken already holds no update up. A person who signs in would be a better witness, but at night none comes, and that none came says nothing of the version.
 
 **The workspaces come last.** They are not touched before the new server runs, and an older workspace gets along with a newer server.
 

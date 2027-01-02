@@ -16,7 +16,8 @@
 // for them: a network other-<n> is made with it, and this create is refused as Docker refuses an
 // overlapping pool), raceCount (the same for whatever block the next so many creates ask for),
 // noConnect (container names whose log never says that the runner connected). state.memoryLimit
-// false is a Docker that cannot limit a container's memory (`docker info`, MemoryLimit).
+// false is a Docker that cannot limit a container's memory (`docker info`, MemoryLimit), and state.processors how many
+// processors its computer has (4 when not set).
 //
 // Networks have a subnet (state.networks[n].subnet); one made without --subnet gets a
 // /16 of 172.18.0.0 and on, as Docker's own pools give. A container on the host's network (--network
@@ -463,6 +464,10 @@ function main() {
     // controller is off.
     if (args.includes('{{.MemoryLimit}}')) {
       out(s.memoryLimit === false ? 'false\n' : 'true\n');
+      finish(0);
+    }
+    if (args.includes('{{.NCPU}}')) {
+      out(`${s.processors ?? 4}\n`);
       finish(0);
     }
     fail(`fake docker: info ${args.slice(1).join(' ')} is not supported`);

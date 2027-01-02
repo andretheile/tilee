@@ -173,6 +173,12 @@ impl Program {
         join(&said, &complained)
     }
 
+    /// How it ends, and what it writes until then.
+    pub async fn says_however_it_ends(self) -> (Result<(), Failed>, String) {
+        let (ended, said, _) = self.says_both().await;
+        (ended, said)
+    }
+
     async fn says_both(mut self) -> (Result<(), Failed>, String, String) {
         self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let (mut said, mut complained) = (String::new(), String::new());
