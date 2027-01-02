@@ -5,12 +5,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use tilee_setup::{ELSEWHERE, Fits, ForAi, Looks};
+use tilee_setup::{ELSEWHERE, Fits, ForAi, Looking, Looks};
 
 use crate::computer::{Computer, System, command, last_lines};
-use crate::setup::{Folder, NoConnection, Said, download};
+use crate::setup::{Folder, NoConnection, Said, downloads};
 
 /// Where a release has its files, each version below its own tag.
 const RELEASES: &str = "https://github.com/andretheile/tilee/releases/download";
@@ -247,7 +248,18 @@ impl<'a> Ai<'a> {
         let [says, complains] = ["said", "complained"].map(|name| folder.path().join(name));
         let mut runs = command(program);
         runs.args(arguments).stdin(Stdio::null()).stdout(std::fs::File::create(&says)?).stderr(std::fs::File::create(&complains)?).kill_on_drop(true);
-        if !runs.status().await.context("tilee-ai")?.success() {
+        let (mut runs, mut shown) = (runs.spawn().context("tilee-ai")?, None);
+        let ended = loop {
+            if let Ok(ended) = tokio::time::timeout(Duration::from_millis(500), runs.wait()).await {
+                break ended.context("tilee-ai")?;
+            }
+            let does = std::fs::read_to_string(&says).unwrap_or_default().lines().rev().find_map(|line| serde_json::from_str::<Looking>(line).ok());
+            if does != shown {
+                shown = does;
+                shows(does, said);
+            }
+        };
+        if !ended.success() {
             bail!("{}", last_lines(&std::fs::read(&complains)?));
         }
         Ok(String::from_utf8_lossy(&std::fs::read(&says)?).into_owned())
@@ -268,7 +280,7 @@ impl<'a> Ai<'a> {
             return Ok((program, folder));
         }
         let new = folder.path().join(name);
-        if let Err(why) = download(said.talk, &format!("{RELEASES}/v{version}/{name}"), &new).await {
+        if let Err(why) = downloads(&format!("{RELEASES}/v{version}/{name}"), &new, |megabytes| fetches(&megabytes.to_string(), &megabytes.to_string(), said)).await {
             // One of another version still knows the models that are here.
             let before = versions(&all).into_iter().map(|version| version.join(name)).find(|program| program.is_file());
             return before.filter(|_| why.is::<NoConnection>()).map(|before| (before, folder)).ok_or(why);
@@ -280,6 +292,22 @@ impl<'a> Ai<'a> {
         }
         Ok((program, folder))
     }
+}
+
+/// Shows what `tilee-ai` does while it looks at this computer, which can take a while the first time.
+fn shows(does: Option<Looking>, said: &Said<'_>) {
+    match does {
+        Some(Looking::Fetches { bytes, of }) => {
+            let [here, all] = [bytes, of].map(|bytes| bytes / 1_000_000);
+            fetches(&format!("{here} of {all}"), &format!("{here} von {all}"), said);
+        }
+        Some(Looking::Asks) => said.far("Looking for a graphics card", "Suche eine Grafikkarte"),
+        Some(Looking::Unknown) | None => {}
+    }
+}
+
+fn fetches(megabytes: &str, megabytes_in_german: &str, said: &Said<'_>) {
+    said.far(&format!("Downloading the program for it: {megabytes} MB"), &format!("Hole das Programm dafür: {megabytes_in_german} MB"));
 }
 
 /// The folders in this one, each with the program of one version.

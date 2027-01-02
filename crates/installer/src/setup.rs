@@ -49,6 +49,17 @@ impl fmt::Display for NoConnection {
     }
 }
 
+/// Linux: the program that asks for an administrator's password is not here. A slim system has none, and Tilee Server is
+/// installed without it too, as it is not needed where Docker runs already.
+#[derive(Debug)]
+pub(crate) struct NoPkexec;
+
+impl fmt::Display for NoPkexec {
+    fn fmt(&self, to: &mut fmt::Formatter) -> fmt::Result {
+        to.write_str("no pkexec")
+    }
+}
+
 /// The person's language, and what is said in it here.
 pub(crate) struct Said<'a> {
     pub(crate) talk: &'a Talk,
@@ -80,6 +91,11 @@ impl Said<'_> {
             Err(why) => {
                 let text = if why.is::<NoConnection>() {
                     self.words("This needs the internet, and there is no connection right now.", "Das braucht das Internet, und gerade gibt es keine Verbindung.")
+                } else if why.is::<NoPkexec>() {
+                    self.words(
+                        "Your computer can't ask for your password, because the program “pkexec” is missing. Install it in a terminal with “sudo apt install pkexec”. Then try again here.",
+                        "Dein Rechner kann dich nicht nach deinem Passwort fragen, weil das Programm „pkexec“ fehlt. Installiere es im Terminal mit „sudo apt install pkexec“. Versuche es dann hier noch einmal.",
+                    )
                 } else {
                     format!("{why:#}")
                 };
@@ -87,6 +103,10 @@ impl Said<'_> {
                 None
             }
         }
+    }
+    /// How far the step is that goes on.
+    pub(crate) fn far(&self, en: &str, de: &str) {
+        tells_how_far(self.talk, self.words(en, de));
     }
     /// The number of the answer, from 1; 0 for whoever went back to the start.
     pub(crate) async fn choose(&self, en: &str, de: &str, answers: &[(&str, &str)]) -> usize {
@@ -457,8 +477,17 @@ pub fn random() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn tells_how_far(talk: &Talk, text: String) {
+    talk.tell(json!({ "type": "progress", "text": text }));
+}
+
 /// Fetches a file and says how much of it is there.
 pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<()> {
+    downloads(address, file, |megabytes| tells_how_far(talk, format!("{megabytes} MB"))).await
+}
+
+/// The same, for whoever has words of their own for that.
+pub(crate) async fn downloads(address: &str, file: &Path, comes: impl Fn(u64)) -> Result<()> {
     let mut curl = computer::fetching(address, file).spawn().context("curl")?;
     let mut complaint = curl.stderr.take();
     let mut shown = 0;
@@ -469,7 +498,7 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
         let there = tokio::fs::metadata(file).await.map_or(0, |file| file.len()) / 1_000_000;
         if there != shown {
             shown = there;
-            talk.tell(json!({ "type": "progress", "text": format!("{there} MB") }));
+            comes(there);
         }
     };
     if !ended.success() {

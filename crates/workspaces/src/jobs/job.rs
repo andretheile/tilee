@@ -47,6 +47,9 @@ const COLUMNS: &str = "id, handle, type, state, updated_at, step, code, message,
 /// Those that go on, and new workspaces whose runner has not come yet. The index `workspace_jobs_live` has these.
 const LIVE: &str = "state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL)";
 
+/// The code of a job whose workspace was made, and whose runner did not come.
+pub(crate) const NO_CONNECT: &str = "no_connect";
+
 /// Those that made a workspace, and those that failed when some of it may have been there.
 pub(crate) const LEFT_SOMETHING: &str = "state = 'done' OR code IN ('docker_error', 'prepare_failed', 'start_failed', 'no_connect', 'timeout')";
 
@@ -191,6 +194,11 @@ impl Job {
     /// Whether it makes a workspace that no machine had memory for.
     pub fn waits_for_room(&self) -> bool {
         self.kind == Kind::Create && self.state == State::Queued && self.code.as_deref() == Some(Code::MemoryBudget.as_str())
+    }
+
+    /// Whether the runner of its workspace did not come, the last time that one was made.
+    pub fn did_not_connect(&self) -> bool {
+        self.code.as_deref() == Some(NO_CONNECT)
     }
 
     pub fn is_open(&self) -> bool {

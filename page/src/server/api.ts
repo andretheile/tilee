@@ -3737,6 +3737,8 @@ export type NoticeEntry = {
 | {
   kind: 'admin-workspace-failed';
   handle: string;
+  /** It was made and does not reach the hub. */
+  isUnreached: boolean;
 }
 | {
   kind: 'admin-removal';
@@ -7143,6 +7145,8 @@ export type WorkspaceSetup = {
   /** What its person is told when it could not be made, and never why. */
   message: string | null;
   messageSaid?: Said;
+  /** It was made, and its runner did not reach the hub: something on the server stands between them, most often a firewall. Until the runner comes, also while it is made once more. */
+  isUnreached?: boolean;
 };
 
 export type WorkspaceSetupState = 'queued' | 'making' | 'ready' | 'failed' | 'none' | 'starting';

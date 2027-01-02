@@ -586,6 +586,7 @@ export const entry = {
   'Your account': 'Dein Konto',
   'Your AI couldn’t be set up': 'Deine KI konnte nicht eingerichtet werden',
   'An admin has to fix this. The admins already know.': 'Das muss ein Admin beheben. Die Admins wissen schon Bescheid.',
+  'Your AI can’t reach the server. A firewall there may be blocking Docker.': 'Deine KI erreicht den Server nicht. Vielleicht blockiert dort eine Firewall Docker.',
   'This is taking longer than usual': 'Das dauert länger als sonst',
   'You can close this page and come back later.': 'Du kannst die Seite schließen und später wiederkommen.',
   'You can close this page. We’ll e-mail you when everything is ready.':

@@ -62,6 +62,8 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
+**From a terminal, on Debian and Ubuntu.** `sudo apt install ./Tilee-Server-Linux-amd64.deb` installs the file with what it needs. `sudo dpkg -i` fetches nothing: on a slim system it stops and names what is missing. Without `pkexec` Tilee Server opens all the same. It needs that only to ask for your password, and says so where it does.
+
 **Backups** go into the folder "Tilee Backups" in your own folder, as one file each.
 
 **This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. The tab "AI" does it later, takes another model, or takes it away.
@@ -806,7 +808,7 @@ The page shows how far it is. Then the model is there for whoever connected it, 
 - **Whoever has that computer can read what is asked**, and could answer something else: that is every conversation with this model, with what the agent read for it. Connect a computer of somebody whom everyone who uses the model trusts. The program itself keeps none of it.
 - **The code in the line** works once and for an hour. The program changes it for a key of its own, which it keeps in its folder. "Disconnect" on the page ends that key at once. With a new line the same computer connects again, for the same people if it was not disconnected before.
 - **What it leaves on the computer** is one folder (`%LOCALAPPDATA%\Tilee AI`, `~/Library/Application Support/Tilee AI` or `~/.local/share/tilee-ai`; `TILEE_AI_FOLDER` names another place) and the entry by which it starts. `tilee-ai remove` deletes both.
-- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
+- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON on its last line; the lines before say what it is doing) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
 - **On Linux** it needs the card's driver for Vulkan: `libvulkan1` with `mesa-vulkan-drivers` for AMD and Intel, and NVIDIA's own driver for an NVIDIA card.
 - **Workspaces need OpenCode** in their image, as every image built here has it. One from before that gets it with the next [update](#updating).
 
@@ -1238,6 +1240,21 @@ Switch the memory controller on and reboot (on a Raspberry Pi as above); `docker
 - `was made by PostgreSQL <n>, this image has <m>`: see [A major upgrade](#a-major-upgrade).
 
 A workspace has no database until something first needs one (a tile that declares it, the builder's `bin/board db`, or `scripts/restore-database`); until then its log says `db.state state=absent`, which is no fault.
+
+### When a workspace does not reach the hub
+
+The container runs, but the board shows "Your AI can't reach the server", and the administrators' notice and mail (`no_connect`) say the same. The hub waits three minutes for a new workspace and tries once more before it gives up. Two commands show what the workspace sees:
+
+```sh
+docker logs board-ws-ann | grep connect
+docker exec board-ws-ann curl -sS -m 5 http://hub:4400/api/health
+```
+
+A timeout is most often a firewall on this machine. Its rules about forwarded traffic can also apply between two containers of one Docker network, and the hub and the workspace are such two ([The workspaces' networks](#the-workspaces-networks)). Look for `DROP` and `REJECT` in iptables' chains `FORWARD` and `DOCKER-USER`, and for a chain of nftables with `hook forward` and `policy drop`: `sudo iptables -S FORWARD`, `sudo iptables -S DOCKER-USER` and `sudo nft list ruleset` show them. Allow what goes from 10.84.0.0/16 to 10.84.0.0/16 there, or whatever range `BOARD_WS_SUBNETS` names.
+
+Reloading a firewall can also delete Docker's own rules. `sudo systemctl restart docker` puts them back.
+
+Then press "Try again" at the notice, or in the settings under "Accounts".
 
 ## The provisioner
 

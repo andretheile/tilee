@@ -3,7 +3,8 @@
 #
 #   crates/installer/package/linux.sh <version> <folder for Tilee-Server-Linux-<architecture>.deb>
 #
-# The program holds everything it needs (musl), so that it runs on a system of any age.
+# The program holds everything it needs (musl), so that it runs on a system of any age. apt brings pkexec along as it is
+# recommended; dpkg, which fetches nothing, installs the package without it too, and whoever needs it reads so in there.
 set -euo pipefail
 
 version="$1"
@@ -40,7 +41,8 @@ Package: tilee-server
 Version: ${version/-/\~}
 Architecture: $architecture
 Maintainer: Tilee <noreply@tilee.app>
-Depends: curl, xdg-utils, pkexec | policykit-1
+Depends: curl, xdg-utils
+Recommends: pkexec | policykit-1
 Conflicts: tilee-installer
 Replaces: tilee-installer
 Section: net

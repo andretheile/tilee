@@ -37,6 +37,7 @@ test('the front page leads to the installer for the computer it is read on, and 
     await page.getByText('Linux', { exact: true }).click();
     await page.reload();
     await expect(download).toHaveAttribute('href', `${FILES}/Tilee-Server-Linux-amd64.deb`);
+    await expect(page.getByText('sudo apt install ./Tilee-Server-Linux-*.deb')).toBeVisible();
     await expect(page.getByRole('link', { name: 'For a Raspberry Pi and other ARM computers' })).toHaveAttribute('href', `${FILES}/Tilee-Server-Linux-arm64.deb`);
 
     await page.getByRole('button', { name: 'Copy code' }).click();

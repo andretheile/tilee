@@ -4,23 +4,33 @@ use std::time::Duration;
 
 use anyhow::Result;
 use tilee_net::{Net, Url};
-use tilee_setup::{Fits, Looks};
+use tilee_setup::{Fits, Looking, Looks};
 use tokio::time::timeout;
 
 use crate::computer::Folder;
 use crate::engine::{Card, Engine};
+use crate::fetch::AWAITED;
 use crate::models::{MODELS, Model};
 
 /// The card, the models that fit it with the best one first, and the server that this computer is the AI of already. That one
-/// goes on meanwhile.
-pub async fn looks(folder: &Folder, net: &Net) -> Result<Looks> {
+/// goes on meanwhile. `tells` hears what it does, as somebody waits for it.
+pub async fn looks(folder: &Folder, net: &Net, mut tells: impl FnMut(Looking)) -> Result<Looks> {
     let (serves, offline) = (folder.kept()?.server.map(|server| server.origin), !reaches_models(net).await);
     let engine = folder.path("llama.cpp");
     if offline && !Engine::is_in(&engine) {
         // Nothing can be said of the card, and nothing could run on it.
         return Ok(Looks { card: None, slow: false, models: Vec::new(), serves, offline });
     }
-    let mut card = Engine::get(net, &engine).await?.cards().await?.into_iter().next();
+    let mut told = None;
+    let engine = Engine::get(net, &engine, AWAITED, |bytes, of| {
+        let megabytes = bytes / 1_000_000;
+        if told.replace(megabytes) != Some(megabytes) {
+            tells(Looking::Fetches { bytes, of });
+        }
+    });
+    let engine = engine.await?;
+    tells(Looking::Asks);
+    let mut card = engine.cards().await?.into_iter().next();
     if let Some(card) = card.as_mut().filter(|_| serves.is_some()) {
         // Its own model may be on it, which makes room for the next one.
         card.free = card.all;

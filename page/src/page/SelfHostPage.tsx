@@ -53,7 +53,11 @@ const DOWNLOADS: Record<System, Download> = {
     name: 'Linux', // i18n-ignore: a name
     file: 'Tilee-Server-Linux-amd64.deb',
     needs: () => t('For Debian, Ubuntu and systems based on them, with at least 4 GB of memory. For any other Linux, use the command below.'),
-    open: () => t('Open the file to install Tilee Server. Then open “Tilee Server” among your apps.'),
+    open: () =>
+      tx('Open the file to install Tilee Server. In a terminal, {command} does the same. Then open “Tilee Server” among your apps.', {
+        // i18n-ignore: a command, for both of the files
+        command: <code>sudo apt install ./Tilee-Server-Linux-*.deb</code>,
+      }),
   },
 };
 const SYSTEMS = Object.keys(DOWNLOADS) as System[];
