@@ -364,7 +364,7 @@ export async function createWorld({ env = {}, dataDir, at, ...settings }: WorldO
     PUBLIC_ORIGIN: `http://localhost:${port}`,
     WIDGET_ORIGIN: `http://localhost:${widgetPort}`,
     DATA_DIR: folder,
-    SHELL_DIST_DIR: path.join(folder, 'no-shell'),
+    PAGE_DIST_DIR: path.join(folder, 'no-page'),
     ...env,
   };
   const given = Object.fromEntries(Object.entries(all).filter((one): one is [string, string] => one[1] !== undefined));

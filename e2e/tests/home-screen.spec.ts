@@ -6,8 +6,8 @@
 
 import type { Page } from '@playwright/test';
 import { ModelStandIn } from '../api/support/model-stand-in.ts';
-import { GRADIENT_EDGES, GRADIENTS } from '../../shell/src/look/gradients.ts';
-import type { GradientPreset } from '../../shell/src/shared/theme-file.ts';
+import { GRADIENT_EDGES, GRADIENTS } from '../../page/src/look/gradients.ts';
+import type { GradientPreset } from '../../page/src/shared/theme-file.ts';
 import { startServerHub } from '../support/hub.ts';
 import { boardFiles, claudeReady, createAccount, expect, serverWorld, test } from '../support/server.ts';
 

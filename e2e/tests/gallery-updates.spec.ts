@@ -11,7 +11,7 @@
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Merge, Trigger } from '../support/fake-runner.ts';
 import { expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { api } from '../support/page.ts';

@@ -1,4 +1,4 @@
-// The wall mode (shell/src/parts/wall.ts, page/Wall.tsx): a tablet that shows the board all day. Only
+// The wall mode (page/src/parts/wall.ts, page/Wall.tsx): a tablet that shows the board all day. Only
 // the tiles, kept in this browser by `?wall=1`; the way out by a touch and two presses, or the
 // keyboard; the start and the times in the settings; black at night, and the touch that ends it
 // reaches no tile; the state's age while the hub is away, for hours, and the way back; the reload
@@ -336,7 +336,7 @@ test('after the session ended the wall says that somebody has to sign in, and sh
 /** Another build of the page: the built one, with an index.html that differs. */
 function anotherBuild(name: string): string {
   const dist = path.join(tempFolder('pa-e2e-wall-'), name);
-  fs.cpSync(path.join(ROOT, 'shell', 'dist'), dist, { recursive: true });
+  fs.cpSync(path.join(ROOT, 'page', 'dist'), dist, { recursive: true });
   const index = path.join(dist, 'index.html');
   fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace('</head>', `  <!-- ${name} -->\n  </head>`));
   return dist;
@@ -351,7 +351,7 @@ test('after an update the wall loads the new page by itself, once nobody touched
     const before = await build(page);
     await markPage(page);
     await hub.kill();
-    await hub.restart({ SHELL_DIST_DIR: anotherBuild('wall-two') });
+    await hub.restart({ PAGE_DIST_DIR: anotherBuild('wall-two') });
     await expect.poll(() => streams.length, { timeout: 15_000 }).toBeGreaterThan(1);
     // No notice on a wall.
     await page.clock.fastForward(1000);
@@ -394,7 +394,7 @@ test('when the new page does not come, the wall does not reload in a circle', as
       await route.fulfill({ contentType: 'text/html; charset=utf-8', body: kept });
     });
     await hub.kill();
-    await hub.restart({ SHELL_DIST_DIR: anotherBuild('wall-three') });
+    await hub.restart({ PAGE_DIST_DIR: anotherBuild('wall-three') });
     await expect.poll(() => streams.length, { timeout: 15_000 }).toBeGreaterThan(1);
     const hours = async () => {
       for (let i = 0; i < 12; i++) {

@@ -7,7 +7,7 @@ repository others made, under which licence, and what a copy has to carry.
 
 ### Fonts: Newsreader, Plus Jakarta Sans, JetBrains Mono
 
-- **Where:** `shell/src/fonts/`, six WOFF2 files (Latin and Latin Extended). A built shell carries
+- **Where:** `page/src/fonts/`, six WOFF2 files (Latin and Latin Extended). A built shell carries
   them too, under hashed names.
 - **Origin:** unchanged copies of files of the npm packages `@fontsource-variable/newsreader`,
   `@fontsource-variable/plus-jakarta-sans` and `@fontsource-variable/jetbrains-mono`, version 5.3.1.
@@ -16,35 +16,35 @@ repository others made, under which licence, and what a copy has to carry.
   - Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
   - Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
   - Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
-- **What a copy carries:** `shell/src/fonts/OFL.txt`, which holds these copyright lines and the
+- **What a copy carries:** `page/src/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
 ### Font: Iosevka Tilee, made from Iosevka
 
-- **Where:** `shell/src/looks/fonts/`, two WOFF2 files. A built shell carries them too, under hashed
+- **Where:** `page/src/looks/fonts/`, two WOFF2 files. A built shell carries them too, under hashed
   names.
 - **Origin:** changed copies of files of the npm package `@fontsource/iosevka`, version 5.3.1: fewer
   signs, and drawn larger. `iosevka_tilee.py` in the same folder makes them.
 - **Licence:** SIL Open Font License 1.1.
 - **Copyright:** Copyright (c) 2015-2023, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
-- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+- **What a copy carries:** `page/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
 ### Font: Familjen Grotesk
 
-- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended). A built shell
+- **Where:** `page/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended). A built shell
   carries them too, under hashed names.
 - **Origin:** unchanged copies of files of the npm package
   `@fontsource-variable/familjen-grotesk`, version 5.3.1.
 - **Licence:** SIL Open Font License 1.1.
 - **Copyright:** Copyright 2021 The Familjen Grotesk Project Authors
   (https://github.com/Familjen-Sthlm/Familjen-Grotesk)
-- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+- **What a copy carries:** `page/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
 ### Fonts: Besley Tilee and Libre Franklin Tilee, from Besley and Libre Franklin
 
-- **Where:** `shell/src/looks/fonts/`, four WOFF2 files (Latin and Latin Extended-A of each). A built
+- **Where:** `page/src/looks/fonts/`, four WOFF2 files (Latin and Latin Extended-A of each). A built
   shell carries them too, under hashed names.
 - **Origin:** changed copies of files of the npm packages `@fontsource-variable/besley` and
   `@fontsource-variable/libre-franklin`, version 5.3.1, with fewer signs and weights, and Besley with
@@ -53,12 +53,12 @@ repository others made, under which licence, and what a copy has to carry.
 - **Copyright:** Copyright 2020 The Besley Project Authors
   (https://github.com/indestructible-type/Besley); Copyright 2020 The Libre Franklin Project Authors
   (https://github.com/googlefonts/Libre-Franklin)
-- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds these copyright lines and the
+- **What a copy carries:** `page/src/looks/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
 ### Font: Atkinson Tilee, from Atkinson Hyperlegible Next
 
-- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
+- **Where:** `page/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
   carries them too, under hashed names.
 - **Origin:** changed copies of files of the npm package
   `@fontsource-variable/atkinson-hyperlegible-next`, version 5.3.1, with fewer signs and weights.
@@ -66,24 +66,24 @@ repository others made, under which licence, and what a copy has to carry.
 - **Licence:** SIL Open Font License 1.1.
 - **Copyright:** Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
   (https://github.com/googlefonts/atkinson-hyperlegible-next)
-- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+- **What a copy carries:** `page/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
 ### Font: Rubik Tilee, from Rubik
 
-- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
+- **Where:** `page/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
   carries them too, under hashed names, and so does the program of Tilee Server.
 - **Origin:** changed copies of files of the npm package `@fontsource-variable/rubik`, version 6.0.1,
   with fewer signs and weights. `tilee_fonts.py` in the same folder makes them.
 - **Licence:** SIL Open Font License 1.1.
 - **Copyright:** Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
-- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+- **What a copy carries:** `page/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
 ### The photos of the film of a person's page
 
 - **Where:** `e2e/films/photos/`, three JPEG files, cut and made smaller. `docs/media/page.gif` and
-  `shell/src/clips/minute.mp4` show them, and `shell/src/page/lake.jpg` is a smaller copy of the first.
+  `page/src/clips/minute.mp4` show them, and `page/src/page/lake.jpg` is a smaller copy of the first.
 - **Origin:** Wikimedia Commons: `lake.jpg` is
   [Loch Cameron on a foggy autumn morning](https://commons.wikimedia.org/wiki/File:Loch_Cameron_on_a_foggy_autumn_morning.jpg)
   by Pseudopanax, `trail.jpg` is

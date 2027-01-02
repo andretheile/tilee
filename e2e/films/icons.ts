@@ -1,11 +1,11 @@
 // The icons of the two apps that a home screen can have, Tilee and its chat: `pnpm icons` draws them from
-// shell/public/favicon.svg and chat.svg. A phone cuts an icon to a shape of its own, so the colour goes to every edge, and
+// page/public/favicon.svg and chat.svg. A phone cuts an icon to a shape of its own, so the colour goes to every edge, and
 // the mark stands within the four fifths in the middle that every shape leaves.
 
 import fs from 'node:fs';
 import { chromium } from '@playwright/test';
 
-const PUBLIC = new URL('../../shell/public/', import.meta.url);
+const PUBLIC = new URL('../../page/public/', import.meta.url);
 const ICONS = {
   'favicon.svg': { 'icon-192.png': 192, 'icon-512.png': 512, 'apple-touch-icon.png': 180 },
   'chat.svg': { 'chat-icon-192.png': 192, 'chat-icon-512.png': 512, 'chat-touch-icon.png': 180 },

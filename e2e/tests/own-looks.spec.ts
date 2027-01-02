@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import { startRestartableHub } from '../support/hub.ts';
 import { adjustLook, openSetting, tapArea } from '../support/menu.ts';

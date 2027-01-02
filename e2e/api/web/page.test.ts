@@ -14,7 +14,7 @@ let folder: string;
 
 beforeEach(async () => {
   folder = await builtPage();
-  world = await createWorld({ env: { SHELL_DIST_DIR: folder } });
+  world = await createWorld({ env: { PAGE_DIST_DIR: folder } });
   await world.addUser('alice');
 });
 afterEach(closeWorlds);
@@ -66,14 +66,14 @@ describe('the build of the page', () => {
 });
 
 describe("the page on a phone's home screen", () => {
-  const SHELL = path.resolve(import.meta.dirname, '..', '..', '..', 'shell');
+  const PAGE = path.resolve(import.meta.dirname, '..', '..', '..', 'page');
   const ICONS = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
   const ICON = '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />';
   const MANIFEST = '<link rel="manifest" href="/manifest.webmanifest" />';
 
   beforeEach(() => {
-    fs.copyFileSync(path.join(SHELL, 'index.html'), path.join(folder, 'index.html'));
-    for (const icon of ICONS) fs.copyFileSync(path.join(SHELL, 'public', icon), path.join(folder, icon));
+    fs.copyFileSync(path.join(PAGE, 'index.html'), path.join(folder, 'index.html'));
+    for (const icon of ICONS) fs.copyFileSync(path.join(PAGE, 'public', icon), path.join(folder, icon));
   });
 
   async function documentAt(at: string, as?: string): Promise<{ text: string; name: string | undefined }> {
@@ -110,7 +110,7 @@ describe("the page on a phone's home screen", () => {
 
   it('gets a manifest and icons that are the same for everybody, and are asked for again by their ETag', async () => {
     await world.restart();
-    const shows = (size: number) => createHash('sha256').update(fs.readFileSync(path.join(SHELL, 'public', `icon-${size}.png`))).digest('hex').slice(0, 8);
+    const shows = (size: number) => createHash('sha256').update(fs.readFileSync(path.join(PAGE, 'public', `icon-${size}.png`))).digest('hex').slice(0, 8);
     const manifest = await world.api('GET', '/manifest.webmanifest');
     expect(manifest.status).toBe(200);
     expect(manifest.body).toEqual({
@@ -132,7 +132,7 @@ describe("the page on a phone's home screen", () => {
     for (const icon of [...ICONS, `icon-512.png?${shows(512)}`]) {
       const file = await world.request('GET', `/${icon}`);
       expect([file.status, ...plain(file.headers)], icon).toEqual([200, 'image/png', 'no-cache', null]);
-      expect(Buffer.from(await file.arrayBuffer()).equals(fs.readFileSync(path.join(SHELL, 'public', icon.split('?')[0]!))), icon).toBe(true);
+      expect(Buffer.from(await file.arrayBuffer()).equals(fs.readFileSync(path.join(PAGE, 'public', icon.split('?')[0]!))), icon).toBe(true);
     }
   });
 });

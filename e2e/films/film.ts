@@ -11,8 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
-import { STANDARD_MIX } from '../../shell/src/shared/theme/paints.ts';
-import { STYLE_PRESETS } from '../../shell/src/shared/theme/presets.ts';
+import { STANDARD_MIX } from '../../page/src/shared/theme/paints.ts';
+import { STYLE_PRESETS } from '../../page/src/shared/theme/presets.ts';
 
 export const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 const WIDTH = 1920;
@@ -30,7 +30,7 @@ const STAGE = STANDARD_MIX[0]!;
 const INK = STYLE_PRESETS.tilee.light.fg;
 const SPOT = STANDARD_MIX[2]!;
 /** The standard look's type, for what the films draw themselves. */
-export const RUBIK = `@font-face { font-family: 'Rubik Tilee'; font-weight: 400 700; src: url(data:font/woff2;base64,${fs.readFileSync(new URL('../../shell/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64')}) format('woff2'); }`;
+export const RUBIK = `@font-face { font-family: 'Rubik Tilee'; font-weight: 400 700; src: url(data:font/woff2;base64,${fs.readFileSync(new URL('../../page/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64')}) format('woff2'); }`;
 
 /** A screen on the stage: the page that is filmed, and where it stands. Its height follows the page's. */
 export interface Screen {

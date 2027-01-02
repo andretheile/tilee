@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { themeBase } from '../../shell/src/shared/theme.ts';
-import { THEME_STYLES, type ThemeStyle } from '../../shell/src/shared/theme-file.ts';
+import { themeBase } from '../../page/src/shared/theme.ts';
+import { THEME_STYLES, type ThemeStyle } from '../../page/src/shared/theme-file.ts';
 import { ROOT } from '../support/hub.ts';
 import { claudeReady, expect, test } from '../support/server.ts';
 

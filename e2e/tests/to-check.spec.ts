@@ -11,7 +11,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { Routine, Routines } from '../../shell/src/server/api.ts';
+import type { Routine, Routines } from '../../page/src/server/api.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { family, many, suggested, training } from '../support/known-pages.ts';
 import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';

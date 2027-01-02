@@ -1,6 +1,6 @@
 //! CSS of the person's own, in a look or over one. It can draw anything, and hide anything too, a warning or a button. So it is
 //! for the board of whoever has it there: no visitor, no other account and no gallery is given any of it. The page leaves it
-//! out while it asks the person for something (`shell/src/look/OwnCss.tsx`).
+//! out while it asks the person for something (`page/src/look/OwnCss.tsx`).
 
 use schemars::JsonSchema;
 use serde::Serialize;

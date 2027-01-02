@@ -1,5 +1,5 @@
 /* The installer's page, in the standard look of a board (DESIGN.md, "The standard look"): its colours are those of `tilee` in
-   shell/src/shared/theme/presets.ts, with the accent and the dove blue of its mix. */
+   page/src/shared/theme/presets.ts, with the accent and the dove blue of its mix. */
 
 @font-face {
   font-family: 'Rubik Tilee';

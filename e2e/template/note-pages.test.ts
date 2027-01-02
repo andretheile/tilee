@@ -1,11 +1,11 @@
 // The rules of a page of notes, which bin/board has written out for the assistant, as it can import nothing.
 // The server and a workspace read pages by crates/rules/src/notes: docs/test-vectors/notes.json holds that and
-// the command to the same cases. What a tile says of a thing, the person's page reads too (shell/src/rules/note-tiles.ts).
+// the command to the same cases. What a tile says of a thing, the person's page reads too (page/src/rules/note-tiles.ts).
 
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import * as inPage from '../../shell/src/rules/note-tiles.ts';
+import * as inPage from '../../page/src/rules/note-tiles.ts';
 import type { NoteFact, NoteLink, PageKind } from './support/note-forms.ts';
 import { ofTemplate } from './support/repository.ts';
 

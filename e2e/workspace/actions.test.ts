@@ -3,7 +3,7 @@
 // container (support/workspace.ts).
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
+import { encryptSecretValue } from '../../page/src/server/login-crypto.ts';
 import type { SecretsResponse } from '../api/support/types.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { HOST, OutThere } from './support/out-there.ts';

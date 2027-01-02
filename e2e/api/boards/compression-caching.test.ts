@@ -27,7 +27,7 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
   beforeEach(async () => {
     const bundle = Buffer.from(bundleText);
     const folder = await builtPage({
-      // Compressed beside it already, as the build does (shell/scripts/precompress.mjs).
+      // Compressed beside it already, as the build does (page/scripts/precompress.mjs).
       'assets/index-abc123.js': bundle,
       'assets/index-abc123.js.br': zlib.brotliCompressSync(bundle),
       'assets/index-abc123.js.gz': zlib.gzipSync(bundle),
@@ -38,7 +38,7 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
       // A film, whose bytes say where they stand in it.
       'assets/clip-1a2b3c.mp4': film,
     });
-    world = await createWorld({ env: { SHELL_DIST_DIR: folder } });
+    world = await createWorld({ env: { PAGE_DIST_DIR: folder } });
     return () => world.close();
   });
   const get = (address: string, headers: Record<string, string> = {}) => world.request('GET', address, { headers });
@@ -132,7 +132,7 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
 
   it('answers a file of the build that is gone with a plain 404, never with the page: a page left open over an update asks for old names of its parts', async () => {
     // The German catalog and the help's texts are files the page loads when it needs them, by names
-    // that change with every build (shell/src/chunks.ts). The page must see a failure, not its HTML.
+    // that change with every build (page/src/chunks.ts). The page must see a failure, not its HTML.
     for (const address of ['/assets/de-OLDHASH.js', '/assets/help-OLDHASH.js', '/assets/missing.css']) {
       const res = await get(address, { 'accept-encoding': 'zstd, br, gzip', accept: '*/*' });
       expect(res.status, address).toBe(404);

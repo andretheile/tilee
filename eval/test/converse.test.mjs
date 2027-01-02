@@ -75,10 +75,10 @@ describe('a builder that offers the library first', () => {
     assert.equal(hub.sent.length, 1);
   });
 
-  it('the line is the product\'s (LIBRARY_BUILD_NEW_LINE in shell/src/gallery/rules.ts)', () => {
-    const source = fs.readFileSync(path.join(ROOT, 'shell', 'src', 'gallery', 'rules.ts'), 'utf8');
+  it('the line is the product\'s (LIBRARY_BUILD_NEW_LINE in page/src/gallery/rules.ts)', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'page', 'src', 'gallery', 'rules.ts'), 'utf8');
     const found = source.match(/export const LIBRARY_BUILD_NEW_LINE = '((?:[^'\\]|\\.)*)';/);
-    assert.ok(found, 'LIBRARY_BUILD_NEW_LINE in shell/src/gallery/rules.ts');
+    assert.ok(found, 'LIBRARY_BUILD_NEW_LINE in page/src/gallery/rules.ts');
     assert.equal(found[1].replace(/\\(.)/g, '$1'), BUILD_NEW_LINE);
   });
 });

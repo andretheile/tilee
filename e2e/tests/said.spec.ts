@@ -5,13 +5,13 @@
 // panel, a restore that failed, and a widget's restore. A switch of the language
 // changes what is on the screen at once.
 //
-// The German comes from the catalog itself (shell/src/i18n/de.ts), so that these tests go on
+// The German comes from the catalog itself (page/src/i18n/de.ts), so that these tests go on
 // passing when the owner corrects the German. The fake runner sends the codes the real runner sends.
 
 import type { Page } from '@playwright/test';
-import type { Routine } from '../../shell/src/server/api.ts';
-import { EVENT_RUNS_DEFAULT } from '../../shell/src/rules/routines.ts';
-import { de } from '../../shell/src/i18n/de.ts';
+import type { Routine } from '../../page/src/server/api.ts';
+import { EVENT_RUNS_DEFAULT } from '../../page/src/rules/routines.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
 import { agentChecks, boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';

@@ -1,4 +1,4 @@
-// Draws the installer's icons from the page's (shell/public/favicon.svg): tilee.ico for Windows and tilee.icns for
+// Draws the installer's icons from the page's (page/public/favicon.svg): tilee.ico for Windows and tilee.icns for
 // macOS, both of which hold pictures as PNG. Run it after a change of that file, from the root of the repository:
 //
 //   node crates/installer/package/icons.mjs
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 
 const here = import.meta.dirname;
-const svg = fs.readFileSync(path.join(here, '../../../shell/public/favicon.svg'), 'utf8');
+const svg = fs.readFileSync(path.join(here, '../../../page/public/favicon.svg'), 'utf8');
 const browser = await chromium.launch();
 
 /** The icon as a PNG of this size; `room` is the part of it that stays empty on each side. */

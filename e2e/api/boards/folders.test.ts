@@ -1,6 +1,6 @@
 // Folders: a named set of tiles that is one cover on the board. The check of board.json and its
 // sentences, the arrangement through PUT /api/layout, the public page's order, a folder's chat, and
-// folders on a board that lives on the server. What the page does with them is in shell/test/folders.test.ts.
+// folders on a board that lives on the server. What the page does with them is in page/test/folders.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { boardFiles, checkedBoard, publish } from '../support/board.ts';

@@ -2,7 +2,7 @@
 // one's words (e2e/fixtures/fake-cli/fake-cli.mjs) and reads what a test wants of it from its home.
 
 import { waitFor } from './wait.ts';
-import type { SignInAgent } from '../../../shell/src/rules/agent-words.ts';
+import type { SignInAgent } from '../../../page/src/rules/agent-words.ts';
 import type { Workspace, WorkspaceUser } from './workspace.ts';
 
 /** What the program of an agent has below its home when it is signed in. Nobody was ever given one of these logins. */

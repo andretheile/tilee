@@ -17,7 +17,7 @@ on:
     paths:
       - docker/**
       - crates/**
-      - shell/src/looks/fonts/**
+      - page/src/looks/fonts/**
       - Cargo.toml
       - Cargo.lock
       - workspace-template/**
@@ -29,7 +29,7 @@ on:
     paths:
       - docker/**
       - crates/**
-      - shell/src/looks/fonts/**
+      - page/src/looks/fonts/**
       - Cargo.toml
       - Cargo.lock
       - workspace-template/**

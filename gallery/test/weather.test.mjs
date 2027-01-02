@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keep, rainLine, toWidgetData } from '../starters/weather/refresh.mjs';
-import { nowLinesOf } from '../../shell/src/rules/now-lines.ts';
+import { nowLinesOf } from '../../page/src/rules/now-lines.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, '..', 'starters', 'weather', 'refresh.mjs');

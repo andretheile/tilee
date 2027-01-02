@@ -59,7 +59,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file. What a test could reach by a route does not belong there.
 3. **What is on the disk**, where a test is about it: `world.db` is the server's database, `world.file('alice')` what is kept of one account (`support/account-file.ts`), and `world.dataDir` the data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
 
-A test never imports from a crate. What the page works out by itself, without asking a server, is tested in `shell/test` (`pnpm shell:test`). The types of answers come from `support/types.ts`, as the page has them.
+A test never imports from a crate. What the page works out by itself, without asking a server, is tested in `page/test` (`pnpm page:test`). The types of answers come from `support/types.ts`, as the page has them.
 
 ## Time
 

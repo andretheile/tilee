@@ -1,6 +1,6 @@
 //! How a sentence for a person is made from its code: the English text with its values in their places,
 //! and beside it the code with its values (a [`Said`]), from which the page makes its own sentence in its
-//! language (`shell/src/i18n/said.ts`). The hub and the runner both make their sentences so, each from a
+//! language (`page/src/i18n/said.ts`). The hub and the runner both make their sentences so, each from a
 //! table of its own; the hub's is [`HUB`].
 //!
 //! ```
