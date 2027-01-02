@@ -3,7 +3,7 @@
 // a variant of Calm there and keeps its style until the person changes something.
 
 import { describe, expect, it } from 'vitest';
-import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/look/theme-file.ts';
+import { backTo, chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/look/theme-file.ts';
 import type { OwnLook } from '../src/server/index.ts';
 import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '../src/shared/index.ts';
 
@@ -52,6 +52,12 @@ describe('a style from before the looks in the Look settings', () => {
 });
 
 describe('the other choices of a look', () => {
+  it('go back to the look from before the standard one with all that was adjusted of it, and leave what is no part of a look', () => {
+    const before: ThemeFile = { ...themeBase('leaf'), mode: 'auto', fontSize: 'small', accent: '#1d5a3b', radius: 4, background: { kind: 'gradient', preset: 'mist' } };
+    const now: ThemeFile = { ...DEFAULT_THEME, mode: 'dark', fontSize: 'large', density: 'compact', accent: '#4f7cff', paints: { of: { notes: 3 } } };
+    expect(backTo(before, now)).toEqual({ ...before, mode: 'dark', fontSize: 'large', density: 'compact', paints: { of: { notes: 3 } } });
+  });
+
   it('start from the variant\'s own accent, plate, corners and font, and keep what belongs to the board', () => {
     const mine: ThemeFile = { ...themeBase('lines'), mode: 'dark', fontSize: 'xlarge', density: 'compact', font: 'mono', accent: '#1d5a3b', background: { kind: 'image', dim: 0.2 }, tileOpacity: 0.8 };
     expect(withVariant(mine, 'mint')).toEqual({ ...themeBase('lines'), variant: 'mint', mode: 'dark', fontSize: 'xlarge', density: 'compact', background: { kind: 'image', dim: 0.2 }, tileOpacity: 0.8 });

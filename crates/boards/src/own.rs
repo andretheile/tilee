@@ -210,7 +210,7 @@ impl Boards {
 
     /// Makes a change of a board that the hub keeps itself, or its first state; `None` when the hub does not, or no more.
     /// `may` is asked in the step that does it.
-    async fn change_here(&self, account: &Arc<str>, edit: Option<Edit>, may: impl FnOnce(&Everyone<'_>) -> Answer<()> + Send + 'static) -> Answer<Option<Changed>> {
+    pub(crate) async fn change_here(&self, account: &Arc<str>, edit: Option<Edit>, may: impl FnOnce(&Everyone<'_>) -> Answer<()> + Send + 'static) -> Answer<Option<Changed>> {
         let (boards, account) = (self.clone(), Arc::clone(account));
         let change = async move {
             let turn = boards.0.shelf.turn(&account).await?;
@@ -219,7 +219,7 @@ impl Boards {
             let is_new = stored.draft.is_none() && stored.published.is_none();
             let begins = |texts: Option<Texts>| if is_new { Texts::first(owner.language) } else { texts.unwrap_or_default() };
             let before = Both { draft: begins(stored.draft), published: begins(stored.published) };
-            let author = if edit.is_some() { owner.name } else { boards.0.kit.settings.name.clone() };
+            let author = if let None | Some(Edit::StandardLook(_)) = edit { boards.0.kit.settings.name.clone() } else { owner.name };
             let plan = boards.plan(&account, edit, &before).await?;
             let mut now = before.clone();
             let said = match plan.make(&mut now) {
@@ -266,6 +266,7 @@ impl Boards {
             Some(Edit::Layout(layout)) => Plan::layout(layout, self.0.placed.unseen(account, self.0.kit.clock.now())),
             Some(Edit::Page(order)) => Plan::page(order),
             Some(Edit::Theme(theme)) => Plan::theme(theme),
+            Some(Edit::StandardLook(theme)) => Plan::standard_look(theme),
             Some(Edit::Look { name, text, wear }) => Plan::look(name, text, wear),
             Some(Edit::Take(take)) => Plan::take(take, texts, &self.0.kit.look(account, |own| Ok(own.tiles_with_data()?)).await?)?,
             Some(Edit::Remove(tile)) => Plan::remove(tile, texts)?,

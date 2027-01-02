@@ -194,3 +194,76 @@ async fn a_workspace_hears_what_a_look_would_show_before_the_board_has_it() {
     // Only a workspace asks.
     assert_eq!(hub.asks("cara", "POST", "/api/workspace/look", look.to_string()).await.0, 403);
 }
+
+/// Boards from before the standard look was this one get it once. Whatever a person chooses afterwards stays.
+#[tokio::test]
+async fn every_board_from_before_gets_the_standard_look_once() {
+    let hub = Hub::with_people().await;
+    let adjusted = json!({
+        "version": 1, "style": "lines", "look": "cookbook", "mode": "dark", "fontSize": "large", "density": "compact",
+        "background": { "kind": "gradient", "preset": "mist" }, "tileOpacity": 1.0, "accent": "#4f7cff",
+    });
+    for who in ["anna", "cara"] {
+        for view in [View::Draft, View::Published] {
+            hub.has(who, view, &[("theme.json", &adjusted.to_string()), ("looks/cookbook.json", &cookbook().to_string().replace(r#""day""#, r#""lines""#))]);
+        }
+    }
+    hub.sql("INSERT INTO looks_before (user_id) VALUES ('anna'), ('ben'), ('cara')").await;
+    let hub = hub.again();
+    hub.kit.work.settled().await;
+    assert_eq!(hub.log(), ["info  boards.standard-look account=@cara"]);
+
+    let standard = json!({ "version": 1, "style": "tilee", "mode": "dark", "fontSize": "large", "density": "compact", "background": { "kind": "none" }, "tileOpacity": 1.0 });
+    let has = async |hub: &Hub, who: &str| {
+        let board = board(hub, who).await;
+        let mut before = board["lookBefore"].clone();
+        before.as_object_mut().map(|before| before.remove("wears"));
+        (board["theme"].clone(), before, board["looks"][0]["name"].clone())
+    };
+    assert_eq!(has(&hub, "cara").await, (standard.clone(), adjusted.clone(), json!("cookbook")));
+    let history = hub.asks("cara", "GET", "/api/history", "").await.1;
+    assert_eq!([&history["commits"][0]["message"], &history["commits"][0]["author"]], [&json!("The board gets the new standard look"), &json!("Tilee")]);
+
+    // A workspace is asked as soon as it is there, again when it could not, and never once it did.
+    assert_eq!(has(&hub, "anna").await.1, Value::Null);
+    let asked = async |ok: bool| {
+        let mut runner = hub.answers("bw_1", "GET", "/api/workspace/triggers", "").await;
+        let trigger: Value =
+            serde_json::from_str(hears(&mut runner, "event: trigger").await.split_once("event: trigger").unwrap().1.split_once("data: ").unwrap().1.trim()).unwrap();
+        assert_eq!((&trigger["type"], &trigger["theme"]), (&json!("board-edit"), &standard));
+        let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
+        assert_eq!(hub.asks("bw_1", "POST", &result, json!({ "ok": ok, "message": "Not now." }).to_string()).await.0, 200);
+        hub.kit.work.settled().await;
+    };
+    asked(false).await;
+    assert_eq!(hub.log(), [r#"warn  boards.standard-look-failed account=@anna error="Not now.""#]);
+    asked(true).await;
+    assert_eq!(hub.log(), ["info  boards.standard-look account=@anna"]);
+    assert_eq!(has(&hub, "anna").await.1, adjusted);
+
+    hub.asks("cara", "PUT", "/api/theme", adjusted.to_string()).await;
+    let hub = hub.again();
+    let _runner = hub.answers("bw_1", "GET", "/api/workspace/triggers", "").await;
+    hub.kit.work.settled().await;
+    assert_eq!(hub.log(), [""; 0]);
+    assert_eq!(has(&hub, "cara").await.0["style"], "lines");
+    // Ben's workspace never sent a board, so nobody knows yet what it has.
+    let waiting =
+        hub.kit.look_at_all(|everyone| Ok(everyone.db().query_row("SELECT group_concat(user_id) FROM looks_before WHERE waits = 1", [], |row| row.get::<_, String>(0))?));
+    assert_eq!(waiting.await.unwrap(), "ben");
+}
+
+#[tokio::test]
+async fn a_board_that_has_the_standard_look_stays_as_it_is() {
+    let hub = Hub::with_people().await;
+    let adjusted = r##"{ "version": 1, "style": "tilee", "accent": "#4f7cff" }"##;
+    hub.has("cara", View::Draft, &[("theme.json", adjusted)]);
+    hub.has("cara", View::Published, &[("theme.json", adjusted)]);
+    hub.sql("INSERT INTO looks_before (user_id) VALUES ('cara')").await;
+    let hub = hub.again();
+    hub.kit.work.settled().await;
+    let board = board(&hub, "cara").await;
+    assert_eq!((&board["theme"]["accent"], board.get("lookBefore")), (&json!("#4f7cff"), None));
+    let rows = hub.kit.look_at_all(|everyone| Ok(everyone.db().query_row("SELECT count(*) FROM looks_before", [], |row| row.get::<_, u32>(0))?));
+    assert_eq!(rows.await.unwrap(), 0);
+}
