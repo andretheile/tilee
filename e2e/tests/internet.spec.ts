@@ -473,7 +473,7 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
   // /web: the assistant at "off" will not start either, and says what to do.
   const panel = await openChat(page);
   await send(page, 'assistant', '/web off');
-  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.');
+  await expect(panel.locator('.chat-notice[data-notice="command"] p').last()).toContainText('so its runs won’t start at “off”. Choose another AI or the level “search” or “open”.');
   // A run that did not start: the runner's sentence, readable, and a button to the settings.
   await send(page, 'assistant', 'What is new?');
   const notice = panel.locator('.chat-notice[data-notice="unavailable"]').last();
