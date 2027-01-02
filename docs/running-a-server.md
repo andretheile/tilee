@@ -62,6 +62,8 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
+**From a terminal, on Debian and Ubuntu.** `sudo apt install ./Tilee-Server-Linux-amd64.deb` installs the file with what it needs. `sudo dpkg -i` fetches nothing: on a slim system it stops and names what is missing. Without `pkexec` Tilee Server opens all the same. It needs that only to ask for your password, and says so where it does.
+
 **Backups** go into the folder "Tilee Backups" in your own folder, as one file each.
 
 **This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. The tab "AI" does it later, takes another model, or takes it away.
@@ -86,7 +88,8 @@ From a copy of the repository it is `BOARDS=off` in `.env`, without `PROVISIONER
 |---|---|---|
 | **At home, through Tailscale's tunnel** (recommended there) | A free account at Tailscale, for you alone | `https://tilee.<your tailnet>.ts.net`, from everywhere, also behind DS-Lite. Nothing changes on the router. The encryption ends on your machine. Details: [Through Tailscale](#through-tailscale) |
 | **At home, through your own router** | Ports 80, 443 and 8443 forwarded to the machine, an IPv4 address of your own, and a name that follows your connection (MyFRITZ!, DynDNS) | No other company in between. Details: [With only one name](#with-only-one-name) |
-| **At home, only in the home network** | Nothing | Not encrypted, so browsers refuse some things: nobody signs in to an AI on the page, and there is no microphone, no notifications and no passkey. For trying it out. With `localhost` as the address, all of it works on that one machine. Where your router has a name for this machine, such as `ann-pc.fritz.box`, Tilee Server offers it beside the address: the name stays when the router gives the machine another address. |
+| **At home, only in the home network, encrypted** | Two minutes on each device, for Tilee's certificate | It works without internet, and browsers allow everything that they allow elsewhere. Nobody gets in from outside. Details: [At home, encrypted](#at-home-encrypted) |
+| **At home, only in the home network, not encrypted** | Nothing | Not encrypted, so browsers refuse some things: nobody signs in to an AI on the page, and there is no microphone, no notifications and no passkey. For trying it out. With `localhost` as the address, all of it works on that one machine. Where your router has a name for this machine, such as `ann-pc.fritz.box`, Tilee Server offers it beside the address: the name stays when the router gives the machine another address. |
 | **A rented server with a name** | A name with an entry (A) that leads to the server; a second one for the tiles if you like | The usual way. Details: [DNS](#dns) |
 | **A rented server without a name** | Nothing | `https://<its address>`, encrypted too. Details: [Without a name](#without-a-name) |
 
@@ -200,6 +203,33 @@ WIDGET_HOST=203.0.113.10:8443
 ```
 
 Such a certificate holds for about six days, and Caddy gets the next one well before, so port 80 or 443 has to stay reachable from everywhere. What does not work without a name: passkeys and [sharing with other servers](#sharing-with-other-servers), and some programs that look at links do not take a bare address. The rest of [With only one name](#with-only-one-name) holds here too. When you get a name later, set it in `.env` and run `scripts/up`; people then sign in once more at the new address.
+
+### At home, encrypted
+
+For a server that is used only at home, also with the internet cut off. No public authority signs for a name in a home network, so the server has an authority of its own, and each device is told once to trust it. The setup does all of this; by hand it is:
+
+```sh
+# .env: the name that your router has for the server, or its address, such as 192.168.1.20
+COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/own-authority.yaml
+BOARD_HOST=server.fritz.box
+WIDGET_HOST=server.fritz.box:8443
+```
+
+`scripts/up` then makes the authority once, in the folder `own-authority/`, and keeps it from then on. Take the name if your router has one: it stays when the router gives the server another address. A new address keeps the authority too. A new name needs a new one, and every device has to trust that.
+
+**Each device, once.** Open `http://<name>` on it. The page there has the certificate and shows how the device comes to trust it, for iPhone, iPad, Android, Windows, Mac and Linux. As soon as that is done, Tilee opens by itself at `https://<name>`. Invitations lead there first as well, and take whoever has done it already straight on. What an invitation opens stands behind the `#` of its link, which no browser sends, so it never crosses the network in the clear.
+
+**What a device trusts by that.** Only this server. The certificate says for which name it is good, and devices refuse it for any other; one for an address is good for addresses in private networks. The key that could sign for more is thrown away when the authority is made. Do load the certificate in your own network only, as the page with it isn't encrypted and somebody in a foreign one could put another in its place. `scripts/own-authority <name> --anew` makes a new authority, for when somebody may have read the folder.
+
+**What it can't do.** Other servers and the apps of AI vendors can't reach a server at home, so [sharing with other servers](#sharing-with-other-servers) and apps with access to a board (`MCP`) stay off. Passkeys need a name and don't work with an address. Notifications come through the services of the browsers' makers, so they need the internet. A connector and a workspace on another computer don't know the authority yet; a computer that has [the server's own AI](#the-servers-own-ai) does, by its code.
+
+The ports 80, 443 and 8443 have to be free on the server, and open in its firewall for the home network. The hub learns of the authority by `OWN_AUTHORITY_FILE`, which that compose file sets.
+
+**No answer from a Windows with Docker Desktop.** Where its WSL is set to mirrored networking (`networkingMode=mirrored` in `.wslconfig`), WSL has a firewall of its own, which keeps other devices out although Windows lets Docker Desktop through. An administrator opens the ports there in PowerShell. Where Tilee isn't encrypted at home, they are 4400 and 4401 instead.
+
+```powershell
+New-NetFirewallHyperVRule -Name Tilee -DisplayName Tilee -Direction Inbound -Action Allow -Protocol TCP -LocalPorts 80,443,8443 -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
+```
 
 ### Through Tailscale
 
@@ -806,7 +836,7 @@ The page shows how far it is. Then the model is there for whoever connected it, 
 - **Whoever has that computer can read what is asked**, and could answer something else: that is every conversation with this model, with what the agent read for it. Connect a computer of somebody whom everyone who uses the model trusts. The program itself keeps none of it.
 - **The code in the line** works once and for an hour. The program changes it for a key of its own, which it keeps in its folder. "Disconnect" on the page ends that key at once. With a new line the same computer connects again, for the same people if it was not disconnected before.
 - **What it leaves on the computer** is one folder (`%LOCALAPPDATA%\Tilee AI`, `~/Library/Application Support/Tilee AI` or `~/.local/share/tilee-ai`; `TILEE_AI_FOLDER` names another place) and the entry by which it starts. `tilee-ai remove` deletes both.
-- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
+- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON on its last line; the lines before say what it is doing) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
 - **On Linux** it needs the card's driver for Vulkan: `libvulkan1` with `mesa-vulkan-drivers` for AMD and Intel, and NVIDIA's own driver for an NVIDIA card.
 - **Workspaces need OpenCode** in their image, as every image built here has it. One from before that gets it with the next [update](#updating).
 
@@ -1239,6 +1269,21 @@ Switch the memory controller on and reboot (on a Raspberry Pi as above); `docker
 
 A workspace has no database until something first needs one (a tile that declares it, the builder's `bin/board db`, or `scripts/restore-database`); until then its log says `db.state state=absent`, which is no fault.
 
+### When a workspace does not reach the hub
+
+The container runs, but the board shows "Your AI can't reach the server", and the administrators' notice and mail (`no_connect`) say the same. The hub waits three minutes for a new workspace and tries once more before it gives up. Two commands show what the workspace sees:
+
+```sh
+docker logs board-ws-ann | grep connect
+docker exec board-ws-ann curl -sS -m 5 http://hub:4400/api/health
+```
+
+A timeout is most often a firewall on this machine. Its rules about forwarded traffic can also apply between two containers of one Docker network, and the hub and the workspace are such two ([The workspaces' networks](#the-workspaces-networks)). Look for `DROP` and `REJECT` in iptables' chains `FORWARD` and `DOCKER-USER`, and for a chain of nftables with `hook forward` and `policy drop`: `sudo iptables -S FORWARD`, `sudo iptables -S DOCKER-USER` and `sudo nft list ruleset` show them. Allow what goes from 10.84.0.0/16 to 10.84.0.0/16 there, or whatever range `BOARD_WS_SUBNETS` names.
+
+Reloading a firewall can also delete Docker's own rules. `sudo systemctl restart docker` puts them back.
+
+Then press "Try again" at the notice, or in the settings under "Accounts".
+
 ## The provisioner
 
 With the provisioner, the workspace of a person who accepts an invitation is made without you: the hub asks the provisioner, a small program in its own container `board-provisioner`, which runs `scripts/add-workspace` for it. It also stops and starts workspaces that sleep. Without it you make each workspace with `scripts/add-workspace`.
@@ -1578,7 +1623,7 @@ With `--files` it also brings a copy of every file space up to date in `/srv/bac
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
-- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server ([Copies in another place](#copies-in-another-place) does both), and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server ([Copies in another place](#copies-in-another-place) does both), and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token`, `events-token` and the folder `own-authority` with them: the backup does not hold these.
 - `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
 
 ### Copies in another place
@@ -1610,7 +1655,7 @@ For every night, from cron: `0 3 * * * cd /path/to/this/repository && scripts/co
 - **Not in a copy:** what is not in a backup either, the agents' sign-ins and the tiles' secrets.
 - rclone comes as a container that gets the encrypted copy and the place's sign-in, and nothing else of the machine. If others' data is in your copies, whoever stores them works for you: name them in your privacy notice.
 
-**Bringing one back:** `scripts/copies list` shows them, and `scripts/copies fetch <copy> <folder>` fetches one, opens it, checks it and puts it into a new folder. On a new server, `set` the same place first; a copy of the old one then asks for the old one's key. `backup/` in that folder is the `B` of the next section, `files/` the file spaces, and `settings/` has the old `.env`.
+**Bringing one back:** `scripts/copies list` shows them, and `scripts/copies fetch <copy> <folder>` fetches one, opens it, checks it and puts it into a new folder. On a new server, `set` the same place first; a copy of the old one then asks for the old one's key. `backup/` in that folder is the `B` of the next section, `files/` the file spaces, and `settings/` has the old `.env` and, of a server [encrypted at home](#at-home-encrypted), the folder `own-authority`: put it beside the new `.env` before you start the server, and no device has to trust it anew.
 
 ### Restoring
 

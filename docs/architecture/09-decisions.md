@@ -427,6 +427,20 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Left out:** choosing single people or tiles out of a backup. A tile has its own history for that, and one workspace can be brought back by hand.
 
+## 34. At home a server signs for itself
+
+**Question.** In a home network Tilee was not encrypted, because no public authority signs for a name or address there. So whoever is in the same Wi-Fi could read along, and browsers refuse the microphone, notifications and passkeys. How does it get a certificate that works with the internet cut off?
+
+**Decided.** The server makes an authority of its own (`scripts/own-authority`), and each device is told once to trust it. Caddy signs with it (`compose/own-authority.yaml`). Where people open Tilee first, at `http://<name>`, they get a page that shows their device how, and that leads on as soon as it works (`docker/own-authority/`).
+
+**What somebody trusts there must do no harm elsewhere.** An authority on a phone can usually sign for every site, a bank's too. This one names in its certificate the one name it is good for, which browsers and systems check. Its key is used once and never written down; the one that stays on the server was signed with the same limit.
+
+**Why not a name of ours with real certificates,** as some makers of devices have it. The names of every home would lead through a service of ours that has to answer forever, and that has to be reached every few weeks for the next certificate.
+
+**Why the page is not encrypted.** It cannot be, before a device trusts the server. It holds nothing secret. An invitation stands behind the `#` of its address, which a browser keeps to itself until the page there is encrypted. Somebody who can change what passes in the same network could put another certificate in place of ours, which is why the page says to load it only at home.
+
+**It costs** two minutes on each device. And what has no screen of its own for that, such as a connector or a workspace on another computer, does not know the authority yet.
+
 ## Put off
 
 | What | Why not now | Look again when |

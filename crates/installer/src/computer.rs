@@ -7,7 +7,8 @@
 //! (below), which the system asks the person for with its own window. On a Mac and on Windows it first checks that the download
 //! is signed by Docker, Inc.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -19,7 +20,7 @@ use tilee_setup::of_windows;
 use tokio::process::Command;
 
 use crate::own_linux::{Makings, OwnLinux};
-use crate::setup::Folder;
+use crate::setup::{Folder, NoPkexec};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum System {
@@ -292,7 +293,7 @@ impl Computer {
                 command(self.desktop()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("Docker Desktop")?;
                 String::new()
             }
-            System::Linux => said(command("pkexec").args(["systemctl", "enable", "--now", "docker"])).await?,
+            System::Linux => with_rights(["systemctl", "enable", "--now", "docker"]).await?,
         };
         Ok(())
     }
@@ -325,7 +326,7 @@ impl Computer {
             System::Linux => {
                 let script = folder.join("install.sh");
                 tokio::fs::write(&script, INSTALL_ON_LINUX).await?;
-                said(command("pkexec").arg("/bin/sh").arg(&script).arg(file).arg(&person)).await?;
+                with_rights([OsStr::new("/bin/sh"), script.as_os_str(), file.as_os_str(), OsStr::new(&person)]).await?;
                 Ok(Installed::Yes)
             }
             System::Windows => Ok(match as_administrator(&of_windows("powershell.exe"), INSTALL_ON_WINDOWS, &[&file.to_string_lossy(), &person]).await? {
@@ -337,7 +338,8 @@ impl Computer {
 
     /// Linux: lets this person use Docker, from the next session on, and here through `sg`.
     pub async fn allow(&self) -> Result<()> {
-        said(command("pkexec").args(["usermod", "--append", "--groups", "docker", &self.person().await?])).await.map(drop)
+        // By its whole path: pkexec looks where this person finds programs, and that is not among them on Debian.
+        with_rights(["/usr/sbin/usermod", "--append", "--groups", "docker", &self.person().await?]).await.map(drop)
     }
 
     /// Windows: opens this program again when the person has signed in after a restart, and restarts.
@@ -480,7 +482,7 @@ pub fn address_at_home() -> Option<String> {
 pub fn moved_to(url: &str) -> Option<String> {
     let old: Ipv4Addr = url.strip_prefix("http://")?.split([':', '/']).next()?.parse().ok()?;
     // Nothing is sent here either: the system only says whether the address is one of its own.
-    let is_gone = std::net::UdpSocket::bind((old, 0)).is_err_and(|error| error.kind() == std::io::ErrorKind::AddrNotAvailable);
+    let is_gone = std::net::UdpSocket::bind((old, 0)).is_err_and(|error| error.kind() == io::ErrorKind::AddrNotAvailable);
     (old.is_private() && is_gone).then(address_at_home).flatten()
 }
 
@@ -562,7 +564,7 @@ pub fn open_folder(system: System, folder: &Path) -> Result<()> {
 }
 
 /// A program that opens no black window on Windows.
-pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub fn command(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut, reason = "only Windows changes it")]
     let mut command = Command::new(program);
     #[cfg(windows)]
@@ -583,6 +585,12 @@ pub(crate) async fn said(command: &mut Command) -> Result<String> {
         bail!("{}", if why.is_empty() { last_lines(&ended.stdout) } else { why });
     }
     Ok(String::from_utf8_lossy(&ended.stdout).into_owned())
+}
+
+/// Linux: runs this with an administrator's rights, for which the system asks the person.
+async fn with_rights(program: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<String> {
+    let ran = said(command("pkexec").args(program)).await;
+    ran.map_err(|why| if why.downcast_ref::<io::Error>().is_some_and(|error| error.kind() == io::ErrorKind::NotFound) { why.context(NoPkexec) } else { why })
 }
 
 /// Runs curl, which every one of the three systems has, into `file`.

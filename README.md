@@ -55,9 +55,9 @@ If you only want the chat, choose [just the chat](docs/running-a-server.md#just-
 
 ### Without internet
 
-Once it is set up, Tilee also works in your home network with the internet cut off: boards, sharing at home, the chat with your own AI, and building tiles. For that, choose "Only in your home network" at the setup. Through Tailscale, which the setup recommends, nobody gets in without internet, not even at home.
+Once it is set up, Tilee also works in your home network with the internet cut off: boards, sharing at home, the chat with your own AI, and building tiles. For that, choose "Only in your home network, encrypted" at the setup. Each phone and computer then needs Tilee's certificate once, and a page shows how to install it. Through Tailscale, which the setup recommends, nobody gets in without internet, not even at home.
 
-Updates, new models and tiles that take something from the web still need the internet. The address in the home network is not encrypted, so browsers allow no notifications, no microphone and no passkeys there ([all ways compared](docs/running-a-server.md#how-people-get-to-it)).
+Updates, new models, notifications and tiles that take something from the web still need the internet ([all ways compared](docs/running-a-server.md#how-people-get-to-it)).
 
 We tried it with version 0.7.0 on Linux, in a simulated home network with small models, also after a restart. Not tried yet are a real phone, Windows, a Mac and the large model.
 

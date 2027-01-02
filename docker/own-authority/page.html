@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="host" content="{{env "BOARD_HOST"}}" />
+    <title>Tilee</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #e4e8eb;
+        --surface: #ffffff;
+        --fg: #171d26;
+        --muted: #2f3743;
+        --border: #c8cfd4;
+        --accent: #344d68;
+        --on-accent: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1418;
+          --surface: #1f2429;
+          --fg: #ffffff;
+          --muted: #d5dae1;
+          --border: #3c434a;
+          --accent: #dbe4ed;
+          --on-accent: #0f1418;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px 16px 40px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 17px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      main {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 28px 24px;
+        border-radius: 20px;
+        background: var(--surface);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        line-height: 1.25;
+        text-wrap: balance;
+      }
+      p {
+        margin: 0 0 16px;
+      }
+      .quiet {
+        color: var(--muted);
+        font-size: 15px;
+      }
+      fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 24px 0;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: 8px;
+        padding: 0;
+        font-weight: 600;
+      }
+      fieldset label {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      fieldset input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      fieldset label:has(:checked) {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      fieldset label:has(:focus-visible),
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      ol {
+        margin: 0;
+        padding-left: 1.4em;
+      }
+      li {
+        margin-bottom: 14px;
+        padding-left: 4px;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 12px;
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      li .button {
+        margin-top: 8px;
+      }
+      #waits {
+        margin: 24px 0 0;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+      }
+    </style>
+  </head>
+  <body>
+    <main hidden></main>
+    <noscript>Tilee needs JavaScript. Without it, <a href="/tilee.crt">this certificate</a> has to be trusted by hand.</noscript>
+    <script>
+      const german = navigator.language.toLowerCase().startsWith('de');
+      const t = (english, its) => (german ? its : english);
+      const host = document.querySelector('meta[name=host]').content;
+      const tilee = `https://${host}`;
+      // What somebody was sent here for stands behind the #, which no browser sends: an invitation is a secret.
+      const goes = () => {
+        const to = new URL(location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search, tilee);
+        return to.origin === tilee ? to.href : tilee;
+      };
+
+      const file = (words) => ({ button: words, href: '/tilee.crt', saves: true });
+      const DEVICES = {
+        iphone: ['iPhone, iPad', () => [
+          [t('Open this page in Safari, load the certificate and tap “Allow”.', 'Öffne diese Seite in Safari, lade das Zertifikat und tippe auf „Zulassen“.'), { button: t('Load the certificate', 'Zertifikat laden'), href: '/tilee.crt' }],
+          [t('Open the Settings app. At the top, tap “Profile Downloaded”, then “Install”.', 'Öffne die App Einstellungen. Tippe oben auf „Profil geladen“, dann auf „Installieren“.')],
+          [t('In the Settings, go to General, About, Certificate Trust Settings. Switch on “Tilee at home”.', 'Gehe in den Einstellungen zu Allgemein, Info, Zertifikatsvertrauenseinstellungen. Schalte „Tilee at home“ ein.')],
+          [t('Come back to this page.', 'Komm zu dieser Seite zurück.')],
+        ]],
+        android: ['Android', () => [
+          [t('Load the certificate.', 'Lade das Zertifikat.'), file(t('Load the certificate', 'Zertifikat laden'))],
+          [t('Open the Settings app and search for “CA certificate”. On many phones it’s under Security, Encryption & credentials, Install a certificate.', 'Öffne die App Einstellungen und suche nach „CA-Zertifikat“. Oft steht es unter Sicherheit, Verschlüsselung und Anmeldedaten, Zertifikat installieren.')],
+          [t('Tap “CA certificate”, then “Install anyway”. Choose the file tilee.crt.', 'Tippe auf „CA-Zertifikat“, dann auf „Trotzdem installieren“. Wähle die Datei tilee.crt.')],
+          [t('Come back to this page, in Chrome.', 'Komm zu dieser Seite zurück, in Chrome.')],
+        ]],
+        windows: ['Windows', () => [
+          [t('Load the certificate and open the file.', 'Lade das Zertifikat und öffne die Datei.'), file(t('Load the certificate', 'Zertifikat laden'))],
+          [t('Click “Install Certificate”, choose “Current User”, then “Next”.', 'Klicke auf „Zertifikat installieren“, wähle „Aktueller Benutzer“, dann „Weiter“.')],
+          [t('Choose “Place all certificates in the following store”. Click “Browse” and take “Trusted Root Certification Authorities”.', 'Wähle „Alle Zertifikate in folgendem Speicher speichern“. Klicke auf „Durchsuchen“ und nimm „Vertrauenswürdige Stammzertifizierungsstellen“.')],
+          [t('Click “Next” and “Finish”, and answer the question with “Yes”.', 'Klicke auf „Weiter“ und „Fertig stellen“, und beantworte die Frage mit „Ja“.')],
+        ]],
+        mac: ['Mac', () => [
+          [t('Load the certificate and open the file. Add it to the keychain “login”.', 'Lade das Zertifikat und öffne die Datei. Füge es dem Schlüsselbund „Anmeldung“ hinzu.'), file(t('Load the certificate', 'Zertifikat laden'))],
+          [t('In Keychain Access, double-click “Tilee at home”.', 'Doppelklicke in der Schlüsselbundverwaltung auf „Tilee at home“.')],
+          [t('Open “Trust”, choose “Always Trust” at the top and close the window. Your Mac asks for your password.', 'Öffne „Vertrauen“, wähle ganz oben „Immer vertrauen“ und schließe das Fenster. Dein Mac fragt nach deinem Passwort.')],
+        ]],
+        linux: ['Linux', () => [
+          [t('Load the certificate.', 'Lade das Zertifikat.'), file(t('Load the certificate', 'Zertifikat laden'))],
+          [t('In Firefox, open Settings, Privacy & Security, View Certificates, Authorities. Import the file and allow it for websites.', 'Öffne in Firefox Einstellungen, Datenschutz & Sicherheit, Zertifikate anzeigen, Zertifizierungsstellen. Importiere die Datei und erlaube sie für Websites.')],
+          [t('In Chrome, open chrome://certificate-manager, Local certificates, Installed by you. Import the file under “Trusted Certificates”.', 'Öffne in Chrome chrome://certificate-manager, Lokale Zertifikate, Von dir installiert. Importiere die Datei unter „Vertrauenswürdige Zertifikate“.')],
+        ]],
+      };
+      const agent = navigator.userAgent;
+      // An iPad says that it is a Mac.
+      const isPad = /Mac/.test(agent) && navigator.maxTouchPoints > 1;
+      const guess = isPad || /iPhone|iPad|iPod/.test(agent) ? 'iphone' : /Android/.test(agent) ? 'android' : /Windows/.test(agent) ? 'windows' : /Mac/.test(agent) ? 'mac' : 'linux';
+
+      const make = (tag, attributes, ...within) => {
+        const element = Object.assign(document.createElement(tag), attributes);
+        element.append(...within);
+        return element;
+      };
+      const list = make('ol', {});
+      const shows = (device) =>
+        list.replaceChildren(
+          ...DEVICES[device][1]().map(([words, link]) =>
+            make('li', {}, words, ...(link ? [make('br', {}), make('a', { className: 'button', href: link.href, ...(link.saves && { download: 'tilee.crt' }) }, link.button)] : [])),
+          ),
+        );
+      const choice = make(
+        'fieldset',
+        {},
+        make('legend', {}, t('Your device', 'Dein Gerät')),
+        ...Object.entries(DEVICES).map(([device, [name]]) =>
+          make('label', {}, make('input', { type: 'radio', name: 'device', checked: device === guess, onchange: () => shows(device) }), name),
+        ),
+      );
+      const only = /^[\d.]+$/.test(host)
+        ? t('The certificate is good for addresses in home networks only.', 'Das Zertifikat gilt nur für Adressen in Heimnetzen.')
+        : t(`The certificate is good for ${host} only.`, `Das Zertifikat gilt nur für ${host}.`);
+      const main = document.querySelector('main');
+      document.documentElement.lang = german ? 'de' : 'en';
+      document.title = t('Set this device up for Tilee', 'Dieses Gerät für Tilee einrichten');
+      main.append(
+        make('h1', {}, document.title),
+        make('p', {}, t('Tilee is encrypted in your home network. For that, this device needs Tilee’s certificate once.', 'Tilee ist in deinem Heimnetz verschlüsselt. Dafür braucht dieses Gerät einmal das Zertifikat von Tilee.')),
+        make('p', { className: 'quiet' }, only, ' ', t('Load it only in your own network.', 'Lade es nur in deinem eigenen Netz.')),
+        choice,
+        list,
+        make('p', { id: 'waits', role: 'status' }, t('Tilee opens here by itself as soon as this device trusts the certificate.', 'Tilee geht hier von selbst auf, sobald dieses Gerät dem Zertifikat vertraut.')),
+      );
+      shows(guess);
+
+      // The browser says nothing but whether it got through, which it does only with a certificate that it trusts.
+      let next;
+      async function looks() {
+        clearTimeout(next);
+        try {
+          await fetch(`${tilee}/api/health`, { mode: 'no-cors', cache: 'no-store' });
+          location.replace(goes());
+        } catch {
+          main.hidden = false;
+          next = setTimeout(looks, 2000);
+        }
+      }
+      // Whoever is let in at once sees nothing of this page.
+      setTimeout(() => (main.hidden = false), 1000);
+      document.addEventListener('visibilitychange', () => document.hidden || looks());
+      looks();
+    </script>
+  </body>
+</html>

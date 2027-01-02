@@ -140,6 +140,8 @@ pub enum Way {
     Address,
     /// Not at all from outside the home network.
     Home,
+    /// Nor here, but encrypted, with an authority of its own that each device has to trust once.
+    HomeEncrypted,
     /// Nobody can tell, or a newer program says something else.
     #[default]
     #[serde(rename = "", other)]
@@ -360,6 +362,20 @@ pub struct Looks {
     pub offline: bool,
 }
 
+/// What `tilee-ai looks` prints before that, a line each, for somebody who waits for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "does", rename_all = "lowercase")]
+pub enum Looking {
+    /// It fetches the program that runs a model, without which nobody knows the graphics card: so many `bytes` `of` all of it
+    /// are here.
+    Fetches { bytes: u64, of: u64 },
+    /// It asks that program which graphics card is here.
+    Asks,
+    /// Something of a newer one.
+    #[serde(other)]
+    Unknown,
+}
+
 /// An open model that fits a computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fits {
@@ -390,6 +406,10 @@ mod tests {
         }
         for looks in cases["looks"].as_array().unwrap() {
             assert_eq!(json!(serde_json::from_value::<Looks>(looks.clone()).unwrap()), *looks);
+        }
+        for looking in cases["looking"].as_array().unwrap() {
+            let read: Looking = serde_json::from_value(looking.clone()).unwrap();
+            assert!(read != Looking::Unknown && json!(read) == *looking, "{looking}");
         }
     }
 

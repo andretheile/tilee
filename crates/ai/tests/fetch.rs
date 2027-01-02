@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use tilee_ai::fetch::{NotFetched, Source, beside, fetch};
+use tilee_ai::fetch::{AWAITED, NotFetched, Source, beside, fetch};
 use tilee_net::{Lookup, Net, Parts};
 use tilee_stand_ins::{Asked, Certificate, Reply, Web};
 
@@ -41,14 +41,14 @@ async fn it_goes_on_where_it_broke_off_and_follows_to_where_the_file_is() {
     let folder = tempfile::tempdir().unwrap();
     let (to, mut heard) = (folder.path().join("models/model.gguf"), Vec::new());
     let sum = sum(FILE);
-    fetch(&net, &source(&sum), &to, |has| heard.push(has)).await.unwrap();
+    fetch(&net, &source(&sum), &to, AWAITED, |has| heard.push(has)).await.unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), FILE);
     assert_eq!((heard.first(), heard.last()), (Some(&10), Some(&(FILE.len() as u64))));
     let ranges: Vec<_> = web.asked().iter().map(|asked| asked.header("range").unwrap().to_owned()).collect();
     assert_eq!(ranges, ["bytes=0-", "bytes=0-", "bytes=10-", "bytes=10-"]);
     assert!(!beside(&to, ".part").exists());
     // It is there, and nobody is asked again.
-    fetch(&net, &source(&sum), &to, |_| panic!("nothing comes")).await.unwrap();
+    fetch(&net, &source(&sum), &to, AWAITED, |_| panic!("nothing comes")).await.unwrap();
     assert_eq!(web.asked().len(), 4);
 }
 
@@ -57,7 +57,7 @@ async fn what_somebody_changed_is_not_taken() {
     let (web, net) = server(|_, _| part(0, FILE.len())).await;
     let folder = tempfile::tempdir().unwrap();
     let to = folder.path().join("model.gguf");
-    let failure = fetch(&net, &source(&"0".repeat(64)), &to, |_| ()).await;
+    let failure = fetch(&net, &source(&"0".repeat(64)), &to, AWAITED, |_| ()).await;
     assert!(matches!(&failure, Err(NotFetched::Another(host)) if host == "files.test"), "{failure:?}");
     assert!(!to.exists() && !beside(&to, ".part").exists() && web.asked().len() == 2);
 }
@@ -67,7 +67,7 @@ async fn a_file_that_does_not_end_is_none() {
     let (_web, net) = server(|_, _| Reply::ok([FILE, b" and more"].concat())).await;
     let folder = tempfile::tempdir().unwrap();
     let to = folder.path().join("model.gguf");
-    let failure = fetch(&net, &source(&sum(FILE)), &to, |_| ()).await;
+    let failure = fetch(&net, &source(&sum(FILE)), &to, AWAITED, |_| ()).await;
     assert!(matches!(failure, Err(NotFetched::Another(_))), "{failure:?}");
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
 }

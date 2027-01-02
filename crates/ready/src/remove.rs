@@ -124,6 +124,10 @@ impl Keeper {
                     "Eins bleibt dir noch zu tun: Hast du für Tilee die Ports 80, 443 und 8443 freigegeben, dann schließe sie wieder, am Router oder beim Anbieter{entry}."; entry
                 ));
             }
+            Way::HomeEncrypted => self.talk.tell(&words!(
+                "One more thing for you to do: if this Tilee doesn't come back, delete its certificate on each device. It is called \"Tilee at home\".",
+                "Eins bleibt dir noch zu tun: Kommt dieses Tilee nicht wieder, dann lösche auf jedem Gerät sein Zertifikat. Es heißt „Tilee at home“."
+            )),
             Way::Home | Way::Untold => {}
         }
         if !computers.is_empty() {

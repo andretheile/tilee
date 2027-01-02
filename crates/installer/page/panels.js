@@ -402,12 +402,16 @@ function settings(app) {
     ...Object.fromEntries(switches.map(([name]) => [name, /^(on|true|1|yes)$/i.test(state.settings[name] ?? '') ? 'on' : 'off'])),
   };
   const shown = [...people(state), ...admins(state).filter((handle) => !people(state).some((one) => one.handle === handle)).map((handle) => ({ handle }))];
+  const whyNot = (name) =>
+    state.way === 'home-encrypted' && name !== 'PASSKEYS'
+      ? t('This only works if your Tilee can be opened from everywhere. You change that under Set up.', 'Das geht nur, wenn man dein Tilee von überall öffnen kann. Das änderst du unter Einrichten.')
+      : t('This only works if your Tilee has a name and is encrypted. You change that under Set up.', 'Das geht nur, wenn dein Tilee einen Namen hat und verschlüsselt ist. Das änderst du unter Einrichten.');
   const switched = ([name, title, about]) => {
     const cannot = state.cannot.includes(name);
     return make(
       'label',
       { class: `switch wide${cannot ? ' off' : ''}` },
-      make('span', {}, make('strong', {}, title()), make('span', {}, cannot ? t('This only works if your Tilee has a name and is encrypted. You change that under Set up.', 'Das geht nur, wenn dein Tilee einen Namen hat und verschlüsselt ist. Das änderst du unter Einrichten.') : about())),
+      make('span', {}, make('strong', {}, title()), make('span', {}, cannot ? whyNot(name) : about())),
       make('input', { type: 'checkbox', role: 'switch', name, checked: before[name] === 'on', disabled: cannot }),
     );
   };

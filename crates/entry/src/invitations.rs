@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::live::{Event, Live, Topic};
 use tilee_kit::secrets::{hash, random, random_secret};
-use tilee_kit::settings::Wrong;
+use tilee_kit::settings::{Settings, Wrong};
 use tilee_kit::typed::{Body, delete, get, post};
 use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Time, Who};
 use tilee_rules::addresses::Handle;
@@ -116,13 +116,13 @@ impl Invitations {
         let Noted { note } = sent.refused_as("invalid_note").json_if_any(BODY).await?;
         let note = own_words::note(&note.unwrap_or_default()).map_err(|unfit| Refusal::invalid("invalid_note", unfit.to_string()))?;
         let (kit, most) = (Arc::clone(&this.entry.kit), this.inviting.making.most);
-        let origin = kit.settings.origin.clone();
+        let settings = Arc::clone(&kit);
         let make = kit.change_all(move |everyone| {
             person.still(everyone)?;
             let made = this.inviting.invite(everyone, New { note, made_by: Some(&person.id), ..New::default() })?;
             let (invitation, code) = made.map_err(|_| Refusal::conflict("no_places_left", format!("all {most} places are taken (MAX_WORKSPACES)")))?;
             this.entry.tell_operators(everyone);
-            Ok(Made { invitation, link: link(origin.as_str(), &code) })
+            Ok(Made { invitation, link: link(&settings.settings, &code) })
         });
         Ok((StatusCode::CREATED, Json(make.await?)))
     }
@@ -212,8 +212,8 @@ fn tell_what_changes(kit: &Arc<Kit>) {
     });
 }
 
-fn link(origin: &str, code: &str) -> String {
-    format!("{origin}/invite/{code}")
+fn link(settings: &Settings, code: &str) -> String {
+    settings.first_link(&format!("/invite/{code}"))
 }
 
 /// `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]`
@@ -236,7 +236,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
         let made = inviting.invite(everyone, New { handle: asked.as_ref(), note, made_by: None, listed, anew })?;
         made.map(|(_, code)| Ok(code)).unwrap_or_else(|refused| Err(why(everyone, inviting.making, asked.as_ref(), &refused)?))
     });
-    order.out(link(order.kit.settings.origin.as_str(), &made.await?));
+    order.out(link(&order.kit.settings, &made.await?));
     let of = handle.map(|handle| format!(" for the handle \"{handle}\"")).unwrap_or_default();
     order.say(format!("One-time invite{of}, valid for 7 days. Send the link to the person."));
     Ok(())

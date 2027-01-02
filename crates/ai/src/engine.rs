@@ -149,13 +149,15 @@ impl Engine {
         folder.join(RELEASE).exists()
     }
 
-    /// Fetches it, unless it is there already.
-    pub async fn get(net: &Net, folder: &Path) -> Result<Self> {
+    /// Fetches it, unless it is there already, with so many `tries` in a row (`fetch`). `comes` hears how many bytes are there,
+    /// and of how many.
+    pub async fn get(net: &Net, folder: &Path, tries: u32, mut comes: impl FnMut(u64, u64)) -> Result<Self> {
         let Some(source) = ARCHIVE else { bail!("there is no build of llama.cpp for this kind of computer that Tilee knows") };
         let to = folder.join(RELEASE);
         if !fs::try_exists(&to).await? {
             let archive = folder.join(source.url.rsplit('/').next().unwrap_or_default());
-            fetch(net, &source, &archive, |_| ()).await.map_err(|why| why.of("llama.cpp, the program that runs the model"))?;
+            comes(0, source.size);
+            fetch(net, &source, &archive, tries, |bytes| comes(bytes, source.size)).await.map_err(|why| why.of("llama.cpp, the program that runs the model"))?;
             // It is there whole or not at all.
             let new = folder.join("new");
             _ = fs::remove_dir_all(&new).await;

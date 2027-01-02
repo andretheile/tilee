@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Makes the authority that signs the certificates of a server at home, for compose/own-authority.yaml, in the
+# folder own-authority/. scripts/up runs it. What is there for this name already stays, so that no device has to
+# be set up again.
+#
+#   scripts/own-authority server.fritz.box      for the name that your router has for the server
+#   scripts/own-authority 192.168.1.20          for its address, where there is no name
+#   scripts/own-authority <name> --anew         another one, when somebody else may have read the folder; then
+#                                               docker compose restart hub caddy
+#
+# Devices trust root.crt. Its key is used once and never written down. What it signed, server.crt with server.key,
+# is good for this name alone, or for addresses in private networks alone. So whoever gets hold of the folder can't
+# pass for another site. Needs openssl.
+set -euo pipefail
+
+if [[ $# -eq 0 || "$1" == "-h" || "$1" == "--help" ]]; then
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+fi
+name="$1"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+fail() {
+  echo "own-authority: $*" >&2
+  exit 1
+}
+[[ "$name" =~ ^[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?$ ]] || fail "\"$name\" is neither a name in small letters nor an IPv4 address"
+if [[ "$name" =~ ^[0-9.]+$ && ! "$name" =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\. ]]; then
+  fail "$name is not an address of a private network, such as 192.168.1.20"
+fi
+command -v openssl >/dev/null 2>&1 || fail "openssl is not installed"
+
+folder=own-authority
+addresses='^[0-9.]+$'
+was="$(cat "$folder/name" 2>/dev/null || true)"
+# One for an address is good for the next address too, which a router may give the server one day.
+fits() { [[ "$was" == "$name" || ("$was" =~ $addresses && "$name" =~ $addresses) ]]; }
+if [[ "${2:-}" != "--anew" && -s "$folder/server.key" ]] && fits; then
+  echo "The authority for $name is there already."
+  exit 0
+fi
+
+# A name is allowed alone, and no address; an address with the others of private networks, and no name. A list without
+# names would allow every one, so there is one that nobody has.
+if [[ "$name" =~ $addresses ]]; then
+  only="critical,permitted;DNS:tilee.invalid,permitted;IP:10.0.0.0/255.0.0.0,permitted;IP:172.16.0.0/255.240.0.0,permitted;IP:192.168.0.0/255.255.0.0"
+else
+  only="critical,permitted;DNS:$name,excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0"
+fi
+# Devices list it under this. More than 64 letters are no name there.
+subject="/CN=Tilee at home ($name)"
+if [[ "$name" =~ $addresses || ${#subject} -gt 68 ]]; then subject="/CN=Tilee at home"; fi
+new_key() { openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve 2>/dev/null; }
+# In place of the computer's own settings. OpenSSL before version 3, and the one on a Mac, want the two sections.
+settings() { printf '%s\n' '[req]' 'distinguished_name = dn' '[dn]'; }
+
+umask 077
+new="$(mktemp -d ./.own-authority.XXXXXX)"
+trap 'rm -rf "$new"' EXIT
+root_key="$(new_key)"
+openssl req -x509 -new -key <(printf '%s\n' "$root_key") -sha256 -days 3650 -subj "$subject" -config <(settings) \
+  -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
+  -addext subjectKeyIdentifier=hash -addext "nameConstraints=$only" -out "$new/root.crt"
+new_key >"$new/server.key"
+openssl req -new -key "$new/server.key" -subj "/CN=Tilee at home, server" -config <(settings) 2>/dev/null |
+  openssl x509 -req -CA "$new/root.crt" -CAkey <(printf '%s\n' "$root_key") -set_serial "0x$(openssl rand -hex 16)" \
+    -sha256 -days 3650 -out "$new/server.crt" -extfile <(
+      printf '%s\n' basicConstraints=critical,CA:TRUE,pathlen:0 keyUsage=critical,keyCertSign,cRLSign \
+        extendedKeyUsage=serverAuth subjectKeyIdentifier=hash authorityKeyIdentifier=keyid "nameConstraints=$only"
+    ) 2>/dev/null
+unset root_key
+openssl verify -CAfile "$new/root.crt" "$new/server.crt" >/dev/null || fail "openssl made a certificate that it doesn't accept itself"
+printf '%s\n' "$name" >"$new/name"
+# The hub reads this one as a user of its own.
+chmod 644 "$new/root.crt"
+chmod 755 "$new"
+rm -rf "$folder"
+mv "$new" "$folder"
+echo "The authority for $name is made. Each device has to trust it once: http://$name shows how."

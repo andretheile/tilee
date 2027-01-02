@@ -2,7 +2,7 @@
 //! the internet, so it runs by hand and in .github/workflows/ai-at-home.yml, there on Windows, macOS and Linux.
 
 use tilee_ai::engine::{Engine, Start};
-use tilee_ai::fetch::{Source, fetch};
+use tilee_ai::fetch::{AWAITED, Source, fetch};
 use tilee_net::{Net, Parts};
 
 /// Among the smallest that can read as much as the first question has.
@@ -17,13 +17,13 @@ const TINY: Source<'static> = Source {
 async fn llama_cpp_for_this_system_starts_and_answers() {
     let data = tempfile::tempdir().unwrap();
     let net = Net::new(Parts::default()).unwrap();
-    let engine = Engine::get(&net, &data.path().join("llama.cpp")).await.unwrap();
+    let engine = Engine::get(&net, &data.path().join("llama.cpp"), AWAITED, |_, _| ()).await.unwrap();
     // It is there already.
-    Engine::get(&net, &data.path().join("llama.cpp")).await.unwrap();
+    Engine::get(&net, &data.path().join("llama.cpp"), AWAITED, |_, _| ()).await.unwrap();
     println!("Graphics cards: {:?}", engine.cards().await.unwrap());
 
     let (file, log) = (data.path().join("tiny.gguf"), data.path().join("log"));
-    fetch(&net, &TINY, &file, |_| ()).await.unwrap();
+    fetch(&net, &TINY, &file, AWAITED, |_| ()).await.unwrap();
     let mut running = engine.start(&net, Start { file: &file, context: 4096, card: None, log: &log }).await.unwrap();
     let speed = async {
         running.is_ready().await?;

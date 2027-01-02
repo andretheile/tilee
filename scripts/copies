@@ -299,6 +299,8 @@ make() {
   if [[ -d "$WORK/backup/files" ]]; then parts+=(./files); fi
   mkdir -p "$WORK/settings"
   for file in "${KEPT[@]}"; do if [[ -f "$ROOT/$file" ]]; then cp -p "$ROOT/$file" "$WORK/settings/"; fi; done
+  # Without it, every device would have to trust a restored server anew.
+  if [[ -d "$ROOT/own-authority" ]]; then cp -pR "$ROOT/own-authority" "$WORK/settings/"; fi
   parts+=(-C "$WORK" settings)
   mkdir -p "$WORK/out"
   if ! tar --create "${parts[@]}" 2>"$WORK/said" | age --encrypt "$COPIES/key" >"$WORK/out/$name" 2>>"$WORK/said"; then

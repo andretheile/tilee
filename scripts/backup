@@ -269,5 +269,5 @@ chmod 600 "$dir/SHA256SUMS"
 # Nothing in the new folder may be readable by anyone else.
 wide="$(find "$dir" \( -type d ! -perm 700 \) -o \( -type f ! -perm 600 \) | head -n 3)"
 [[ -z "$wide" ]] || die "readable by others: $wide"
-echo "Wrote $count archive(s) and SHA256SUMS, readable only by you. Copy the folder off this server, together with .env."
+echo "Wrote $count archive(s) and SHA256SUMS, readable only by you. Copy the folder off this server, together with .env$([[ ! -d "$here/../own-authority" ]] || printf ' and the folder own-authority')."
 if [[ ${#missing[@]} -gt 0 ]]; then echo "Warning: not in this backup, or not whole (above is why): ${missing[*]}" >&2; fi

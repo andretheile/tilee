@@ -39,6 +39,11 @@ HUB_IMAGE=""
 if [[ ${#build[@]} -eq 0 ]]; then HUB_IMAGE="$(fetched_as board-hub:latest hub)"; fi
 export HUB_IMAGE
 
+# The authority of a server at home that signs for itself, before its certificate is mounted.
+if [[ ":$(env_setting COMPOSE_FILE):" == *:compose/own-authority.yaml:* ]]; then
+  "$here/own-authority" "$(env_setting BOARD_HOST)"
+fi
+
 docker compose up --detach ${build[@]+"${build[@]}"} --wait "$@"
 "$here/connect-hub"
 

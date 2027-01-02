@@ -25,6 +25,8 @@ export function WorkspaceStrip({ workspace, quiet = false }: { workspace: Worksp
   const slow = Number.isFinite(started) && now >= started + SLOW_MS;
   const kind = workspace.state === 'failed' ? 'failed' : slow ? 'slow' : 'making';
   if (workspace.state === 'ready' || (quiet && kind === 'making')) return null;
+  // It was made and never came to the hub: known after the first of two tries, so already while it takes long.
+  const unreached = workspace.isUnreached ? `${t('Your AI can’t reach the server. A firewall there may be blocking Docker.')} ` : null;
   return (
     <div className="ws" data-s={kind} role="status" data-testid="workspace-strip">
       {kind === 'failed' ? <AlertIcon size={16} /> : kind === 'slow' ? <ClockIcon size={16} /> : <SpinnerIcon size={16} />}
@@ -33,6 +35,7 @@ export function WorkspaceStrip({ workspace, quiet = false }: { workspace: Worksp
           <p className="ws-title">{t('Your AI couldn’t be set up')}</p>
           {/* Without an address (or without mail), the sentence about an e-mail is left out. */}
           <p className="ws-text">
+            {unreached}
             {mailed
               ? t('An admin has to fix this. The admins already know. We’ll e-mail you when everything is ready.')
               : t('An admin has to fix this. The admins already know.')}
@@ -41,7 +44,10 @@ export function WorkspaceStrip({ workspace, quiet = false }: { workspace: Worksp
       ) : kind === 'slow' ? (
         <>
           <p className="ws-title">{t('This is taking longer than usual')}</p>
-          <p className="ws-text">{mailed ? t('You can close this page. We’ll e-mail you when everything is ready.') : t('You can close this page and come back later.')}</p>
+          <p className="ws-text">
+            {unreached}
+            {mailed ? t('You can close this page. We’ll e-mail you when everything is ready.') : t('You can close this page and come back later.')}
+          </p>
         </>
       ) : (
         <>

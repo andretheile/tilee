@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -61,6 +61,15 @@ case "$1 $2" in
 esac
 "#;
 
+/// A program in this folder. Another process writes it: what this one has open for writing, a program that another test
+/// starts at that moment holds open too, and until that one runs Linux refuses this file as busy.
+fn program(folder: &Path, name: &str, text: &str) -> PathBuf {
+    let file = folder.join(name);
+    let written = std::process::Command::new("sh").args(["-c", r#"printf %s "$1" > "$0" && chmod 755 "$0""#]).arg(&file).arg(text).status();
+    assert!(written.unwrap().success());
+    file
+}
+
 struct Page {
     address: SocketAddr,
     token: String,
@@ -75,14 +84,8 @@ impl Page {
     /// With these programs in place of Docker's and of `tilee-ai`.
     async fn with(docker: &str, ai: Option<&str>) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let place = |name: &str, program: &str| {
-            let file = folder.path().join(name);
-            std::fs::write(&file, program).unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-            file
-        };
-        let docker = place("docker", docker);
-        let ai = ai.map(|program| place("tilee-ai", program));
+        let docker = program(folder.path(), "docker", docker);
+        let ai = ai.map(|ai| program(folder.path(), "tilee-ai", ai));
         Self::of(Computer::this(folder.path().to_owned(), Some(docker), ai), folder).await
     }
 
@@ -296,6 +299,7 @@ async fn it_sees_that_this_computer_has_another_address_at_home() {
     assert_eq!(page.begin("address", &[]).await, 204);
     page.until(|event| event["type"] == "end").await;
     assert!(page.args().ends_with(" tilee-server:checked address\n"), "{}", page.args());
+    assert_eq!(at(Way::HomeEncrypted, "http://10.255.254.251").await, json!(tilee_installer::computer::address_at_home()));
     assert_eq!(at(Way::Tailscale, "http://10.255.254.252:4400").await, Value::Null);
 }
 
@@ -447,6 +451,61 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     assert!(said.contains("It downloads the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
 }
 
+/// The first time, a program has to be fetched before anybody knows the graphics card. Nobody sits before a wheel then.
+#[tokio::test]
+async fn whoever_waits_for_the_graphics_card_sees_what_goes_on() {
+    let fetches = r#"looks) echo '{"does":"fetches","bytes":12400000,"of":29542080}'; until [ -e fetched ]; do sleep 0.1; done; echo '{"does":"asks"}'; printf '{"does":'; until [ -e asked ]; do sleep 0.1; done; echo '"sings"}'; echo '{"card""#;
+    let page = Page::with(&setting_up(), Some(&AI.replace(r#"looks) echo '{"card""#, fetches))).await;
+    page.call("begin", json!({ "german": true })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
+    let sees = async |text: &str| _ = page.until(|event| event["type"] == "progress" && event["text"] == text).await;
+    sees("Hole das Programm dafür: 12 von 29 MB").await;
+    std::fs::write(page.there().join("fetched"), "").unwrap();
+    sees("Suche eine Grafikkarte").await;
+    std::fs::write(page.there().join("asked"), "").unwrap();
+    page.until(|event| event["kind"] == "choose").await;
+}
+
+/// Linux: Docker runs, and this person may not use it. `pkexec` looks for a program where that person does, and Debian has
+/// those of an administrator elsewhere.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn somebody_is_allowed_to_use_docker() {
+    const PKEXEC: &str = r#"#!/bin/sh
+command -v "$1" > /dev/null || { echo "Cannot run program $1: No such file or directory" >&2; exit 127; }
+echo "$*" > "$(dirname "$0")/allowed"
+"#;
+    let docker = DOCKER.replace("  version*) echo 28.5.2 ;;", "  version*) if [ -e allowed ]; then echo 28.5.2; else echo 'permission denied' >&2; exit 1; fi ;;");
+    let folder = tempfile::tempdir().unwrap();
+    for (name, text) in [("docker", &*docker), ("asks", PKEXEC)] {
+        program(folder.path(), name, text);
+    }
+    // What the programs here need, and nothing else that this computer may have.
+    for name in ["sh", "dirname", "id", "uname", "cat"] {
+        let place = ["/usr/bin", "/bin"].map(|place| Path::new(place).join(name)).into_iter().find(|place| place.exists()).unwrap();
+        std::os::unix::fs::symlink(place, folder.path().join(name)).unwrap();
+    }
+    let path = folder.path().to_owned();
+    let (_program, page) = Page::of_program(folder, |program| program.env("PATH", path)).await;
+    let allows = async |round: u32| {
+        page.call("begin", json!({ "german": false })).await;
+        let events = page.until(|event| event["kind"] == "choose").await;
+        assert_eq!(events.last().unwrap()["text"], "Allow it?");
+        page.call("answer", json!({ "round": round, "to": events.len() - 1, "text": "1" })).await;
+    };
+    allows(1).await;
+    let events = page.until(|event| event["type"] == "end").await;
+    let why = events[events.len() - 2]["text"].as_str().unwrap();
+    assert!(why.contains("“sudo apt install pkexec”"), "{why}");
+
+    std::fs::rename(page.there().join("asks"), page.there().join("pkexec")).unwrap();
+    allows(2).await;
+    page.until(|event| event["text"] == "Hello").await;
+    let asked = std::fs::read_to_string(page.there().join("allowed")).unwrap();
+    assert!(asked.starts_with("/usr/sbin/usermod --append --groups docker "), "{asked}");
+}
+
 /// Without a connection only what is here can answer, and whoever has nothing here hears that before anything ends.
 #[tokio::test]
 async fn without_a_connection_only_a_model_that_is_here_is_offered() {
@@ -485,9 +544,8 @@ cp "$here/brings" "$2"
     // The server was updated meanwhile.
     let docker = setting_up().replace(r#""version":"0.6.9"}'"#, r#""version":"'"$(cat server)"'"}'"#);
     let folder = tempfile::tempdir().unwrap();
-    for (name, program) in [("curl", curl), ("docker", &docker), ("brings", AI)] {
-        std::fs::write(folder.path().join(name), program).unwrap();
-        std::fs::set_permissions(folder.path().join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, text) in [("curl", curl), ("docker", &docker), ("brings", AI)] {
+        program(folder.path(), name, text);
     }
     let computer = Computer::this(folder.path().to_owned(), None, None);
     let Some(name) = computer.ai() else { return };
@@ -773,9 +831,7 @@ async fn docker_is_left_alone_while_the_first_setting_up_goes_on() {
 async fn an_image_of_ones_own_is_never_fetched_once_it_is_here() {
     let docker = setting_up().replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if [ -e loaded ]; then echo sha256:5; else exit 1; fi ;;"#);
     let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("docker");
-    std::fs::write(&file, docker).unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    program(folder.path(), "docker", &docker);
     std::fs::write(folder.path().join("offline"), "").unwrap();
     let (_program, page) = Page::of_program(folder, |program| program.env("TILEE_SERVER_IMAGE", "my-own:latest")).await;
 
@@ -903,12 +959,7 @@ esac
 /// A computer with Windows, and in Docker Desktop what these files say.
 async fn on_windows(files: &[&str]) -> Page {
     let folder = tempfile::tempdir().unwrap();
-    let place = |name: &str, program: &str| {
-        let file = folder.path().join(name);
-        std::fs::write(&file, program).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        file
-    };
+    let place = |name: &str, text: &str| program(folder.path(), name, text);
     std::fs::create_dir(folder.path().join("has")).unwrap();
     for file in files {
         std::fs::write(folder.path().join(file), "").unwrap();

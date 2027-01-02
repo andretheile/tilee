@@ -1,5 +1,7 @@
 //! How people get to the server, as its settings say.
 
+use std::net::Ipv4Addr;
+
 use tilee_setup::Way;
 
 use crate::settings::Settings;
@@ -16,6 +18,8 @@ pub fn way(settings: &Settings) -> Way {
     let has = |one| files.split(':').any(|file| part(file) == Some(one));
     if has("tailscale") {
         Way::Tailscale
+    } else if has("own-authority") {
+        Way::HomeEncrypted
     } else if has("address") {
         Way::Address
     } else if has("proxy") {
@@ -25,8 +29,14 @@ pub fn way(settings: &Settings) -> Way {
     }
 }
 
-/// Where people open it.
+/// Where people open it. Where each device has to trust it first, it is not encrypted there, and a page shows how
+/// (docker/own-authority/page.html).
 pub fn url(settings: &Settings) -> String {
+    if way(settings) == Way::HomeEncrypted { format!("http://{}", settings.get("BOARD_HOST")) } else { origin(settings) }
+}
+
+/// The origin of the page itself.
+pub fn origin(settings: &Settings) -> String {
     if way(settings) == Way::Home { settings.get("PUBLIC_ORIGIN") } else { format!("https://{}", settings.get("BOARD_HOST")) }
 }
 
@@ -35,12 +45,15 @@ pub fn tiles_url(settings: &Settings) -> String {
     if way(settings) == Way::Home { settings.get("WIDGET_ORIGIN") } else { format!("https://{}", settings.get("WIDGET_HOST")) }
 }
 
-/// The settings that cannot be switched on with this way: other programs and browsers want a name and its certificate for them.
+/// The settings that cannot be switched on with this way: other programs and browsers want a name for them, and a certificate
+/// that everybody trusts.
 pub fn cannot(settings: &Settings) -> Vec<String> {
     let way = way(settings);
     // A browser takes the computer itself for safe.
     let is_at_home = way == Way::Home && !url(settings).starts_with("http://localhost:");
-    let cannot = [("PASSKEYS", way == Way::Address || is_at_home), ("MCP", is_at_home), ("SERVERS", matches!(way, Way::Address | Way::Home))];
+    let is_encrypted_at_home = way == Way::HomeEncrypted;
+    let has_no_name = way == Way::Address || is_encrypted_at_home && settings.get("BOARD_HOST").parse::<Ipv4Addr>().is_ok();
+    let cannot = [("PASSKEYS", has_no_name || is_at_home), ("MCP", is_at_home || is_encrypted_at_home), ("SERVERS", matches!(way, Way::Address | Way::Home | Way::HomeEncrypted))];
     cannot.into_iter().filter(|(_, cannot)| *cannot).map(|(name, _)| name.to_owned()).collect()
 }
 
@@ -96,6 +109,10 @@ mod tests {
         assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/address.yaml\n{names}")), of(Way::Address, url, tiles, "PASSKEYS SERVERS"));
         // As it was called until 0.7.1.
         assert_eq!(read(&format!("COMPOSE_FILE=compose.yaml:compose.tailscale.yaml:compose.mail.yaml\n{names}")), of(Way::Tailscale, url, tiles, ""));
+        let encrypted =
+            |host| format!("COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/own-authority.yaml\nBOARD_HOST={host}\nWIDGET_HOST={host}:8443\n");
+        assert_eq!(read(&encrypted("pc.fritz.box")), of(Way::HomeEncrypted, "http://pc.fritz.box", "https://pc.fritz.box:8443", "MCP SERVERS"));
+        assert_eq!(read(&encrypted("192.168.1.20")), of(Way::HomeEncrypted, "http://192.168.1.20", "https://192.168.1.20:8443", "PASSKEYS MCP SERVERS"));
         let home = |host| format!("PUBLIC_ORIGIN=http://{host}:4400\nWIDGET_ORIGIN=http://{host}:4401\n");
         assert_eq!(read(&home("192.168.1.20")), of(Way::Home, "http://192.168.1.20:4400", "http://192.168.1.20:4401", "PASSKEYS MCP SERVERS"));
         assert_eq!(read(&home("localhost")), of(Way::Home, "http://localhost:4400", "http://localhost:4401", "SERVERS"));

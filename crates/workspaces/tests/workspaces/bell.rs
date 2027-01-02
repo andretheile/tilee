@@ -80,7 +80,7 @@ async fn one_that_could_not_be_made_is_known_to_its_person_and_to_those_who_run_
     his.hears("notices").await;
     let trouble = json!({ "kind": "workspace-failed", "key": format!("workspace-failed:{TIME}"), "group": "problems", "at": null, "dismissable": true });
     assert_eq!(hub.notices("anna").await, [trouble]);
-    let for_ben = json!({ "kind": "admin-workspace-failed", "key": "admin-workspace-failed:anna", "group": "admin", "at": TIME, "handle": "anna", "dismissable": false });
+    let for_ben = json!({ "kind": "admin-workspace-failed", "key": "admin-workspace-failed:anna", "group": "admin", "at": TIME, "handle": "anna", "isUnreached": false, "dismissable": false });
     assert_eq!(hub.notices("ben").await, [for_ben]);
 
     // What failed before counts no more, and neither does what somebody else's was who had the handle.
