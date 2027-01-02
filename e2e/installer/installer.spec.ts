@@ -127,8 +127,8 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await isThere(board, 'http://localhost:4400/');
 
     if (hasOwnLinux()) {
-      await comesBackWithTheComputer(page, board);
-      await getsANewLinux(page, board);
+      await comesBackWithTheComputer(page, board, 'http://localhost:4400/');
+      await getsANewLinux(page, board, 'http://localhost:4400/');
     } else if (SETTINGS) {
       await dockerGoesToTheBackground(page, SETTINGS);
     }
@@ -291,6 +291,9 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
     await expect(page.getByRole('button', { name: 'Delete it there' })).toBeHidden(minutes(1));
     await nothingIsLeftIn([DOCKER]);
     await isThere(board, home);
+
+    await getsANewLinux(page, board, home);
+    await expect(async () => expect(inDocker('exec', '--user', 'work', 'board-ws-mira', 'cat', '/home/work/note.txt')).toBe('from before\n')).toPass(minutes(5));
   } finally {
     installer.kill();
   }
@@ -517,16 +520,16 @@ async function dockerGoesToTheBackground(page: Page, file: string): Promise<void
 }
 
 /** As after a restart of the computer: Windows starts the small Linux, and with that Tilee does, before anybody has signed in. */
-async function comesBackWithTheComputer(page: Page, board: Page): Promise<void> {
-  execFileSync('wsl.exe', ['--shutdown'], { timeout: 60_000 });
+async function comesBackWithTheComputer(page: Page, board: Page, home: string, ends = ['--shutdown']): Promise<void> {
+  execFileSync('wsl.exe', ends, { timeout: 60_000 });
   execFileSync('schtasks.exe', ['/run', '/tn', 'Tilee Server'], { timeout: 60_000 });
-  await isThere(board, 'http://localhost:4400/');
+  await isThere(board, home);
   await noOtherWindow();
   await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(2));
 }
 
 /** The Linux and its Docker are replaced by new ones, and everything of the Tilee is there as before. */
-async function getsANewLinux(page: Page, board: Page): Promise<void> {
+async function getsANewLinux(page: Page, board: Page, home: string): Promise<void> {
   const before = asks(IN_OWN_LINUX, 'sh', '-c', 'cat /tilee/one || echo a');
   await press(page, 'Settings');
   await press(page, 'Renew the Linux');
@@ -536,12 +539,12 @@ async function getsANewLinux(page: Page, board: Page): Promise<void> {
   await expect(renewed).toBeVisible();
   windows('renewed');
   await press(page, 'Done');
-  await isThere(board, 'http://localhost:4400/');
+  await isThere(board, home);
   expect(asks(IN_OWN_LINUX, 'sh', '-c', 'cat /tilee/one || echo a')).not.toBe(before);
   // The old one is gone.
   expect(asks(IN_OWN_LINUX, 'ls', '/tilee').split('\n').filter((name) => /^[ab]$/.test(name))).toHaveLength(1);
-  // It still starts with the computer.
-  await comesBackWithTheComputer(page, board);
+  // It still starts with the computer. Another Docker beside it is left alone.
+  await comesBackWithTheComputer(page, board, home, ['--terminate', 'Tilee']);
 }
 
 /** Docker started without a window of its own, with its tour and its sign-in, and so did the Linux in Windows: they only confuse. */
