@@ -267,7 +267,7 @@ describe('a file in the repository that would change how an agent works', () => 
     await open(agent);
     await workspace.sh(`echo '{}' > ${file}`);
     const { run } = await (await chat.says('Hello')).over();
-    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the file ${file} would make`) });
+    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the file ${file} would let`) });
   });
 });
 

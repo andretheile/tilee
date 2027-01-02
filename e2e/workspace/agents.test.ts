@@ -93,7 +93,7 @@ test('a sign-in with the code of the vendor\'s page', async () => {
   const link = await login.next();
   expect(link).toMatchObject({ step: 'link', url: expect.stringMatching(/^https:\/\/claude\.com\/cai\/oauth\/authorize\?.*state=FAKEstate$/), userCode: null });
   // Encrypted for another sign-in, and then with a key that types: neither gets to the program, which would end.
-  expect(await login.pastes('fake-c0de#fake-state', 'lg_of_somebody_else')).toMatchObject({ ok: false, message: 'The code could not be decrypted. Paste it again.' });
+  expect(await login.pastes('fake-c0de#fake-state', 'lg_of_somebody_else')).toMatchObject({ ok: false, message: 'The code couldn’t be read. Paste it again.' });
   expect(await login.pastes('fake-c0de\r#fake-state')).toMatchObject({ ok: false });
   expect(await login.pastes('fake-c0de#fake-state')).toMatchObject({ ok: true });
   expect(await login.next()).toMatchObject({ step: 'done', ok: true, message: 'Signed in to Claude.' });
@@ -125,7 +125,7 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   // A link to anybody but the vendor is not shown.
   await claude.will({ login: 'evil-host' });
   const elsewhere = await signIn('claude');
-  expect(await elsewhere.next()).toMatchObject({ step: 'done', ok: false, message: `Claude showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown. ${IN_A_TERMINAL('claude')}` });
+  expect(await elsewhere.next()).toMatchObject({ step: 'done', ok: false, message: `Claude showed a sign-in link to an unknown site, so it isn’t shown. ${IN_A_TERMINAL('claude')}` });
   await waitFor(async () => (await claude.signingIn()).over());
 
   await claude.will({ code: 'the-right-one' });
@@ -163,7 +163,7 @@ describe('whose login is a file that a helper reads', () => {
     const wrong = await signIn('antigravity');
     expect(await wrong.next()).toMatchObject({ step: 'link', url: expect.stringMatching(/^https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?/) });
     await wrong.pastes('agy-code-of-another-day');
-    expect(await wrong.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringContaining('did not accept the code. Each sign-in link takes one code') });
+    expect(await wrong.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringContaining('didn’t accept the code. Each link takes one code') });
 
     const login = await signIn('antigravity');
     await login.next();

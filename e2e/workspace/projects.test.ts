@@ -219,7 +219,7 @@ def main():
     // Its scripts wait for the person, and nobody calls that a failure.
     await tile('week', `coach; psql -XqAtc 'create table if not exists runs (km int); insert into runs values (42)'`, { refresh: { command: './refresh.sh', every: '6h', database: true } });
     const waits = await waitFor(async () => [await script('week')].find((now) => now?.message));
-    expect(waits).toMatchObject({ ok: null, message: expect.stringContaining('setting Where you run is not set') });
+    expect(waits).toMatchObject({ ok: null, message: expect.stringContaining('setting Where you run isn’t set') });
     await asAlice(world, 'PUT', '/api/projects/coach/settings', { values: { COACH_PLACE: 'Lisbon' } });
     await waitFor(async () => (await runs('week') as { ok: boolean }).ok);
     expect(await said('week')).toMatch(/^coach 1\.0\.0 Lisbon [A-Z]\S+\n$/);

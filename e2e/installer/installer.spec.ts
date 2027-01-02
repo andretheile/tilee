@@ -281,7 +281,8 @@ async function getsBoard(board: Page): Promise<void> {
   await board.getByLabel('Your name').fill('Mira');
   await board.getByLabel('Password').fill('correct horse battery staple');
   await board.getByRole('button', { name: 'Create my board' }).click();
-  await board.getByRole('button', { name: 'I don’t have any of these' }).click(minutes(2));
+  // A release before 0.7 writes it with another apostrophe.
+  await board.getByRole('button', { name: /^I don['’]t have any of these$/ }).click(minutes(2));
   await board.getByRole('button', { name: 'Go to my board' }).click();
   await expect(board.locator('.account-button')).toBeVisible(minutes(2));
 }
