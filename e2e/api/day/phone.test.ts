@@ -222,7 +222,7 @@ describe('when a line goes', () => {
       await pageSays(widget, [{ text: 'Falten um 15:49', until: iso(now + 30 * MINUTE) }]);
     }
     await look();
-    expect((await toPhone(81013)).filter((text) => text.startsWith('Kachel')).sort()).toEqual(['Kachel „Todo“: Falten um 15:49', 'Kachel „Wochenplan“: Falten um 15:49']);
+    expect((await toPhone(81013)).filter((text) => text.startsWith('Tile')).sort()).toEqual(['Tile „Todo“: Falten um 15:49', 'Tile „Wochenplan“: Falten um 15:49']);
   });
 });
 

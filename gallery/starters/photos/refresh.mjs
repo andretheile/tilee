@@ -126,7 +126,7 @@ const WHY = {
     unreachable: 'Apples Server war nicht erreichbar.',
     timeout: 'Apples Server hat nicht rechtzeitig geantwortet.',
     http: 'Apples Server hat mit einem Fehler geantwortet ({status}).',
-    changed: 'Diese Kachel versteht Apples Antwort nicht.',
+    changed: 'Dieses Tile versteht Apples Antwort nicht.',
   },
 };
 

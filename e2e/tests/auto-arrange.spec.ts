@@ -319,7 +319,7 @@ test('in German: the entry, its form, the routine Morgenroutine with its prompt,
   await page.goto('/');
   await openSetting(page, G('Arrange each morning'));
   await expect(settingsWindow(page).getByRole('heading', { level: 3, name: 'Jeden Morgen anordnen' })).toBeVisible();
-  await expect(await openHint(settingsWindow(page), 'Jeden Morgen anordnen', G)).toHaveText('Schickt dir jeden Morgen eine Nachricht zum Tag und ordnet deine Kacheln danach.');
+  await expect(await openHint(settingsWindow(page), 'Jeden Morgen anordnen', G)).toHaveText('Schickt dir jeden Morgen eine Nachricht zum Tag und ordnet deine Tiles danach.');
   await expect(switchOf(page, 'Jeden Morgen anordnen')).toHaveAccessibleDescription('Aus');
   await shot(page, 'entry-off-de');
   await switchOf(page, 'Jeden Morgen anordnen').click({ force: true });

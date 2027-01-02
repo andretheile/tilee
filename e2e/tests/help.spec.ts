@@ -246,7 +246,7 @@ test('a part’s page holds everything about it, at an address of its own, with 
     for (const id of HELP_PARTS) {
       await openHelp(page, `${base}/${id}`);
       await expect(title).toHaveText(titles[id]);
-      await expect(page).toHaveTitle(new RegExp(`^${titles[id]} · ${base === '/help' ? 'Documentation' : G('Documentation')} · `));
+      await expect(page).toHaveTitle(new RegExp(`^${titles[id].replace(/[()]/g, '\\$&')} · ${base === '/help' ? 'Documentation' : G('Documentation')} · `));
       expect((await page.locator(`[data-topic="${id}"]`).textContent())!.length, id).toBeGreaterThan(100);
       await expect(menu.getByRole('link')).toHaveText(HELP_PARTS.map((other) => titles[other]));
       await expect(menu.locator('[aria-current="page"]')).toHaveText(titles[id]);

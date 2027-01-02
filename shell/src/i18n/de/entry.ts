@@ -6,7 +6,7 @@ export const entry = {
   // --- The board and the plain chat of one account (TwoLinks.tsx) ---
   'Your two links': 'Deine zwei Links',
   'Plain chat': 'Einfacher Chat',
-  'Tiles, your day and an assistant.': 'Kacheln, dein Tag und ein Assistent.',
+  'Tiles, your day and an assistant.': 'Tiles, dein Tag und ein Assistent.',
   'Chat with AI, without your board.': 'Mit KI chatten, ohne dein Board.',
   // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
@@ -45,9 +45,9 @@ export const entry = {
     'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
   // The way to /selfhost, on the front page.
   'Or run it on a computer at home': 'Oder betreibe es auf einem Rechner bei dir zu Hause',
-  'Try the tiles': 'Kacheln ausprobieren',
+  'Try the tiles': 'Tiles ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
-    'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet eine Kachel, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt sie Oma.',
+    'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet ein Tile, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt es Oma.',
   'Kim’s shifts': 'Kims Dienstplan',
   'Alex’s calendar': 'Alex’ Kalender',
   Early: 'Früh',
@@ -241,7 +241,7 @@ export const entry = {
   'No sign-in of your account works here right now. An admin has to fix this.':
     'Keine Anmeldung deines Kontos funktioniert hier gerade. Das muss ein Admin beheben.',
   'A ZIP file with your tiles, their data and your board’s look. It leaves out keys, sign-ins, history and tiles others share with you.':
-    'Eine ZIP-Datei mit deinen Kacheln, ihren Daten und dem Look deines Boards. Schlüssel, Anmeldungen, Verlauf und mit dir geteilte Kacheln sind nicht dabei.',
+    'Eine ZIP-Datei mit deinen Tiles, ihren Daten und dem Look deines Boards. Schlüssel, Anmeldungen, Verlauf und mit dir geteilte Tiles sind nicht dabei.',
   'Add an e-mail address': 'E-Mail-Adresse hinzufügen',
   'Change password': 'Passwort ändern',
   'Set a password': 'Passwort festlegen',
@@ -255,12 +255,12 @@ export const entry = {
   'Remove the sign-in with {name}? Your password stays.': 'Die Anmeldung mit {name} entfernen? Dein Passwort bleibt.',
   'Add a sign-in with {name}': 'Anmeldung mit {name} hinzufügen',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
-  'Download my tiles': 'Meine Kacheln herunterladen',
+  'Download my tiles': 'Meine Tiles herunterladen',
   'Making the file…': 'Datei wird erstellt …',
   'Collecting the files. This can take a minute.': 'Dateien werden gesammelt. Das kann eine Minute dauern.',
   'Creating the file.': 'Die Datei wird erstellt.',
   'Downloaded.': 'Heruntergeladen.',
-  'Downloaded, but without your tiles’ scripts.': 'Heruntergeladen, aber ohne die Skripte deiner Kacheln.',
+  'Downloaded, but without your tiles’ scripts.': 'Heruntergeladen, aber ohne die Skripte deiner Tiles.',
   '{n} file is missing. README.txt says why.|{n} files are missing. README.txt says why.':
     '{n} Datei fehlt. Warum, steht in README.txt.|{n} Dateien fehlen. Warum, steht in README.txt.',
   'Your AI is offline, so some files are missing.': 'Deine KI ist offline. Ein Teil der Dateien fehlt deshalb.',
@@ -270,7 +270,7 @@ export const entry = {
   'Download what the server holds': 'Herunterladen, was der Server hat',
   'It has the pages, data, layout and look, but not the scripts.': 'Seiten, Daten, Anordnung und Look sind dabei, die Skripte nicht.',
   'You can {download} first.': 'Du kannst vorher {download}.',
-  'download your tiles': 'deine Kacheln herunterladen',
+  'download your tiles': 'deine Tiles herunterladen',
   // --- Settings, New accounts ----------------------------------------------------------------------
   '{people}, {waiting}, {left}': '{people}, {waiting}, {left}',
   '{n} person has a board|{n} people have a board': '{n} Person hat ein Board|{n} Personen haben ein Board',
@@ -370,7 +370,7 @@ export const entry = {
     '{handle} ist Admin. Nimm den Benutzernamen zuerst aus ADMINS heraus und starte den Server neu.',
   'Find an account': 'Konto suchen',
   'Without the builder, this person can’t build or change tiles. Tiles, data and the chat stay.':
-    'Ohne Builder kann die Person keine Kacheln bauen oder ändern. Kacheln, Daten und Chat bleiben.',
+    'Ohne Builder kann die Person keine Tiles bauen oder ändern. Tiles, Daten und Chat bleiben.',
   'Builder for {handle}': 'Builder für {handle}',
   'This server has no AI of its own yet. With one, people here don’t need a subscription.':
     'Dieser Server hat noch keine eigene KI. Mit einer brauchen die Leute hier kein Abo.',
@@ -462,9 +462,9 @@ export const entry = {
   'Being deleted': 'Wird gelöscht',
   'Delete the account {handle}': 'Das Konto {handle} löschen',
   'Delete {handle}? The board, tiles, data, page and sites will be gone for good. The managers stay. Nobody can use the username for 12 months.':
-    '{handle} löschen? Board, Kacheln, Daten, Seite und Websites verschwinden endgültig. Die Verwalter bleiben. Der Benutzername ist 12 Monate gesperrt.',
+    '{handle} löschen? Board, Tiles, Daten, Seite und Websites verschwinden endgültig. Die Verwalter bleiben. Der Benutzername ist 12 Monate gesperrt.',
   'Delete {handle}? Everything in the account will be gone for good: board, tiles, data, chats and page. Nobody can use the username for 12 months.':
-    '{handle} löschen? Alles im Konto verschwindet endgültig: Board, Kacheln, Daten, Chats und Seite. Der Benutzername ist 12 Monate gesperrt.',
+    '{handle} löschen? Alles im Konto verschwindet endgültig: Board, Tiles, Daten, Chats und Seite. Der Benutzername ist 12 Monate gesperrt.',
   'Delete {handle}? All conversations will be gone for good. Nobody can use the username for 12 months.':
     '{handle} löschen? Alle Unterhaltungen verschwinden endgültig. Der Benutzername ist 12 Monate gesperrt.',
   'The provisioner removes the workspace of {handles}. If it can’t, it waits in {place} under “Workspaces to remove”.':
@@ -472,7 +472,7 @@ export const entry = {
   'The own computer of {handles} is disconnected. The files there stay.':
     'Der eigene Computer von {handles} wird getrennt. Die Dateien dort bleiben.',
   '{n} shared tile disappears for others too.|{n} shared tiles disappear for others too.':
-    '{n} geteilte Kachel verschwindet auch für andere.|{n} geteilte Kacheln verschwinden auch für andere.',
+    '{n} geteiltes Tile verschwindet auch für andere.|{n} geteilte Tiles verschwinden auch für andere.',
   '{address} gets an e-mail about it.': '{address} bekommt eine E-Mail darüber.',
   '{handle} is the only manager of these page accounts:': '{handle} verwaltet diese Seitenkonten als Einziger:',
   'Delete these page accounts too': 'Diese Seitenkonten mit löschen',
@@ -506,7 +506,7 @@ export const entry = {
     'Das lässt sich nicht rückgängig machen. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen, auch du nicht.',
   'What goes': 'Was gelöscht wird',
   'What stays': 'Was nicht gelöscht wird',
-  'Your board, its tiles and their data': 'Dein Board, seine Kacheln und ihre Daten',
+  'Your board, its tiles and their data': 'Dein Board, seine Tiles und ihre Daten',
   'Your chats and routines': 'Deine Chats und Routinen',
   'Your conversations': 'Deine Unterhaltungen',
   'What you share, and your lists': 'Was du teilst, und deine Listen',
@@ -515,7 +515,7 @@ export const entry = {
   'Your AI’s files and sign-ins on this server': 'Dateien und Anmeldungen deiner KI auf diesem Server',
   'The connection to your computer. The files there stay.': 'Die Verbindung zu deinem Computer. Die Dateien dort bleiben.',
   'Copies that others took from the gallery.': 'Kopien, die andere aus der Galerie genommen haben.',
-  'Tile ideas in a public gallery outside this server.': 'Kachel-Ideen in einer öffentlichen Galerie außerhalb dieses Servers.',
+  'Tile ideas in a public gallery outside this server.': 'Tile-Ideen in einer öffentlichen Galerie außerhalb dieses Servers.',
   'E-mails that were sent.': 'Verschickte E-Mails.',
   'The server’s backups and logs, until they are replaced. The privacy notice says more.':
     'Sicherungen und Protokolle des Servers, bis sie ersetzt werden. Mehr steht in der Datenschutzerklärung.',
@@ -539,14 +539,14 @@ export const entry = {
   'This provisioner isn’t connected. If its machine is gone for good, run {command} on the server. Then choose Removed again.':
     'Dieser Provisioner ist nicht verbunden. Gibt es seine Maschine nicht mehr, führ auf dem Server {command} aus. Wähle dann noch einmal „Entfernt“.',
   'Delete {name}? The board, tiles, data, page and sites will be gone for good. Nobody can use the username {handle} for 12 months.':
-    '{name} löschen? Board, Kacheln, Daten, Seite und Websites verschwinden endgültig. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen.',
+    '{name} löschen? Board, Tiles, Daten, Seite und Websites verschwinden endgültig. Den Benutzernamen {handle} kann 12 Monate lang niemand nehmen.',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'First steps': 'Erste Schritte',
   'You can find them in the account menu afterwards.': 'Du findest sie danach im Kontomenü.',
-  'Everything is set up. Add more tiles with +.': 'Alles ist eingerichtet. Weitere Kacheln fügst du mit + hinzu.',
-  'Choose your first tiles': 'Such dir deine ersten Kacheln aus',
+  'Everything is set up. Add more tiles with +.': 'Alles ist eingerichtet. Weitere Tiles fügst du mit + hinzu.',
+  'Choose your first tiles': 'Such dir deine ersten Tiles aus',
   'Added 1 tile. Open it and add something.|Added {n} tiles. Open one and add something.':
-    '1 Kachel hinzugefügt. Öffne sie und trag etwas ein.|{n} Kacheln hinzugefügt. Öffne eine und trag etwas ein.',
+    '1 Tile hinzugefügt. Öffne es und trag etwas ein.|{n} Tiles hinzugefügt. Öffne eins und trag etwas ein.',
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle deinen Look',
   'Your board now has the look {look}.': 'Dein Board hat jetzt den Look {look}.',
@@ -567,7 +567,7 @@ export const entry = {
   'Your board isn’t ready yet': 'Dein Board ist noch nicht bereit',
   'Open the settings': 'Einstellungen öffnen',
   '{app} has no room for your own AI right now. You can still use ready-made tiles.':
-    '{app} hat gerade keinen Platz für deine eigene KI. Fertige Kacheln kannst du trotzdem nutzen.',
+    '{app} hat gerade keinen Platz für deine eigene KI. Fertige Tiles kannst du trotzdem nutzen.',
   'With {app}, your AI runs on your own computer. You need Docker for it.':
     'Bei {app} läuft deine KI auf deinem eigenen Computer. Du brauchst dafür Docker.',
   'Show me the steps': 'Zeig mir die Schritte',
@@ -622,7 +622,7 @@ export const entry = {
   'Starting…': 'Startet …',
   'Skip for now': 'Erst mal überspringen',
   'Choose another': 'Andere wählen',
-  'Your board is ready. Next, choose some tiles.': 'Dein Board ist bereit. Als Nächstes suchst du dir Kacheln aus.',
+  'Your board is ready. Next, choose some tiles.': 'Dein Board ist bereit. Als Nächstes suchst du dir Tiles aus.',
   // --- Language ------------------------------------------------------------------------------------
   'The language only applies to this page. Your account couldn’t save it.':
     'Die Sprache gilt nur auf dieser Seite. Dein Konto konnte sie nicht speichern.',
@@ -631,7 +631,7 @@ export const entry = {
   '{name} had created sources for this account. They were ended: {sources}.':
     '{name} hatte für dieses Konto Quellen angelegt. Sie wurden beendet: {sources}.',
   '{name} may have seen the push addresses of {widgets}. Create new ones in each tile’s menu.':
-    '{name} kann die Push-Adressen von {widgets} gesehen haben. Leg sie im Menü jeder Kachel neu an.',
+    '{name} kann die Push-Adressen von {widgets} gesehen haben. Leg sie im Menü jedes Tiles neu an.',
   Owner: 'Inhaber',
   // --- Open registration & Workspace settings ---
   'Create a board': 'Board erstellen',
@@ -651,13 +651,13 @@ export const entry = {
   'A program on this computer': 'Ein Programm auf diesem Computer',
   'What it may do': 'Was sie darf',
   'Read your tiles, tiles shared with you, Today and your routines':
-    'Deine Kacheln, mit dir geteilte Kacheln, Heute und deine Routinen lesen',
-  'Change tile data and Today, suggest routines': 'Kacheldaten und Heute ändern, Routinen vorschlagen',
+    'Deine Tiles, mit dir geteilte Tiles, Heute und deine Routinen lesen',
+  'Change tile data and Today, suggest routines': 'Tile-Daten und Heute ändern, Routinen vorschlagen',
   'Write to your assistant and read its answers': 'Deinem Assistenten schreiben und seine Antworten lesen',
   'Always included': 'Immer dabei',
   'Your assistant can do more than the app itself.': 'Dein Assistent kann mehr als die App selbst.',
   'Only allow this if you just started it in the app yourself. The company behind the app gets what it reads, including tiles from others. You can remove it in {place}.':
-    'Erlaube das nur, wenn du es gerade selbst in der App gestartet hast. Die Firma hinter der App bekommt, was sie liest, auch Kacheln von anderen. Entfernen kannst du sie in {place}.',
+    'Erlaube das nur, wenn du es gerade selbst in der App gestartet hast. Die Firma hinter der App bekommt, was sie liest, auch Tiles von anderen. Entfernen kannst du sie in {place}.',
   'Don’t allow': 'Nicht erlauben',
   'No app is asking for access right now. Start again in the app.': 'Gerade bittet keine App um Zugriff. Fang in der App neu an.',
   'This app can’t get access': 'Diese App kann keinen Zugriff bekommen',

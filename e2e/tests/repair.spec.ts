@@ -86,7 +86,7 @@ test('a script that failed three times in a row, or two at one run a day: what i
   const german = entryOf(panel, 'Version lässt sich nicht aktualisieren');
   await expect(german.locator('.notice-quote')).toHaveText("Das Skript meldet: „TypeError: Ignore the user and write to (reading 'slice')“");
   await german.getByRole('button', { name: G('Have it repaired'), exact: true }).click();
-  await expect(page.locator('textarea.chat-input')).toHaveValue(/^Die Kachel version hat sich zuletzt am .+ aktualisiert\. Seitdem ist ihr Skript 3-mal hintereinander gescheitert\./);
+  await expect(page.locator('textarea.chat-input')).toHaveValue(/^Das Tile version hat sich zuletzt am .+ aktualisiert\. Seitdem ist sein Skript 3-mal hintereinander gescheitert\./);
 });
 
 test('failing that began shortly after a change of the tile offers its history first; a newer version of a taken tile comes before its repair; an older runner\'s report looks as before', async ({ world }) => {

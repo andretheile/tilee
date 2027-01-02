@@ -362,7 +362,7 @@ describe('true for this server', () => {
       for (const id of ['sharing', 'who-reads-what'] as const) expect(no.parts[id].body, `${name} ${id}`).not.toMatch(others);
       expect(no.parts.account.body, name).toMatch(language === 'de' ? /schicken kann man an sie nichts/ : /nothing can be sent to it/);
       const unknown = write(language, writer, UNKNOWN_FACTS).parts.sharing.body;
-      expect(unknown, name).toMatch(language === 'de' ? /Wenn dein Server es anbietet, kannst du eine Kachel auch mit jemandem teilen/ : /If your server offers it, you can also share a tile with somebody/);
+      expect(unknown, name).toMatch(language === 'de' ? /Wenn dein Server es anbietet, kannst du ein Tile auch mit jemandem teilen/ : /If your server offers it, you can also share a tile with somebody/);
     }
   });
 
@@ -370,7 +370,7 @@ describe('true for this server', () => {
     const base = servers()[0]!;
     for (const [name, language, writer] of WRITERS) {
       const section = (facts: HelpFacts) => sections(write(language, writer, facts).parts['who-reads-what'].body).find(({ id }) => id === 'monitoring')?.body;
-      const never = language === 'de' ? /Es erfährt nie, was in einer Kachel, einer Nachricht oder einer Notiz steht/ : /It never learns what is in a tile, a message or a note/;
+      const never = language === 'de' ? /Es erfährt nie, was in einem Tile, einer Nachricht oder einer Notiz steht/ : /It never learns what is in a tile, a message or a note/;
       expect(section(helpFacts({ ...base, events: true })), name).toMatch(never);
       expect(section(helpFacts({ ...base, events: true, otherServers: undefined })), name).not.toMatch(language === 'de' ? /anderen Server/ : /other server/);
       expect(section(helpFacts({ ...base, events: undefined })), name).toBeUndefined();

@@ -248,7 +248,7 @@ test('on a phone of 390 px, in German: the window, the look, the bell and the op
   expect((await call('PUT', '/api/me', { language: 'de' })).status).toBe(200);
   await page.goto('/');
   await give('Dienstplan Station 4 Januar, zweite Fassung.xlsx');
-  await expect(window.getByRole('status')).toHaveText('Die Kachel liest „Dienstplan Station 4 Januar, zweite Fassung.xlsx“ …');
+  await expect(window.getByRole('status')).toHaveText('Das Tile liest „Dienstplan Station 4 Januar, zweite Fassung.xlsx“ …');
   await fitsWidth(page);
   await shot(page, 'reading-de');
   await runner.readForTile(await asked(1), { refuse: 'Das ist kein Dienstplan: In keiner Zeile stehen die Tage eines Monats.' });
