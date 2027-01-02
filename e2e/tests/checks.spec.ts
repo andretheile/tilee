@@ -118,7 +118,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   await expect(result.locator('[data-point="commands"] .separation-text')).toHaveText('This AI’s commands can’t read its sign-in.');
   await expect(result.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed');
   await expect(result.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
-  await expect(result.locator('.separation-failed')).toContainText('Tell your admin. Until then, don’t use Claude for routines that read mail or web pages');
+  await expect(result.locator('.separation-failed')).toContainText('An admin has to fix this. Please tell one. Until then, don’t use Claude for routines that read mail or web pages');
   await result.getByRole('button', { name: 'Show the steps of the last check' }).click();
   const steps = result.getByTestId('separation-steps');
   await expect(steps.locator('tbody tr')).toHaveCount(23);
@@ -216,7 +216,7 @@ test('a check the workspace refuses says why, and a workspace without separate u
   await plain.runner.reportSecrets(false);
   await plain.page.goto('/');
   const panel = await openAgents(plain.page);
-  await expect(panel.getByTestId('separation-off')).toContainText('This server needs an update before this can be checked');
+  await expect(panel.getByTestId('separation-off')).toContainText('This can’t be checked yet. An admin has to update this server first.');
   await expect(panel.getByTestId('separation')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Check' })).toHaveCount(0);
   const start = await plain.page.request.fetch('/api/agents/claude/check', { method: 'POST', headers: { origin: new URL(plain.runner.hubUrl).origin } });
@@ -234,7 +234,7 @@ test('the open agents and Secrets panels follow a secrets report that comes afte
   await runner.reportAgents(REPORT);
   await page.goto('/');
   const agents = await openAgents(page);
-  await expect(agents.getByTestId('separation-off')).toContainText('This server needs an update before this can be checked');
+  await expect(agents.getByTestId('separation-off')).toContainText('This can’t be checked yet. An admin has to update this server first.');
   await expect(agents.getByTestId('separation')).toHaveCount(0);
   const other = await page.context().newPage();
   await other.goto('/');
@@ -261,10 +261,10 @@ test('a workspace that no longer runs with separate users: the open panels say s
 
   // From protected to not protected.
   await runner.reportSecrets(false);
-  await expect(agents.getByTestId('separation-off')).toContainText('This server needs an update before this can be checked');
+  await expect(agents.getByTestId('separation-off')).toContainText('This can’t be checked yet. An admin has to update this server first.');
   await expect(agents.getByTestId('separation')).toHaveCount(0);
   await expect(agents.getByRole('button', { name: 'Check' })).toHaveCount(0);
-  await expect(secrets.getByTestId('secrets-notice')).toHaveText(/needs an update/);
+  await expect(secrets.getByTestId('secrets-notice')).toHaveText(/An admin has to update it first/);
   await expect(secrets.locator('.secrets-settings')).toHaveAttribute('data-state', 'not_protected');
 
   // That runner goes away, which changes nothing about it; a later one reports that it is protected.
@@ -433,7 +433,7 @@ test('a stored failed result on a point that is not built shows "Not built yet",
   await section.getByRole('button', { name: 'Start the check' }).click();
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed', { timeout: 15_000 });
   await expect(section.locator('[data-point="network"] .separation-chip')).toHaveText('Failed');
-  await expect(section.locator('.separation-failed')).toContainText('Tell your admin. Until then, don’t use Google AI for routines');
+  await expect(section.locator('.separation-failed')).toContainText('An admin has to fix this. Please tell one. Until then, don’t use Google AI for routines');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'not_built');
 });
 
@@ -532,7 +532,7 @@ test('a check that stopped early with a step that failed has the alarm, not the 
   await expect(section.locator('[data-state="confirmed"]')).toHaveCount(3);
   await runCheck(section, runner);
   await expect(section.locator('[data-point="commands"] .separation-chip')).toHaveText('Failed');
-  await expect(section.locator('.separation-failed')).toContainText('Tell your admin.');
+  await expect(section.locator('.separation-failed')).toContainText('An admin has to fix this.');
   await expect(section.getByTestId('separation-incomplete')).toHaveCount(0);
   // The points the second check did not finish keep the first one's confirmation.
   for (const point of ['tools', 'network']) {

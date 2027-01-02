@@ -37,9 +37,9 @@ export interface AttachedFile {
 export function unavailableText(reason: Uploads['reason']): string | null {
   switch (reason) {
     case 'not_protected':
-      return t('You can’t attach files until this server is updated. Ask your admin.');
+      return t('You can’t attach files yet. An admin has to update this server first.');
     case 'no_file_space':
-      return t('You can’t attach files until this server is updated. Ask your admin.');
+      return t('You can’t attach files yet. An admin has to update this server first.');
     case 'over_allowance':
       return t('Your space is full. Free some up before you attach files.');
     case 'workspace_offline':

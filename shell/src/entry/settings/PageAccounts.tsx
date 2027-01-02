@@ -76,7 +76,7 @@ export function PageAccountsPanel() {
         >
           <WithHint
             about={t('New page account')}
-            hint={t('Its board has no AI of its own yet. Ask your admin for one.')}
+            hint={t('Its board has no AI of its own yet. Only an admin can set one up.')}
           >
             <h3 className="dialog-part-title">{t('New page account')}</h3>
           </WithHint>

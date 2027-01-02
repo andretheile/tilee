@@ -35,7 +35,7 @@ import { settingsPlace } from '../words/settings-place.ts';
  * sentence, and the refusal `builder_off`.
  */
 export function noBuilderSentence(): string {
-  return t('An admin has switched off the builder for your account. You’ll find ready-made tiles in the gallery.');
+  return t('The builder is switched off for your account. Only an admin can switch it on. You’ll find ready-made tiles in the gallery.');
 }
 
 /** A sentence for each code, in the page's language when it is called. */
@@ -51,7 +51,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_handle: () => t('Use 1 to 40 lowercase letters, digits, “_” and “-”. Start with a letter or a digit.'),
   reserved_handle: () => t('This username is reserved. Choose another one.'),
   registration_closed: () => t('Invitations are switched off. Nobody can create an account right now.'),
-  no_places_left: () => t('This server has no room for another AI.'),
+  no_places_left: () => t('This server has no room for another AI. Only an admin can make room.'),
   accounts_full: () => t('This server has no free accounts right now.'),
   needs_workspace: () => t('You need an AI of your own for this tile. Set it up in {place}.', { place: settingsPlace('workspace') }),
   // A board that lives on the hub.
@@ -70,7 +70,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   board_damaged: () => t('Some files of this board are damaged. Go back to an earlier version in the history, or remove the affected tiles.'),
   workspace_uploads_full: () => t('Your space on the server is full. Delete a site, a tile or a file.'),
   board_full: () => t('This board’s space is full. Remove a tile.'),
-  account_suspended: () => t('The person who runs this server has suspended this account.'),
+  account_suspended: () => t('An admin has suspended this account.'),
   invalid_reset: () => t('This link is no longer valid.'),
   invalid_language: () => t('This language isn’t available here.'),
   invalid_timezone: () => t('Choose a time zone from the list.'),
@@ -148,7 +148,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   server_unknown: () => t('There’s no Tilee at this address that can share. Check the address.'),
   server_doubted: () => t('The other server has a new key. An admin has to check it first.'),
   server_changed: () => t('The other server runs a modified Tilee. You can’t share with it.'),
-  server_blocked: () => t('Your admin doesn’t allow sharing with this server.'),
+  server_blocked: () => t('Sharing with this server is blocked. Only an admin can change that.'),
   already_shared: () => t('This tile is already shared with this person.'),
   too_many_far: () => t('This tile can’t be shared with more people on other servers.'),
   confirm_late: () => t('That took too long. Nothing was shared.'),
@@ -206,8 +206,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   too_many_wishes: () => t('No more assistants can have words of their own. Empty another one’s first.'),
   workspace_offline: () => t('Your AI is offline. Try again when it’s back.'),
   workspace_starting: () => t('Your AI is starting. Try again in a moment.'),
-  workspace_not_protected: () => t('This server needs an update first. Ask your admin.'),
-  not_protected: () => t('This server needs an update first. Ask your admin.'),
+  workspace_not_protected: () => t('An admin has to update this server first.'),
+  not_protected: () => t('An admin has to update this server first.'),
   login_in_progress: () => t('A sign-in is already running. Finish or cancel it.'),
   login_ended: () => t('This sign-in has ended.'),
   unknown_login: () => t('This sign-in has expired. Start again.'),
@@ -222,7 +222,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   check_ended: () => t('This check is over.'),
   no_check: () => t('This AI hasn’t been checked yet.'),
   unknown_check: () => t('This check doesn’t exist.'),
-  nobody_signs_in: () => t('The person who runs the server decides who may use this AI.'),
+  nobody_signs_in: () => t('Only an admin can decide who may use this AI.'),
   model_not_yours: () => t('This AI model is no longer available to you. Choose another one.'),
   model_spent: () => t('Your budget for this AI model is used up for this month. Choose another one.'),
   no_model: () => t('This server has no AI of its own.'),
@@ -260,7 +260,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   uploads_full: () => t('Too many files are waiting already. Remove some.'),
   upload_incomplete: () => t('The file didn’t arrive completely. Attach it again.'),
   unknown_upload: () => t('A file is no longer there. Attach it again.'),
-  no_file_space: () => t('You can’t attach files until this server is updated. Ask your admin.'),
+  no_file_space: () => t('You can’t attach files yet. An admin has to update this server first.'),
   over_allowance: () => t('Your space is full. Delete something first.'),
   // Routines.
   too_many_routines: () => t('You can’t have more routines.'),

@@ -20,7 +20,7 @@ export function ChannelsPanel() {
   const { telegram, mail, device, perDay } = value;
   return (
     <div className="settings-body channels-settings" data-testid="channels-settings">
-      {!telegram && !mail && !device && <p className="field-hint">{t('This server can’t reach you outside the board yet. Your admin can set up Telegram or mail.')}</p>}
+      {!telegram && !mail && !device && <p className="field-hint">{t('This server can’t reach you outside the board yet. An admin has to set up Telegram or mail first.')}</p>}
       {telegram && <TelegramPart telegram={telegram} perDay={perDay} />}
       {mail && <MailPart mail={mail} perDay={perDay} />}
       {device && <DevicePart device={device} perDay={perDay} account={account ?? ''} />}

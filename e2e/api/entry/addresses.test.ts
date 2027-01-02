@@ -149,7 +149,7 @@ describe('setting an address', () => {
     const [told] = await world.mailsTo('sam@example.org');
     expect([told!.subject, told!.text]).toEqual([
       'Your Example sign-in address was changed',
-      "The e-mail address of your Example account @sam was changed to s•••@example.com. If that wasn't you, ask the person who runs Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
+      "The e-mail address of your Example account @sam was changed to s•••@example.com. If that wasn't you, ask an admin of Example for help at once.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
     ]);
     expect([await status('sam@example.org'), await status('samuel@example.com')]).toEqual([401, 200]);
   });

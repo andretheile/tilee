@@ -195,8 +195,8 @@ export const tile = {
   '“{file}” wasn’t read. {reason}': '„{file}“ wurde nicht gelesen. {reason}',
   'Nothing in the tile has changed. You can also give the file to the assistant.':
     'In der Kachel hat sich nichts geändert. Du kannst die Datei auch dem Assistenten geben.',
-  'Tiles can’t read files here yet. This server needs an update first. Ask your admin.':
-    'Kacheln können hier noch keine Dateien lesen. Dafür braucht der Server ein Update. Frag deinen Admin.',
+  'Tiles can’t read files here yet. An admin has to update this server first.':
+    'Kacheln können hier noch keine Dateien lesen. Ein Admin muss diesen Server zuerst aktualisieren.',
   'The file couldn’t be opened.': 'Die Datei ließ sich nicht öffnen.',
   'The tile took more than a minute to read it and was stopped.': 'Die Kachel hat länger als eine Minute gelesen und wurde angehalten.',
   'There’s more in this file than a tile can hold.': 'In der Datei steht mehr, als in eine Kachel passt.',

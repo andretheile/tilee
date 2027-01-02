@@ -406,7 +406,7 @@ test.describe('with terms of use and an administrator', () => {
       await page.reload();
       panel = await openNotices(page);
       await expect.poll(() => groupsOf(panel), { timeout: 10_000 }).toEqual(['waiting', 'problems', 'new', 'admin']);
-      await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Waiting for you', 'Problems', 'New', 'For the admin']);
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Waiting for you', 'Problems', 'New', 'For you as an admin']);
       for (const entry of await panel.locator('.notice').all()) {
         await expect(entry.locator('.notice-title')).toHaveCount(1);
         expect(await entry.locator('.notice-action').count()).toBeLessThanOrEqual(1);

@@ -564,7 +564,7 @@ test('the worker’s server (no mail, no Telegram, invitations, workspaces made 
   expect(seen.all).not.toMatch(/telegram|e-mail|passkey|if your server/i);
   expect(seen.account).toContain('A board on');
   expect(seen.account).toContain('starts with an invitation');
-  expect(seen.account).toContain('ask the person who runs');
+  expect(seen.account).toContain('Only an admin of');
   expect(seen.own).toContain('running it on your own computer isn’t offered here');
   expect(seen.own).not.toContain('Run it on your own computer');
   expect(seen.sharing).toContain('Show my page');
@@ -594,7 +594,7 @@ test('a server open to anyone, with mail, passkeys, a privacy notice and workspa
     expect(seen.own).not.toContain('Run it on this server');
     expect(seen.sharing).not.toContain('Show my page');
     expect(seen.more).not.toContain('invite someone new');
-    expect(seen.more).toContain('Their privacy notice is linked below.');
+    expect(seen.more).toContain('The privacy notice is linked below.');
     expect(seen.more).not.toMatch(/imprint/i);
     await expect(page.getByTestId('help-imprint')).toHaveCount(0);
     await expect(page.getByTestId('help-privacy')).toHaveText('Privacy');
@@ -628,7 +628,7 @@ test('a server with Telegram, workspaces on request, registration closed and an 
     expect(seen.own).toContain('Run it on this server');
     expect(seen.more).not.toContain('invite someone new');
     // The way to the people who run it is their imprint; there is no privacy notice to link.
-    expect(seen.more).toContain('Who they are is in their imprint, linked below.');
+    expect(seen.more).toContain('The imprint, linked below, says who runs Example.');
     expect(seen.more).not.toMatch(/privacy/i);
     await expect(page.getByTestId('help-privacy')).toHaveCount(0);
     await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Imprint']);

@@ -22,7 +22,7 @@ import { test } from '../support/browser.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, signIn } from '../support/server.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
-const SENTENCE = 'An admin has switched off the builder for your account. You’ll find ready-made tiles in the gallery.';
+const SENTENCE = 'The builder is switched off for your account. Only an admin can switch it on. You’ll find ready-made tiles in the gallery.';
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;

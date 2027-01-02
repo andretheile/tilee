@@ -99,7 +99,7 @@ async fn they_delete_one_with_what_goes_with_it() {
     assert_eq!(heard.lock().unwrap().iter().filter(|event| *event == "operators invitations").count(), 1);
     assert_eq!(world.log()[0], "account.deleting account=@1 by=\"admin @2\" with=@3");
     let [mail] = &world.letters().await[..] else { panic!("one mail") };
-    assert!(mail.text.contains("The person who runs Tilee deleted your account"), "{}", mail.text);
+    assert!(mail.text.contains("An admin of Tilee deleted your account"), "{}", mail.text);
     assert_eq!(world.kit.live.hearing(&Topic::Account("1".into())), 0);
 
     // One that is on its way says so, and is not begun twice.

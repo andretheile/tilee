@@ -60,8 +60,6 @@ export const gallery = {
   'Share the new words': 'Neue Texte teilen',
   'Write both in English. You can add German too.': 'Schreib beides auf Englisch. Deutsch kannst du zusätzlich angeben.',
   'For German you need a title and a description.': 'Auf Deutsch brauchst du Titel und Beschreibung.',
-  'The look and its texts come from this server’s gallery. The admin checks it first.':
-    'Der Look und seine Texte kommen aus der Galerie dieses Servers. Der Admin sieht ihn sich vorher an.',
   'Shown publicly. You can leave this empty.': 'Öffentlich zu sehen. Du kannst das Feld leer lassen.',
   'I share this look, the title and the description I wrote for it and my display name with the other users of this server. Others may copy and change it. I can take it back later; those who already took it keep theirs.':
     'Ich teile diesen Look, den Titel und die Beschreibung, die ich dafür geschrieben habe, und meinen Anzeigenamen mit den anderen Nutzern dieses Servers. Andere dürfen ihn kopieren und ändern. Ich kann ihn später zurückziehen; wer ihn schon genommen hat, behält ihn.',
@@ -244,7 +242,7 @@ export const gallery = {
   'In the gallery for everyone': 'In der Galerie für alle',
   'Public, under an open licence. Offer it on this server first.':
     'Öffentlich, unter einer offenen Lizenz. Biete sie zuerst auf diesem Server an.',
-  'This server’s admin checks it first.': 'Der Admin dieses Servers sieht sie sich zuerst an.',
+  'An admin of this server has to check your suggestion first.': 'Ein Admin dieses Servers muss deinen Vorschlag zuerst prüfen.',
   'Title in German (optional)': 'Titel auf Deutsch (optional)',
   'Description in German (optional)': 'Beschreibung auf Deutsch (optional)',
   'Write the title and description in English.': 'Schreib Titel und Beschreibung auf Englisch.',
@@ -284,7 +282,8 @@ export const gallery = {
   'There’s already a project with this name. Remove or change it in {place} first.':
     'Ein Projekt mit diesem Namen gibt es schon. Entferne oder ändere es zuerst unter {place}.',
   'You can’t have more projects. Remove one in {place} first.': 'Mehr Projekte gehen nicht. Entferne zuerst eines unter {place}.',
-  'This server needs an update for this tile. Ask your admin.': 'Für diese Kachel braucht der Server ein Update. Frag deinen Admin.',
+  'This tile doesn’t work here yet. An admin has to update this server first.':
+    'Diese Kachel geht hier noch nicht. Ein Admin muss diesen Server zuerst aktualisieren.',
   'Its project: {name}':
     'Ihr Projekt: {name}',
   'This project is set up too. You can remove it in {place}.':
@@ -295,18 +294,17 @@ export const gallery = {
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.":
     "Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Der Admin dieses Servers sieht sie sich an, bevor sie diesen Server verlässt. Dann wird sie öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der sie vorgeschlagen hat. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.",
-  'Suggested. This server’s admin decides next.': 'Vorgeschlagen. Jetzt ist der Admin dieses Servers dran.',
-  'Suggested. Send it or decline it.': 'Vorgeschlagen. Schick es oder lehn es ab.',
+  'Suggested. An admin of this server has to check it next.': 'Vorgeschlagen. Als Nächstes muss ein Admin dieses Servers den Vorschlag prüfen.',
   "Being sent to the gallery.":
     "Wird an die Galerie geschickt.",
   'Suggested. The gallery decides next.': 'Vorgeschlagen. Jetzt entscheidet die Galerie.',
   "In the gallery for everyone.":
     "In der Galerie für alle.",
   'Declined by the gallery.': 'Abgelehnt von der Galerie.',
-  'Declined by this server’s admin.': 'Abgelehnt vom Admin dieses Servers.',
+  'Declined by an admin of this server.': 'Abgelehnt von einem Admin dieses Servers.',
   'Declined: it didn’t pass the gallery’s check.': 'Abgelehnt: Die Prüfung der Galerie ist nicht bestanden.',
-  'Five of your suggestions are waiting for the admin. Withdraw one or wait.':
-    'Fünf Vorschläge warten schon auf den Admin. Nimm einen zurück oder warte.',
+  'An admin still has to check five of your suggestions. Withdraw one or wait.':
+    'Ein Admin muss noch fünf deiner Vorschläge prüfen. Nimm einen zurück oder warte.',
   'Too many suggestions are waiting here right now. Try again later.':
     'Gerade warten hier zu viele Vorschläge. Versuch es später noch einmal.',
   'The text has changed. Close this and open it again.': 'Der Text hat sich geändert. Schließ das hier und öffne es noch einmal.',
@@ -343,8 +341,7 @@ export const gallery = {
     "von einem gelöschten Konto, {when}",
   "The gallery hasn’t answered since {when}.":
     'Die Galerie antwortet seit {when} nicht.',
-  "All proposals":
-    "Alle Vorschläge",
+  'All suggestions': 'Alle Vorschläge',
   '{path}, version {version}, suggested by {handle} {when}.': '{path}, Version {version}, vorgeschlagen von {handle} {when}.',
   '{path}, version {version}, suggested by a deleted account, {when}.':
     '{path}, Version {version}, vorgeschlagen von einem gelöschten Konto, {when}.',

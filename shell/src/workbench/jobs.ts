@@ -54,7 +54,7 @@ export async function declineRequested(request: string): Promise<void> {
 
 /** Why no job can start now, or null. `reachable`: the workspace takes a start now, also by waking for it (canReach). */
 export function jobsBlocked({ available, over }: Jobs, reachable: boolean): string | null {
-  if (!available) return t('This server needs an update before it can run jobs. Ask your admin.');
+  if (!available) return t('Jobs don’t work here yet. An admin has to update this server first.');
   if (!reachable) return t('Your AI is offline.');
   if (over) return t('Your space for files and the database is full.');
   return null;
@@ -71,7 +71,7 @@ export function jobErrorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'not_protected':
-        return t('This server needs an update before it can run jobs. Ask your admin.');
+        return t('Jobs don’t work here yet. An admin has to update this server first.');
       case 'over_allowance':
         return t('Your space is full. Delete something first.');
       case 'unknown_job':

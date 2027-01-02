@@ -110,7 +110,7 @@ export function ShareDialog({ name, title, copies, onClose, onPageSettings, page
         {site ? (
           onYourPage || (
             <p className="dialog-notice" role="status">
-              {t('This server doesn’t have pages, so you can’t show sites to others.')}
+              {t('You can’t show sites to others here yet. An admin has to set up pages first.')}
             </p>
           )
         ) : (

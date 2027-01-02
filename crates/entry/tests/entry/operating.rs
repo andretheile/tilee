@@ -247,7 +247,7 @@ async fn an_account_is_deleted_once_its_handle_is_typed_again() {
     let deleted = "Deleted \"anna\", \"choir\". A workspace the server made is removed by the provisioner, or waits for you in the administrators' list (Settings, Accounts).";
     assert_eq!((code, &out[..], &*said), (0, &[marked.to_owned(), deleted.to_owned()][..], warns));
     let [mail] = &world.letters().await[..] else { panic!("one mail") };
-    assert!(mail.text.contains("The person who runs Tilee deleted your account"), "{}", mail.text);
+    assert!(mail.text.contains("An admin of Tilee deleted your account"), "{}", mail.text);
     assert_eq!(world.finds::<String>("SELECT group_concat(handle, ' ') FROM users"), "berta carl");
 }
 

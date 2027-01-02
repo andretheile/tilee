@@ -240,7 +240,7 @@ function Notes({ label, agent, checkOffered }: { label: string; agent: AgentInfo
         <p className="separation-failed" role="alert">
           <AlertIcon size={12} />
           <span>
-            {t('Tell your admin. Until then, don’t use {agent} for routines that read mail or web pages.', { agent: label })}
+            {t('An admin has to fix this. Please tell one. Until then, don’t use {agent} for routines that read mail or web pages.', { agent: label })}
           </span>
         </p>
       )}
