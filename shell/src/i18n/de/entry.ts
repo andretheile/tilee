@@ -15,8 +15,8 @@ export const entry = {
     'Dein Browser blockiert alle Cookies. Zum Anmelden brauchst du eines: Erlaube sie für diese Seite und lade sie neu.',
   'Your account @{handle} was deleted.': 'Dein Konto @{handle} wurde gelöscht.',
   Password: 'Passwort',
-  'You need an invitation to join. Ask the person who runs this server.':
-    'Hier brauchst du eine Einladung. Frag die Person, die diesen Server betreibt.',
+  'You need an invitation to join. Only an admin of this server can send you one.':
+    'Hier brauchst du eine Einladung. Die bekommst du nur von einem Admin dieses Servers.',
   'Go to sign in': 'Zur Anmeldung',
   'At least {n} characters.': 'Mindestens {n} Zeichen.',
   'Checking your invitation…': 'Deine Einladung wird geprüft …',
@@ -82,11 +82,11 @@ export const entry = {
   'E-mail address or username': 'E-Mail-Adresse oder Benutzername',
   'That address or username and that password don’t match.': 'Adresse oder Benutzername und Passwort passen nicht zusammen.',
   'Forgot your password?': 'Passwort vergessen?',
-  'Ask the person who runs {app} for a link.': 'Bitte die Person, die {app} betreibt, um einen Link.',
+  'Only an admin of {app} can give you a link for a new password.': 'Einen Link für ein neues Passwort kann dir nur ein Admin von {app} geben.',
   'Back to sign in': 'Zurück zur Anmeldung',
   'We’ll send a code to your account’s e-mail address.': 'Wir schicken einen Code an die E-Mail-Adresse deines Kontos.',
-  'No e-mail address in your account? Ask the person who runs {app} for a link.':
-    'Keine E-Mail-Adresse im Konto? Dann bitte die Person, die {app} betreibt, um einen Link.',
+  'No e-mail address in your account? Then only an admin of {app} can give you a link.':
+    'Keine E-Mail-Adresse im Konto? Dann kann dir nur ein Admin von {app} einen Link geben.',
   'Your e-mail address': 'Deine E-Mail-Adresse',
   'Send me a code': 'Code schicken',
   'How we use your address': 'Was wir mit deiner Adresse machen',
@@ -238,8 +238,8 @@ export const entry = {
   'Your account has no password. To confirm, sign in to your service again.':
     'Dein Konto hat kein Passwort. Melde dich zur Bestätigung noch einmal bei deinem Dienst an.',
   'Confirm with {name}': 'Mit {name} bestätigen',
-  'No sign-in of your account works here right now. Ask the person who runs this server.':
-    'Keine Anmeldung deines Kontos funktioniert hier gerade. Frag die Person, die diesen Server betreibt.',
+  'No sign-in of your account works here right now. An admin has to fix this.':
+    'Keine Anmeldung deines Kontos funktioniert hier gerade. Das muss ein Admin beheben.',
   'A ZIP file with your tiles, their data and your board’s look. It leaves out keys, sign-ins, history and tiles others share with you.':
     'Eine ZIP-Datei mit deinen Kacheln, ihren Daten und dem Look deines Boards. Schlüssel, Anmeldungen, Verlauf und mit dir geteilte Kacheln sind nicht dabei.',
   'Add an e-mail address': 'E-Mail-Adresse hinzufügen',
@@ -486,7 +486,7 @@ export const entry = {
   'Name of the new page account': 'Name des neuen Seitenkontos',
   'You manage {max} page accounts. This server doesn’t allow more.': 'Du verwaltest {max} Seitenkonten, mehr erlaubt dieser Server nicht.',
   'At least 3 characters: lowercase letters, digits, “-” and “_”.': 'Mindestens 3 Zeichen: Kleinbuchstaben, Ziffern, „-“ und „_“.',
-  'Its board has no AI of its own yet. Ask your admin for one.': 'Sein Board hat noch keine eigene KI. Bitte deinen Admin darum.',
+  'Its board has no AI of its own yet. Only an admin can set one up.': 'Sein Board hat noch keine eigene KI. Einrichten kann sie nur ein Admin.',
   'Create page account': 'Seitenkonto erstellen',
   'Open now': 'Gerade offen',
   'Switch to {name}': 'Zu {name} wechseln',
@@ -556,8 +556,8 @@ export const entry = {
     'Danach meldest du dich bei {agent} an. Die Seite dafür öffnet sich von selbst.',
   'Ready for you to sign in.': 'Alles ist bereit für deine Anmeldung.',
   'Setting it up didn’t work. Try again.': 'Das Einrichten hat nicht geklappt. Versuch es noch einmal.',
-  '{app} has no room for an AI of your own on this account right now. Ask the person who runs {app}.':
-    '{app} hat für dieses Konto gerade keinen Platz für eine eigene KI. Frag die Person, die {app} betreibt.',
+  '{app} has no room for an AI of your own on this account right now. Only an admin can make room.':
+    '{app} hat gerade keinen Platz für eine eigene KI auf diesem Konto. Platz schaffen kann nur ein Admin.',
   'Your board is waiting for your computer': 'Dein Board wartet auf deinen Computer',
   'Connect your computer. Nothing on your board can change before that.':
     'Verbinde deinen Computer. Vorher kann sich auf deinem Board nichts ändern.',
@@ -588,14 +588,13 @@ export const entry = {
   'Welcome · {app}': 'Willkommen · {app}',
   'Your account': 'Dein Konto',
   'Your AI couldn’t be set up': 'Deine KI konnte nicht eingerichtet werden',
-  'The person who runs {app} knows about it. You don’t need to do anything.':
-    'Die Person, die {app} betreibt, weiß Bescheid. Du musst nichts tun.',
+  'An admin has to fix this. The admins already know.': 'Das muss ein Admin beheben. Die Admins wissen schon Bescheid.',
   'This is taking longer than usual': 'Das dauert länger als sonst',
   'You can close this page and come back later.': 'Du kannst die Seite schließen und später wiederkommen.',
   'You can close this page. We’ll e-mail you when everything is ready.':
     'Du kannst die Seite schließen. Wir schreiben dir, sobald alles bereit ist.',
-  'The person who runs {app} knows about it. We’ll e-mail you when everything is ready.':
-    'Die Person, die {app} betreibt, weiß Bescheid. Wir schreiben dir, sobald alles bereit ist.',
+  'An admin has to fix this. The admins already know. We’ll e-mail you when everything is ready.':
+    'Das muss ein Admin beheben. Die Admins wissen schon Bescheid. Du bekommst eine Mail, sobald alles fertig ist.',
   'This usually takes less than a minute.': 'Das dauert meist weniger als eine Minute.',
   'Which AI do you use?': 'Welche KI nutzt du?',
   'With your key from OpenRouter, Mistral or another provider.':
@@ -636,7 +635,7 @@ export const entry = {
   Owner: 'Inhaber',
   // --- Open registration & Workspace settings ---
   'Create a board': 'Board erstellen',
-  'You need an invitation here. Ask the person who runs {app}.': 'Hier brauchst du eine Einladung. Frag die Person, die {app} betreibt.',
+  'You need an invitation here. Only an admin of {app} can send you one.': 'Hier brauchst du eine Einladung. Die bekommst du nur von einem Admin von {app}.',
   '{n} account left.|{n} accounts left.': 'Noch {n} Konto frei.|Noch {n} Konten frei.',
   'No accounts left right now.': 'Gerade ist kein Konto frei.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------

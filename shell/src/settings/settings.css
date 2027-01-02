@@ -253,6 +253,11 @@
   overflow-y: auto;
 }
 
+.settings-admins {
+  margin: 0 0 14px;
+  color: var(--board-muted);
+}
+
 .settings-main > .dialog-foot {
   flex: none;
   justify-content: flex-end;

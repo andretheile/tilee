@@ -63,7 +63,7 @@ export function ProjectsSettings({ project }: { project: string | null }) {
         <h3 className="settings-heading">{t('Projects')}</h3>
         {!value || value.projects.length === 0 ? (
           <p className="field-hint">
-            {noBuilder ? t('No projects yet. They come from the builder, which is switched off for your account.') : t('No projects yet. Ask the builder for one. Give it the repository’s address or the page on PyPI.')}
+            {noBuilder ? t('No projects yet. They come from the builder, which is switched off for your account. Only an admin can switch it on.') : t('No projects yet. Ask the builder for one. Give it the repository’s address or the page on PyPI.')}
           </p>
         ) : (
           <ul className="project-list">

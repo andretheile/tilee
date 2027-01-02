@@ -124,20 +124,20 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.internet.less_note.search': (v) => t('{reason}. This run only searched.', { reason: lead(v.reason ?? '') }),
   'chat.internet.less_note.sites': (v) => t('{reason}. This run only searched and opened pages on your sites.', { reason: lead(v.reason ?? '') }),
   'chat.internet.more.search': (v) =>
-    t('You chose “{asked}”, but this run could also search. It was stopped at once. Tell the admin of this server.', levels(v, 'asked')),
+    t('You chose “{asked}”, but this run could also search. It was stopped at once. An admin has to look into this. Please tell one.', levels(v, 'asked')),
   'chat.internet.more.sites': (v) =>
-    t('You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. Tell the admin of this server.', levels(v, 'asked')),
+    t('You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. An admin has to look into this. Please tell one.', levels(v, 'asked')),
   'chat.internet.more.open': (v) =>
-    t('You chose “{asked}”, but this run could open any page. It was stopped at once. Tell the admin of this server.', levels(v, 'asked')),
+    t('You chose “{asked}”, but this run could open any page. It was stopped at once. An admin has to look into this. Please tell one.', levels(v, 'asked')),
   'chat.internet.more_note.search': (v) =>
-    t('You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. Tell the admin of this server.', levels(v, 'asked')),
+    t('You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.', levels(v, 'asked')),
   'chat.internet.more_note.sites': (v) =>
     t(
-      'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. Tell the admin of this server.',
+      'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.',
       levels(v, 'asked'),
     ),
   'chat.internet.more_note.open': (v) =>
-    t('You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. Tell the admin of this server.', levels(v, 'asked')),
+    t('You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.', levels(v, 'asked')),
 
   // --- The chat's commands (hub) ----------------------------------------------------------------
   'chat.help': () => helpText(),
@@ -400,7 +400,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'welcome.freezer': () => t('A list of what’s in the freezer'),
   'welcome.cake': () => t('Whose turn it is to bring cake'),
   'welcome.colours': () => t('Make the colours warmer'),
-  'workspace.failed': (v) => t('Your board couldn’t be set up. The person who runs {app} knows and will fix it.', v),
+  'workspace.failed': () => t('Your board couldn’t be set up. An admin has to fix this. The admins already know.'),
   'workspace.connected': () =>
     t('A computer was connected to your board with a new key. The person who runs it can see your chats, attached files and the codes of your AI sign-ins. If this wasn’t you, choose “Forgot your password?” on the sign-in page. A new password ends it.'),
   'workspace.connector_connected': (v) =>
@@ -428,13 +428,13 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'run.cli_exit': (v) => t('{agent} exited with code {code}', v),
   'run.cli_exit_output': (v) => t('{agent} exited with code {code}: {output}', v),
   'run.not_bridged': (v) =>
-    t('This server can’t run this version of {agent} safely, so the run was stopped. Ask your admin to update the server.', v),
+    t('This server can’t run this version of {agent} safely, so the run was stopped. An admin has to update the server.', v),
   'run.server_ai.away': () => t('The server’s own AI isn’t ready. Send your message again in a few minutes.'),
   'run.server_ai.off': () => t('The computer that runs the server’s own AI is off, asleep or not connected. Send your message again once it’s back.'),
   'run.server_ai.broke_off': () => t('The server’s own AI stopped in the middle of its answer. Send your message again.'),
   'run.server_ai.not_yours': () => t('You can’t use this model any longer. Choose another one in Settings, Your AI.'),
   'run.server_ai.spent': () => t('You’ve used up this month’s budget for this model. Choose another one in Settings, Your AI, or wait until next month.'),
-  'run.server_ai.misconfigured': () => t('The server’s own AI doesn’t answer properly. Your admin can find the reason in the server’s log.'),
+  'run.server_ai.misconfigured': () => t('The server’s own AI doesn’t answer properly. An admin has to fix this. The reason is in the server’s log.'),
   'run.server_ai.too_long': () => t('This is too much for the server’s own AI to read at once. Start a new conversation or send less at a time.'),
   'run.superseded': () => t('The server started the next run, so this one was stopped.'),
   'run.restarting': () => t('Your AI is restarting, so the run didn’t start.'),
@@ -688,7 +688,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
 
   // --- The file space and the database: over the allowance (runner) ------
   'allowance.over': (v) =>
-    t('Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database, or ask your admin for more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.', v),
+    t('Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database. Only an admin can give you more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.', v),
 
   // --- Check (runner and hub) --------------------------------
   'check.no_socket': () => t('no socket, nothing in /proc'),

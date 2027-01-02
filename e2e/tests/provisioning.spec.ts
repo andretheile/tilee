@@ -134,7 +134,7 @@ test('a workspace that could not be made: the person is told, the administrator 
     // The person: the fixed sentences, never the provisioner's message.
     const strip = person.getByTestId('workspace-strip');
     await expect(strip).toContainText('Your AI couldn’t be set up');
-    await expect(strip).toContainText(/The person who runs .+ knows about it\. You don’t need to do anything\./);
+    await expect(strip).toContainText('An admin has to fix this. The admins already know.');
     expect(await person.content()).not.toContain('not on this machine');
     expect(await person.content()).not.toContain('image_missing');
     // The choice is kept; the sign-in cannot start yet.

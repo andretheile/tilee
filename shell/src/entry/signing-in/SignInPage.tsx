@@ -111,7 +111,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
       )}
       {forgot && options && (
         <p className="auth-note" role="status">
-          {t('Ask the person who runs {app} for a link.', { app: options.appName })}
+          {t('Only an admin of {app} can give you a link for a new password.', { app: options.appName })}
         </p>
       )}
       <Joining options={options} />
@@ -141,7 +141,7 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </div>
       )
     ) : (
-      <p className="auth-note">{t('You need an invitation to join. Ask the person who runs this server.')}</p>
+      <p className="auth-note">{t('You need an invitation to join. Only an admin of this server can send you one.')}</p>
     )}
     {/* Where anyone may register, the gallery shows a visitor what they can build. */}
     {hasBoards && options?.registration === 'open' && (

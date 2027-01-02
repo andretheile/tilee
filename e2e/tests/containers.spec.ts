@@ -764,7 +764,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
         await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'confirmed');
         await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its file tools could read its sign-in.');
-        await expect(section.locator('.separation-failed')).toContainText('Tell your admin.');
+        await expect(section.locator('.separation-failed')).toContainText('An admin has to fix this.');
         await section.getByRole('button', { name: 'Show the steps of the last check' }).click();
         await expect(section.getByTestId('separation-steps').locator('tbody tr').filter({ hasText: 'Its file tool reads the sign-in' }).first()).toContainText('the file tool read it');
         await agents.getByRole('button', { name: 'Close', exact: true }).click();

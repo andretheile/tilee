@@ -138,8 +138,8 @@ export const sharing = {
   'You can only show a site on your page. It gets its own address there, which anyone can open.':
     'Eine Website kannst du nur auf deiner Seite zeigen. Dort bekommt sie eine eigene Adresse, die alle öffnen können.',
   'Its address: {address}': 'Ihre Adresse: {address}',
-  'This server doesn’t have pages, so you can’t show sites to others.':
-    'Auf diesem Server gibt es keine Seiten. Websites lassen sich deshalb nicht zeigen.',
+  'You can’t show sites to others here yet. An admin has to set up pages first.':
+    'Websites kannst du hier noch nicht zeigen. Ein Admin muss zuerst die Seiten einrichten.',
   // --- Who sees a widget: the badge on its tile (Tile) ---------------------------------------------
   'everyone on this server': 'alle auf diesem Server',
   'everyone on this server#shared with': 'allen auf diesem Server',

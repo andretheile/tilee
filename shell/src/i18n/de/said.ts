@@ -50,8 +50,8 @@ export const said = {
   'The assistant now uses “{model}”.': 'Der Assistent nutzt jetzt „{model}“.',
   'The builder now uses “{model}”.': 'Der Builder nutzt jetzt „{model}“.',
   'You can’t use “{name}” on this server.': 'Du kannst „{name}“ auf diesem Server nicht nutzen.',
-  'The server’s own AI doesn’t answer properly. Your admin can find the reason in the server’s log.':
-    'Die eigene KI des Servers antwortet nicht richtig. Dein Admin findet den Grund im Log des Servers.',
+  'The server’s own AI doesn’t answer properly. An admin has to fix this. The reason is in the server’s log.':
+    'Die eigene KI des Servers antwortet nicht richtig. Das muss ein Admin beheben. Der Grund steht im Log des Servers.',
   'This is too much for the server’s own AI to read at once. Start a new conversation or send less at a time.':
     'Das ist zu viel auf einmal für die eigene KI des Servers. Fang eine neue Unterhaltung an oder schick weniger.',
   '{next} replaces {agent} here. Connect it in Settings, Your AI.':
@@ -109,18 +109,18 @@ export const said = {
   '{reason}. This run had no internet.': '{reason}. Dieser Lauf hatte kein Internet.',
   '{reason}. This run only searched.': '{reason}. Dieser Lauf hat nur gesucht.',
   '{reason}. This run only searched and opened pages on your sites.': '{reason}. Dieser Lauf hat nur gesucht und deine Websites geöffnet.',
-  'You chose “{asked}”, but this run could also search. It was stopped at once. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
-  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
-  'You chose “{asked}”, but this run could open any page. It was stopped at once. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
-  'You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
-  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
-  'You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. Tell the admin of this server.':
-    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could also search. It was stopped at once. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
+  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
+  'You chose “{asked}”, but this run could open any page. It was stopped at once. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
+  'You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
+  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
+  'You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Das muss sich ein Admin ansehen. Sag bitte einem Bescheid.',
   // --- What the hub says: the chat's commands (i18n/said.ts) --------------------------------------
   'Commands:': 'Befehle:',
   'Anything else that starts with `/` goes to your AI, for its own commands and your skills.':
@@ -308,8 +308,8 @@ export const said = {
   // --- What the hub says: the first visit (i18n/said.ts) ------------------------------------------
   '{agent} is connected and can build your board. Tell it what you’d like to see.':
     '{agent} ist verbunden und kann dein Board bauen. Schreib einfach, was du sehen möchtest.',
-  'Your board couldn’t be set up. The person who runs {app} knows and will fix it.':
-    'Dein Board konnte nicht eingerichtet werden. Die Person, die {app} betreibt, weiß Bescheid und kümmert sich.',
+  'Your board couldn’t be set up. An admin has to fix this. The admins already know.':
+    'Dein Board ließ sich nicht einrichten. Das muss ein Admin beheben. Die Admins wissen schon Bescheid.',
   // --- What the runner says: Runs: why a run ended (i18n/said.ts) ----
   'The run was stopped after the limit of {n} minute.|The run was stopped after the limit of {n} minutes.':
     'Der Lauf wurde nach {n} Minute angehalten, der längsten erlaubten Zeit.|Der Lauf wurde nach {n} Minuten angehalten, der längsten erlaubten Zeit.',
@@ -322,8 +322,8 @@ export const said = {
   '{agent} ended without a result: {output}': '{agent} hat ohne Ergebnis aufgehört: {output}',
   '{agent} exited with code {code}': '{agent} hat mit Code {code} aufgehört',
   '{agent} exited with code {code}: {output}': '{agent} hat mit Code {code} aufgehört: {output}',
-  'This server can’t run this version of {agent} safely, so the run was stopped. Ask your admin to update the server.':
-    'Dieser Server kann diese Version von {agent} nicht sicher ausführen, deshalb wurde der Lauf angehalten. Bitte deinen Admin, den Server zu aktualisieren.',
+  'This server can’t run this version of {agent} safely, so the run was stopped. An admin has to update the server.':
+    'Dieser Server kann diese Version von {agent} nicht sicher ausführen, deshalb wurde der Lauf angehalten. Ein Admin muss den Server aktualisieren.',
   'The server started the next run, so this one was stopped.':
     'Der Server hat den nächsten Lauf gestartet, deshalb wurde dieser angehalten.',
   'Your AI is restarting, so the run didn’t start.': 'Deine KI startet neu, deshalb hat der Lauf nicht begonnen.',
@@ -595,8 +595,8 @@ export const said = {
   'The job exited with code {code}.': 'Der Job hat mit Code {code} aufgehört.',
   'The job exited with code {code}: {output}': 'Der Job hat mit Code {code} aufgehört: {output}',
   // --- What the runner says: The file space and the database: over the allowance (i18n/said.ts) ---
-  'Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database, or ask your admin for more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.':
-    'Dein Platz ist voll: Dateien ({files}) und Datenbank ({database}) sind zusammen mehr als {limit}. Lösch Dateien in /files oder Zeilen in der Datenbank, oder bitte deinen Admin um mehr. Auf deinem eigenen Computer stellst du das mit BOARD_WS_ALLOWANCE in .env.workspace ein.',
+  'Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database. Only an admin can give you more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.':
+    'Dein Platz ist voll: Dateien ({files}) und Datenbank ({database}) sind zusammen mehr als {limit}. Lösch Dateien in /files oder Zeilen in der Datenbank. Mehr Platz kann dir nur ein Admin geben. Auf deinem eigenen Computer stellst du das mit BOARD_WS_ALLOWANCE in .env.workspace ein.',
   // --- What the hub says: jobs (i18n/said.ts) -----------------------------------------------------
   'The job didn’t report back within its limit of {n} h. There may have been a restart.':
     'Der Job hat sich nach {n} h nicht zurückgemeldet. Vielleicht gab es einen Neustart.',

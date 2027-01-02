@@ -22,8 +22,8 @@ export const agents = {
   // --- Agents: the panel ---------------------------------------------------------------------------
   'You haven’t connected an AI yet.': 'Du hast noch keine KI verbunden.',
   'Your AI is waking up. It won’t be long.': 'Deine KI wacht auf. Gleich geht es los.',
-  'This server needs an update before this can be checked. Ask your admin.':
-    'Dieser Server braucht ein Update, damit sich das prüfen lässt. Frag deinen Admin.',
+  'This can’t be checked yet. An admin has to update this server first.':
+    'Das lässt sich noch nicht prüfen. Ein Admin muss diesen Server zuerst aktualisieren.',
   'Your AI runs on your computer, and its sign-in isn’t protected there. Start it with compose.workspace.yaml.':
     'Deine KI läuft auf deinem Computer, ihre Anmeldung ist dort nicht geschützt. Starte sie mit compose.workspace.yaml.',
   'Your AI runs on your own computer. Its sign-ins and your scripts are there too.':
@@ -58,7 +58,6 @@ export const agents = {
   'Sign out now': 'Jetzt abmelden',
   'Prefer a terminal? On your computer, in the AI’s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI’s user> --workdir /home/<the AI’s user> workspace <its command>.':
     'Lieber ein Terminal? Auf deinem Computer, im eigenen Ordner der KI und nie in /workspace: docker compose -f compose.workspace.yaml exec --user <Benutzer der KI> --workdir /home/<Benutzer der KI> workspace <ihr Befehl>.',
-  'Prefer a terminal? Ask your admin.': 'Lieber ein Terminal? Frag deinen Admin.',
   'Connect this AI first.': 'Verbinde diese KI zuerst.',
   // --- Agents: a program that the person has put here (Program.tsx) --------------------------------
   '{agent} needs the program {program} from {vendor}. It’s downloaded straight from there and installed only for you.':
@@ -284,8 +283,8 @@ export const agents = {
   'Checked for version {version} on {date}. {agent} runs differently since then, so check again.':
     'Geprüft für Version {version} am {date}. Seitdem läuft {agent} anders, prüf noch einmal.',
   'Checked for version {version} on {date}.': 'Geprüft für Version {version} am {date}.',
-  'Tell your admin. Until then, don’t use {agent} for routines that read mail or web pages.':
-    'Sag deinem Admin Bescheid. Nutze {agent} so lange nicht für Routinen, die Mails oder Webseiten lesen.',
+  'An admin has to fix this. Please tell one. Until then, don’t use {agent} for routines that read mail or web pages.':
+    'Das muss ein Admin beheben. Sag bitte einem Bescheid. Nutze {agent} so lange nicht für Routinen, die Mails oder Webseiten lesen.',
   '{agent} is fine for chatting. Don’t use it yet for routines that read mail or web pages.':
     'Zum Chatten ist {agent} in Ordnung. Nutze es noch nicht für Routinen, die Mails oder Webseiten lesen.',
   'Show the steps of the last check': 'Schritte der letzten Prüfung zeigen',

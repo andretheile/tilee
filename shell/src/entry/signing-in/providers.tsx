@@ -93,7 +93,7 @@ const FAILURES: Record<OidcCallbackFailure, (registration: Registration | null) 
     registration === 'invite'
       ? t('This sign-in doesn’t belong to an account yet. If you have one, sign in with your password and add it in {place}. Otherwise you need an invitation.', { place: settingsPlace('sign-ins') })
       : t('This sign-in doesn’t belong to an account yet. Sign in with your password and add it in {place}.', { place: settingsPlace('sign-ins') }),
-  oidc_suspended: () => t('The person who runs this server has suspended this account.'),
+  oidc_suspended: () => t('An admin has suspended this account.'),
   oidc_taken: () => t('This sign-in already belongs to another account.'),
   oidc_exists: () => t('Your account already has a sign-in with this service.'),
   oidc_closed: () => t('This sign-in doesn’t belong to an account yet. This server isn’t taking new accounts right now.'),
