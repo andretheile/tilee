@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
+import { STANDARD_MIX } from '../../shell/src/shared/theme/paints.ts';
+import { STYLE_PRESETS } from '../../shell/src/shared/theme/presets.ts';
 
 export const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 const WIDTH = 1920;
@@ -20,6 +22,13 @@ const GIF_WIDTH = 960;
 const GIF_FPS = 12.5;
 const SMALL_WIDTH = 1280;
 const FRAME = 1000 / FPS;
+
+/** The stage is dove blue, which leads the standard look, and what is said on it is in the look's ink and type. */
+const STAGE = STANDARD_MIX[0]!;
+const INK = STYLE_PRESETS.tilee.light.fg;
+const SPOT = STANDARD_MIX[2]!;
+/** The standard look's type, for what the films draw themselves. */
+export const RUBIK = `@font-face { font-family: 'Rubik Tilee'; font-weight: 400 700; src: url(data:font/woff2;base64,${fs.readFileSync(new URL('../../shell/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64')}) format('woff2'); }`;
 
 /** A screen on the stage: the page that is filmed, and where it stands. Its height follows the page's. */
 export interface Screen {
@@ -62,6 +71,8 @@ export class Film {
   #shots: string[] = [];
   #caption = '';
   #pointer: Cut['pointer'] = null;
+  /** The parts that the film of a minute takes from this one, by their first picture and the one after their last. */
+  readonly #parts: Record<string, [from: number, to: number | undefined]> = {};
 
   constructor(browser: Browser, name: string, screens: readonly Screen[]) {
     this.#browser = browser;
@@ -73,6 +84,12 @@ export class Film {
   scene(screens: readonly Screen[]): void {
     this.#screens = screens;
     this.#pointer = null;
+  }
+
+  /** From here on it is this part, which `joined` can take out of the film, until the next one or, without a name, none. */
+  part(name?: string): void {
+    for (const open of Object.values(this.#parts)) open[1] ??= this.#cuts.length;
+    if (name) this.#parts[name] = [this.#cuts.length, undefined];
   }
 
   /** The line under the screens, from here on. */
@@ -94,14 +111,15 @@ export class Film {
     for (let at = 0; at < left; at += FRAME) this.#cut();
   }
 
-  /** The pointer goes there, and presses. */
-  async press(target: Locator, { hold = 500, soft = 240, before = 160, at }: { hold?: number; soft?: number; before?: number; at?: { x: number; y: number } } = {}): Promise<void> {
+  /** The pointer goes there, and presses; `does` is what follows from it on a page that a film plays itself. */
+  async press(target: Locator, { hold = 500, soft = 240, before = 160, at, does }: { hold?: number; soft?: number; before?: number; at?: { x: number; y: number }; does?: () => Promise<void> } = {}): Promise<void> {
     await this.point(target, { at });
     for (let n = 0; n < before / FRAME; n++) this.#cut();
     this.#pointer = { ...this.#pointer!, down: true };
     for (let n = 0; n < 4; n++) this.#cut();
     // On a phone too: a tap would leave the browser's own blue mark in the picture.
     await target.click({ position: at });
+    await does?.();
     // A finger leaves the glass again, and hides nothing of what comes; a pointer stays.
     this.#pointer = this.#pointer!.phone ? null : { ...this.#pointer!, down: false };
     await this.show(hold, soft);
@@ -246,13 +264,6 @@ export class Film {
     return sharp(grounds.get(screens)!.get(caption)!).composite(layers).removeAlpha().raw().toBuffer();
   }
 
-  /** What stands at the end, as one picture (`<name>.png`), for a story that needs no film. */
-  async picture(): Promise<void> {
-    fs.mkdirSync(OUT, { recursive: true });
-    const pixels = await this.#draw(await this.#grounds(), this.#cuts.at(-1)!);
-    await sharp(pixels, { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).png({ palette: true, quality: 90, effort: 10 }).toFile(path.join(OUT, `${this.#name}.png`));
-  }
-
   /** Draws every picture and writes the film. */
   async write(): Promise<void> {
     fs.mkdirSync(OUT, { recursive: true });
@@ -299,6 +310,8 @@ export class Film {
       `fps=${GIF_FPS},scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`,
       '-loop', '0', file('.gif')]);
     fs.rmSync(whole);
+    this.part();
+    fs.writeFileSync(file('.parts.json'), JSON.stringify(this.#parts));
     console.log(`${this.#name}: ${(this.#cuts.length / FPS).toFixed(1)} s, GIF ${(fs.statSync(file('.gif')).size / 1e6).toFixed(1)} MB, MP4 ${(fs.statSync(file('.mp4')).size / 1e6).toFixed(1)} MB`);
   }
 
@@ -326,14 +339,16 @@ export class Film {
       const lower = Math.max(...screens.map((screen) => screen.y + placed(screen).h));
       const boxes = screens.map((screen) => {
         const { w, h, r } = placed(screen);
-        const edge = screen.phone ? 'box-shadow:0 0 0 12px #0b0d11,0 0 0 14px #4a5364' : '';
+        const edge = screen.phone ? `box-shadow:0 0 0 12px ${INK}` : '';
         return `<i style="left:${screen.x}px;top:${screen.y}px;width:${w}px;height:${h}px;border-radius:${r}px;${edge}"></i>`;
       });
       await page.setContent(`<style>
-        body{margin:0;background:#26303d;color:#fff;font:600 44px/1.2 system-ui,sans-serif;letter-spacing:-.01em}
+        ${RUBIK}
+        body{margin:0;background:${STAGE};color:${INK};font:500 46px/1.2 'Rubik Tilee';letter-spacing:-.018em}
         i{position:absolute}
         p{position:absolute;left:0;right:0;top:${lower}px;bottom:0;margin:0;display:grid;place-items:center;text-align:center}
       </style>${boxes.join('')}<p><span>${escape(caption)}</span></p>`);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       known.set(caption, await page.screenshot());
     }
     await page.close();
@@ -343,11 +358,11 @@ export class Film {
   async #pointers() {
     const arrow = (size: number, ring: boolean) => {
       const tip = 40;
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="110">${ring ? `<circle cx="${tip}" cy="${tip}" r="30" fill="#26303d" fill-opacity=".22"/>` : ''}
-        <g transform="translate(${tip} ${tip}) scale(${size})"><path d="M0 0v17.2l4.1-3.7 2.7 6.2 3-1.3-2.7-6.1h5.6z" fill="#0b0d11" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g></svg>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="110">${ring ? `<circle cx="${tip}" cy="${tip}" r="30" fill="${SPOT}" fill-opacity=".28"/>` : ''}
+        <g transform="translate(${tip} ${tip}) scale(${size})"><path d="M0 0v17.2l4.1-3.7 2.7 6.2 3-1.3-2.7-6.1h5.6z" fill="${INK}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g></svg>`;
     };
     const finger = (r: number, opacity: number) =>
-      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="${r}" fill="#26303d" fill-opacity="${opacity}" stroke="#fff" stroke-width="3"/></svg>`;
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="${r}" fill="${SPOT}" fill-opacity="${opacity}" stroke="#fff" stroke-width="3"/></svg>`;
     return {
       arrow: { ...(await drawn(arrow(2.3, false))), dx: -40, dy: -40 },
       arrowDown: { ...(await drawn(arrow(2.05, true))), dx: -40, dy: -40 },
@@ -355,6 +370,26 @@ export class Film {
       finger: { ...(await drawn(finger(19, 0.6))), dx: -50, dy: -50 },
     };
   }
+}
+
+/** One film (`<name>.mp4`) of parts of others that are recorded already, each softly in place of the one before. */
+export function joined(name: string, parts: readonly (readonly [film: string, part: string])[]): void {
+  const SOFT = 0.32;
+  const file = (film: string, ending: string) => path.join(OUT, `${film}${ending}`);
+  const spans = parts.map(([film, part]) => {
+    const span = (JSON.parse(fs.readFileSync(file(film, '.parts.json'), 'utf8')) as Record<string, [number, number]>)[part];
+    if (!span) throw new Error(`the film ${film} has no part ${part}`);
+    return { film, from: span[0], frames: span[1] - span[0] };
+  });
+  const cut = spans.map(({ from, frames }, n) => `[${n}]trim=start_frame=${from}:end_frame=${from + frames},setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[p${n}]`);
+  let at = 0;
+  const soft = spans.slice(1).map((_, n) => {
+    at += spans[n]!.frames / FPS - SOFT;
+    return `[${n === 0 ? 'p0' : `x${n}`}][p${n + 1}]xfade=transition=fade:duration=${SOFT}:offset=${at.toFixed(2)}[x${n + 1}]`;
+  });
+  run('ffmpeg', ['-v', 'error', '-y', ...spans.flatMap(({ film }) => ['-i', file(film, '.mp4')]), '-filter_complex', [...cut, ...soft].join(';'), '-map', `[x${spans.length - 1}]`,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file(name, '.mp4')]);
+  console.log(`${name}: ${(at + spans.at(-1)!.frames / FPS).toFixed(1)} s, MP4 ${(fs.statSync(file(name, '.mp4')).size / 1e6).toFixed(1)} MB`);
 }
 
 async function drawn(svg: string): Promise<Mark> {
@@ -365,9 +400,9 @@ async function drawn(svg: string): Promise<Mark> {
 /** A file as it hangs on the pointer: a sheet and its name. */
 async function fileMark(name: string): Promise<Mark> {
   const w = 96 + name.length * 13;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="76"><rect x="2" y="2" width="${w - 4}" height="72" rx="14" fill="#fff" stroke="#26303d" stroke-width="2.5"/>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="76"><rect x="2" y="2" width="${w - 4}" height="72" rx="8" fill="#fff" stroke="${INK}" stroke-width="2.5"/>
     <path d="M22 18h18l10 10v30H22z" fill="#e3f1e8" stroke="#1d6b41" stroke-width="2.5" stroke-linejoin="round"/><path d="M28 38h16M28 46h16M36 32v20" stroke="#1d6b41" stroke-width="2.5"/>
-    <text x="64" y="46" font-family="system-ui,sans-serif" font-size="23" font-weight="600" fill="#0b0d11">${escape(name)}</text></svg>`;
+    <text x="64" y="46" font-family="system-ui,sans-serif" font-size="23" font-weight="600" fill="${INK}">${escape(name)}</text></svg>`;
   return { ...(await drawn(svg)), dx: 22, dy: 26 };
 }
 
@@ -375,7 +410,7 @@ type Mark = { data: Buffer; w: number; h: number; dx: number; dy: number };
 
 function placed(screen: Screen): { w: number; h: number; r: number } {
   const size = screen.page.viewportSize()!;
-  return { w: screen.w, h: Math.round((screen.w * size.height) / size.width), r: screen.phone ? 44 : 18 };
+  return { w: screen.w, h: Math.round((screen.w * size.height) / size.width), r: screen.phone ? 44 : 14 };
 }
 
 function mix(from: Buffer, to: Buffer, t: number): Buffer {

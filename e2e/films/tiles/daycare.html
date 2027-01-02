@@ -11,14 +11,13 @@
   .week { display: grid; gap: 6px; }
   .week + .week { padding-top: 12px; border-top: 1px solid var(--board-border); }
   .row { display: grid; grid-template-columns: 4.2em repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr) minmax(0, 1fr); gap: 4px; align-items: center; font-size: var(--t-s); }
-  .row > :first-child { color: var(--board-muted); font-weight: 600; }
+  .row > :first-child { color: var(--board-muted); font-weight: 500; }
   .days { color: var(--board-muted); text-align: center; }
-  .cell { display: grid; place-items: center; min-height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface)); white-space: nowrap; letter-spacing: -0.01em; }
-  .cell[data-none] { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 9%, transparent); }
-  .cell[style] { background: color-mix(in srgb, hsl(var(--hue) 60% 55%) 24%, var(--board-surface)); }
-  @media (min-width: 420px) { .cell { min-height: 40px; } .week { gap: 8px; } }
-  .hard { color: var(--board-fg); font-weight: 650; }
-  .cell.hard { background: color-mix(in srgb, #ee9a2e 50%, var(--board-surface)); }
+  .cell { display: grid; place-items: center; min-height: 32px; border-radius: 5px; background: color-mix(in srgb, var(--board-fg) 9%, transparent); white-space: nowrap; letter-spacing: -0.01em; }
+  .cell[data-none] { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 18%, transparent); }
+  @media (min-width: 420px) { .cell { min-height: 35px; } .week { gap: 7px; } }
+  .hard { color: var(--board-fg); font-weight: 500; }
+  .cell.hard { background: var(--sun, #f3cf62); color: var(--on-sun, #171d26); }
 </style>
 </head>
 <body>
@@ -29,7 +28,7 @@
   // Data (dataVersion 1): { child, days: [{ id, day, at, shift, calendar, brings, collects, why }] }; collects is '' while nobody can.
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
-  const HUE = { Kim: 265, Alex: 150 };
+  const PARENTS = ['Kim', 'Alex'];
   let data = null;
   function row(label, cells, cls) {
     const line = el('div', 'row' + (cls ? ' ' + cls : ''));
@@ -37,9 +36,7 @@
     return line;
   }
   function person(name) {
-    const cell = el('span', name in HUE ? 'cell' : 'cell hard', name || '?');
-    if (name in HUE) cell.style.setProperty('--hue', HUE[name]);
-    return cell;
+    return el('span', PARENTS.includes(name) ? 'cell' : 'cell hard', name || '?');
   }
   function plan(day, says) {
     const cell = el('span', day.why ? 'cell hard' : 'cell', says);
