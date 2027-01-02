@@ -75,7 +75,7 @@ async fn list(order: Order) -> Result<(), Failed> {
 /// Says whether tiles can be proposed to the product's gallery, and how that goes.
 async fn say_of_app(order: &Order) -> Result<(), Failed> {
     let Some(settings) = proposals::settings(&order.env).map_err(wrong)? else {
-        order.out("No App at the gallery's host (compose.gallery.yaml): people share a tile with everyone by a download.");
+        order.out("No App at the gallery's host (compose/gallery.yaml): people share a tile with everyone by a download.");
         return Ok(());
     };
     let (App { login, checked_at, failure }, counted) = order.kit.look_at_all(|everyone| Ok((App::of(everyone)?, proposals::counted(everyone)?))).await?;

@@ -34,8 +34,8 @@ impl TileLine<'_> {
         match (language, self.owner.map(clean)) {
             (Language::En, None) => format!("Tile \"{title}\": {text}"),
             (Language::En, Some(owner)) => format!("Tile \"{title}\" of {owner}: {text}"),
-            (Language::De, None) => format!("Kachel „{title}“: {text}"),
-            (Language::De, Some(owner)) => format!("Kachel „{title}“ von {owner}: {text}"),
+            (Language::De, None) => format!("Tile „{title}“: {text}"),
+            (Language::De, Some(owner)) => format!("Tile „{title}“ von {owner}: {text}"),
         }
     }
 }
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn a_title_cannot_end_its_frame() {
         let line = TileLine { tile: "@bo/bins", title: "Bins\u{202e}\n“: Out", owner: Some("Bo  B."), text: "Paper" };
-        assert_eq!([line.framed(Language::En), line.framed(Language::De)], ["Tile \"Bins ': Out\" of Bo B.: Paper", "Kachel „Bins ': Out“ von Bo B.: Paper"]);
+        assert_eq!([line.framed(Language::En), line.framed(Language::De)], ["Tile \"Bins ': Out\" of Bo B.: Paper", "Tile „Bins ': Out“ von Bo B.: Paper"]);
         let own = TileLine { owner: None, title: &"ä".repeat(70), ..line };
         assert_eq!([own.above(Language::De), line.above(Language::En)], [format!("{}…", "ä".repeat(59)), "Bins ': Out of Bo B.".to_owned()]);
     }

@@ -57,7 +57,7 @@ describe('of a workspace', () => {
     expect(JSON.parse(along.files.get('data/todo.json')!.text)).toEqual({ items: ['milk', 'bread'] });
     expect(along.readme).toContain('The tiles of @alice on ');
     expect(along.readme).toContain('To put a tile into another board');
-    expect(along.readme).toContain('Um eine Kachel in ein anderes Board zu bringen');
+    expect(along.readme).toContain('Um ein Tile in ein anderes Board zu bringen');
     expect(along.readme).not.toMatch(/Left out|Weggelassen|could not be reached/);
   });
 
@@ -125,7 +125,7 @@ describe('of a workspace', () => {
     expect(readme).toContain('because your AI was offline');
     expect(readme).toContain('Tiles whose widget.json names a script: todo.');
     expect(readme).toContain('weil deine KI offline war');
-    expect(readme).toContain('Kacheln, deren widget.json ein Skript nennt: todo.');
+    expect(readme).toContain('Tiles, deren widget.json ein Skript nennt: todo.');
   });
 
   test('of which the server has what is published, and the draft before anything is', async () => {

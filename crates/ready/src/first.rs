@@ -14,8 +14,18 @@ use crate::talk::{Done, Talk, stop, words};
 const DOCKER: u32 = 26;
 
 /// What is handed on as it was given to this container.
-const HANDED_ON: [&str; 9] =
-    ["TILEE_LANGUAGE", "TILEE_IMAGES", "TILEE_TALK", "TILEE_ADDRESS", "TILEE_BRINGS_AI", "TILEE_PERSON", "TILEE_DOCKER_STARTS", "TILEE_OWN_LINUX", "OFFICIAL_BUILD_REPOSITORY"];
+const HANDED_ON: [&str; 10] = [
+    "TILEE_LANGUAGE",
+    "TILEE_IMAGES",
+    "TILEE_TALK",
+    "TILEE_ADDRESS",
+    "TILEE_NAME",
+    "TILEE_BRINGS_AI",
+    "TILEE_PERSON",
+    "TILEE_DOCKER_STARTS",
+    "TILEE_OWN_LINUX",
+    "OFFICIAL_BUILD_REPOSITORY",
+];
 
 /// Starts the container that works, if this machine's Docker will do.
 pub async fn first(server: &Server, talk: &Talk, words: &[&str]) -> Done {

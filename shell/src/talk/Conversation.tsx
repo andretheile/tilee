@@ -2,6 +2,7 @@
 // beginning of a new one, which also says what this chat is and is not.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { copyText } from '../parts/copy.ts';
 import { whereNow, whoIsBefore, whoReads, whyAway } from '../agents/index.ts';
 import { CheckIcon, ChevronIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
 import { hasBoards } from '../parts/has-boards.ts';
@@ -184,10 +185,9 @@ function Line({ line: { role, text, at, ended }, onAgain }: { line: TalkLine; on
 
 function Copy({ text }: { text: string }) {
   const [isCopied, setCopied] = useState(false);
-  // Without a secure address the browser has no clipboard.
-  if (!text || !navigator.clipboard) return null;
+  if (!text) return null;
   const copy = async () => {
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };

@@ -80,7 +80,7 @@ def main():
     name = str(data.get("name") or "").strip()
     if not name:
         refuse("Open the tile and type whose line of the roster it should read, then add the file again.",
-               "Öffne die Kachel und trag ein, wessen Zeile im Plan sie lesen soll. Füg die Datei dann noch einmal hinzu.")
+               "Öffne das Tile und trag ein, wessen Zeile im Plan es lesen soll. Füg die Datei dann noch einmal hinzu.")
     try:
         book = CalamineWorkbook.from_path(given["file"])
         sheets = [(sheet, book.get_sheet_by_name(sheet).to_python(skip_empty_area=False)) for sheet in book.sheet_names]

@@ -45,6 +45,11 @@ describe('bin/board check and the server agree on a widget.json', () => {
     ['a window over midnight', { refresh: every({ every: '6h', window: { from: '22:00', until: '02:00', every: '5m' } }) }, ['"refresh.window.until" is later than "from" on the same day']],
     ['a window in which it runs once an hour', { refresh: every({ every: '6h', window: { from: '05:00', until: '06:00', every: '1h' } }) }, ['"refresh.window.every" is a number of minutes from "5m" to "15m"']],
 
+    ['a script that receives what is sent to its tile', { refresh: every({ receives: 'json' }) }, []],
+    ['a script that receives what an iPhone sends', { refresh: every({ receives: 'apple-health' }) }, []],
+    ['a script that receives something else', { refresh: every({ receives: 'csv' }) }, ['error', '"refresh.receives" is "json"', 'manual/receive.md']],
+    ['a script at home that receives', { runsAt: 'home', refresh: every({ receives: 'json' }) }, ['error', 'gets nothing that is sent to its push address: remove "refresh.receives"']],
+
     ['what it takes from a file', { takes: 'A photo of a "meter", or the reading as a number' }, []],
     ...['two\nlines', 'x'.repeat(161), '', 7, 'a \u202e turned line'].map((takes): [string, Manifest, string[]] => [`what it takes from a file as ${JSON.stringify(takes).slice(0, 20)}`, { takes }, ['"takes" is one line of at most 160 characters']]),
   ];

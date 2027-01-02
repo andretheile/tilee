@@ -9,6 +9,7 @@
 // Antigravity's own page that Google sends the browser to; each link takes one code.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { copyText } from '../parts/copy.ts';
 import { CheckIcon, CopyIcon, ExternalIcon, LockIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { waitingWord } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
@@ -124,7 +125,7 @@ function CodeThereStep({ login, code }: { login: LoginView; code: string }) {
     return () => window.clearTimeout(timer);
   }, [copied]);
   const copy = () =>
-    void navigator.clipboard.writeText(code).then(
+    void copyText(code).then(
       () => setCopied(true),
       () => {},
     );

@@ -89,7 +89,7 @@ impl Keeper {
         let people = people.iter().map(|person| &*person.handle).collect::<Vec<_>>().join(", ");
         let people = if people.is_empty() { people } else { format!(" ({people})") };
         let what = if self.server.has_boards() {
-            words!("the boards, files, chats and tiles of everybody{people}, their workspaces, ", "die Boards, Dateien, Chats und Kacheln von allen{people}, ihre Arbeitsbereiche ")
+            words!("the boards, files, chats and tiles of everybody{people}, their workspaces, ", "die Boards, Dateien, Chats und Tiles von allen{people}, ihre Arbeitsbereiche ")
         } else {
             words!("the accounts and conversations of everybody{people}, ", "die Konten und Unterhaltungen von allen{people}, ")
         };

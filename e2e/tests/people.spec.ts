@@ -336,7 +336,7 @@ async function answersInTile(page: Page, step: Locator) {
   // What they answer is each one's description, and its room scrolls to its last line.
   const yes = step.getByRole('button', { name: 'Meinen Namen zeigen', exact: true });
   const described = await yes.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent ?? '');
-  expect(described).toContain('Dein Name in Kacheln');
+  expect(described).toContain('Dein Name in Tiles');
   const later = step.locator('.people-step-later');
   await later.scrollIntoViewIfNeeded();
   await expect(later).toBeInViewport({ ratio: 1 });

@@ -8,7 +8,7 @@ import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, PageProblem } from '../../parts/notice.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import type { BoardResponse } from '../../server/index.ts';
-import { hasPinnedWidget, parseWidgetRef } from '../../shared/index.ts';
+import { hasPinnedWidget, lacksInternet, parseWidgetRef } from '../../shared/index.ts';
 import { endedSentence, endedText, putAway, tileNameOutside } from '../../tile/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around } from './words.ts';
 
@@ -132,7 +132,8 @@ function ofRunningTiles(around: Around): PageProblem[] {
 
 function ofRefreshes(around: Around): PageProblem[] {
   return around.tasks.flatMap(({ id, type, status, widget, message, messageSaid }) => {
-    if (type !== 'refresh' || status !== 'failed' || !widget || parseWidgetRef(widget)) return [];
+    // Without internet the hub's own entry says it for all of them.
+    if (type !== 'refresh' || status !== 'failed' || !widget || parseWidgetRef(widget) || lacksInternet({ messageSaid })) return [];
     return {
       key: `page:refresh:${id}`,
       title: t('The refresh of {tile} didn’t run', { tile: tileTitle(around.board, { widget, title: null }) }),

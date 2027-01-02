@@ -105,7 +105,7 @@ describe('one account', () => {
 });
 
 describe('the copies that a person looks at', () => {
-  const NOTICE = { en: 'Some scripts of this tile can’t be loaded right now and are missing in this preview.', de: 'Einige Skripte dieser Kachel lassen sich gerade nicht laden und fehlen in der Vorschau.' };
+  const NOTICE = { en: 'Some scripts of this tile can’t be loaded right now and are missing in this preview.', de: 'Einige Skripte dieses Tiles lassen sich gerade nicht laden und fehlen in der Vorschau.' };
   /** The person looks at a copy of a tile, and gets its page. */
   async function looksAt(who: string, page: string, lang: 'en' | 'de' = 'en'): Promise<string> {
     const { preview } = (await tiles.world.api('GET', `/api/library/prepared/tally?lang=${lang}`, { as: who })).body ?? {};

@@ -1,27 +1,29 @@
 // The films: short stories played on a real hub and filmed (film.ts). After `pnpm build` and `pnpm native`:
 //
-//   pnpm films                 all of them
-//   pnpm films -g build        this one
-//   DRAFT=1 pnpm films         only a sheet of pictures of each, to look at
+//   pnpm films                      all of them
+//   pnpm films -g build             this one
+//   pnpm films -g minute --no-deps  the one of a minute, of parts of the others as they lie in out/
+//   DRAFT=1 pnpm films              only a sheet of pictures of each, to look at
 //
-// `chat` is one picture and no film. They land in e2e/films/out/. By hand, the README's GIFs and that picture are copied to docs/media/, and the .small
-// files of those in the documentation pages (/help/tiles) to shell/src/clips/. It needs ffmpeg. The
-// people and their boards are made up, and a stand-in plays the AI.
+// They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small files of those in the
+// documentation pages (/help/tiles) and at /about (minute) to shell/src/clips/. It needs ffmpeg and qrencode. The people and their boards are made
+// up, stand-ins play the AI, the computer at home and Telegram, and nothing is installed.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Browser, Page } from '@playwright/test';
-import type { ServerModels } from '../../shell/src/server/api.ts';
+import type { Browser, Locator, Page } from '@playwright/test';
+import { starters } from '../../gallery/starters.mjs';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
-import { ModelStandIn } from '../api/support/model-stand-in.ts';
-import { startServerHub, TEMPLATE_WORKSPACE } from '../support/hub.ts';
+import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
+import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
 import { day, notedPage } from '../support/known-pages.ts';
-import { modelComputer } from '../support/model-computer.ts';
-import { api } from '../support/page.ts';
-import { createAccount, expect, frame, pinned, serverWorld, signIn, test } from '../support/server.ts';
-import { ask, card, message, MISSING, pieces } from './contribute.ts';
-import { Film, type Screen } from './film.ts';
-import { answers, board, DESK, doing, gate, open, person, rest, tile, type Run } from './people.ts';
+import { openSetting } from '../support/menu.ts';
+import { expect, frame, pinned, test } from '../support/server.ts';
+import { ask, card, closing, message, MISSING, network, opening, pieces, unplugs } from './cards.ts';
+import { Film, joined, type Screen } from './film.ts';
+import { answers, atHome, board, CLAUDE, DESK, doing, gate, onServer, open, person, rest, SERVER_AI, tile, type Run } from './people.ts';
+import { TelegramChat } from './telegram-chat.ts';
+import { asks, link, tileeServer } from './tilee-server.ts';
 
 /**
  * Films a story to its end, or as far as it came. With DRAFT=1 it only draws the sheet of its stands,
@@ -41,8 +43,158 @@ async function filmed(browser: Browser, name: string, screens: Screen[], story: 
 }
 
 const DESK_ALONE = { x: 140, y: 40, w: 1640 };
+/** A screen on the desk and a phone beside it. */
+const BESIDE = { width: 860, height: 600 };
+const PHONE = { width: 340, height: 640, phone: true };
+const both = (desk: Page, phone: Page): Screen[] => [{ page: desk, x: 50, y: 48, w: 1280 }, { page: phone, x: 1396, y: 48, w: 460, phone: true }];
 
-test('build', async ({ world, server, browser }) => {
+/** Kim runs every day since `days` days, yesterday the last time, and did so less often before. */
+function runs(days: number): { runs: Record<string, number> } {
+  const all: Record<string, number> = {};
+  for (let back = 1; back < 90; back++) if (back <= days || back % 3 === 1) all[day(back)] = [5.2, 4.1, 9.6, 3.6, 6.3, 5, 11.8, 2.4, 7.1, 4.4, 3.2][back % 11]!;
+  return { runs: all };
+}
+const RUNNING = { html: tile('running.html'), title: 'Running', data: runs(41) };
+
+/** The week of the front page (shell/src/entry/signing-in/FamilyWeek.tsx), as a tile. */
+const WEEK = {
+  child: 'Emil',
+  days: [
+    { id: 'd1', day: 'Monday', shift: 'Early', calendar: '10:00', brings: 'Alex', collects: 'Kim' },
+    { id: 'd2', day: 'Tuesday', shift: 'Early', calendar: '', brings: 'Alex', collects: 'Kim' },
+    { id: 'd3', day: 'Wednesday', shift: 'Late', calendar: '', brings: 'Kim', collects: 'Alex' },
+    { id: 'd4', day: 'Thursday', shift: 'Late', calendar: '16:00', brings: 'Kim', collects: '', at: '16:00', why: 'Kim works late, and Alex has a call.' },
+    { id: 'd5', day: 'Friday', shift: 'Off', calendar: '8:00', brings: 'Kim', collects: 'Alex' },
+  ],
+};
+const SHOPPING = { items: [
+  { id: 'i1', text: 'Apples', qty: '6', aisle: 'produce', done: false },
+  { id: 'i2', text: 'Spinach', aisle: 'produce', done: false },
+  { id: 'i3', text: 'Wholemeal loaf', aisle: 'bakery', done: false },
+  { id: 'i4', text: 'Yoghurt', qty: '2', aisle: 'dairy', done: false },
+], recent: [] };
+const born = (years: number, ahead: number) => `${new Date().getFullYear() - years}${day(-ahead).slice(4)}`;
+const GRANDMA = board('Grandma', { birthdays: { starter: 'birthdays', at: [0, 0, 4, 3], data: { people: [
+  { id: 'b1', name: 'Emil', date: born(6, 3), note: 'A torch' },
+  { id: 'b2', name: 'Kim', date: born(34, 21) },
+  { id: 'b3', name: 'Mrs Okafor', date: born(71, 40), note: 'Next door, flowers' },
+] } } });
+
+/** Opens the Share window of a tile, does this in it, and closes it. */
+async function shares(film: Film, page: Page, widget: string, does: (dialog: Locator) => Promise<void>): Promise<void> {
+  await film.press(page.locator(pinned(widget)).locator('.tile-menu-button').first(), { hold: 300 });
+  await film.press(page.locator('.tile-menu-popover').getByRole('menuitem', { name: 'Share', exact: true }), { hold: 400 });
+  const dialog = page.locator('dialog.share-dialog[open]');
+  await does(dialog);
+  await film.press(dialog.getByRole('button', { name: 'Close', exact: true }), { hold: 300 });
+}
+
+test('home', async ({ browser }, testInfo) => {
+  const REQUEST = 'Make a tile for my runs: how many days in a row, and the kilometres of each week.';
+  const CHAT = { question: 'How do I get candle wax out of a tablecloth?', answer: 'Let it harden and scrape it off. Then lay paper on both sides and iron it: the paper takes the rest.' };
+  await atHome(browser, testInfo, async ({ world, server, model }) => {
+    model.answers = () => CHAT.answer;
+    model.title = 'Candle wax';
+    const before = { todo: { starter: 'todo' }, shopping: { starter: 'shopping' } };
+    const made = board('Our home', { todo: { ...before.todo, at: [0, 0, 6, 4] }, shopping: { ...before.shopping, at: [6, 0, 6, 4] } });
+    const after = board('Our home', { running: { ...RUNNING, at: [0, 0, 12, 3] }, todo: { ...before.todo, at: [0, 3, 6, 4] }, shopping: { ...before.shopping, at: [6, 3, 6, 4] } });
+    const built = gate();
+    const kim = await person(world, server, browser, 'Kim', made, {
+      home: true,
+      size: BESIDE,
+      onRun: async (run: Run, r) => {
+        await doing(r, run, 'Writing widgets/running/index.html');
+        await built.wait;
+        const { sha } = await r.commit('Running', after.files);
+        await r.putData('running', RUNNING.data);
+        await answers(r, run, 'Your **Running** tile is on the board. Enter a run there, and it counts the rest.', { commit: sha, widgets: ['running'] });
+      },
+    });
+    const alex = await person(world, server, browser, 'Alex', board('Alex', { birthdays: { starter: 'birthdays', at: [0, 0, 4, 3] } }), { home: true, size: PHONE });
+    await open(kim.page);
+    await alex.page.goto('/chat');
+    const net = await card(browser, DESK, network());
+    const host = '192.168.1.20';
+    const { page: setup, says } = await tileeServer(browser, DESK, [
+      [{ type: 'stage', of: 'what' }, { ...asks('What do you want to set up?', [
+        'Chat and boards: everybody also gets a board with tiles and an assistant that builds them. Tilee plans about 1.5 GB of memory for each person who uses it at the same time.',
+        'Just the chat: everybody writes with an AI, in conversations that only they see. It needs little memory.',
+      ]), back: false }],
+      [{ type: 'stage', of: 'way' }, asks('How do people get to your Tilee?', [
+        'From everywhere, through Tailscale\'s tunnel (recommended). You need a free account there, the others need nothing. What goes through is encrypted, and Tailscale can\'t read it.',
+        'From everywhere, through your own router. No other company is in between. You open three ports there and need a name for your connection, such as one from MyFRITZ! or DynDNS.',
+        'Only in your home network, to try it out. It isn\'t encrypted, so browsers refuse some things: signing in to your own AI on the page, the microphone and notifications.',
+        'Only on this computer, to try it out. You need no account and no router, and everything works. Nobody can open it from another device.',
+      ])],
+      // Nobody has to see how a name is typed.
+      [{ type: 'stage', of: 'person' }, { type: 'question', kind: 'text', text: 'Your username here, in small letters, such as ann', default: 'kim' }, { type: 'answer', to: 7, text: 'kim' },
+        { type: 'stage', of: 'ai' }, asks('Which AI should people use here?', [
+        'This computer\'s own (recommended): the open model Muse-Glimmer-1.5-30B-3bit on AMD Radeon RX 9070 XT, 12.3 GB to download. Nobody needs a subscription or a key. No AI company sees what people write.',
+        'Everybody uses their own: each person connects it on the page, such as Claude or ChatGPT.',
+        'This computer\'s own, with another model: smaller models answer faster but know less.',
+      ])],
+      [{ type: 'stage', of: 'start' }, { type: 'step', text: 'Downloading Tilee and checking its signature' }],
+    ]);
+    await filmed(browser, 'home', [{ page: setup, ...DESK_ALONE }], async (film) => {
+      film.say('Set up Tilee on a PC at home, with no terminal.');
+      film.part('begins');
+      await film.show(1800);
+      film.part();
+      await film.press(setup.getByRole('button', { name: 'Go on' }), { hold: 700 });
+      await film.press(setup.getByRole('button', { name: /^Chat and boards/ }), { hold: 700 });
+      await film.press(setup.getByRole('button', { name: /^Only in your home network/ }), { hold: 300 });
+      film.say('Its graphics card can run an open AI model for everybody.');
+      film.part('model');
+      await film.show(3000);
+      await film.press(setup.getByRole('button', { name: /^This computer.s own \(rec/ }), { hold: 600 });
+      film.hidePointer();
+      film.say('Half an hour later, Tilee runs.');
+      says({ type: 'done' }, { type: 'step', text: 'Starting Tilee' });
+      await film.show(900);
+      says({ type: 'done' }, { type: 'stage', of: 'account' }, { type: 'say', text: 'Tilee runs. This link makes your account: open it and choose a password. The picture is the same link, for the camera of a phone.' }, link(`http://${host}:4400/join#made-up`));
+      await film.show(2200);
+      film.part();
+
+      film.part('unplugged');
+      film.say('Now unplug the internet.');
+      film.scene([{ page: net, ...DESK_ALONE }]);
+      await film.show(1700);
+      await unplugs(net);
+      await film.show(1300);
+      film.say('Tilee and its AI keep running in your home network.');
+      await film.show(2400);
+      film.part();
+
+      film.say('Everybody at home can still ask the AI.');
+      film.scene(both(kim.page, alex.page));
+      await film.show(1100);
+      const chat = alex.page.getByRole('textbox', { name: 'Message' });
+      await film.press(chat, { hold: 80 });
+      await film.type(alex.page, CHAT.question, { letters: 3, ms: 80 });
+      await film.press(alex.page.getByRole('button', { name: 'Send', exact: true }), { hold: 300 });
+      await expect(alex.page.locator('.talk-line[data-role="answer"]')).toContainText('scrape it off');
+      await film.show(1800);
+
+      film.say('It still builds tiles too, which takes some minutes.');
+      film.part('builds');
+      await film.press(kim.page.locator('.chat-button').first(), { hold: 160 });
+      await film.press(kim.page.getByRole('tab', { name: 'Builder' }), { hold: 120 });
+      await film.press(kim.page.getByRole('textbox', { name: 'Message to the builder' }), { hold: 80 });
+      await film.type(kim.page, REQUEST, { letters: 4, ms: 80 });
+      await film.press(kim.page.getByRole('button', { name: /^Send/ }), { hold: 1500 });
+      built.open();
+      await expect(kim.page.locator('.chat-msg[data-role="agent"]').last()).toContainText('on the board');
+      await expect(frame(kim.page, 'running').locator('#streak')).toHaveText('41');
+      await rest(kim.page);
+      await film.show(900);
+      await film.press(kim.page.locator('.chat-panel').getByRole('button', { name: 'Close the chat' }), { hold: 2400 });
+      film.part();
+    });
+    await net.context().close();
+  });
+});
+
+test('build', async ({ browser }, testInfo) => {
   const REQUEST = 'Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start.';
   const plain = tile('sourdough.html');
   const stock = (compare: boolean) =>
@@ -71,12 +223,12 @@ test('build', async ({ world, server, browser }) => {
       at: [0, 0, 7, 4],
       data: {
         loaf: 'Country loaf',
-        when: 'Out of the oven on Saturday at 10:00',
+        when: 'Ready on Saturday at 10:00',
         steps: [
           { time: 'Fri 09:00', text: 'Feed the starter', note: '50 g flour, 50 g water' },
-          { time: 'Fri 17:00', text: 'Mix the dough', note: 'Rest it for an hour, then add the salt' },
+          { time: 'Fri 17:00', text: 'Mix the dough', note: 'Add the salt after an hour' },
           { time: 'Fri 21:00', text: 'Shape it', note: 'Overnight in the fridge' },
-          { time: 'Sat 09:00', text: 'Bake', note: '20 minutes with the lid on, 25 without' },
+          { time: 'Sat 09:00', text: 'Bake', note: '45 minutes in the pot' },
         ],
         stock: [
           { name: 'Bread flour', have: 1500, need: 420 },
@@ -88,121 +240,277 @@ test('build', async ({ world, server, browser }) => {
     shopping: { starter: 'shopping', at: [7, 0, 5, 4] },
   });
   const steps = [gate(), gate(), gate()];
-  const { page: desk } = await person(world, server, browser, 'Alex', made, {
-    handle: 'alex-build',
-    onRun: async (run: Run, r) => {
-      const files = (html: string) => ({ ...made.files, 'widgets/sourdough/index.html': html });
-      await doing(r, run, 'Reading widgets/sourdough/index.html');
-      await steps[0]!.wait;
-      await doing(r, run, 'Editing widgets/sourdough/index.html');
-      await r.edit(files(stock(false)));
-      await steps[1]!.wait;
-      await doing(r, run, 'Comparing the stock with the bake plan');
-      await r.edit(files(stock(true)));
-      await steps[2]!.wait;
-      const { sha } = await r.commit('Sourdough planner: stock, compared with the bake plan', files(stock(true)));
-      await answers(r, run, 'Your planner has a **Stock** section now. For Saturday you still need **30 g of whole wheat flour**.', { commit: sha, widgets: ['sourdough'] });
-    },
-  });
-  await open(desk);
-  const planner = frame(desk, 'sourdough');
-  await filmed(browser, 'build', [{ page: desk, ...DESK_ALONE }], async (film) => {
-    film.say('Something is missing on your board? Say it.');
-    await film.show(1300);
-    await film.press(desk.locator('.chat-button').first(), { hold: 200 });
-    await film.press(desk.getByRole('tab', { name: 'Builder' }), { hold: 160 });
-    await film.press(desk.getByRole('textbox', { name: 'Message to the builder' }), { hold: 80 });
-    await film.type(desk, REQUEST, { letters: 4, ms: 80 });
-    await film.show(500);
-    await film.press(desk.getByRole('button', { name: /^Send/ }), { hold: 700 });
-    film.say('Your own AI changes the tile while you watch.');
-    await film.show(900);
-    steps[0]!.open();
-    await expect(planner.locator('#stock li')).toHaveCount(3);
-    await film.show(1500);
-    steps[1]!.open();
-    await expect(planner.locator('#stock .t-chip')).toHaveCount(3);
-    await film.show(1700);
-    steps[2]!.open();
-    await expect(desk.locator('.chat-msg[data-role="agent"]').last()).toContainText('30 g of whole wheat flour');
-    film.say('Now it tells you what to buy before you start.');
-    await film.point(planner.locator('.t-urgent'));
-    await film.show(3200);
+  await atHome(browser, testInfo, async ({ world, server }) => {
+    const { page: desk, runner } = await person(world, server, browser, 'Alex', made, {
+      home: true,
+      onRun: async (run: Run, r) => {
+        const files = (html: string) => ({ ...made.files, 'widgets/sourdough/index.html': html });
+        await doing(r, run, 'Reading widgets/sourdough/index.html');
+        await steps[0]!.wait;
+        await doing(r, run, 'Editing widgets/sourdough/index.html');
+        await r.edit(files(stock(false)));
+        await steps[1]!.wait;
+        await doing(r, run, 'Comparing the stock with the bake plan');
+        await r.edit(files(stock(true)));
+        await steps[2]!.wait;
+        const { sha } = await r.commit('Sourdough planner: stock, compared with the bake plan', files(stock(true)));
+        await answers(r, run, 'Your planner has a **Stock** section now. For Saturday you still need **30 g of whole wheat flour**.', { commit: sha, widgets: ['sourdough'] });
+      },
+    });
+    await open(desk);
+    const planner = frame(desk, 'sourdough');
+    await filmed(browser, 'build', [{ page: desk, ...DESK_ALONE }], async (film) => {
+      film.say('Something is missing on your board? Say it.');
+      await film.show(1300);
+      await film.press(desk.locator('.chat-button').first(), { hold: 200 });
+      await film.press(desk.getByRole('tab', { name: 'Builder' }), { hold: 160 });
+      await film.press(desk.getByRole('textbox', { name: 'Message to the builder' }), { hold: 80 });
+      await film.type(desk, REQUEST, { letters: 4, ms: 80 });
+      await film.show(500);
+      await film.press(desk.getByRole('button', { name: /^Send/ }), { hold: 700 });
+      film.say('The AI on your PC changes the tile while you watch.');
+      await film.show(900);
+      steps[0]!.open();
+      await expect(planner.locator('#stock li')).toHaveCount(3);
+      await film.show(1500);
+      steps[1]!.open();
+      await expect(planner.locator('#stock .t-chip')).toHaveCount(3);
+      await film.show(1700);
+      steps[2]!.open();
+      await expect(desk.locator('.chat-msg[data-role="agent"]').last()).toContainText('30 g of whole wheat flour');
+      film.say('Now it tells you what to buy before you start.');
+      await film.point(planner.locator('.t-urgent'));
+      await film.show(3200);
+
+      film.part('instead');
+      film.say('Whoever has Claude or ChatGPT can use that instead.');
+      await runner.reportAgents({ server: SERVER_AI, claude: CLAUDE });
+      await openSetting(desk, 'Your AI');
+      film.hidePointer();
+      await rest(desk);
+      await film.show(3000);
+      film.part();
+    });
   });
 });
 
 test('together', async ({ world, server, browser }) => {
-  // The week of the front page (shell/src/entry/signing-in/FamilyWeek.tsx), as a tile.
-  const week = {
-    child: 'Emil',
-    days: [
-      { id: 'd1', day: 'Monday', shift: 'Early', calendar: '10:00', brings: 'Alex', collects: 'Kim' },
-      { id: 'd2', day: 'Tuesday', shift: 'Early', calendar: '', brings: 'Alex', collects: 'Kim' },
-      { id: 'd3', day: 'Wednesday', shift: 'Late', calendar: '', brings: 'Kim', collects: 'Alex' },
-      { id: 'd4', day: 'Thursday', shift: 'Late', calendar: '16:00', brings: 'Kim', collects: '', at: '16:00', why: 'Kim works late, and Alex has a call.' },
-      { id: 'd5', day: 'Friday', shift: 'Off', calendar: '8:00', brings: 'Kim', collects: 'Alex' },
-    ],
-  };
   const home = board('Our home', {
-    daycare: { html: tile('daycare.html'), title: 'Daycare', at: [0, 0, 8, 4], data: week },
-    todo: { starter: 'todo', at: [8, 0, 4, 4], data: { items: [
-      { id: 't1', text: 'Rain trousers for Emil', done: false },
-      { id: 't2', text: 'Pay for the zoo trip', done: false },
-      { id: 't3', text: 'Bake for Friday', done: true },
-    ] } },
+    daycare: { html: tile('daycare.html'), title: 'Daycare', at: [0, 0, 7, 4], data: WEEK },
+    shopping: { starter: 'shopping', at: [7, 0, 5, 4], data: SHOPPING },
+    habits: { starter: 'habits', at: [0, 4, 6, 3] },
+    notebook: { starter: 'notebook', at: [6, 4, 6, 3] },
   });
-  const born = (years: number, ahead: number) => `${new Date().getFullYear() - years}${day(-ahead).slice(4)}`;
-  const hers = board('Grandma', { birthdays: { starter: 'birthdays', at: [0, 0, 4, 3], data: { people: [
-    { id: 'b1', name: 'Emil', date: born(6, 3), note: 'A torch' },
-    { id: 'b2', name: 'Kim', date: born(34, 21) },
-    { id: 'b3', name: 'Mrs Okafor', date: born(71, 40), note: 'Next door, flowers' },
-  ] } }, shopping: { starter: 'shopping', at: [4, 0, 4, 3] } });
-  const kim = await person(world, server, browser, 'Kim', home, { size: { width: 860, height: 580 } });
-  const grandma = await person(world, server, browser, 'Grandma', hers, { size: { width: 340, height: 640, phone: true } });
+  const kim = await person(world, server, browser, 'Kim', home, { size: BESIDE });
+  const grandma = await person(world, server, browser, 'Grandma', GRANDMA, { size: PHONE });
+  const { id } = await kim.call('POST', '/api/lists', { name: 'Family' });
+  await kim.call('PUT', `/api/lists/${id}/members/grandma`);
   await open(kim.page);
-  await open(grandma.page);
-  const screens = [{ page: kim.page, x: 50, y: 48, w: 1280 }, { page: grandma.page, x: 1396, y: 48, w: 460, phone: true }];
-  await filmed(browser, 'together', screens, async (film) => {
-    film.say('Share one tile with one person.');
-    await film.show(1400);
-    const daycare = kim.page.locator(pinned('daycare'));
-    await film.press(daycare.locator('.tile-menu-button').first(), { hold: 300 });
-    await film.press(kim.page.locator('.tile-menu-popover').getByRole('menuitem', { name: 'Share', exact: true }), { hold: 400 });
-    const share = kim.page.getByRole('dialog', { name: 'Share “Daycare”' });
-    await film.type(kim.page, '@grandma', { letters: 1, ms: 90 });
-    await film.press(share.getByRole('button', { name: 'Share', exact: true }), { hold: 900 });
-    await film.press(share.getByRole('button', { name: 'Close', exact: true }), { hold: 300 });
-    film.say('It is on Grandma’s phone at once, and nothing else of your board.');
-    await expect(grandma.page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'waits');
-    await film.show(500);
-    await film.press(grandma.page.getByTestId('notices-button'), { hold: 900 });
-    await film.press(grandma.page.locator('.notice', { hasText: 'shares “Daycare”' }).getByRole('button', { name: 'Show' }), { hold: 300 });
-    await film.scroll(grandma.page.locator('article.tile').first(), { top: 58 });
-    await film.show(1200);
-    film.say('Nobody can collect Emil on Thursday? Ask her.');
-    // A press just before counts for five seconds, and a tile opens no window of the page's by that one.
-    await kim.page.waitForTimeout(5_200);
-    await film.press(frame(kim.page, 'daycare').getByRole('button', { name: 'Ask Grandma' }), { hold: 1200 });
-    await kim.page.waitForTimeout(800);
-    await film.press(kim.page.getByTestId('ask-send'), { hold: 1100 });
-    film.say('One press on the phone, and the week is covered.');
-    await kim.page.mouse.move(0, 0);
-    await film.press(grandma.page.getByRole('group', { name: 'Your answer' }).getByRole('button', { name: 'Yes', exact: true }).first(), { hold: 600 });
-    await expect(frame(kim.page, 'daycare').getByText('The week is covered.')).toBeVisible();
-    await film.show(3000);
+  await grandma.page.goto('/shared');
+  await rest(grandma.page);
+  const shared = (name: string) => grandma.page.locator('article.tile').filter({ hasText: name });
+  await filmed(browser, 'together', both(kim.page, grandma.page), async (film) => {
+    film.say('Grandma needs two of your tiles, so you share just those.');
+    await film.show(1500);
+    await shares(film, kim.page, 'daycare', async (dialog) => {
+      await film.type(kim.page, '@grandma', { letters: 1, ms: 80 });
+      film.say('The daycare plan is for her to look at.');
+      await film.press(dialog.getByRole('button', { name: 'Share', exact: true }), { hold: 900 });
+    });
+    await shared('Daycare').waitFor();
+    await rest(grandma.page);
+    await film.show(1700);
+    film.say('On the shopping list, the whole family can add things.');
+    await shares(film, kim.page, 'shopping', async (dialog) => {
+      await film.press(dialog.getByRole('checkbox', { name: /^Family/ }), { hold: 500 });
+      await dialog.getByLabel('What Family may do').selectOption('edit');
+      await film.show(1100);
+    });
+    await shared('Shopping list').waitFor();
+    await rest(grandma.page);
+    await film.scroll(shared('Shopping list'), { top: 58 });
+    // The first press only wakes a tile that is somebody else's.
+    await grandma.page.getByText('Press to use').last().click();
+    film.part('adds');
+    await film.press(shared('Shopping list').locator('.tile-title').first(), { hold: 700 });
+    const opened = grandma.page.locator('dialog[open]');
+    await opened.getByText('Press to use').click();
+    const list = opened.frameLocator('iframe');
+    await film.press(list.locator('#input'), { hold: 80 });
+    await film.type(grandma.page, 'Plums for the cake', { letters: 2, ms: 80 });
+    await grandma.page.keyboard.press('Enter');
+    await expect(frame(kim.page, 'shopping').getByRole('checkbox', { name: 'Plums for the cake' })).toBeVisible();
+    await film.show(2200);
+    film.say('Grandma sees only the tiles you share with her.');
+    await film.show(2200);
+    film.part();
   });
 });
 
+test('page', async ({ browser }, testInfo) => {
+  const album = { title: 'This winter', count: 3, readAt: new Date().toISOString(), problem: null };
+  const pictures = ['lake', 'trail', 'hills'];
+  const home = board('Our home', {
+    running: { ...RUNNING, at: [0, 0, 7, 3] },
+    photos: {
+      starter: 'photos',
+      // As it is once the album is connected.
+      manifest: JSON.stringify({ version: 1, title: 'Photos', size: { w: 5, h: 3 }, dataVersion: 1 }),
+      at: [7, 0, 5, 3],
+      data: { album, photos: pictures.map((key, n) => ({ key, day: day(9 + 4 * n), caption: '' })), refreshedAt: album.readAt },
+    },
+    daycare: { html: tile('daycare.html'), title: 'Daycare', at: [0, 3, 7, 4], data: WEEK },
+    shopping: { starter: 'shopping', at: [7, 3, 5, 4], data: SHOPPING },
+  });
+  await onServer(browser, testInfo, {}, async ({ world, server }) => {
+    const kim = await person(world, server, browser, 'Kim', home, { size: BESIDE });
+    const grandma = await person(world, server, browser, 'Grandma', GRANDMA, { size: PHONE });
+    for (const key of pictures) expect((await kim.runner.giveFile(fs.readFileSync(new URL(`./photos/${key}.jpg`, import.meta.url)), `${key}.jpg`, { widget: 'photos', key })).status).toBe(201);
+    await kim.call('PUT', '/api/me/page', { enabled: true, about: 'I run every day and take pictures.' });
+    const { id } = await kim.call('POST', '/api/lists', { name: 'Family' });
+    await kim.call('PUT', `/api/lists/${id}/members/grandma`);
+    // The address that a server at home would have.
+    await kim.page.route('**/api/me/page', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replaceAll(server.url, 'https://tilee.tail1234.ts.net') });
+    });
+    const context = await browser.newContext({ baseURL: server.url, viewport: { width: PHONE.width, height: PHONE.height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, colorScheme: 'light', reducedMotion: 'reduce' });
+    const stranger = await context.newPage();
+    await open(kim.page);
+    await stranger.goto('/kim');
+    await rest(stranger);
+    await filmed(browser, 'page', both(kim.page, stranger), async (film) => {
+      film.say('You have a page of your own that everyone can open.');
+      await film.show(1700);
+      film.say('Put tiles on it, such as your runs and a photo album.');
+      await shares(film, kim.page, 'running', async (dialog) => {
+        await film.press(dialog.locator('details.share-fold > summary'), { hold: 200 });
+        await film.press(dialog.getByRole('checkbox', { name: /^On my page/ }), { hold: 900 });
+      });
+      // The second one goes the same way, and nobody has to see that again.
+      await kim.call('PUT', '/api/shares/photos', { lists: [], instance: false, page: true });
+      await expect(stranger.locator('.tile-page')).toHaveCount(2);
+      await rest(stranger);
+      await film.show(2200);
+      film.say('Whoever opens your page sees today’s run at once.');
+      film.part('live');
+      const running = frame(kim.page, 'running');
+      await film.press(running.locator('#km'), { hold: 80 });
+      await film.type(kim.page, '8.4', { letters: 1, ms: 160 });
+      await film.press(running.getByRole('button', { name: 'Add run' }), { hold: 300 });
+      await expect(stranger.frameLocator('.tile-page[data-widget="running"] iframe').locator('#streak')).toHaveText('42');
+      await film.show(2400);
+
+      for (const widget of ['daycare', 'shopping']) await kim.call('PUT', `/api/shares/${widget}`, { lists: [{ id, access: 'view' }], instance: false, page: false });
+      await grandma.page.goto('/kim');
+      await expect(grandma.page.locator('.tile-page')).toHaveCount(4);
+      await rest(grandma.page);
+      film.part();
+      film.say('Your family sees more of it than everyone else.');
+      film.part('family');
+      film.scene([{ page: stranger, x: 400, y: 48, w: 460, phone: true }, { page: grandma.page, x: 1060, y: 48, w: 460, phone: true }]);
+      await film.show(1000);
+      await film.scroll(grandma.page.locator('.tile-page[data-widget="daycare"]'), { top: 20 });
+      await film.show(2600);
+    });
+    for (const { page } of [kim, grandma]) await page.context().close();
+  });
+});
+
+test('telegram', async ({ browser }, testInfo) => {
+  const [KIM, GRAN] = [424_242_001, 424_242_002];
+  const telegram = await TelegramStandIn.start();
+  const token = testInfo.outputPath('token');
+  fs.mkdirSync(path.dirname(token), { recursive: true });
+  fs.writeFileSync(token, STAND_IN_TOKEN, { mode: 0o600 });
+  const todo = { items: [
+    { id: 't1', text: 'Rain trousers for Emil', done: false },
+    { id: 't2', text: 'Bake for Friday', done: false },
+  ] };
+  const yoghurt = SHOPPING.items.filter(({ text }) => text === 'Yoghurt');
+  const home = board('Our home', {
+    daycare: { html: tile('daycare.html'), title: 'Daycare', at: [0, 0, 7, 4], data: WEEK },
+    shopping: { starter: 'shopping', at: [7, 0, 5, 2], data: { ...SHOPPING, items: yoghurt } },
+    todo: { starter: 'todo', at: [7, 2, 5, 2], data: todo },
+  });
+  const noted = gate();
+  try {
+    await onServer(browser, testInfo, { TELEGRAM_TOKEN_FILE: token, TELEGRAM_API_URL: telegram.url }, async ({ world, server }) => {
+      const kim = await person(world, server, browser, 'Kim', home, {
+        size: BESIDE,
+        onRun: async (run: Run, r) => {
+          await noted.wait;
+          await r.putData('shopping', { ...SHOPPING, items: [...yoghurt, { id: 'i8', text: 'Milk', aisle: 'dairy', done: false }, { id: 'i9', text: 'Eggs', aisle: 'dairy', done: false }] });
+          await r.putData('todo', { items: [...todo.items, { id: 't3', text: '3 € for the zoo', done: false }] });
+          await answers(r, run, 'Milk and eggs are on the shopping list. The 3 € for the zoo are in your to-dos.');
+        },
+      });
+      const grandma = await person(world, server, browser, 'Grandma', GRANDMA, { size: PHONE });
+      await kim.call('PUT', '/api/shares/daycare/people/grandma', { access: 'view' });
+      for (const [{ call }, chat] of [[kim, KIM], [grandma, GRAN]] as const) {
+        const { code } = (await call('POST', '/api/channels/telegram/pairing')) as { code: string };
+        telegram.text(chat, code);
+        await telegram.waitFor(() => telegram.to(chat).some((message) => message.text.includes('connected to @')));
+      }
+      const icon = fs.readFileSync(new URL('../../shell/public/favicon.svg', import.meta.url), 'utf8');
+      const [hers, grans] = [await TelegramChat.open(browser, telegram, KIM, icon), await TelegramChat.open(browser, telegram, GRAN, icon)];
+      await open(kim.page);
+      await filmed(browser, 'telegram', both(kim.page, hers.page), async (film) => {
+        film.say('Write to your assistant in Telegram, from anywhere.');
+        film.part('writes');
+        await film.show(1400);
+        await hers.writes(film, 'We need milk and eggs, and Emil needs 3 € for the zoo.');
+        await film.show(900);
+        const before = telegram.to(KIM).length;
+        noted.open();
+        await telegram.waitFor(() => telegram.to(KIM).length > before);
+        await hers.draws();
+        await expect(frame(kim.page, 'shopping').getByRole('checkbox', { name: 'Milk' })).toBeVisible();
+        await rest(kim.page);
+        film.say('It changes the tiles on your board.');
+        await film.show(3000);
+        film.part();
+
+        film.say('Nobody can collect Emil on Thursday? Ask Grandma.');
+        film.scene(both(kim.page, grans.page));
+        await film.show(900);
+        const asked = telegram.to(GRAN).length;
+        await film.press(frame(kim.page, 'daycare').getByRole('button', { name: 'Ask Grandma' }), { hold: 1000 });
+        await kim.page.waitForTimeout(800);
+        await film.press(kim.page.getByTestId('ask-send'), { hold: 200 });
+        await telegram.waitFor(() => telegram.to(GRAN).length > asked);
+        await grans.draws();
+        film.hidePointer();
+        film.say('Grandma gets the question in Telegram. One press answers it.');
+        await film.show(1900);
+        await grans.presses(film, 'Yes');
+        await expect(frame(kim.page, 'daycare').getByText('The week is covered.')).toBeVisible();
+        await kim.page.waitForTimeout(400);
+        await grans.draws();
+        await film.show(3000);
+      });
+      for (const page of [hers.page, grans.page, grandma.page]) await page.context().close();
+    });
+  } finally {
+    await telegram.close();
+  }
+});
+
 test('day', async ({ world, server, browser }) => {
+  // The examples of the gallery, with a week's shopping that fits the first days of a month, and a shorter line for today.
+  const budget = structuredClone(starters().budget!.examples.en) as { expenses: { amount: number }[] };
+  budget.expenses[1]!.amount = 21.4;
+  const trip = structuredClone(starters().countdown!.examples.en) as { milestones: { id: string; text: string }[] };
+  trip.milestones.find(({ id }) => id === 'm3')!.text = 'Pay for the flat';
   const home = board('Our home', {
     weather: { starter: 'weather', at: [0, 0, 6, 3] },
     todo: { starter: 'todo', at: [6, 0, 3, 3] },
-    budget: { starter: 'budget', at: [9, 0, 3, 3] },
+    budget: { starter: 'budget', at: [9, 0, 3, 3], data: budget },
     birthdays: { starter: 'birthdays', at: [0, 3, 3, 3] },
     habits: { starter: 'habits', at: [3, 3, 3, 3] },
     chores: { starter: 'chores', at: [6, 3, 3, 3] },
     shopping: { starter: 'shopping', at: [9, 3, 3, 3] },
-    countdown: { starter: 'countdown', at: [0, 6, 6, 3] },
+    countdown: { starter: 'countdown', at: [0, 6, 6, 3], data: trip },
   });
   const { page, runner } = await person(world, server, browser, 'Kim', home, { handle: 'kim-day' });
   // The sentence of the day, which only a run of the assistant writes.
@@ -227,14 +535,14 @@ test('day', async ({ world, server, browser }) => {
     await page.mouse.move(0, 0);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await film.show(700);
-    for (const [style, name] of [['glaze', 'Glazed tiles'], ['leaf', 'Tear-off calendar'], ['lines', 'One line each'], ['terminal', 'Terminal'], ['day', 'Calm'], ['tilee', 'Coloured tiles']] as const) {
+    for (const [style, name] of [['leaf', 'Tear-off calendar'], ['lines', 'One line each'], ['terminal', 'Terminal'], ['tilee', 'Coloured tiles']] as const) {
       const theme = style === DEFAULT_THEME.style ? DEFAULT_THEME : themeBase(style);
       await runner.commit(`Look: ${name}`, { ...home.files, 'theme.json': JSON.stringify({ ...theme, mode: 'light' }) });
       await expect(page.locator('html')).toHaveAttribute('data-style', style);
       await page.evaluate(() => scrollTo(0, 0));
       await rest(page);
-      film.say(`And the look is yours: ${name}`);
-      await film.show(style === 'day' ? 2000 : 1500, 320);
+      film.say(`Choose how it looks, such as “${name}”.`);
+      await film.show(style === 'tilee' ? 2000 : 1500, 320);
     }
   });
 });
@@ -465,7 +773,7 @@ test('contribute', async ({ world, server, browser }) => {
       await answers(r, run, 'Your **Hack night** app is on the board. A projector and two extension leads are still to be found.', { commit: sha, widgets: ['hacknight'], model: MODEL });
     },
   });
-  const noor = await person(world, server, browser, 'Noor', board('Noor', { shopping: { starter: 'shopping', at: [0, 0, 4, 3] } }), { size: { width: 340, height: 640, phone: true } });
+  const noor = await person(world, server, browser, 'Noor', board('Noor', { shopping: { starter: 'shopping', at: [0, 0, 4, 3] } }), { size: PHONE });
   await open(sam.page);
   const cards = await Promise.all([message(), pieces(0), ask()].map((body) => card(browser, DESK, body)));
   const [first, list, last] = cards as [Page, Page, Page];
@@ -498,7 +806,7 @@ test('contribute', async ({ world, server, browser }) => {
     // Shared beside the film: the film "together" shows how.
     await sam.call('PUT', '/api/shares/hacknight/people/noor', { access: 'edit' });
     const desk = await page.context().newPage();
-    await desk.setViewportSize({ width: 860, height: 580 });
+    await desk.setViewportSize(BESIDE);
     await open(desk);
     await noor.page.goto('/shared');
     const hers = noor.page.locator('article.tile').first();
@@ -506,9 +814,8 @@ test('contribute', async ({ world, server, browser }) => {
     await rest(noor.page);
     // The first press only wakes a tile that is somebody else's.
     await noor.page.getByText('Press to use').click();
-    await hers.evaluate((tile) => scrollTo(0, tile.getBoundingClientRect().top - 58));
     film.say('It runs at once, on a server of your own.');
-    film.scene([{ page: desk, x: 50, y: 48, w: 1280 }, { page: noor.page, x: 1396, y: 48, w: 460, phone: true }]);
+    film.scene(both(desk, noor.page));
     await film.show(1900);
     film.say('Others open it on their phone and join in.');
     await film.press(hers.frameLocator('iframe').getByRole('checkbox', { name: 'A projector' }), { hold: 500 });
@@ -530,54 +837,16 @@ test('contribute', async ({ world, server, browser }) => {
   for (const page of [sam.page, noor.page, ...cards]) await page.context().close();
 });
 
-test('chat', async ({ browser }, testInfo) => {
-  const talks = [
-    ['Fractions for Mila', 'How do I explain fractions to a child of nine?', 'Cut a pizza: half of it is as much as two quarters.'],
-    ['Pancakes for six', 'What do I need for pancakes for six people?', '500 g of flour, 1 l of milk and 6 eggs.'],
-    ['Paint for the old door', 'Which paint fits an old wooden door?', 'Chalk paint covers well and dries fast:\n\n1. **Sand** the door and wipe off the dust.\n2. Two thin coats, with four hours between them.\n3. Seal it with **wax**, as it is touched a lot.\n\nHalf a litre is enough for both sides.'],
-  ] as const;
-  const model = await ModelStandIn.start();
-  model.answers = (question) => talks.find(([, asked]) => asked === question)![2];
-  const { hub, stop } = await startServerHub({ ADMINS: 'kim' });
-  try {
-    await createAccount(hub, 'kim', 'Kim');
-    await createAccount(hub, 'alex', 'Alex');
-    await serverWorld(browser, hub, async () => {
-      const [desk, phone] = await Promise.all(([['kim', { width: 860, height: 580 }], ['alex', { width: 340, height: 640 }]] as const).map(async ([handle, viewport]) => {
-        const context = await browser.newContext({ baseURL: hub.url, viewport, deviceScaleFactor: handle === 'alex' ? 3 : 2, colorScheme: 'light', reducedMotion: 'reduce' });
-        await signIn(context, hub, handle);
-        return context.newPage();
-      })) as [Page, Page];
-      // Two computers at home, each with a model that has a name for the family.
-      for (const [name, called, served] of [['PC in the study', 'Family AI', 'muse-glimmer-1.5-30b'], ['Mac mini', 'Homework AI', 'qwen3.5-9b']] as const) {
-        const { code } = (await api(desk, hub.url, 'POST', '/api/admin/models/computer')).body as { code: string };
-        (await modelComputer(hub, code, name, model.env.MODEL_URL)).does({ is: 'serving', model: served, context: 65_536 });
-        await expect(async () => {
-          const { models } = (await api(desk, hub.url, 'GET', '/api/admin/models')).body as ServerModels;
-          const { id } = models.find(({ model }) => model === served)!;
-          expect((await api(desk, hub.url, 'PUT', `/api/admin/models/${id}`, { title: called, forChosen: false })).status).toBe(200);
-        }).toPass({ timeout: 10_000 });
-      }
-      await desk.goto('/chat');
-      for (const [title, question, answer] of talks) {
-        model.title = title;
-        await desk.getByRole('button', { name: 'New conversation' }).first().click();
-        await desk.getByRole('textbox', { name: 'Message' }).fill(question);
-        await desk.getByRole('button', { name: 'Send', exact: true }).click();
-        await expect(desk.locator('.talk-line[data-role="answer"]')).toContainText(answer.slice(0, 12));
-        await expect(desk.getByRole('link', { name: title })).toBeVisible();
-      }
-      await phone.goto('/chat');
-      await phone.getByRole('button', { name: /^Model:/ }).click();
-      await expect(phone.getByRole('menuitemradio')).toHaveCount(2);
-      const film = new Film(browser, 'chat', [{ page: desk, x: 50, y: 48, w: 1280 }, { page: phone, x: 1396, y: 48, w: 460, phone: true }]);
-      film.say('A chat for the whole family, answered by a PC at home.');
-      await film.show(400);
-      await film.picture();
-      for (const page of [desk, phone]) await page.context().close();
-    }, testInfo);
-  } finally {
-    await stop();
-    await model.close();
-  }
+// Recorded after the others (playwright.config.ts), as it is made of them.
+test('minute', async ({ browser }) => {
+  const [first, last] = [await card(browser, DESK, opening()), await card(browser, DESK, closing())];
+  await filmed(browser, 'cards', [{ page: first, ...DESK_ALONE }], async (film) => {
+    film.part('opening');
+    await film.show(2800);
+    film.part('closing');
+    film.scene([{ page: last, ...DESK_ALONE }]);
+    await film.show(4000);
+  });
+  await last.context().close();
+  if (!process.env.DRAFT) joined('minute', [['cards', 'opening'], ['home', 'begins'], ['home', 'model'], ['home', 'unplugged'], ['home', 'builds'], ['build', 'instead'], ['telegram', 'writes'], ['together', 'adds'], ['page', 'live'], ['page', 'family'], ['cards', 'closing']], 'live');
 });

@@ -14,7 +14,7 @@
   },
   "de": {
     "title": "Kalender",
-    "description": "Heute und die nächsten Tage aus bis zu fünf Kalendern. Das geht mit Google Kalender, Outlook.com, Nextcloud und anderen Kalendern, die eine private Adresse haben, und mit iCloud, wenn du einen Kalender dort öffentlich machst. Die Kachel sieht alle 30 Minuten nach und braucht keine KI. Die Adressen bekommt niemand zu sehen.",
+    "description": "Heute und die nächsten Tage aus bis zu fünf Kalendern. Das geht mit Google Kalender, Outlook.com, Nextcloud und anderen Kalendern, die eine private Adresse haben, und mit iCloud, wenn du einen Kalender dort öffentlich machst. Das Tile sieht alle 30 Minuten nach und braucht keine KI. Die Adressen bekommt niemand zu sehen.",
     "connect": "Kalender hinzufügen",
     "steps": { "add": "Deinen Kalender hinzufügen: seine private iCal-Adresse und einen Namen" }
   }

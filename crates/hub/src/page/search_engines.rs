@@ -1,5 +1,5 @@
-//! What search engines may show of the hub itself: the page on which a visitor arrives, the gallery, how to have a Tilee of
-//! one's own, and the help.
+//! What search engines may show of the hub itself: the page on which a visitor arrives, what Tilee is, the gallery, how to
+//! have a Tilee of one's own, and the help.
 //!
 //! They may where the operator says so (`SEARCH_ENGINES`) and anybody may make an account, and only as somebody gets these
 //! pages who is not signed in. All else stays out: boards, public links, the operator's texts, links that work once. Whether
@@ -63,7 +63,7 @@ impl Leave {
     /// The address of each page that may be found.
     fn addresses(&self) -> impl Iterator<Item = String> {
         let parts = HELP.iter().map(|part| format!("/help/{part}"));
-        ["/", "/gallery", "/selfhost", "/help"].into_iter().map(str::to_owned).chain(parts).map(|path| format!("{}{path}", self.origin.as_str()))
+        ["/", "/about", "/gallery", "/selfhost", "/help"].into_iter().map(str::to_owned).chain(parts).map(|path| format!("{}{path}", self.origin.as_str()))
     }
 
     /// `/robots.txt`. It keeps nobody from anything: a search engine that may not read a page would not learn from it that
@@ -92,6 +92,12 @@ impl Leave {
                 format!("{name} · Personal apps you can change until they fit"),
                 Some(format!(
                     "A board of personal apps, such as a shopping list, a chore plan or who takes the child to daycare. Your own AI builds and changes them, {name} runs them, and the people you share them with need no AI."
+                )),
+            ),
+            "/about" => (
+                format!("What is {name}?"),
+                Some(format!(
+                    "A board of personal apps that an AI builds: the one you already have, or an open model on your own PC, in your home network also without internet. You share single apps with the people you choose. Changes can be undone, and the apps are kept apart from each other. {name} is free and open source."
                 )),
             ),
             "/gallery" => (

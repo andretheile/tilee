@@ -174,29 +174,29 @@ Not in it: your keys and passwords, the sign-ins of your AI, the board’s histo
     fn in_german(&self) -> String {
         let Self { server, host, handle, day, .. } = self;
         let instead = self.told_of_source(
-            "Aus dem gemacht, was der Server hat, weil deine KI offline war: Die Seite jeder Kachel (index.html) und ihre widget.json sind darin. Es fehlen die anderen Dateien der Kachel-Ordner, etwa Skripte.",
-            "Kacheln, deren widget.json ein Skript nennt",
+            "Aus dem gemacht, was der Server hat, weil deine KI offline war: Die Seite jedes Tiles (index.html) und seine widget.json sind darin. Es fehlen die anderen Dateien der Tile-Ordner, etwa Skripte.",
+            "Tiles, deren widget.json ein Skript nennt",
         );
         let left = self.left.told("Weggelassen:", Why::in_german, &format!("und {} weitere", self.left.more));
         format!(
             "\
-Die Kacheln von @{handle} auf {server} ({host}), {day}
+Die Tiles von @{handle} auf {server} ({host}), {day}
 
-Dieser Ordner enthält den Code deiner Kacheln, so wie dein Board am {day} war. Er ist so aufgebaut:
+Dieser Ordner enthält den Code deiner Tiles, so wie dein Board am {day} war. Er ist so aufgebaut:
 
-  board.json         wo die Kacheln auf dem Board liegen
+  board.json         wo die Tiles auf dem Board liegen
   theme.json         das Aussehen des Boards
   looks/<name>.json  deine eigenen Looks, falls es welche gibt
-  widgets/<name>/    ein Ordner für jede Kachel (auch für die in den Ordnern eines Boards), mit jeder Datei darin
-  data/<name>.json   die Daten jeder Kachel, wie der Server sie gespeichert hat
+  widgets/<name>/    ein Ordner für jedes Tile (auch für die in den Ordnern eines Boards), mit jeder Datei darin
+  data/<name>.json   die Daten jedes Tiles, wie der Server sie gespeichert hat
 
-Die Daten einer Kachel, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.
+Die Daten eines Tiles, die du mit anderen teilst, enthalten auch, was diese hineingeschrieben haben.
 
-Um eine Kachel in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere ihren Ordner in den Ordner widgets/ jenes Boards und trage die Kachel in dessen board.json ein, oder bitte den Builder dort, sie zu platzieren. Um ihre Daten mitzubringen, bitte den Builder dort, dies auszuführen:
+Um ein Tile in ein anderes Board zu bringen, hier oder auf einem anderen Server, kopiere seinen Ordner in den Ordner widgets/ jenes Boards und trage das Tile in dessen board.json ein, oder bitte den Builder dort, es zu platzieren. Um seine Daten mitzubringen, bitte den Builder dort, dies auszuführen:
 
   bin/board data set <name> data/<name>.json
 
-Nicht darin: deine Schlüssel und Passwörter, die Anmeldungen deiner KI, der Verlauf des Boards, deine Datenbank und deine Dateien und Kacheln, die andere mit dir teilen.
+Nicht darin: deine Schlüssel und Passwörter, die Anmeldungen deiner KI, der Verlauf des Boards, deine Datenbank und deine Dateien und Tiles, die andere mit dir teilen.
 {instead}{left}"
         )
     }

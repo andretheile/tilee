@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The other machines that run workspaces for this hub. Run on the hub's machine, whose
-# COMPOSE_FILE names compose.link.yaml (docker/README.md, "Workspaces on other machines").
+# COMPOSE_FILE names compose/link.yaml (docs/running-a-server.md, "Workspaces on other machines").
 #
 #   scripts/machines add <machine> [<host:port>]
 #                                 let a machine in, or give one that is in a new code, and print the
@@ -72,10 +72,10 @@ case "$command" in
 esac
 
 [[ -n "$(env_setting PROVISIONER_SOCKET)" ]] \
-  || die "PROVISIONER_SOCKET is not set in .env, so this hub makes no workspaces (docker/README.md, \"The provisioner\")"
+  || die "PROVISIONER_SOCKET is not set in .env, so this hub makes no workspaces (docs/running-a-server.md, \"The provisioner\")"
 container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
 container_running "$LINK_CONTAINER" \
-  || die "the link $LINK_CONTAINER is not running: add compose.link.yaml to COMPOSE_FILE in .env and run scripts/up (docker/README.md, \"Workspaces on other machines\")"
+  || die "the link $LINK_CONTAINER is not running: add compose/link.yaml to COMPOSE_FILE in .env and run scripts/up (docs/running-a-server.md, \"Workspaces on other machines\")"
 
 case "$command" in
   add)

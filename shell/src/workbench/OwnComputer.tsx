@@ -16,7 +16,7 @@ import type { PasswordStep } from './password-step.tsx';
 
 /** Where the files of the workspace come from: the repository as it is released, and what its documentation says of this. */
 const FILES_URL = `${SOURCE_REPOSITORY_URL}/archive/refs/heads/main.zip`;
-const DETAILS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docker/README.md#a-workspace-on-your-own-computer`;
+const DETAILS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/running-a-server.md#a-workspace-on-your-own-computer`;
 
 function OwnComputerLinks() {
   return (

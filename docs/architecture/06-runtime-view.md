@@ -94,6 +94,8 @@ sequenceDiagram
 
 The workspace's token never leaves the runner. The runner also counts how often in a row a script failed and since when. From that and the script's error the page says what is probably wrong and what helps first, and after a few failures it offers a message to the builder, which only the person sends.
 
+**Without internet** every such script fails, and none of them is the reason. So when one fails, the runner sees whether it reaches `cdn.jsdelivr.net` or `github.com`, to which it sends nothing. If it reaches neither, the failure doesn't count, the tile says that there is no internet connection, and the notices say it once for all tiles. A script that succeeds, one of a device at home for example, is never asked about. With a proxy in the workspace's environment the runner can't tell, and takes the script at its word.
+
 **A script of the person's own.** Without any agent, a person can write such a script on the page, in a tile of the kind `script`, which shows the end of what it printed. The hub checks it, hands it to the workspace and keeps nothing of it. The runner makes one commit of it, and from then on it is a script like any other. The values of its secrets are taken out of what it printed. Such a tile is for its owner alone.
 
 **A script at home** runs in a [connector](05-building-blocks.md#the-programs), when the tile says so and the person allowed it.
@@ -211,7 +213,7 @@ sequenceDiagram
     Runner->>Hub: connects, and gets what waited
 ```
 
-A page, a message, a routine or a refresh that is due, or a question of a viewer's that the hub cannot answer from what it holds starts it again. If the memory for workspaces is used up, the one that has been without an open page the longest is stopped first. A workspace on its person's own computer never sleeps.
+A page, a message, a routine or a refresh that is due, something sent to a tile whose script takes it, or a question of a viewer's that the hub cannot answer from what it holds starts it again. If the memory for workspaces is used up, the one that has been without an open page the longest is stopped first. A workspace on its person's own computer never sleeps.
 
 ## 9. A tile goes to somebody on another server
 

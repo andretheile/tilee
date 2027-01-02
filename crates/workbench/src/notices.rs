@@ -42,6 +42,10 @@ pub(crate) enum Facts<'a> {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         changed: bool,
     },
+    /// The scripts of these tiles failed while there was no internet.
+    NoInternet {
+        tiles: Vec<NoticeTile<'a>>,
+    },
     JobRequest {
         request: &'a str,
         tile: NoticeTile<'a>,

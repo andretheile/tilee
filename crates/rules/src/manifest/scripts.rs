@@ -8,6 +8,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::{Reading, button, short, window::Window};
+use crate::checked::words;
 use crate::intake::Intake;
 use crate::jobs::Ask;
 use crate::names::ConnectorName;
@@ -37,6 +38,27 @@ pub struct Refresh {
     pub while_asleep: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<Window>,
+    /// What is sent to the tile's push address goes to this script, and not into the tile as it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receives: Option<Receives>,
+}
+
+words! {
+    /// What the refresh script takes of what is sent to the tile's push address.
+    #[schemars(rename = "WidgetReceives")]
+    Receives, "something that a refresh script receives" {
+        /// JSON, whoever sends it.
+        Json = "json",
+        /// What an iPhone sends of Apple Health. The page shows how the iPhone is set up for that.
+        AppleHealth = "apple-health",
+    }
+}
+
+impl Receives {
+    pub(super) fn read(value: &Value) -> Result<Self, String> {
+        let named = value.as_str().and_then(|name| name.parse().ok());
+        named.ok_or_else(|| "refresh.receives must be \"json\" (what is sent to the tile's push address goes to the script) or \"apple-health\" (the same, and the page shows how an iPhone sends Apple Health there)".into())
+    }
 }
 
 /// A span of time as the file writes it: a number and `m`, `h` or `d`.
@@ -157,8 +179,10 @@ impl Reading<'_> {
         }
         let window = part("window")
             .and_then(|window| Window::read(window, every.signed()).map_err(|problem| self.error(format!("{problem}; the workspace does not run the script until it is"))).ok());
+        let receives = part("receives")
+            .and_then(|receives| Receives::read(receives).map_err(|problem| self.error(format!("{problem}; the workspace does not run the script until it is"))).ok());
         self.database(part("database"), "refresh", "the script uses", "does not run the script");
-        Refresh { command, every, secrets, while_asleep: asleep.is_some_and(|asleep| *asleep == true), window }
+        Refresh { command, every, secrets, while_asleep: asleep.is_some_and(|asleep| *asleep == true), window, receives }
     }
 
     pub(super) fn connect(&mut self, value: &Value, tile: &str) -> Option<Connect> {
@@ -252,6 +276,7 @@ impl Reading<'_> {
         };
         refuse(asks("database"), say!("problem.runs_at_database"));
         refuse(asks("files"), say!("problem.runs_at_files"));
+        refuse(refresh.receives.is_some(), say!("problem.runs_at_receives"));
         refuse(object.contains_key("project"), say!("problem.runs_at_project"));
         refuse(object.contains_key("connect"), say!("problem.runs_at_connect"));
         refuse(object.contains_key("jobs"), say!("problem.runs_at_jobs"));
@@ -361,6 +386,19 @@ mod tests {
     }
 
     #[test]
+    fn a_script_receives_what_it_says() {
+        for receives in ["json", "apple-health"] {
+            let tile = right(refresh(json!({ "receives": receives })));
+            assert_eq!(json!(tile.refresh.unwrap())["receives"], receives);
+        }
+        for wrong in [json!(true), json!("Health-Auto-Export"), json!(null)] {
+            let (tile, said) = read(refresh(json!({ "receives": wrong })));
+            assert_eq!((tile.unwrap().refresh.unwrap().receives, said.len()), (None, 1), "{wrong}");
+            assert!(said[0].starts_with("refresh.receives must be \"json\" ") && said[0].ends_with("; the workspace does not run the script until it is"), "{said:?}");
+        }
+    }
+
+    #[test]
     fn the_button_that_connects_has_a_title() {
         let title = |connect: Value| read(json!({ "connect": connect })).0.unwrap().connect.map(|connect| connect.title);
         assert_eq!(title(json!({ "command": " ./c.mjs " })).as_deref(), Some("Connect Meter readings"));
@@ -425,8 +463,8 @@ mod tests {
         let tile = right(at_home(json!({ "reaches": [{ "name": "door", "label": " The door " }] })));
         assert_eq!(json!(tile.runs_at), json!({ "connector": "home", "reaches": [{ "name": "door", "label": "The door" }] }));
         let refused = |more: Value| read(at_home(more)).0.unwrap().runs_at.unwrap().refused_for;
-        let all = refused(json!({ "refresh": { "database": true, "files": true }, "project": "x", "connect": 1, "jobs": {}, "reaches": 1 }));
-        assert_eq!(all, ["database", "files", "project", "connect", "jobs", "reaches"].map(|what| format!("problem.runs_at_{what}")));
+        let all = refused(json!({ "refresh": { "database": true, "files": true, "receives": "json" }, "project": "x", "connect": 1, "jobs": {}, "reaches": 1 }));
+        assert_eq!(all, ["database", "files", "receives", "project", "connect", "jobs", "reaches"].map(|what| format!("problem.runs_at_{what}")));
         for reaches in [
             json!([{ "name": "Door", "label": "x" }]),
             json!([{ "name": "a", "label": "" }]),

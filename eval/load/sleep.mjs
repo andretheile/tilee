@@ -7,7 +7,7 @@
 //
 // With `budget`, it refuses a start while that many workspaces are awake, as the real provisioner
 // refuses one that would overfill its memory budget (code `memory_budget`), and the hub then puts
-// another to sleep first (docker/README.md, "Workspaces that sleep").
+// another to sleep first (docs/running-a-server.md, "Workspaces that sleep").
 
 import path from 'node:path';
 import { REPO } from './hub-process.mjs';

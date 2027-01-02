@@ -2,7 +2,7 @@
 # newer version of the package closes. About the others nothing can be done yet, so they are left out.
 #
 # Trivy was itself the way into other people's repositories once (March 2026: its releases and its actions were
-# replaced). So it runs as an image that is named by its digest (docker/README.md, "Raising a version"), without
+# replaced). So it runs as an image that is named by its digest (docs/running-a-server.md, "Raising a version"), without
 # an action of its makers, and is given nothing worth stealing: no token, not Docker's socket, and the repository
 # only to read.
 name: Known holes
@@ -49,7 +49,7 @@ runs:
                 | ltrimstr("Package: ")) (\(.locations[0].physicalLocation.artifactLocation.uri))"}))' \
             "$RUNNER_TEMP/trivy/out/sarif" > "$FOUND/$name.sarif"
         }
-        # speech/ has a second list of Python packages, whose name Trivy does not know.
+        # docker/speech/ has a second list of Python packages, whose name Trivy does not know.
         look packages fs /tilee --file-patterns 'pip:requirements\.txt$'
         # Those that an image we publish or a server builds starts from. The others only compile.
         while IFS='=' read -r name image; do

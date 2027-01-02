@@ -75,6 +75,7 @@ impl Keeper {
         let name = more.first().copied();
         match command {
             "setup" => self.sets_up().await,
+            "address" => self.takes_new_address().await,
             "check" => self.checks().await,
             "invite" => self.invites(name).await,
             "password" => self.gives_a_password(name).await,
@@ -111,8 +112,8 @@ impl Keeper {
         std::fs::remove_file(self.server.mounted.join(&probe))?;
         if !is_there {
             return stop(words!(
-                "This program can't use the volumes of this Docker. Set up Tilee from the repository instead (docker/README.md).",
-                "Dieses Programm kann die Volumes dieses Dockers nicht benutzen. Richte Tilee stattdessen aus dem Repository ein (docker/README.md)."
+                "This program can't use the volumes of this Docker. Set up Tilee from the repository instead (docs/running-a-server.md).",
+                "Dieses Programm kann die Volumes dieses Dockers nicht benutzen. Richte Tilee stattdessen aus dem Repository ein (docs/running-a-server.md)."
             ));
         }
         set_permissions(&self.server.folder, Permissions::from_mode(0o700))?;
@@ -269,4 +270,4 @@ impl Keeper {
 }
 
 /// What somebody can type.
-const COMMANDS: &str = "setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell";
+const COMMANDS: &str = "setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell";

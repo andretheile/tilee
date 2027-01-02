@@ -42,10 +42,10 @@ const EXPLAINED = {
   ],
   what: () => [
     t('Boards or only the chat', 'Boards oder nur der Chat'),
-    [t('Boards', 'Boards'), t('Everyone gets a page of their own with tiles, for example a shopping list, a calendar or a small game. People describe what they want, and the AI builds it.', 'Alle bekommen eine eigene Seite mit Kacheln, etwa Einkaufsliste, Kalender oder ein kleines Spiel. Man beschreibt, was man haben möchte, und die KI baut es.')],
+    [t('Boards', 'Boards'), t('Everyone gets a page of their own with tiles, for example a shopping list, a calendar or a small game. People describe what they want, and the AI builds it.', 'Alle bekommen eine eigene Seite mit Tiles, etwa Einkaufsliste, Kalender oder ein kleines Spiel. Man beschreibt, was man haben möchte, und die KI baut es.')],
     [t('Only the chat', 'Nur der Chat'), t('One simple page where people write with an AI. It also runs well on a small computer.', 'Eine einfache Seite, auf der man mit einer KI schreibt. Sie läuft auch auf einem kleinen Rechner gut.')],
     [t('Memory', 'Arbeitsspeicher'), t('What counts is how many people use their board at the same time. A board that nobody uses goes to sleep and needs no memory.', 'Es zählt, wie viele ihr Board gleichzeitig benutzen. Ein Board, das gerade niemand benutzt, schläft und braucht keinen Speicher.')],
-    [t('Changing it later', 'Später ändern'), t('You can add boards at any time. You can’t remove them again, because people have tiles and files there.', 'Boards kannst du jederzeit dazunehmen. Entfernen lassen sie sich nicht mehr, weil dort Kacheln und Dateien liegen.')],
+    [t('Changing it later', 'Später ändern'), t('You can add boards at any time. You can’t remove them again, because people have tiles and files there.', 'Boards kannst du jederzeit dazunehmen. Entfernen lassen sie sich nicht mehr, weil dort Tiles und Dateien liegen.')],
   ],
   way: () => [
     t('Which way is right for you', 'Welcher Weg zu dir passt'),
@@ -58,7 +58,7 @@ const EXPLAINED = {
   person: () => [
     t('What the username is for', 'Wofür der Benutzername ist'),
     [t('Signing in', 'Anmelden'), t('You sign in with it, together with your password. You choose the password at the end.', 'Du meldest dich damit und mit deinem Passwort an. Das Passwort wählst du am Ende.')],
-    [t('Sharing', 'Teilen'), t('Others on your Tilee find you by it when they share a tile with you.', 'Andere auf deinem Tilee finden dich darüber, wenn sie eine Kachel mit dir teilen.')],
+    [t('Sharing', 'Teilen'), t('Others on your Tilee find you by it when they share a tile with you.', 'Andere auf deinem Tilee finden dich darüber, wenn sie ein Tile mit dir teilen.')],
     [t('You are the admin', 'Du bist Admin'), t('You invite people and change the settings. Later you can make others admins too.', 'Du lädst Leute ein und änderst die Einstellungen. Später kannst du auch andere zu Admins machen.')],
   ],
   ai: () => [
@@ -208,7 +208,7 @@ export function chosen(app) {
       stage('docker', t('Docker is running, and Tilee in it.', 'Docker läuft, und Tilee darin.')),
       hasBoards(state)
         ? stage('what', t('Chat and boards.', 'Chat und Boards.'))
-        : stage('what', t('Just the chat. With boards, everybody also gets tiles and an assistant that builds them. Each person who uses Tilee at the same time needs about 1.5 GB of memory.', 'Nur der Chat. Mit Boards bekommen alle auch Kacheln und einen Assistenten, der sie baut. Jede Person, die Tilee gleichzeitig benutzt, braucht etwa 1,5 GB Speicher.'), app.button(t('Add boards', 'Boards dazunehmen'), 'set', ['BOARDS=on'])),
+        : stage('what', t('Just the chat. With boards, everybody also gets tiles and an assistant that builds them. Each person who uses Tilee at the same time needs about 1.5 GB of memory.', 'Nur der Chat. Mit Boards bekommen alle auch Tiles und einen Assistenten, der sie baut. Jede Person, die Tilee gleichzeitig benutzt, braucht etwa 1,5 GB Speicher.'), app.button(t('Add boards', 'Boards dazunehmen'), 'set', ['BOARDS=on'])),
       stage('way', [WAYS[state.way]?.(state.url) ?? '', ': ', outside(state.url, state.url)], app.button(t('Change', 'Ändern'), 'setup')),
       stage('ai', models.length > 0 ? models.join(', ') : ownAi, make('button', { type: 'button', onclick: () => app.goes('ai') }, missing.includes('ai') ? t('Choose an AI', 'KI wählen') : t('Change', 'Ändern'))),
       stage('account', state.awaits ? t(`${own} has no account yet.`, `${own} hat noch kein Konto.`) : own, state.awaits && app.button(t('Show my link', 'Meinen Link zeigen'), 'own', [], { class: 'first' })),

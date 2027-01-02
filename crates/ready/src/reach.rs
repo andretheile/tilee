@@ -115,7 +115,7 @@ pub async fn says_whether(server: &Server, talk: &Talk, within: Duration) -> boo
             if tiles_url(&settings).ends_with(":8443") {
                 talk.say(&words!(
                     "! Port 8443, which brings the tiles, wasn't checked from outside. Open the page on a phone without Wi-Fi. If the tiles stay empty, that port is closed.",
-                    "! Port 8443, über den die Kacheln kommen, wurde nicht von außen geprüft. Öffne die Seite auf einem Handy ohne WLAN. Bleiben die Kacheln leer, ist dieser Port zu."
+                    "! Port 8443, über den die Tiles kommen, wurde nicht von außen geprüft. Öffne die Seite auf einem Handy ohne WLAN. Bleiben die Tiles leer, ist dieser Port zu."
                 ));
             }
             true

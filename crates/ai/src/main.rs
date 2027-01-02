@@ -11,12 +11,12 @@ use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
 use tilee_ai::engine::{self, Card, Engine, Start};
 use tilee_ai::fetch::{NotFetched, fetch};
 use tilee_ai::hub::{Hub, Over, Tells};
+use tilee_ai::looks::looks;
 use tilee_ai::models::{MODELS, Model};
 use tilee_ai::own::{Own, Programs};
 use tilee_net::{Net, Parts};
 use tilee_rules::agents::ServedName;
 use tilee_rules::computer::{Code, Does, Trouble};
-use tilee_setup::{Fits, Looks};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep};
 
@@ -359,21 +359,6 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
         }
         Over::OtherVersion => bail!("{at} needs a newer version of this program: get it from the page, in Settings, Server AI"),
     }
-}
-
-/// What a program needs to know that has somebody choose: the card, the models that fit it with the best one first, and
-/// the server that this computer is the AI of already. That one goes on meanwhile.
-async fn looks(folder: &Folder, net: &Net) -> Result<Looks> {
-    let serves = folder.kept()?.server.map(|server| server.origin);
-    let engine = Engine::get(net, &folder.path("llama.cpp")).await?;
-    let mut card = engine.cards().await?.into_iter().next();
-    if let Some(card) = card.as_mut().filter(|_| serves.is_some()) {
-        // Its own model may be on it, which makes room for the next one.
-        card.free = card.all;
-    }
-    let is_slow = card.as_ref().is_some_and(Card::is_part_of_processor);
-    let models = card.iter().flat_map(Model::all_for).map(|model| Fits { name: model.name.to_string(), bytes: model.source.size }).collect();
-    Ok(Looks { card: card.map(|card| card.name), slow: is_slow, models, serves })
 }
 
 /// Fetches the model alone, and says where it is, on the last line for a script that asks.

@@ -42,7 +42,7 @@ export const errors = {
   // Warum es nicht geht (errors.ts)
   'For other servers, enter the full address, such as {example}.': 'Gib für andere Server die volle Adresse an, etwa {example}.',
   'Only tiles with a page of their own can be shared with other servers.':
-    'Nur Kacheln mit eigener Seite lassen sich mit anderen Servern teilen.',
+    'Nur Tiles mit eigener Seite lassen sich mit anderen Servern teilen.',
   'There’s no Tilee at this address that can share. Check the address.':
     'Unter dieser Adresse antwortet kein Tilee, das teilen kann. Prüf die Adresse.',
   'The other server has a new key. An admin has to check it first.':
@@ -52,9 +52,9 @@ export const errors = {
   'The other server runs a modified Tilee. You can’t share with it.':
     'Der andere Server nutzt ein verändertes Tilee. Teilen geht damit nicht.',
   'Sharing with this server is blocked. Only an admin can change that.': 'Das Teilen mit diesem Server ist gesperrt. Ändern kann das nur ein Admin.',
-  'This tile is already shared with this person.': 'Mit dieser Person ist die Kachel schon geteilt.',
+  'This tile is already shared with this person.': 'Mit dieser Person ist das Tile schon geteilt.',
   'This tile can’t be shared with more people on other servers.':
-    'Mit mehr Leuten auf anderen Servern lässt sich diese Kachel nicht teilen.',
+    'Mit mehr Leuten auf anderen Servern lässt sich dieses Tile nicht teilen.',
   'That took too long. Nothing was shared.': 'Das hat zu lange gedauert. Nichts wurde geteilt.',
   'Something has changed since. Nothing was shared, so take another look.':
     'Inzwischen hat sich etwas geändert. Nichts wurde geteilt, sieh es dir noch einmal an.',
@@ -63,7 +63,7 @@ export const errors = {
     'Diese Adresse gehört zu einem anderen Server. Hier gehen nur Leute von diesem.',
   // --- A widget's own history: its versions, and removed widgets (WidgetHistory, History) -------------
   'This is no longer saved.': 'Das ist nicht mehr gespeichert.',
-  'The tile can no longer read such files.': 'Die Kachel kann solche Dateien nicht mehr lesen.',
+  'The tile can no longer read such files.': 'Das Tile kann solche Dateien nicht mehr lesen.',
   'This look no longer exists.': 'Diesen Look gibt es nicht mehr.',
   'You can’t have more looks of your own. Remove one in the settings under “Look” first.':
     'Mehr eigene Looks gehen nicht. Entferne zuerst einen in den Einstellungen unter „Look“.',
@@ -71,7 +71,7 @@ export const errors = {
   'The gallery already has exactly this look.': 'Genau diesen Look gibt es in der Galerie schon.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
   'The builder is switched off for your account. Only an admin can switch it on. You’ll find ready-made tiles in the gallery.':
-    'Der Builder ist für dein Konto ausgeschaltet. Einschalten kann ihn nur ein Admin. Fertige Kacheln findest du in der Galerie.',
+    'Der Builder ist für dein Konto ausgeschaltet. Einschalten kann ihn nur ein Admin. Fertige Tiles findest du in der Galerie.',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   'This is already being switched.': 'Das wird gerade schon umgeschaltet.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
@@ -101,8 +101,8 @@ export const errors = {
     'Ein Admin hat diesen Eintrag entfernt. Zieh ihn zurück, dann kannst du neu anbieten.',
   'You can’t have more entries in the gallery. Withdraw one first.': 'Mehr Einträge in der Galerie gehen nicht. Zieh zuerst einen zurück.',
   'Too many offers in one hour. Try again later.': 'Zu viele Angebote in einer Stunde. Versuch es später noch einmal.',
-  'This tile contains someone else’s script. Look at it first.': 'Diese Kachel enthält ein fremdes Skript. Sieh es dir zuerst an.',
-  'A tile is already being added. Try again after that.': 'Gerade wird schon eine Kachel hinzugefügt. Versuch es danach noch einmal.',
+  'This tile contains someone else’s script. Look at it first.': 'Dieses Tile enthält ein fremdes Skript. Sieh es dir zuerst an.',
+  'A tile is already being added. Try again after that.': 'Gerade wird schon ein Tile hinzugefügt. Versuch es danach noch einmal.',
   'The username or the password is wrong.': 'Benutzername oder Passwort stimmt nicht.',
   'Too many sign-in attempts. Try again in 15 minutes.': 'Zu viele Anmeldeversuche. Versuch es in 15 Minuten noch einmal.',
   'Sign in first.': 'Melde dich zuerst an.',
@@ -135,7 +135,7 @@ export const errors = {
   'A page account needs a manager. Add another one first.': 'Ein Seitenkonto braucht einen Verwalter. Füg zuerst einen anderen hinzu.',
   'You can’t create more than 5 page accounts a day.': 'Mehr als 5 Seitenkonten an einem Tag gehen nicht.',
   'You don’t manage a page account with this username.': 'Du verwaltest kein Seitenkonto mit diesem Benutzernamen.',
-  'This is your own tile. Share it with others.': 'Das ist deine eigene Kachel. Teile sie mit anderen.',
+  'This is your own tile. Share it with others.': 'Das ist dein eigenes Tile. Teile es mit anderen.',
   'You can share with at most 50 people individually. Use a list instead.':
     'Einzeln teilen geht mit höchstens 50 Leuten. Nimm dafür eine Liste.',
   'Too many wrong usernames. Try again in an hour.': 'Zu viele falsche Benutzernamen. Versuch es in einer Stunde noch einmal.',
@@ -171,25 +171,25 @@ export const errors = {
   'This rule no longer exists.': 'Diese Regel gibt es nicht mehr.',
   'You can’t have more rules. Delete one first.': 'Mehr Regeln gehen nicht. Lösch zuerst eine.',
   'This rule already exists.': 'Diese Regel gibt es schon.',
-  'This rule can’t be checked with your tiles.': 'Mit deinen Kacheln lässt sich diese Regel nicht prüfen.',
+  'This rule can’t be checked with your tiles.': 'Mit deinen Tiles lässt sich diese Regel nicht prüfen.',
   'A routine is still running. Wait until it’s done.': 'Eine Routine läuft noch. Warte, bis sie fertig ist.',
   'All of today’s runs are used up.': 'Für heute sind alle Läufe aufgebraucht.',
   'Only you can allow this routine.': 'Nur du kannst diese Routine erlauben.',
-  'Only you can let a routine write to a shared tile.': 'Nur du kannst einer Routine erlauben, in eine geteilte Kachel zu schreiben.',
-  'This tile already has a routine.': 'Diese Kachel hat schon eine Routine.',
-  'This tile doesn’t exist.': 'Diese Kachel gibt es nicht.',
+  'Only you can let a routine write to a shared tile.': 'Nur du kannst einer Routine erlauben, in ein geteiltes Tile zu schreiben.',
+  'This tile already has a routine.': 'Dieses Tile hat schon eine Routine.',
+  'This tile doesn’t exist.': 'Dieses Tile gibt es nicht.',
   'You can only view this.': 'Du kannst das nur ansehen.',
-  'This has changed. Open the tile.': 'Das hat sich geändert. Öffne die Kachel.',
-  'You can’t undo this here any more. Open the tile.': 'Hier geht das nicht mehr rückgängig. Öffne die Kachel.',
-  'Others are changing this tile right now. Try again in a moment.': 'Andere ändern diese Kachel gerade. Versuch es gleich noch einmal.',
+  'This has changed. Open the tile.': 'Das hat sich geändert. Öffne das Tile.',
+  'You can’t undo this here any more. Open the tile.': 'Hier geht das nicht mehr rückgängig. Öffne das Tile.',
+  'Others are changing this tile right now. Try again in a moment.': 'Andere ändern dieses Tile gerade. Versuch es gleich noch einmal.',
   'This tile’s space is full. Its owner has to delete something.':
-    'Der Platz für diese Kachel ist voll. Wem sie gehört, muss etwas löschen.',
+    'Der Platz für dieses Tile ist voll. Wem es gehört, muss etwas löschen.',
   'You can’t change this data any more.': 'Du darfst diese Daten nicht mehr ändern.',
-  'The space for your tiles is full. Delete something first.': 'Der Platz für deine Kacheln ist voll. Lösch zuerst etwas.',
-  'This tile has no refresh script.': 'Diese Kachel hat kein Aktualisierungsskript.',
+  'The space for your tiles is full. Delete something first.': 'Der Platz für deine Tiles ist voll. Lösch zuerst etwas.',
+  'This tile has no refresh script.': 'Dieses Tile hat kein Aktualisierungsskript.',
   'No answer. Try again.': 'Keine Antwort. Versuch es noch einmal.',
   'This version isn’t in the history.': 'Diese Version ist nicht im Verlauf.',
-  'This tile isn’t in Today.': 'Diese Kachel steht nicht unter „Heute“.',
+  'This tile isn’t in Today.': 'Dieses Tile steht nicht unter „Heute“.',
   'A connection is already running. Finish or cancel it.': 'Eine Verbindung läuft schon. Schließ sie ab oder brich sie ab.',
   'The site’s link isn’t secure. The connection was ended.': 'Der Link der Website ist nicht sicher. Die Verbindung wurde beendet.',
   'The picture is too large.': 'Das Bild ist zu groß.',
@@ -200,10 +200,10 @@ export const errors = {
   'You already have a list with this name.': 'Du hast schon eine Liste mit diesem Namen.',
   'You can’t have more lists.': 'Mehr Listen gehen nicht.',
   'This server has no pages.': 'Dieser Server hat keine Seiten.',
-  'You already have this tile. It may be waiting under +.': 'Diese Kachel hast du schon. Vielleicht wartet sie unter +.',
-  'This tile can’t be shared.': 'Diese Kachel lässt sich nicht teilen.',
+  'You already have this tile. It may be waiting under +.': 'Dieses Tile hast du schon. Vielleicht wartet es unter +.',
+  'This tile can’t be shared.': 'Dieses Tile lässt sich nicht teilen.',
   'Enter a host name, such as example.org or example.org:8443.': 'Gib einen Hostnamen ein, etwa example.org oder example.org:8443.',
-  'This tile has no data of its own, so it has no push address.': 'Diese Kachel hat keine eigenen Daten und deshalb keine Push-Adresse.',
+  'This tile has no data of its own, so it has no push address.': 'Dieses Tile hat keine eigenen Daten und deshalb keine Push-Adresse.',
   'Too many pushes. Try again in a minute.': 'Zu viele Pushes. Versuch es in einer Minute noch einmal.',
   'This page is open too often. Try again later.': 'Diese Seite ist zu oft geöffnet. Versuch es später noch einmal.',
   'Too many requests. Try again in a minute.': 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.',
@@ -232,7 +232,7 @@ export const errors = {
   // --- Open registration & Workspace settings ---
   'This server has no free accounts right now.': 'Auf diesem Server ist kein Konto mehr frei.',
   'You need an AI of your own for this tile. Set it up in {place}.':
-    'Für diese Kachel brauchst du eine eigene KI. Du richtest sie unter {place} ein.',
+    'Für dieses Tile brauchst du eine eigene KI. Du richtest sie unter {place} ein.',
   'Here your AI only runs on your own computer.': 'Hier läuft deine KI nur auf deinem eigenen Computer.',
   'A computer is already connected to this account.': 'Mit diesem Konto ist schon ein Computer verbunden.',
   'Enter your password to continue.': 'Gib zuerst dein Passwort ein.',
@@ -242,43 +242,43 @@ export const errors = {
   'This server takes no more new accounts today. Try again tomorrow.':
     'Heute nimmt dieser Server keine neuen Konten mehr an. Versuch es morgen noch einmal.',
   'Some files of this board are damaged. Go back to an earlier version in the history, or remove the affected tiles.':
-    'Einige Dateien dieses Boards sind beschädigt. Geh im Verlauf zu einem früheren Stand zurück oder entferne die betroffenen Kacheln.',
-  'This tile can’t be added.': 'Diese Kachel lässt sich nicht hinzufügen.',
+    'Einige Dateien dieses Boards sind beschädigt. Geh im Verlauf zu einem früheren Stand zurück oder entferne die betroffenen Tiles.',
+  'This tile can’t be added.': 'Dieses Tile lässt sich nicht hinzufügen.',
   'Only the builder deletes these files. Take the tile off the board instead.':
-    'Diese Dateien löscht nur der Builder. Nimm die Kachel stattdessen vom Board.',
+    'Diese Dateien löscht nur der Builder. Nimm das Tile stattdessen vom Board.',
   'This version can no longer be read.': 'Dieser Stand lässt sich nicht mehr lesen.',
   'Your space on the server is full. Delete a site, a tile or a file.':
-    'Dein Platz auf dem Server ist voll. Lösch eine Website, eine Kachel oder eine Datei.',
-  'This board’s space is full. Remove a tile.': 'Der Platz dieses Boards ist voll. Entferne eine Kachel.',
+    'Dein Platz auf dem Server ist voll. Lösch eine Website, ein Tile oder eine Datei.',
+  'This board’s space is full. Remove a tile.': 'Der Platz dieses Boards ist voll. Entferne ein Tile.',
   // --- A tile that knows its people -------------------------------------
-  'This tile was only just added. Try again in a moment.': 'Diese Kachel ist gerade erst dazugekommen. Versuch es gleich noch einmal.',
+  'This tile was only just added. Try again in a moment.': 'Dieses Tile ist gerade erst dazugekommen. Versuch es gleich noch einmal.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  'You can’t have more tile chats. Remove one first.': 'Mehr Kachel-Chats gehen nicht. Entferne zuerst einen.',
+  'You can’t have more tile chats. Remove one first.': 'Mehr Tile-Chats gehen nicht. Entferne zuerst einen.',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
   'A connector belongs to your own account. Switch back first.': 'Ein Connector gehört zu deinem eigenen Konto. Wechsle zuerst dorthin.',
   'Enter an address in your home network, such as 192.168.1.20 or 192.168.1.0/24.':
     'Gib eine Adresse in deinem Heimnetz ein, etwa 192.168.1.20 oder 192.168.1.0/24.',
   'This tile can’t run at a connector like this. Ask the builder.':
-    'Diese Kachel kann so nicht an einem Connector laufen. Frag den Builder.',
+    'Dieses Tile kann so nicht an einem Connector laufen. Frag den Builder.',
   'A connector needs an AI of your own. Your board has none.': 'Ein Connector braucht eine eigene KI. Dein Board hat keine.',
   'You can’t have more than one connector. Remove it first.': 'Mehr als ein Connector geht nicht. Entferne ihn zuerst.',
   'You already have a connector with this name.': 'Du hast schon einen Connector mit diesem Namen.',
   'This connector no longer exists.': 'Diesen Connector gibt es nicht mehr.',
-  'This tile no longer runs at this connector.': 'Diese Kachel läuft nicht mehr an diesem Connector.',
+  'This tile no longer runs at this connector.': 'Dieses Tile läuft nicht mehr an diesem Connector.',
   'This tile’s files are still on their way. Try again in a moment.':
-    'Die Dateien dieser Kachel sind noch unterwegs. Versuch es gleich noch einmal.',
+    'Die Dateien dieses Tiles sind noch unterwegs. Versuch es gleich noch einmal.',
   'The files have just changed. Look at them again.': 'Die Dateien haben sich gerade geändert. Sieh sie dir noch einmal an.',
   'Enter an address for each place.': 'Gib für jeden Ort eine Adresse ein.',
   'Your connector isn’t connected. Start it first.': 'Dein Connector ist nicht verbunden. Starte ihn zuerst.',
-  'This tile needs a connector. Create one in {place}.': 'Diese Kachel braucht einen Connector. Du legst ihn unter {place} an.',
-  'Allow this tile’s files first.': 'Erlaube zuerst die Dateien dieser Kachel.',
-  'This tile isn’t finished yet.': 'Diese Kachel ist noch nicht fertig.',
-  'This connector doesn’t run this tile.': 'Dieser Connector führt diese Kachel nicht aus.',
+  'This tile needs a connector. Create one in {place}.': 'Dieses Tile braucht einen Connector. Du legst ihn unter {place} an.',
+  'Allow this tile’s files first.': 'Erlaube zuerst die Dateien dieses Tiles.',
+  'This tile isn’t finished yet.': 'Dieses Tile ist noch nicht fertig.',
+  'This connector doesn’t run this tile.': 'Dieser Connector führt dieses Tile nicht aus.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'An admin has hidden their tile. The instructions stay off.':
-    'Ein Admin hat die Kachel dazu verborgen. Die Anweisungen bleiben deshalb aus.',
+    'Ein Admin hat das Tile dazu verborgen. Die Anweisungen bleiben deshalb aus.',
   'First decide whether your assistant follows this tile’s instructions.':
-    'Entscheide zuerst, ob dein Assistent die Anweisungen dieser Kachel befolgt.',
+    'Entscheide zuerst, ob dein Assistent die Anweisungen dieses Tiles befolgt.',
   'Apps only get access to your own account. Switch to it first.':
     'Apps bekommen nur Zugriff auf dein eigenes Konto. Wechsle zuerst dorthin.',
   'You can’t have more apps. Remove one in {place} first.': 'Mehr Apps gehen nicht. Entferne zuerst eine in {place}.',
@@ -286,7 +286,7 @@ export const errors = {
   'The app isn’t answering properly. Try again later.': 'Die App antwortet nicht richtig. Versuch es später noch einmal.',
   'This app uses an address that isn’t allowed, so it gets no access.':
     'Diese App nutzt eine unerlaubte Adresse und bekommt keinen Zugriff.',
-  'Only people who can change the tile can ask.': 'Fragen kann nur, wer die Kachel ändern darf.',
+  'Only people who can change the tile can ask.': 'Fragen kann nur, wer das Tile ändern darf.',
   'A question needs {min} to {max} different answers.': 'Eine Frage braucht {min} bis {max} verschiedene Antworten.',
   'Web and e-mail addresses, @names and /commands aren’t allowed here.':
     'Web- und E-Mail-Adressen, @Namen und /Befehle sind hier nicht erlaubt.',
@@ -298,8 +298,8 @@ export const errors = {
     'Eine Person hast du heute schon {n}-mal gefragt. Lass sie weg oder frag morgen.',
   'You can’t have more than {n} open questions. Close one first.': 'Mehr als {n} offene Fragen gehen nicht. Schließ zuerst eine.',
   'You’ve asked {n} questions today. Ask again tomorrow.': 'Du hast heute schon {n} Fragen gestellt. Frag morgen wieder.',
-  'The tile can’t take this.': 'Die Kachel kann das nicht aufnehmen.',
-  'That place in the tile is gone or already filled.': 'Die Stelle in der Kachel ist weg oder schon ausgefüllt.',
+  'The tile can’t take this.': 'Das Tile kann das nicht aufnehmen.',
+  'That place in the tile is gone or already filled.': 'Die Stelle im Tile ist weg oder schon ausgefüllt.',
   'This question is already decided.': 'Diese Frage ist schon entschieden.',
   'There’s nobody left to ask again.': 'Niemand ist mehr da, den du noch einmal fragen kannst.',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
@@ -331,15 +331,15 @@ export const errors = {
   'At most {max} characters.': 'Höchstens {max} Zeichen.',
   'Web and e-mail addresses, @names and /commands aren’t allowed in a request.':
     'Web- und E-Mail-Adressen, @Namen und /Befehle sind in einem Wunsch nicht erlaubt.',
-  'This is your own tile. Tell your builder.': 'Das ist deine eigene Kachel. Sag es deinem Builder.',
+  'This is your own tile. Tell your builder.': 'Das ist dein eigenes Tile. Sag es deinem Builder.',
   'This person doesn’t take requests from you.': 'Diese Person nimmt von dir keine Wünsche an.',
   'You can’t have more open requests for this tile. Withdraw one first.':
-    'Mehr offene Wünsche für diese Kachel gehen nicht. Nimm zuerst einen zurück.',
+    'Mehr offene Wünsche für dieses Tile gehen nicht. Nimm zuerst einen zurück.',
   'That’s enough for this person today. Ask again tomorrow.': 'Für heute reicht es bei dieser Person. Wünsch dir morgen wieder etwas.',
   'The builder already has this request.': 'Diesen Wunsch hat der Builder schon.',
   'This request is already done.': 'Dieser Wunsch ist schon erfüllt.',
   'The builder is still working. Try again after that.': 'Der Builder arbeitet noch. Versuch es danach noch einmal.',
   'Everyone already has this version.': 'Diese Version haben schon alle.',
   'The others’ version is unknown. Choose it in the tile’s history.':
-    'Die Version der anderen ist unbekannt. Wähle sie im Verlauf der Kachel.',
+    'Die Version der anderen ist unbekannt. Wähle sie im Verlauf des Tiles.',
 } as const satisfies Record<string, string>;

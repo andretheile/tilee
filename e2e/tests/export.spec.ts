@@ -128,7 +128,7 @@ test('Download my tiles: one zip of the workspace’s files, made while the page
   expect(all).not.toContain('what the assistant noted');
   const readme = Buffer.from(byPath.get('README.txt')!.bytes).toString('utf8');
   expect(readme).toContain('widgets/weather/config.txt: it holds the value of a key');
-  expect(readme).toContain('Die Kacheln von @');
+  expect(readme).toContain('Die Tiles von @');
 
   // The workspace goes away: the page says why, and offers what the server holds.
   await runner.disconnect();

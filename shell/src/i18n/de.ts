@@ -14,10 +14,10 @@
 //
 // Glossar: ein deutsches Wort für eine Sache, überall.
 //   board            Board (das Board)
-//   tile             Kachel (die Kachel, die Kacheln; intern teils noch widget)
+//   tile             Tile (das Tile, des Tiles, die Tiles; „Kacheln“ nur einmal in der Hilfe, zur Erklärung)
 //   routine          Routine
 //   rule             Regel (was passen muss: „What must fit“)
-//   builder          Builder (der Builder; die Unterhaltung, die Kacheln baut)
+//   builder          Builder (der Builder; die Unterhaltung, die Tiles baut)
 //   assistant        Assistent
 //   AI, your AI      KI, deine KI (nie Agent; was sie baut und antwortet: Builder, Assistent)
 //   workspace        Arbeitsbereich, nur wo Admins lesen; sonst „deine KI“, „wo deine KI läuft“
@@ -44,14 +44,14 @@
 //   run (of an AI)   Lauf (die Läufe)
 //   conversation     Unterhaltung; chat: Chat; message: Nachricht
 //   notification     Mitteilung (was dich erreicht, in der Glocke und auf dem Gerät); suggestion: Vorschlag; proposal: Vorschlag
-//   wish             Wunsch (was jemand an einer Kachel geändert haben möchte)
+//   wish             Wunsch (was jemand an einem Tile geändert haben möchte)
 //   allow / approve  erlauben / freigeben
 //   internet levels  aus, suchen, Seiten, offen
 //   time zone        Zeitzone
 //   file space       Dateispeicher; the space for files and the database: Platz
 //   database         Datenbank; table: Tabelle; row: Zeile
 //   server           Server (wo Tilee läuft; nie Hub)
-//   finished tile    fertige Kachel (nie committet oder veröffentlicht)
+//   finished tile    fertiges Tile (nie committet oder veröffentlicht)
 //   gallery          Galerie; explore: Entdecken
 //   Cancel, Save, Delete, Close, Remove, Edit, Done, Back, Try again
 //                    Abbrechen, Speichern, Löschen, Schließen, Entfernen, Bearbeiten, Fertig,

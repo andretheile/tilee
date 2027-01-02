@@ -15,7 +15,7 @@ use crate::talk::{Done, Ended};
 /// The volume with its folder.
 pub const VOLUME: &str = "tilee";
 
-/// What compose.proxy.yaml calls its container, compose.tailscale.yaml its own, and this program the one that sends copies of
+/// What compose/proxy.yaml calls its container, compose/tailscale.yaml its own, and this program the one that sends copies of
 /// the backups away at night.
 pub const CADDY: &str = "board-caddy";
 pub const TUNNEL: &str = "board-tailscale";

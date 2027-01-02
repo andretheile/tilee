@@ -188,7 +188,7 @@ impl Connectors {
                 format!("\"{tile}\" runs at the connector \"{connector}\", and nothing of it runs there until the user says yes to its current files on the board"),
             ),
             State::Approved => {
-                let trigger = Trigger::new(triggers::Refresh { widget: tile.clone() }).for_pages(json!({ "widget": tile, "connector": id }));
+                let trigger = Trigger::new(triggers::Refresh { widget: tile.clone(), sent: None }).for_pages(json!({ "widget": tile, "connector": id }));
                 let asked = id.as_ref().and_then(|id| self.lines.ask(id, trigger));
                 asked.ok_or_else(|| {
                     Refusal::conflict("connector_offline", format!("\"{tile}\" runs at the connector \"{connector}\", which is not connected; it runs nowhere else"))

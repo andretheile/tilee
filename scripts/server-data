@@ -14,7 +14,7 @@
 # The copy is in the volumes themselves, in the folder .before-update, which scripts/backup leaves out. So
 # putting it back only renames files, needs no room on a full disk and cannot end half done: broken off,
 # "back" goes on where it was. The hub's records of retired handles and of takedowns stay the newer ones,
-# as in every restore (docker/README.md, "Restoring").
+# as in every restore (docs/running-a-server.md, "Restoring").
 #
 # Settings (environment): BOARD_HUB_VOLUME, BOARD_PROVISIONER_STATE_VOLUME, BOARD_PROVISIONER_TOKEN_VOLUME
 # and BOARD_BACKUP_IMAGE, as for scripts/backup and scripts/start-provisioner.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The official builds: fetches the images of a release instead of building them here, and says which
-# build the hub runs. docker/README.md, "Official builds", says what the signature proves.
+# build the hub runs. docs/running-a-server.md, "Official builds", says what the signature proves.
 #
 #   scripts/official-build get                    fetch the hub of the version this folder holds
 #   scripts/official-build get hub provisioner workspace   also the program that makes workspaces, and the
@@ -25,7 +25,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 # cosign v3.1.7, from the Sigstore project, by the digest of the multi-platform index
-# (docker/README.md, "Raising a version").
+# (docs/running-a-server.md, "Raising a version").
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
 
 usage() {

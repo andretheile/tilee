@@ -7,7 +7,7 @@
 #   scripts/restore <folder> --yes                          without asking (for scripts)
 #
 # It replaces what is there, so make a backup of that first. The server is away meanwhile, for some minutes, and
-# everybody signs in again afterwards (docker/README.md, "Restoring", says why). On a new server it makes the
+# everybody signs in again afterwards (docs/running-a-server.md, "Restoring", says why). On a new server it makes the
 # workspaces that the backup has, so it is also the way from a computer that broke to another one.
 #
 #   - The hub's data is replaced as a whole. What was taken down and who was deleted since stays so: of both there

@@ -81,7 +81,7 @@ pub(super) fn question(ask: &Ask, how: How, language: Language) -> Option<Questi
     let tile = match language {
         _ if ask.is_own() => of_tile(&title, language),
         En => format!("Tile “{title}” of {owner}."),
-        De => format!("Kachel „{title}“ von {owner}."),
+        De => format!("Tile „{title}“ von {owner}."),
     };
     let given = ask.mine.as_ref().and_then(|mine| mine.answer);
     let is_over = ask.ending.is_some();
@@ -140,7 +140,7 @@ pub(super) fn prepared(prepared: &Prepared, zone: &Zone, language: Language) -> 
 fn of_tile(title: &str, language: Language) -> String {
     match language {
         En => format!("Tile “{title}”."),
-        De => format!("Kachel „{title}“."),
+        De => format!("Tile „{title}“."),
     }
 }
 
@@ -254,7 +254,7 @@ mod tests {
         let mut one = ask();
         one.change = Some(carried(&change(serde_json::json!({ "who": "$name" })), "x"));
         let said = question(&one, How::Reminded, De).unwrap().text;
-        assert_eq!(said, "Erinnerung. Anna fragt: Who can drive?\n\nKachel „Rides“ von Anna. Anna sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.");
+        assert_eq!(said, "Erinnerung. Anna fragt: Who can drive?\n\nTile „Rides“ von Anna. Anna sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name ins Tile.");
     }
 
     #[test]

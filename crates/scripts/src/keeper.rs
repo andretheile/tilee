@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tempfile::NamedTempFile;
 use tilee_kit::{Answer, Everyone, Kit};
-use tilee_net::{File, Net, Url};
+use tilee_net::{Bytes, File, Net, Url};
 use tilee_rules::hash::sha256;
 use tilee_views::View;
 use tokio::sync::Semaphore;
@@ -17,6 +17,7 @@ use tokio::time::timeout;
 
 use crate::address::ScriptPath;
 use crate::bounds::{Amount, Bound, Bounds, Stock, Whose};
+use crate::carried::carried;
 use crate::coming::{Coming, Errand};
 use crate::failed::Reason;
 use crate::fetched::Parts;
@@ -287,7 +288,11 @@ impl Keeper {
         }
         let script = errand.script.clone();
         let log = &self.kit.log;
-        let fresh = match self.net.file(&script.address().parse::<Url>().expect("a script's address is one"), &self.asks).await {
+        let found = match carried(script.path()) {
+            Some(bytes) => Ok(Bytes::from_static(bytes)),
+            None => self.net.file(&script.address().parse::<Url>().expect("a script's address is one"), &self.asks).await,
+        };
+        let fresh = match found {
             Err(failure) => {
                 log.info("library.failed", &[("script", script.path()), ("why", &failure)]);
                 Err(Reason::from(&failure))

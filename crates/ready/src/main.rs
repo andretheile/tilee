@@ -1,4 +1,4 @@
-//! The ready server's program (docker/README.md, "The ready server"): sets a whole Tilee up on a machine that has Docker and
+//! The ready server's program (docs/running-a-server.md, "The ready server"): sets a whole Tilee up on a machine that has Docker and
 //! nothing else, says at the end whether people get in, and looks after it later. It is the program of the image
 //! `ghcr.io/andretheile/tilee-server` (docker/server.Dockerfile), which holds the release's compose files and scripts.
 //!
@@ -57,6 +57,7 @@ whether people get in, and looks after it later.
 
   (none)              a few questions, then Tilee runs; once it does, a menu of what people do most often
   setup               the questions again: another way to reach it, another address
+  address             takes this machine's new address, when the router in a home network gave it another one
   check               whether it runs and people get in, and what is wrong if not
   invite [<handle>]   an invitation, as a link and as a picture to scan
   password <handle>   a link to set a new password with
@@ -68,7 +69,7 @@ whether people get in, and looks after it later.
   backup [<folder>]   a backup into that folder of this machine; without one, beside the server
   restore [<folder>]  brings a backup back, with everybody's accounts, boards and data; asks which one, and first
   copies [now]        an encrypted copy of a backup in another place every night: asks where, and later what to do
-  shell [<command>]   a shell in the server's folder, where every command of docker/README.md works
+  shell [<command>]   a shell in the server's folder, where every command of docs/running-a-server.md works
   remove              deletes this Tilee from the machine, with everybody's boards and data; asks first
 ";
 

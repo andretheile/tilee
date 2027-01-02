@@ -2,13 +2,13 @@
 // the model in crates/embed/tests/service.rs.
 //
 // This is opt-in, because it builds the real image (about 0.45 GB, with the model) with the classic builder, as the
-// server has it, and starts it as compose.embed.yaml does:
+// server has it, and starts it as compose/embed.yaml does:
 //
 //   BOARD_CONTAINER_TEST=1 pnpm scripts:test embed-service
 //
 // It checks on the real container: no network but an internal one and no way out, not root, a
 // read-only root, no capabilities, the model card's own example against Google's vectors
-// (embed/reference.json), the limits, and nothing of a text in `docker logs`. BOARD_EMBED_IMAGE
+// (docker/embed/reference.json), the limits, and nothing of a text in `docker logs`. BOARD_EMBED_IMAGE
 // names an image built before, to skip the build.
 
 import { spawnSync } from 'node:child_process';
@@ -52,7 +52,7 @@ const MEMORY = 'cd /sys/fs/cgroup; cat memory.current memory.peak 2>/dev/null ||
 
 let loaded = '';
 
-describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', () => {
+describe.skipIf(!ON)('the real image, started as compose/embed.yaml starts it', () => {
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       // The classic builder, as the server has it (no BuildKit): DOCKER_BUILDKIT=0.
@@ -65,7 +65,7 @@ describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', 
       if (r.status !== 0) throw new Error(`docker build failed: ${(r.stderr || r.stdout).slice(-3000)}`);
     }
     must(['network', 'create', '--internal', NET]);
-    // compose.embed.yaml's settings, one for one.
+    // compose/embed.yaml's settings, one for one.
     must([
       'run', '-d', '--name', C, '--network', NET, '--network-alias', 'board-embed', '--init',
       '--user', '10001:10001', '--read-only', '--tmpfs', '/tmp:size=64m,mode=1777,noexec,nosuid,nodev',
@@ -116,7 +116,7 @@ describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', 
   });
 
   it('gives the vectors of Google\'s checkpoint for the model card\'s own example', () => {
-    const reference = JSON.parse(fs.readFileSync(path.join(ROOT, 'embed', 'reference.json'), 'utf8')) as Record<'query' | 'document', { text: string; vector: number[] }>;
+    const reference = JSON.parse(fs.readFileSync(path.join(ROOT, 'docker', 'embed', 'reference.json'), 'utf8')) as Record<'query' | 'document', { text: string; vector: number[] }>;
     const ask = (task: string, text: string) =>
       JSON.parse(fromProbe(`import json, urllib.request\nreq = urllib.request.Request('http://board-embed:8080/v1/embed', data=json.dumps({"task": ${JSON.stringify(task)}, "texts": [${JSON.stringify(text)}]}).encode(), headers={'content-type': 'application/json'})\nprint(urllib.request.urlopen(req, timeout=60).read().decode())`)) as { model: string; vectors: number[][] };
     const query = ask('query', reference.query.text);
@@ -138,7 +138,7 @@ describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', 
     const big = fromProbe(`import socket\ns = socket.create_connection(('board-embed', 8080), timeout=30)\ns.sendall(b'POST /v1/embed HTTP/1.1\\r\\nHost: board-embed\\r\\nContent-Type: application/json\\r\\nContent-Length: ' + str(600 * 1024).encode() + b'\\r\\n\\r\\n{')\ngot = b''\ntry:\n    while chunk := s.recv(4096):\n        got += chunk\nexcept OSError:\n    pass\nprint(got.decode(errors='replace'))`);
     expect(big).toMatch(/^HTTP\/1\.1 413[\s\S]*too_large/);
     const memoryNow = () => must(['exec', C, 'sh', '-c', MEMORY]).trim().split('\n').join(', ');
-    // How long it takes, for docker/README.md: a search request (median of 10), and one part of a
+    // How long it takes, for docs/running-a-server.md: a search request (median of 10), and one part of a
     // widget as the hub sends it (2,400 characters); and what it holds after them.
     const times = JSON.parse(fromProbe([
       'import json, time, urllib.request, statistics',

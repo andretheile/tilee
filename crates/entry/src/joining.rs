@@ -359,7 +359,7 @@ pub(crate) fn full(of: &str) -> Refusal {
 fn check_open(env: &Env, has_mail: bool, making: Making) -> Result<(), Wrong> {
     let wrong = |message: &str| Err(Wrong(message.to_owned()));
     if !has_mail {
-        return wrong("REGISTRATION=open needs mail: set MAIL_FROM, SMTP_HOST, SMTP_USER and SMTP_PASSWORD_FILE (compose.mail.yaml), or set REGISTRATION=invite");
+        return wrong("REGISTRATION=open needs mail: set MAIL_FROM, SMTP_HOST, SMTP_USER and SMTP_PASSWORD_FILE (compose/mail.yaml), or set REGISTRATION=invite");
     }
     if env.get("PRIVACY_FILE").is_none() {
         return wrong("REGISTRATION=open needs a privacy notice: set PRIVACY_FILE to the file that holds it, or set REGISTRATION=invite");

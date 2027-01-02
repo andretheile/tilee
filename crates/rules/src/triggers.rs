@@ -306,7 +306,13 @@ pub struct RunTokens {
 // Scripts of tiles, and what they use.
 kinds! {
     /// Runs a tile's script for its contents.
-    "refresh" Refresh { widget: TileName }
+    "refresh" Refresh {
+        widget: TileName,
+        /// What was sent to the tile's push address, as JSON, for the script to take. Only for a runner that said it can
+        /// ([`Receive`](crate::abilities::Ability::Receive)).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sent: Option<String>,
+    }
 
     /// Begins to connect a tile to its service, which its person is led through step by step.
     "connect-start" ConnectStart { connect: Id, widget: TileName }

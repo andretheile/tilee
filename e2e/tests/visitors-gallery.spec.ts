@@ -262,7 +262,7 @@ test('somebody with a board signs in from the front page, by the keyboard alone,
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
     // The bar's links in their order, then the two steps.
-    for (const name of ['Gallery', 'Help', 'Source on GitHub', 'Sign in', 'Create a board', 'Try the tiles']) {
+    for (const name of ['What is Example?', 'Gallery', 'Help', 'Source on GitHub', 'Sign in', 'Create a board', 'Try the tiles']) {
       await page.keyboard.press('Tab');
       await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
     }

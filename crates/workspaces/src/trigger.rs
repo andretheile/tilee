@@ -26,7 +26,7 @@ use crate::Why;
 /// use tilee_rules::triggers::Refresh;
 /// use tilee_workspaces::Trigger;
 ///
-/// let refresh = Trigger::new(Refresh { widget: "mail".try_into()? }).for_pages(json!({ "widget": "mail" }));
+/// let refresh = Trigger::new(Refresh { widget: "mail".try_into()?, sent: None }).for_pages(json!({ "widget": "mail" }));
 /// # Ok::<(), tilee_rules::Not>(())
 /// ```
 #[derive(Clone)]

@@ -131,7 +131,15 @@ impl From<Run> for Status {
     }
 }
 
+/// The runner's own word for a script that failed while its computer had no internet.
+const NO_INTERNET: &str = "refresh.no_internet";
+
 impl Status {
+    /// Whether nothing is wrong with it but that there was no internet.
+    pub(crate) fn only_lacks_internet(&self) -> bool {
+        self.ok == Some(false) && self.missing_secrets.is_empty() && self.message_said.as_ref().is_some_and(|said| said.code == NO_INTERNET)
+    }
+
     /// Whether its person has to look at it: it failed, or a secret is missing.
     pub(crate) fn is_trouble(&self) -> bool {
         self.ok == Some(false) || !self.missing_secrets.is_empty()
@@ -192,7 +200,7 @@ pub(super) fn all(account: &Account<'_>) -> Answer<Statuses> {
 /// What a report changed.
 pub(super) struct Changed {
     pub statuses: Statuses,
-    /// A tile came into trouble or out of it.
+    /// A tile came into trouble or out of it, or its trouble is another one.
     pub trouble: bool,
 }
 
@@ -202,7 +210,8 @@ pub(super) fn keep(own: &Own<'_>, said: Vec<Refreshed>) -> Answer<Changed> {
     for new in said {
         let before = own.get::<Refreshed>(&new.tile)?.map(|before| before.status);
         if before.as_ref() != Some(&new.status) {
-            changed.trouble |= before.is_some_and(|before| before.is_trouble()) != new.status.is_trouble();
+            let trouble = |status: &Status| (status.is_trouble(), status.only_lacks_internet());
+            changed.trouble |= before.as_ref().map_or((false, false), trouble) != trouble(&new.status);
             own.put(&new)?;
             changed.statuses.insert(new.tile, new.status);
         }

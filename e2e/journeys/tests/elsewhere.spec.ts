@@ -4,7 +4,7 @@
 import { expect, test } from '../support/journey.ts';
 
 /** A Tilee whose own machine makes no workspaces. */
-const APART = { compose: ['compose.link.yaml'], env: { PROVISION_MAX_WORKSPACES: '0', SLEEP_AFTER: '1' } };
+const APART = { compose: ['compose/link.yaml'], env: { PROVISION_MAX_WORKSPACES: '0', SLEEP_AFTER: '1' } };
 
 test('a script runs in a workspace on another machine, which sleeps and wakes', async ({ journey }) => {
   const tilee = await journey.anotherTilee('apart', APART);

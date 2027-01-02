@@ -102,7 +102,13 @@ function failing(notice: Failed, around: Around, status: RefreshStatus, show: No
   return { quote, sentence: repair ? `${since} ${t('The script probably no longer fits what the service sends.')}` : since, action: repair ?? show };
 }
 
-export const refreshNotices: WordsOf<'refresh-failed'> = {
+export const refreshNotices: WordsOf<'refresh-failed' | 'no-internet'> = {
+  'no-internet': ({ tiles }, { board }) => ({
+    title: t('No internet connection'),
+    sentence: t('{tiles} will get new data once the connection is back.', { tiles: joinAnd(tiles.map((tile) => tileTitle(board, tile))) }),
+    action: null,
+    isQuiet: true,
+  }),
   'refresh-failed': (notice, around) => {
     const { board } = around;
     const tile = tileTitle(board, notice.tile);
