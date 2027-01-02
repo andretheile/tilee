@@ -26,7 +26,7 @@ import { useKeyPlace } from './key-place.ts';
 import { ValueForm } from './KeyRows.tsx';
 import { ProjectSettingsForm } from './ProjectSettingsForm.tsx';
 import { useProject } from './projects.ts';
-import { AddressField, addresses, CreateAddress, FromAppleHealth, useAddressAction, whoeverHasIt } from './PushAddress.tsx';
+import { AddressField, addresses, AgreesToHealth, CreateAddress, FromAppleHealth, useAddressAction, whoeverHasIt } from './PushAddress.tsx';
 import { secrets, secretsNotice } from './secrets.ts';
 import type { TileSetup } from './setup.ts';
 
@@ -220,9 +220,12 @@ function ReceiveAction({ tile, title, receives }: { tile: string; title: string;
     <>
       <p className="share-hint">{whoeverHasIt(receives)}</p>
       {!address ? (
-        <div className="first-step-actions">
-          <CreateAddress tile={tile} act={act} small />
-        </div>
+        <>
+          <AgreesToHealth receives={receives} />
+          <div className="first-step-actions">
+            <CreateAddress tile={tile} act={act} small />
+          </div>
+        </>
       ) : (
         <>
           <AddressField url={address.url} />

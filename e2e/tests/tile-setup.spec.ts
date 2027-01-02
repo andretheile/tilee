@@ -178,7 +178,11 @@ test('a step that waits for an iPhone: the address, what the iPhone does with it
   await page.goto('/');
   const step = steps(card(page)).nth(0);
   await expect(step).toContainText('Anyone who knows this address can change what the tile shows');
+  // What one agrees to stands there before the address is made.
+  await expect(step.getByTestId('health-consent')).toContainText('By pressing “Create address” you agree to that.');
+  await inBoth(page, 'setup-phone-consent', tile(page));
   await step.getByRole('button', { name: 'Create address' }).click();
+  await expect(step.getByTestId('health-consent')).toHaveCount(0);
   const url = await step.getByLabel('Push address').inputValue();
   expect(url).toMatch(/\/api\/push\/[A-Za-z0-9_-]{43}$/);
   // On a computer it says where to go on, and on the iPhone there is what sets its app up.
@@ -206,6 +210,11 @@ test('a step that waits for an iPhone: the address, what the iPhone does with it
   await expect(dialog.getByRole('link', { name: 'Send workouts' })).toBeVisible();
   await expect(dialog.getByTestId('push-used')).toContainText('Last used');
   await inBoth(page, 'push-address-iphone', dialog);
+  // Whoever ended the address is asked anew before the next one.
+  await expect(dialog.getByTestId('health-consent')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Revoke' }).click();
+  await dialog.getByRole('group', { name: 'Revoke the push address?' }).getByRole('button', { name: 'Revoke' }).click();
+  await expect(dialog.getByTestId('health-consent')).toContainText('Health data is specially protected.');
 });
 
 test('a tile that names a project: being set up, failed with the runner\'s sentence and the way to the settings, then ready', async ({ world, server }) => {
@@ -338,6 +347,8 @@ test('a set-up of one step is that step alone: no count, and its button says wha
   await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
   await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
   await expect(card(page)).not.toContainText(/done|a few steps|Next step/);
+  // It has the whole width, where a step of several has its number beside it.
+  expect(await card(page).locator('.first-step').evaluate((step) => step.querySelector('.first-step-main')!.clientWidth / step.clientWidth)).toBeGreaterThan(0.95);
   await inBoth(page, 'setup-one', tile(page));
 });
 

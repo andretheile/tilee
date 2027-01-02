@@ -13,7 +13,7 @@ import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, useLoaded, type PushAddress, type WidgetReceives } from '../server/index.ts';
 import { useWindow } from '../parts/windows.ts';
-import { AddressField, addresses, CreateAddress, FromAppleHealth, makeAddress, useAddressAction, whoeverHasIt } from './PushAddress.tsx';
+import { AddressField, addresses, AgreesToHealth, CreateAddress, FromAppleHealth, makeAddress, useAddressAction, whoeverHasIt } from './PushAddress.tsx';
 
 async function revokeAddress(widget: string): Promise<void> {
   await ask('DELETE /api/widgets/{widget}/push-address', { widget });
@@ -76,6 +76,7 @@ export function PushAddressDialog({ onClose, ...of }: Of & { onClose: () => void
         ) : (
           <section className="dialog-part">
             <p className="share-hint">{whoeverHasIt(receives)}</p>
+            <AgreesToHealth receives={receives} />
             <CreateAddress tile={tile} act={act} />
           </section>
         )}
