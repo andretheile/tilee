@@ -53,6 +53,14 @@ You can add more computers, each with a model and a name of its own, such as "Ho
 
 If you only want the chat, choose [just the chat](docker/README.md#just-the-chat). It needs little memory, and the boards can come later.
 
+### Without internet
+
+Once it is set up, Tilee also works in your home network with the internet cut off: boards, sharing at home, the chat with your own AI, and building tiles. For that, choose "Only in your home network" at the setup. Through Tailscale, which the setup recommends, nobody gets in without internet, not even at home.
+
+Updates, new models and tiles that take something from the web still need the internet. The address in the home network is not encrypted, so browsers allow no notifications, no microphone and no passkeys there ([all ways compared](docker/README.md#how-people-get-to-it)).
+
+We tried it with version 0.7.0 on Linux, in a simulated home network with small models, also after a restart. Not tried yet are a real phone, Windows, a Mac and the large model.
+
 ### What your computer needs
 
 Tilee Server runs on Windows 10 or 11, on the last three versions of macOS, and on Debian and Ubuntu. Windows and macOS need 8 GB of memory for it. For the AI you need a graphics card or a Mac from this table:
