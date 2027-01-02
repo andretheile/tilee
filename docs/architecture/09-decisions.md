@@ -375,6 +375,18 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
 
+## 31. A new standard look comes to every board once
+
+**Question.** "Coloured tiles" became the standard look. A new board has it from the start, but one that was there names its look in its `theme.json`, also where nobody chose it. Who gets the new one?
+
+**Decided.** Every board, once, whatever it had. The step of the database that comes with the update notes all accounts that are there (`looks_before`). The hub changes the boards that it keeps itself as it starts, and asks a workspace for its board's change as soon as that is there, as if the person had chosen the look. An account that is made later is never in that list, so nobody's own choice is undone.
+
+**What stays.** Light or dark, the size of the text, the spacing, the tiles' colours and a picture of one's own, as when somebody chooses a look. The looks that a person made stay in `looks/`. What the board had is kept with all that was adjusted of it, and as long as the board has the standard look, a button in the settings brings it back.
+
+**Why the hub and not the workspace.** A workspace on somebody's own computer is as old as its last update. The change of a look is something that each of them has always been able to make.
+
+**It costs** a table, and that somebody who liked their look has to press once to have it again.
+
 ## Put off
 
 | What | Why not now | Look again when |

@@ -38,6 +38,7 @@ mod seen;
 mod shelf;
 mod shown;
 mod space;
+mod standard_look;
 mod stored;
 mod texts;
 mod upload;
@@ -210,6 +211,7 @@ impl Boards {
         } else {
             boards.keep_tidy();
             boards.take_back();
+            boards.give_standard_look();
         }
         Ok(boards)
     }
