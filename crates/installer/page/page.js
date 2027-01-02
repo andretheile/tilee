@@ -22,6 +22,7 @@ const app = {
   desktop: null,
   /** On a Windows: the Tilee that is in Docker Desktop, or a new one, can do without that; and one that moved left all of it there. */
   canLeaveDesktop: false,
+  hasOwnLinux: false,
   hasLeftOne: false,
   backups: null,
   /** Somebody is changing the settings, and nothing may be drawn over that. */

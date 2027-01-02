@@ -97,6 +97,7 @@ impl Keeper {
             "own" => self.makes_own_account().await,
             "computer" => self.computer_as_ai(name).await,
             "move" => self.moves().await,
+            "renew" => self.renews().await,
             "arrive" => self.arrives().await,
             "left" => self.has_left().await,
             _ => stop(words!("There is no command {command}. The commands: {COMMANDS}.", "Einen Befehl {command} gibt es nicht. Die Befehle: {COMMANDS}.")),

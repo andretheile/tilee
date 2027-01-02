@@ -365,15 +365,19 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd` and `pasta`, and brings itself up to date each time before that.
 
+**Why Docker runs in a Linux within that one.** Updates in place pile up, and what breaks in there nobody at home can repair. So the outer Linux only holds Docker's volumes and one script (`tilee-docker.sh`), and Docker runs in a whole system of its own beside them, a folder with namespaces of its own. "Renew the Linux" makes a second one from fresh packages while the first one runs, gives it the images, and lets it have the volumes once the first has ended. Tilee then [tries itself](#32-an-update-that-fails-goes-back-with-the-data), and if something does not work that worked before, or nobody says for half an hour that it does, the first one runs again. Nobody can open Tilee for about a minute.
+
+**Why a folder and not a second system of WSL's, or a disk.** Those would need an administrator again, or a place where Windows shows one's files to the other. And when a system ends whose first program has its own namespace, everything in it has ended: nothing of it can still write into the volumes that the other has by then.
+
 **Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
 
 **One that is in Docker Desktop moves only when somebody says so.** Two Dockers at once cannot both have the ports, so Tilee stands still while the last of it is copied. Images and volumes go from one Docker into the other, as they are. The old one is deleted later, by a button, once somebody has seen that everything arrived; until then it is what brings a failed move back.
 
 **A Mac keeps Docker Desktop.** It has no such place for a Linux. We would have to bring and care for a virtual machine.
 
-**It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
+**It costs** a Linux that we answer for. Alpine corrects each of its versions for two years, and only a renewal goes on to the next one: done in place that could not be taken back, and a renewal that fails would find the old system changed too. So before this is there for everybody, a renewal has to come by itself. And Windows leads other devices into it only with rules that an administrator has to allow.
 
-**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too.
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too. With 0.7 Docker ran in the outer Linux itself. The next Tilee Server moves its folder into the first system and the volumes beside it, so every container is there as before.
 
 ## 31. A new standard look comes to every board once
 

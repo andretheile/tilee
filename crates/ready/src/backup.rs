@@ -42,6 +42,16 @@ impl Keeper {
         Ok(())
     }
 
+    /// A backup before something large, of which only the last one is kept, in a folder of its own.
+    pub async fn backs_up_before(&self, what: &str) -> Done {
+        let (new, kept) = (self.server.folder.join(format!("{what}.new")), self.server.folder.join(what));
+        is_gone(&new)?;
+        let backs_up = self.talk.log.runs(self.server.script("backup", &[&new.to_string_lossy()]));
+        self.talk.step(&words!("Backing up first", "Sichere zuerst"), backs_up).await?;
+        is_gone(&kept)?;
+        Ok(rename(new, kept)?)
+    }
+
     /// Brings a backup back: that of this folder of the machine, which for a program is a file of the person's, or one that the
     /// person chooses of those that are here and of the copies in another place. What is there now is backed up first, so this
     /// can be undone in the same way.
@@ -435,6 +445,7 @@ fn backups_in(folder: &Path) -> Vec<(PathBuf, Words)> {
     let kinds = [
         ("backups", Words::same("")),
         ("before-update", words!(", before the last update", ", vor der letzten Aktualisierung")),
+        ("before-renewal", words!(", before the Linux was renewed", ", bevor das Linux erneuert wurde")),
         ("before-restore", words!(", before a backup was brought back", ", bevor eine Sicherung zurückgeholt wurde")),
     ];
     let of_kind = |(kind, which): &(&str, Words)| {

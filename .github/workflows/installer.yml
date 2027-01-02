@@ -246,7 +246,7 @@ jobs:
           MSYS_NO_PATHCONV: 1
         run: |
           PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin:/c/Program Files/Docker/Docker/resources/bin"
-          if wsl.exe -d Tilee -u root --exec true; then docker() { wsl.exe -d Tilee -u root --exec docker "$@"; }; fi
+          if wsl.exe -d Tilee -u root --exec true; then docker() { wsl.exe -d Tilee -u root --exec /usr/local/bin/tilee-docker in one docker "$@"; }; fi
           docker version || true
           docker info --format '{{.OperatingSystem}}, {{.KernelVersion}}' || true
           docker ps || true
@@ -271,7 +271,7 @@ jobs:
           case "$RUNNER_OS" in
             macOS) tail -n 80 "$HOME/Library/Containers/com.docker.docker/Data/log/host/"*.log || true ;;
             Windows)
-              wsl.exe -d Tilee -u root --exec tail -n 80 /var/log/tilee-docker.log || true
+              wsl.exe -d Tilee -u root --exec sh -c 'tail -n 80 /tilee/*.log' || true
               tail -n 80 "$LOCALAPPDATA/Docker/log/host/"*.log || true
               wsl.exe --status || true
               ;;

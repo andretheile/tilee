@@ -25,6 +25,7 @@ use tokio::sync::Notify;
 use crate::computer::{self, Computer, Docker, said};
 use crate::look::{self, Look};
 use crate::official::{self, Unsigned};
+use crate::own_linux::OwnLinux;
 use crate::own_place::VERSION;
 use crate::setup::{self, image};
 use crate::talk::{Talk, Task};
@@ -202,6 +203,7 @@ async fn state(State(installer): State<Arc<Installer>>, Json(Known { seen }): Js
         "desktop": desktop,
         // On a Windows it can do without Docker Desktop, and does not; or it moved out of there, and left all of it.
         "canLeaveDesktop": linux.as_ref().is_some_and(|linux| !linux.is_used()),
+        "hasOwnLinux": linux.as_ref().is_some_and(OwnLinux::is_used),
         "hasLeftOne": linux.is_some_and(|linux| linux.has_left_one()),
         "known": known,
     }))
@@ -238,10 +240,11 @@ struct Begin {
 }
 
 /// What the page can have done, and how many words may stand behind it. A shell is not among them.
-const TASKS: [(&str, std::ops::RangeInclusive<usize>); 23] = [
+const TASKS: [(&str, std::ops::RangeInclusive<usize>); 24] = [
     ("", 0..=1),
     ("move", 0..=0),
     ("left", 0..=0),
+    ("renew", 0..=0),
     ("docker", 0..=1),
     ("setup", 0..=0),
     ("address", 0..=0),
