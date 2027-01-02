@@ -2,7 +2,6 @@
 
 import { useAction } from '../parts/action.ts';
 import { SpinnerIcon } from '../parts/icons.tsx';
-import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, HubError, type ProposalView } from '../server/index.ts';
 import { ProblemList } from './ProblemList.tsx';
@@ -10,11 +9,10 @@ import { proposalStateText } from './words.ts';
 
 /** With the administrator's sentence or the check's faults, and its link at the gallery. */
 export function ProposalStanding({ proposal, className, children }: { proposal: ProposalView; className: string; children?: React.ReactNode }) {
-  const admin = useAccount()?.admin === true;
   return (
     <div className={className} data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">
-        {t('Version {version}.', { version: proposal.version })} {proposalStateText(proposal.state, admin)}
+        {t('Version {version}.', { version: proposal.version })} {proposalStateText(proposal.state)}
       </p>
       {proposal.galleryHas !== null && (
         <p className="gallery-proposal-reason" data-testid="gallery-has">

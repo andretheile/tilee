@@ -18,7 +18,7 @@ const GROUP_TITLES: Record<NoticeGroup, () => string> = {
   waiting: () => t('Waiting for you'),
   problems: () => t('Problems'),
   new: () => t('New'),
-  admin: () => t('For the admin'),
+  admin: () => t('For you as an admin'),
 };
 
 /** How long something new is in view before it counts as seen. */

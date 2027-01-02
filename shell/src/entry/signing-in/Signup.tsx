@@ -66,7 +66,7 @@ export function SignupPage() {
   }
   if (options.registration !== 'open' || !options.codes) {
     return (
-      <AuthLayout title={createYours()} lead={t('You need an invitation here. Ask the person who runs {app}.', { app })}>
+      <AuthLayout title={createYours()} lead={t('You need an invitation here. Only an admin of {app} can send you one.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );

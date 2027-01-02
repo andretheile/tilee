@@ -33,6 +33,8 @@ pub enum Edit {
     /// The order of the owner's public page; `None` has it follow the board again.
     Page(Option<Vec<Tile>>),
     Theme(Theme),
+    /// The standard look, which the server gives a board once. Nobody chose it.
+    StandardLook(Theme),
     /// A look of the person's own: the text of its file, or `None` to take it away. A board that wears it then takes it off.
     /// `wear` is the board's theme from now on, if that is to be another one as well.
     Look {
@@ -86,7 +88,7 @@ impl Edit {
         Ok(match self {
             Self::Layout(layout) => edit(BoardEdit::Layout(json!({ "pinned": layout })), json!({ "edit": "layout" })),
             Self::Page(order) => edit(BoardEdit::Page(order.as_ref().map_or(Value::Null, |order| json!({ "pinned": order }))), json!({ "edit": "page" })),
-            Self::Theme(theme) => edit(BoardEdit::Theme(written(theme)), json!({ "edit": "theme" })),
+            Self::Theme(theme) | Self::StandardLook(theme) => edit(BoardEdit::Theme(written(theme)), json!({ "edit": "theme" })),
             Self::Look { name, text, wear } => {
                 let look = triggers::Look { name: name.clone(), text: text.clone(), wear: wear.as_ref().map(|theme| written(theme)) };
                 edit(BoardEdit::Look(look), json!({ "edit": "look", "look": name }))
@@ -189,6 +191,10 @@ impl Plan {
             texts.dress(&theme);
             Ok(Vec::new())
         })
+    }
+
+    pub fn standard_look(theme: Theme) -> Self {
+        Self { message: "The board gets the new standard look".to_owned(), ..Self::theme(theme) }
     }
 
     pub fn look(name: TileName, text: Option<String>, wear: Option<Box<Theme>>) -> Self {

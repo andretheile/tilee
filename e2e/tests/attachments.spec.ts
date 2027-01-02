@@ -152,7 +152,7 @@ test('a workspace without a file space says why, and attaches nothing', async ({
   const { page } = await ready(world, 'atn', { usage: false });
   const panel = await openChat(page);
   await panel.getByRole('button', { name: 'Attach files' }).click();
-  await expect(panel.locator('.chat-attach-error')).toHaveText('You can’t attach files until this server is updated. Ask your admin.');
+  await expect(panel.locator('.chat-attach-error')).toHaveText('You can’t attach files yet. An admin has to update this server first.');
   await expect(chips(page)).toHaveCount(0);
 });
 

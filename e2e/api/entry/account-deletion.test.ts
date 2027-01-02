@@ -114,7 +114,7 @@ describe('the operator deletes one', () => {
     // Its place among the accounts is free, but a workspace that the server made stands until it is removed.
     expect(out[0]).toMatch(/place in MAX_ACCOUNTS is free; a workspace .* keeps its place in MAX_WORKSPACES until it is removed\.$/);
     await gone(world, 'quentin', 'quentinclub');
-    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('The person who runs Example deleted your account @quentin and everything in it.');
+    expect((await deletedMails(world, 'quentin@example.org'))[0]!.text).toContain('An admin of Example deleted your account @quentin and everything in it.');
   });
 
   it('that is suspended, of which the note of its suspension goes too', async () => {

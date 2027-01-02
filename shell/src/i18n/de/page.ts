@@ -151,7 +151,7 @@ export const page = {
   'The gallery already has version {version}. Suggest it again as the next version.':
     'Die Galerie hat schon Version {version}. Schlag sie noch einmal als nächste Version vor.',
   'By @{handle}.': 'Von @{handle}.',
-  'Open Proposals': 'Vorschläge öffnen',
+  'Open suggestions': 'Vorschläge öffnen',
   'The workspace of @{handle} couldn’t be set up': 'Der Arbeitsbereich von @{handle} konnte nicht eingerichtet werden',
   'Remove the workspace of @{handle} by hand': 'Entferne den Arbeitsbereich von @{handle} von Hand',
   'The account was deleted {when}, but its workspace couldn’t be removed.':

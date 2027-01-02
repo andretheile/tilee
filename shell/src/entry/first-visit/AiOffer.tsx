@@ -208,7 +208,7 @@ function Offer(props: Props & { headingId: string }) {
     case 'none':
       return (
         <>
-          <p>{t('{app} has no room for an AI of your own on this account right now. Ask the person who runs {app}.', { app })}</p>
+          <p>{t('{app} has no room for an AI of your own on this account right now. Only an admin can make room.', { app })}</p>
           <div className="first-step-actions">
             <NotNow alone onNotNow={onNotNow} />
           </div>

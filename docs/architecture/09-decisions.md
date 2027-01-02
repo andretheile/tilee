@@ -375,7 +375,19 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
 
-## 31. An update that fails goes back, with the data
+## 31. A new standard look comes to every board once
+
+**Question.** "Coloured tiles" became the standard look. A new board has it from the start, but one that was there names its look in its `theme.json`, also where nobody chose it. Who gets the new one?
+
+**Decided.** Every board, once, whatever it had. The step of the database that comes with the update notes all accounts that are there (`looks_before`). The hub changes the boards that it keeps itself as it starts, and asks a workspace for its board's change as soon as that is there, as if the person had chosen the look. An account that is made later is never in that list, so nobody's own choice is undone.
+
+**What stays.** Light or dark, the size of the text, the spacing, the tiles' colours and a picture of one's own, as when somebody chooses a look. The looks that a person made stay in `looks/`. What the board had is kept with all that was adjusted of it, and as long as the board has the standard look, a button in the settings brings it back.
+
+**Why the hub and not the workspace.** A workspace on somebody's own computer is as old as its last update. The change of a look is something that each of them has always been able to make.
+
+**It costs** a table, and that somebody who liked their look has to press once to have it again.
+
+## 32. An update that fails goes back, with the data
 
 **Question.** Somebody at home presses "Update", and the new version does not start. A new version takes the databases forward when it opens them, and the one before refuses them then. What does a person do who knows nothing of any of this?
 
@@ -395,13 +407,13 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** the room for the server's data a second time during an update, and about a second more in which nobody reaches it.
 
-## 32. A backup comes back with one command, whole or not at all
+## 33. A backup comes back with one command, whole or not at all
 
 **Question.** Every server makes backups, but bringing one back took a list of commands that changes with what is broken. Somebody at home whose computer has died cannot do that, and then the backup is worth nothing to them.
 
 **Decided.** One command brings all of it back (`scripts/restore`, and `restore` in the ready server): the server's data and every workspace, on the same computer or on one that was just set up. It asks only which backup.
 
-**What is there is moved aside, not deleted,** in its own volume, and the archive is unpacked beside it first. So the two change places by renaming, and it does not matter at which moment the power goes: what is there is either whole or can be put back. The server then tries itself, as after an update ([31](#31-an-update-that-fails-goes-back-with-the-data)), and only then the old data goes.
+**What is there is moved aside, not deleted,** in its own volume, and the archive is unpacked beside it first. So the two change places by renaming, and it does not matter at which moment the power goes: what is there is either whole or can be put back. The server then tries itself, as after an update ([32](#32-an-update-that-fails-goes-back-with-the-data)), and only then the old data goes.
 
 **What was there becomes a backup too.** People bring back the wrong one, or find that they need something from yesterday after all. The ready server backs up first, and offers that one at the top the next time.
 

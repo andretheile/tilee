@@ -248,7 +248,7 @@ impl Jobs {
             setup.step.clone_from(&last.step);
         }
         if state == SetupState::Failed {
-            let sentence = tilee_rules::say!("workspace.failed", app = self.0.kit.settings.name.clone());
+            let sentence = tilee_rules::say!("workspace.failed");
             (setup.message, setup.message_said) = (Some(sentence.text), sentence.said);
         }
         Ok(Some(setup))

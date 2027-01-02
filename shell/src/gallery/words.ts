@@ -56,11 +56,11 @@ function outsidePageSentence(credit: string): string {
 /** Whose tile it is and what they may see, before it comes onto the person's board. */
 export const whoseSentence = ({ gallery, by }: Pick<LibraryEntry, 'gallery' | 'by'>): string => (gallery ? outsidePageSentence(by.name) : othersPageSentence(by.name));
 
-/** Where a proposal for everyone stands, in one sentence for its person and the administrators; `deciding`: the reader is an administrator, who decides a waiting one. */
-export function proposalStateText(state: ProposalState, deciding: boolean): string {
+/** Where a proposal for everyone stands, in one sentence that is the same for its person and for an administrator, also where they are one person. */
+export function proposalStateText(state: ProposalState): string {
   switch (state) {
     case 'waiting':
-      return deciding ? t('Suggested. Send it or decline it.') : t('Suggested. This server’s admin decides next.');
+      return t('Suggested. An admin of this server has to check it next.');
     case 'sending':
       return t('Being sent to the gallery.');
     case 'sent':
@@ -70,7 +70,7 @@ export function proposalStateText(state: ProposalState, deciding: boolean): stri
     case 'closed':
       return t('Declined by the gallery.');
     case 'declined':
-      return t('Declined by this server’s admin.');
+      return t('Declined by an admin of this server.');
     case 'refused':
       return t('Declined: it didn’t pass the gallery’s check.');
   }

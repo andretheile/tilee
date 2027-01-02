@@ -13,6 +13,8 @@ import { lookStyle, sentTheme, withLook, withStyle, type OfferedLook } from './t
 export interface HasLook {
   theme: ThemeFile;
   looks?: readonly OwnLook[];
+  /** What it had before the server gave every board the standard look. */
+  lookBefore?: ThemeFile;
 }
 
 const onItsWay = edits<ThemeFile>({

@@ -228,7 +228,7 @@ function ProposeForm({ entry }: { entry: GalleryLook }) {
   };
   return (
     <div className="copy-everyone">
-      <p className="share-hint">{t('The look and its texts come from this server’s gallery. The admin checks it first.')}</p>
+      <p className="share-hint">{t('An admin of this server has to check your suggestion first.')}</p>
       <label className="field">
         <span className="field-label">{t('Credit me as (optional)')}</span>
         <input className="input" value={credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={(event) => setCredit(event.target.value)} />

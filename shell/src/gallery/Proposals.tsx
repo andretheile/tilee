@@ -61,7 +61,7 @@ function ProposalRow({ proposal: { id, of, state, title, handle, madeAt, checkFa
               : t('by a deleted account, {when}', { when })}
         </span>
         <span className="inv-sub">
-          {proposalStateText(state, true)}
+          {proposalStateText(state)}
           {checkFailedAt && ` ${t('The gallery hasn’t answered since {when}.', { when: fullTime(checkFailedAt) })}`}
         </span>
       </span>

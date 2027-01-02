@@ -39,6 +39,8 @@ export const helpDe: HelpWriter = (f) => {
   const OnApp = name ? `Auf ${name}` : 'Auf deinem Server';
   /** Wen man betreibt: "Tilee", "deinen Server". */
   const runApp = name ?? 'deinen Server';
+  /** Wessen Admins: "von Tilee", "deines Servers". */
+  const ofApp = name ? `von ${name}` : 'deines Servers';
   const someChannel = f.telegram !== false || f.mail !== false;
   const channelsKnown = f.telegram !== null && f.mail !== null;
   return {
@@ -385,7 +387,7 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('Waiting for you'))}: was nur du entscheiden kannst, etwa eine Frage, eine vorgeschlagene Routine oder eine Anmeldung deiner KI, die bald endet.`,
             `${b(t('Problems'))}: was kaputt ist, etwa die Aktualisierung einer Kachel, eine Routine oder eine KI, die offline ist. Scheitert ein Skript immer wieder, schreibt ${b(t('Have it repaired'))} deinem Builder eine Bitte, und du schickst sie ab.`,
             `${b(t('New'))}: was passiert ist, etwa eine geteilte Kachel, eine neuere Version oder ein fertiger Job.`,
-            `${b(t('For the admin'))}: nur für die Admins des Servers.`,
+            `${b(t('For you as an admin'))}: nur für die Admins des Servers.`,
           ),
           `Neue Einträge gelten als gesehen, sobald du sie angesehen hast, und verschwinden nach 30 Tagen. × blendet einen Eintrag aus, ${b(t('Clear all'))} alle neuen Einträge und Probleme. Ein Problem kommt wieder, wenn es noch einmal auftritt. Was auf deine Antwort wartet, bleibt bis dahin stehen.`,
           `Hat eine Kachel ein Problem, zeigt ihre Titelleiste eine kleine Markierung. Ein Druck darauf öffnet die ${b(t('Notifications'))}.`,
@@ -526,7 +528,7 @@ export const helpDe: HelpWriter = (f) => {
             f.mail,
             `${b(t('Forgot your password?'))} auf der Anmeldeseite schickt dir einen Code für ein neues.`,
             `Wenn dein Server E-Mails verschickt, schickt dir ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code für ein neues.`,
-            `Für ein neues Passwort frag die Leute, die ${runApp} betreiben, nach einem Link.`,
+            `Einen Link für ein neues Passwort kann dir nur ein Admin ${ofApp} geben.`,
           ),
           (someChannel || f.devices !== false) && `${b(at('channels'))}: wie dich dein Assistent außerhalb vom Board erreicht.`,
           `${b(at('account'))}: Namen ändern, Kacheln herunterladen oder das Konto löschen.`,
@@ -538,7 +540,7 @@ export const helpDe: HelpWriter = (f) => {
             `Wenn dein Server es anbietet, kann sich jeder mit einer E-Mail-Adresse ein Board anlegen (${b(t('Create a board'))} auf der ersten Seite). Sonst brauchst du eine Einladung.`,
             f.registration === 'closed'
               ? `${OnApp} gibt es gerade keine neuen Boards. Wer schon eines hat, meldet sich an wie bisher.`
-              : `Für ein Board ${onApp} brauchst du eine Einladung von den Leuten, die den Server betreiben.`,
+              : `Für ein Board ${onApp} brauchst du eine Einladung. Die bekommst du nur von einem Admin.`,
           ),
           // Wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
           by(
@@ -561,9 +563,9 @@ export const helpDe: HelpWriter = (f) => {
           h('signing-in', 'Ein neues Passwort und andere Wege zur Anmeldung'),
           by(
             f.mail,
-            `${b(t('Forgot your password?'))} auf der Anmeldeseite schickt einen Code an deine E-Mail-Adresse. Hat dein Konto keine Adresse, kann dir die Person einen Link geben, die ${runApp} betreibt.`,
-            `Wenn dein Server E-Mails verschickt, schickt ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code an deine Adresse. Sonst kann dir die Person einen Link geben, die ${runApp} betreibt.`,
-            `Für ein neues Passwort bitte die Person um einen Link, die ${runApp} betreibt.`,
+            `${b(t('Forgot your password?'))} auf der Anmeldeseite schickt einen Code an deine E-Mail-Adresse. Hat dein Konto keine Adresse, kann dir nur ein Admin ${ofApp} einen Link geben.`,
+            `Wenn dein Server E-Mails verschickt, schickt ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code an deine Adresse. Sonst kann dir nur ein Admin ${ofApp} einen Link geben.`,
+            `Einen Link für ein neues Passwort kann dir nur ein Admin ${ofApp} geben.`,
           ),
           `Solange du angemeldet bist, änderst du dein Passwort unter ${b(at('password'))}. Beides meldet dich auf deinen anderen Geräten ab. Ein vergessenes Passwort neu zu setzen entfernt auch ${f.passkeys === false ? '' : 'deine Passkeys und '}Anmeldungen über andere Dienste.`,
           by(
@@ -596,7 +598,7 @@ export const helpDe: HelpWriter = (f) => {
             f.apps,
             apps(OnApp),
             `Wenn dein Server es anbietet, kannst du eine eigene KI-App, etwa Claude oder ChatGPT, dein Board benutzen lassen. ${b(at('apps'))} zeigt dann die Adresse für die App. ${b(t('Remove access'))} beendet den Zugriff.`,
-            `${OnApp} kann keine eigene KI-App dein Board benutzen. Die Leute, die den Server betreiben, haben das nicht eingeschaltet.`,
+            `${OnApp} kann keine eigene KI-App dein Board benutzen. Einschalten kann das nur ein Admin.`,
           ),
           h('page-accounts', 'Zeitzone und Seitenkonten'),
           `${b(at('timezone'))} bestimmt die Zeit, nach der deine Routinen laufen. ${b(at('page-accounts'))} legt ein Konto an, das du mit anderen pflegst, etwa für einen Verein, und wechselt dorthin. Nur wem es gehört, kann andere Verwalter entfernen oder es löschen. Es gehört der Person, die es am längsten verwaltet.`,
@@ -712,11 +714,11 @@ export const helpDe: HelpWriter = (f) => {
       'more-help': {
         title: 'Wo diese Hilfe endet',
         short: list(
-          `Etwas geht nicht so, wie es hier steht? Frag die Leute, die ${runApp} betreiben.`,
-          by(f.imprint, 'Wer sie sind, steht in ihrem Impressum.', '', ''),
+          `Etwas geht nicht so, wie es hier steht? Frag einen Admin ${ofApp}.`,
+          by(f.imprint, `Wer ${runApp} betreibt, steht im Impressum.`, '', ''),
         ),
         body: p(
-          `Nur die Leute, die ${runApp} betreiben, können:`,
+          `Nur ein Admin ${ofApp} kann:`,
           list(
             f.registration !== 'open' && f.registration !== 'closed' && 'jemand Neues einladen',
             by(
@@ -729,8 +731,8 @@ export const helpDe: HelpWriter = (f) => {
             'herausfinden, warum etwas nicht so funktioniert, wie es hier steht',
           ),
           // Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt.
-          by(f.imprint, 'Wer sie sind, steht in ihrem Impressum, unten verlinkt.', '', ''),
-          by(f.privacy, f.imprint ? 'Ihre Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Ihre Datenschutzerklärung ist unten verlinkt.', '', ''),
+          by(f.imprint, `Wer ${runApp} betreibt, steht im Impressum, unten verlinkt.`, '', ''),
+          by(f.privacy, f.imprint ? 'Die Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Die Datenschutzerklärung ist unten verlinkt.', '', ''),
           h('own-server', 'Ein eigener Server'),
           `So einen Server kannst du auch selbst betreiben, etwa auf einem Computer zu Hause für deine Familie. Mit einer guten Grafikkarte läuft darauf auch ein offenes Modell als KI für euch alle. Die Adresse dieses Servers mit ${b('/selfhost')} am Ende führt zum Programm, das ihn einrichtet.`,
         ),

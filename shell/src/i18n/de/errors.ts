@@ -11,7 +11,7 @@ export const errors = {
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This only works through the board’s address.': 'Das geht nur über die Adresse des Boards.',
   // --- The server's own AI -----------------------------------------------------------------
-  'The person who runs the server decides who may use this AI.': 'Wer den Server betreibt, entscheidet, wer diese KI nutzen darf.',
+  'Only an admin can decide who may use this AI.': 'Wer diese KI nutzen darf, kann nur ein Admin entscheiden.',
   'This AI model is no longer available to you. Choose another one.': 'Dieses KI-Modell ist nicht mehr für dich da. Wähle ein anderes.',
   'Your budget for this AI model is used up for this month. Choose another one.':
     'Dein Budget für dieses KI-Modell reicht diesen Monat nicht mehr. Wähle ein anderes.',
@@ -51,7 +51,7 @@ export const errors = {
     'Dieser Server nutzt ein verändertes Tilee. Teilen mit anderen Servern geht damit nicht.',
   'The other server runs a modified Tilee. You can’t share with it.':
     'Der andere Server nutzt ein verändertes Tilee. Teilen geht damit nicht.',
-  'Your admin doesn’t allow sharing with this server.': 'Dein Admin erlaubt das Teilen mit diesem Server nicht.',
+  'Sharing with this server is blocked. Only an admin can change that.': 'Das Teilen mit diesem Server ist gesperrt. Ändern kann das nur ein Admin.',
   'This tile is already shared with this person.': 'Mit dieser Person ist die Kachel schon geteilt.',
   'This tile can’t be shared with more people on other servers.':
     'Mit mehr Leuten auf anderen Servern lässt sich diese Kachel nicht teilen.',
@@ -70,8 +70,8 @@ export const errors = {
   'You changed this look, so it wasn’t replaced.': 'Du hast diesen Look geändert. Er wurde deshalb nicht ersetzt.',
   'The gallery already has exactly this look.': 'Genau diesen Look gibt es in der Galerie schon.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
-  'An admin has switched off the builder for your account. You’ll find ready-made tiles in the gallery.':
-    'Ein Admin hat den Builder für dein Konto ausgeschaltet. Fertige Kacheln findest du in der Galerie.',
+  'The builder is switched off for your account. Only an admin can switch it on. You’ll find ready-made tiles in the gallery.':
+    'Der Builder ist für dein Konto ausgeschaltet. Einschalten kann ihn nur ein Admin. Fertige Kacheln findest du in der Galerie.',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
   'This is already being switched.': 'Das wird gerade schon umgeschaltet.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
@@ -113,7 +113,8 @@ export const errors = {
   'This username is reserved. Choose another one.': 'Dieser Benutzername ist reserviert. Wähle einen anderen.',
   'Invitations are switched off. Nobody can create an account right now.':
     'Einladungen sind ausgeschaltet. Gerade kann niemand ein Konto anlegen.',
-  'This server has no room for another AI.': 'Auf diesem Server ist kein Platz für eine weitere KI.',
+  'This server has no room for another AI. Only an admin can make room.':
+    'Auf diesem Server ist kein Platz für eine weitere KI. Platz schaffen kann nur ein Admin.',
   'This link is no longer valid.': 'Dieser Link gilt nicht mehr.',
   'This language isn’t available here.': 'Diese Sprache gibt es hier nicht.',
   'Choose a time zone from the list.': 'Wähle eine Zeitzone aus der Liste.',
@@ -139,7 +140,7 @@ export const errors = {
     'Einzeln teilen geht mit höchstens 50 Leuten. Nimm dafür eine Liste.',
   'Too many wrong usernames. Try again in an hour.': 'Zu viele falsche Benutzernamen. Versuch es in einer Stunde noch einmal.',
   'The first visit is over.': 'Der erste Besuch ist vorbei.',
-  'This server needs an update first. Ask your admin.': 'Dieser Server braucht zuerst ein Update. Frag deinen Admin.',
+  'An admin has to update this server first.': 'Ein Admin muss diesen Server zuerst aktualisieren.',
   'A sign-in is already running. Finish or cancel it.': 'Eine Anmeldung läuft schon. Schließ sie ab oder brich sie ab.',
   'This sign-in has ended.': 'Diese Anmeldung ist beendet.',
   'No code is needed right now.': 'Gerade wird kein Code erwartet.',

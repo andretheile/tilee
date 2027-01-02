@@ -129,7 +129,7 @@ test.describe('secrets', () => {
     const { runner, page } = await ready(world, 'old', { secretsProtected: false });
     await page.goto('/');
     const dialog = await openSecrets(page);
-    await expect(dialog.getByTestId('secrets-notice')).toHaveText(/needs an update/);
+    await expect(dialog.getByTestId('secrets-notice')).toHaveText(/An admin has to update it first/);
     await expect(dialog.locator('[data-name="WEATHER_API_KEY"]')).toContainText('Needed by Weather');
     await expect(dialog.locator('.settings-content input')).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Add key' })).toHaveCount(0);
@@ -140,7 +140,7 @@ test.describe('secrets', () => {
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const connect = page.getByRole('dialog', { name: 'Connect Strava' });
-    await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect to a service');
+    await expect(connect.getByRole('alert')).toContainText('An admin has to update this server first.');
     expect(runner.received.filter((t) => t.type === 'connect-start')).toEqual([]);
   });
 
