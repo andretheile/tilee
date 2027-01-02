@@ -10,11 +10,12 @@
 # arm64 alike.
 #
 # The model's files are downloaded while the image is built, each from its repository at a fixed
-# revision and checked against its SHA-256 (embed/model.json, embed/fetch_model.py); no account and
-# no token is used. The ONNX Runtime, which computes the model, is Microsoft's own build of it, taken out
-# of their package for Python (embed/requirements.txt). Then the model is run on the model card's own
-# example and compared with the vectors of Google's checkpoint (embed/reference.json): a build whose
-# vectors differ fails. The running container fetches nothing and has no way out (compose/embed.yaml).
+# revision and checked against its SHA-256 (docker/embed/model.json, docker/embed/fetch_model.py); no
+# account and no token is used. The ONNX Runtime, which computes the model, is Microsoft's own build of
+# it, taken out of their package for Python (docker/embed/requirements.txt). Then the model is run on the
+# model card's own example and compared with the vectors of Google's checkpoint
+# (docker/embed/reference.json): a build whose vectors differ fails. The running container fetches nothing
+# and has no way out (compose/embed.yaml).
 
 # Debian 13 (trixie), slim, the same as in hub.Dockerfile.
 ARG DEBIAN_IMAGE=debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
@@ -27,7 +28,7 @@ ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91
 
 # ---------------------------------------------------------------- the model's files and what computes them
 FROM ${PYTHON_IMAGE} AS model
-COPY embed/requirements.txt embed/fetch_model.py embed/model.json /tmp/embed/
+COPY docker/embed/requirements.txt docker/embed/fetch_model.py docker/embed/model.json /tmp/embed/
 RUN pip install --no-cache-dir --disable-pip-version-check --no-input --root-user-action=ignore \
       --no-deps --require-hashes --only-binary=:all: --target /tmp/packages -r /tmp/embed/requirements.txt \
  && install -D -m 0644 /tmp/packages/onnxruntime/capi/libonnxruntime.so.* /opt/embed/lib/libonnxruntime.so \
@@ -48,7 +49,7 @@ WORKDIR /src
 COPY --from=outline /outline/ ./
 RUN sh rust.sh libraries tilee-embed
 COPY crates/ crates/
-COPY embed/ embed/
+COPY docker/embed/ docker/embed/
 RUN sh rust.sh programs tilee-embed
 
 # ---------------------------------------------------------------- the service

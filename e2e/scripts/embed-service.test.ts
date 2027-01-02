@@ -8,7 +8,7 @@
 //
 // It checks on the real container: no network but an internal one and no way out, not root, a
 // read-only root, no capabilities, the model card's own example against Google's vectors
-// (embed/reference.json), the limits, and nothing of a text in `docker logs`. BOARD_EMBED_IMAGE
+// (docker/embed/reference.json), the limits, and nothing of a text in `docker logs`. BOARD_EMBED_IMAGE
 // names an image built before, to skip the build.
 
 import { spawnSync } from 'node:child_process';
@@ -116,7 +116,7 @@ describe.skipIf(!ON)('the real image, started as compose/embed.yaml starts it', 
   });
 
   it('gives the vectors of Google\'s checkpoint for the model card\'s own example', () => {
-    const reference = JSON.parse(fs.readFileSync(path.join(ROOT, 'embed', 'reference.json'), 'utf8')) as Record<'query' | 'document', { text: string; vector: number[] }>;
+    const reference = JSON.parse(fs.readFileSync(path.join(ROOT, 'docker', 'embed', 'reference.json'), 'utf8')) as Record<'query' | 'document', { text: string; vector: number[] }>;
     const ask = (task: string, text: string) =>
       JSON.parse(fromProbe(`import json, urllib.request\nreq = urllib.request.Request('http://board-embed:8080/v1/embed', data=json.dumps({"task": ${JSON.stringify(task)}, "texts": [${JSON.stringify(text)}]}).encode(), headers={'content-type': 'application/json'})\nprint(urllib.request.urlopen(req, timeout=60).read().decode())`)) as { model: string; vectors: number[][] };
     const query = ask('query', reference.query.text);

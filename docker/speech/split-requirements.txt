@@ -1,4 +1,4 @@
-# What speech/split_weights.py needs, for docker/speech.Dockerfile alone: installed with
+# What docker/speech/split_weights.py needs, for docker/speech.Dockerfile alone: installed with
 # `pip install --no-deps --require-hashes` while the image is built, and not in the finished image.
 # Wheels for Linux on amd64 and arm64, Python 3.13.
 onnx==1.24.0 \

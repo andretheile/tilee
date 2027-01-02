@@ -1,4 +1,4 @@
-//! Google's EmbeddingGemma 2, its part for texts, in the 8-bit build that `embed/model.json` names, computed by the ONNX
+//! Google's EmbeddingGemma 2, its part for texts, in the 8-bit build that `docker/embed/model.json` names, computed by the ONNX
 //! Runtime on the processor alone.
 
 use std::fs::{self, File};
@@ -30,7 +30,7 @@ pub struct Gemma {
     session: Mutex<Session>,
 }
 
-/// `embed/model.json`.
+/// `docker/embed/model.json`.
 #[derive(Deserialize)]
 struct Named {
     name: String,
@@ -40,7 +40,7 @@ struct Named {
 impl Gemma {
     /// Loads the model from its folder, computed by the ONNX Runtime at this path, and makes sure that its vectors are right.
     pub fn load(folder: &Path, runtime: &Path) -> Result<Self> {
-        let Named { name, onnx } = serde_json::from_str(include_str!("../../../embed/model.json"))?;
+        let Named { name, onnx } = serde_json::from_str(include_str!("../../../docker/embed/model.json"))?;
         let tokens = Tokens::read(BufReader::new(File::open(folder.join("tokenizer.json")).context("the tokenizer is not there")?))?;
         let model = onnx::in_bytes(&fs::read(folder.join(onnx)).context("the model is not there")?)?;
         let environment = ort::init_from(runtime)?.with_telemetry(false).build()?;
@@ -77,7 +77,7 @@ impl Gemma {
             text: String,
             vector: Vec<f64>,
         }
-        let Reference { query, document } = serde_json::from_str(include_str!("../../../embed/reference.json"))?;
+        let Reference { query, document } = serde_json::from_str(include_str!("../../../docker/embed/reference.json"))?;
         for (task, Example { text, vector }) in [(Task::Query, query), (Task::Document, document)] {
             let cosine: f64 = self.vector(task, &text)?.vector.iter().zip(&vector).map(|(&is, should)| f64::from(is) * should).sum();
             ensure!(cosine >= CLOSE, "the model's vectors are not those of Google's checkpoint (cosine {cosine:.6})");

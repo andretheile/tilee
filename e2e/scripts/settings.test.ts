@@ -179,7 +179,7 @@ describe('the settings the hub reads, and the compose files', () => {
 
   it.each([
     { word: 'embed', files: ['crates/embed/src/main.rs'], reads: ['EMBED_BACKEND', 'EMBED_MODEL_DIR', 'EMBED_PORT', 'EMBED_RUNTIME'] },
-    { word: 'speech', files: ['speech/server.py', 'speech/backends.py'], reads: ['SPEECH_BACKEND', 'SPEECH_MODEL_DIR', 'SPEECH_PORT', 'SPEECH_TEST_DELAY_MS'] },
+    { word: 'speech', files: ['docker/speech/server.py', 'docker/speech/backends.py'], reads: ['SPEECH_BACKEND', 'SPEECH_MODEL_DIR', 'SPEECH_PORT', 'SPEECH_TEST_DELAY_MS'] },
   ])('compose/$word.yaml gives the service its settings from .env, and the service and the hub one internal network', ({ word, files, reads }) => {
     const text = read(`compose/${word}.yaml`);
     const its = `${word.toUpperCase()}_`;

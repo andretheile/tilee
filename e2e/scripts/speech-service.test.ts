@@ -1,6 +1,6 @@
 // The speech service, board-speech.
 //
-// The first part runs speech/server.py itself with SPEECH_BACKEND=length, which needs nothing but
+// The first part runs docker/speech/server.py itself with SPEECH_BACKEND=length, which needs nothing but
 // Python, and checks the rules of its two paths: the answers, the limits, one request at a time with
 // at most 16 waiting, and a log with neither sound nor words.
 //
@@ -36,7 +36,7 @@ function freePort(): Promise<number> {
 async function startService(env: Record<string, string> = {}, ready = 200) {
   const port = await freePort();
   let out = '';
-  const child = spawn('python3', ['-I', '-B', '-u', path.join(ROOT, 'speech', 'server.py')], {
+  const child = spawn('python3', ['-I', '-B', '-u', path.join(ROOT, 'docker', 'speech', 'server.py')], {
     env: { PATH: process.env.PATH ?? '', SPEECH_BACKEND: 'length', SPEECH_PORT: String(port), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -227,7 +227,7 @@ describe.skipIf(!ON)('the real image, started as compose/speech.yaml starts it',
 
   it('understands the sentence of its reference, thirty seconds of it too, and logs neither', () => {
     // Without the 44 bytes of the WAV file's head; a second of quiet after each.
-    const said = fs.readFileSync(path.join(ROOT, 'speech', 'reference.wav')).subarray(44);
+    const said = fs.readFileSync(path.join(ROOT, 'docker', 'speech', 'reference.wav')).subarray(44);
     expect(words(said)).toEqual({ model: 'moondream/parakeet-ultra', text: 'Was steht heute auf meiner Liste?' });
     const once = Buffer.concat([said, Buffer.alloc(SECOND)]);
     const long = Buffer.concat(Array(12).fill(once)).subarray(0, 30 * SECOND);

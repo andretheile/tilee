@@ -46,9 +46,9 @@ flowchart LR
 | **Installer** | Tilee Server, a program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions in a window, on Linux in the browser, to set it up, and tabs to look after it | `crates/installer` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
-| **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
+| **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `docker/embed/` |
 | **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
-| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
+| **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `docker/speech/` |
 
 Beside the programs:
 

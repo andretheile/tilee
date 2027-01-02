@@ -49,7 +49,7 @@ runs:
                 | ltrimstr("Package: ")) (\(.locations[0].physicalLocation.artifactLocation.uri))"}))' \
             "$RUNNER_TEMP/trivy/out/sarif" > "$FOUND/$name.sarif"
         }
-        # speech/ has a second list of Python packages, whose name Trivy does not know.
+        # docker/speech/ has a second list of Python packages, whose name Trivy does not know.
         look packages fs /tilee --file-patterns 'pip:requirements\.txt$'
         # Those that an image we publish or a server builds starts from. The others only compile.
         while IFS='=' read -r name image; do
