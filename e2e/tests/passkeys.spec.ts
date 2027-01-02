@@ -279,7 +279,7 @@ test('a server without passkeys offers none: no button, no autofill, no challeng
   await page.goto(server.url);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  await expect(page.getByLabel(/^(Handle|E-mail address or username)$/)).toHaveAttribute('autocomplete', 'username');
+  await expect(page.getByLabel(/^(Username|E-mail address or username)$/)).toHaveAttribute('autocomplete', 'username');
   await expect(page.getByTestId('passkey-sign-in')).toHaveCount(0);
   expect(asked).toEqual([]);
 });
