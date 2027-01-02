@@ -126,12 +126,12 @@ Every widget gets a base under its own styles, which always win. Use the classes
 - Read `manual/deep.md` before you build a tile with several areas (plan, stock): it has a menu, tabs and windows.
 - Empty: `is-empty` on `<body>` and a `t-empty` your page hides once filled. One the person fills asks over its blank form (`t-blank`) while its data is `null` and sets `is-empty` once emptied (`data !== null && <nothing>`); others set it while `null`. Missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
-- Charts: inline SVG in the variables' colours (see `examples/weather`) or a library from a CDN below; label only values that matter.
+- Charts: inline SVG in the variables' colours (see `examples/weather`) or Chart.js (below); label only values that matter.
 
 The widget runs in a sandboxed frame with no network (for buttons: `manual/actions.md`):
 
 - No `fetch`, XHR, WebSocket, remote images, fonts or stylesheets. Images are inline SVG or `data:` URLs.
-- Scripts may come only from `https://cdn.jsdelivr.net` or `https://cdnjs.cloudflare.com`, with an exact version (`chart.js@4.4.1`), each address written out whole in the page: the hub serves them itself, and an address built while the page runs is refused.
+- Scripts only from `https://cdn.jsdelivr.net` or `https://cdnjs.cloudflare.com`, with an exact version, each address whole in the page. The hub serves them: `https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js` always, others only with internet.
 - No `localStorage`, cookies or IndexedDB: state belongs in the data.
 - Forms work with a `submit` handler that calls `event.preventDefault()`; nothing is ever sent. `alert`, `confirm`, `prompt`, popups and downloads do nothing.
 - Links (`<a href="https://...">`) open in a new tab. Never navigate the widget's own frame (`location`, `target="_self"`): the board then replaces the tile with an error.

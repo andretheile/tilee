@@ -112,6 +112,7 @@ export const page = {
   '{job} failed': '{job} ist fehlgeschlagen',
   'On the tile “{tile}”.': 'Auf der Kachel „{tile}“.',
   'Clear the result of {job}': 'Ergebnis von {job} wegräumen',
+  '{tiles} will get new data once the connection is back.': 'Neue Daten für {tiles} kommen, sobald die Verbindung wieder da ist.',
   '{tile} couldn’t refresh': '{tile} lässt sich nicht aktualisieren',
   'Not refreshed since {when}.': 'Seit {when} nicht mehr aktualisiert.',
   'Never refreshed.': 'Noch nie aktualisiert.',

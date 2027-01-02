@@ -314,7 +314,9 @@ impl Refreshes {
     pub async fn lists(&self, account: &Arc<str>, list: &mut List) -> Answer<()> {
         let statuses = self.kit.look(account, status::all).await?;
         let refresh = |tile: &TileName| list.draft.tiles.get(tile)?.manifest.refresh.as_ref();
-        let troubled: Vec<_> = statuses.iter().filter(|(_, status)| status.is_trouble()).filter_map(|(tile, status)| Some((tile, status, refresh(tile)?))).collect();
+        let troubled = statuses.iter().filter(|(_, status)| status.is_trouble()).filter_map(|(tile, status)| Some((tile, status, refresh(tile)?)));
+        // Without internet every tile fails for the same reason, which is said once.
+        let (offline, troubled): (Vec<_>, Vec<_>) = troubled.partition(|(_, status, _)| status.only_lacks_internet());
         let suspects: BTreeMap<_, _> = troubled.iter().filter_map(|(tile, status, refresh)| Some(((*tile).clone(), status.broken_between(&refresh.every)?))).collect();
         let broken = self.boards.changed_between(account, suspects).await?;
         let notices: Vec<_> = troubled
@@ -329,7 +331,17 @@ impl Refreshes {
                 }
             })
             .collect();
-        list.add(notices);
+        let without_internet = offline.iter().map(|(_, status, _)| status.last_run).max().map(|at| {
+            // By when one of them worked last: the same for as long as none does.
+            let since = offline.iter().filter_map(|(_, status, _)| status.last_success).max();
+            let facts = Facts::NoInternet { tiles: offline.iter().map(|(tile, ..)| list.tile(tile)).collect() };
+            let notice = Notice::problem(format!("no-internet:{}", since.map(|since| since.to_string()).unwrap_or_default()), &facts);
+            match at {
+                Some(at) => notice.at(at),
+                None => notice,
+            }
+        });
+        list.add(notices.into_iter().chain(without_internet));
         Ok(())
     }
 

@@ -22,6 +22,7 @@ use tokio::net::unix::pipe::Receiver;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
+use super::internet::Internet;
 use super::schedule::{Came, Ran, told};
 use crate::allowance::Allowance;
 use crate::callers::{self, Callers, Does, Going};
@@ -49,6 +50,7 @@ pub struct Starter {
     pub database: Database,
     pub allowance: Allowance,
     pub projects: Projects,
+    pub internet: Internet,
 }
 
 /// What a script of a tile is started with wherever it runs.
@@ -188,7 +190,7 @@ impl Starter {
             }
         }
         match self.start(tile, Does::Refresh, &script.script, []).await {
-            Ok(started) => started.until_its_end(tile, script.is_shown, stop).await,
+            Ok(started) => self.internet.explains(started.until_its_end(tile, script.is_shown, stop).await).await,
             Err(why) => why.into(),
         }
     }

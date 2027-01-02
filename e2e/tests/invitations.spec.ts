@@ -64,6 +64,30 @@ async function openNewAccounts(page: Page): Promise<ReturnType<Page['getByRole']
   return dialog;
 }
 
+test('copying works at a plain address at home, too, where the browser has no clipboard for the page', async ({ browser }) => {
+  const admin = await adminHub(browser);
+  const { hub, page, context } = admin;
+  try {
+    await context.grantPermissions(['clipboard-read'], { origin: hub.url });
+    await page.addInitScript(() => {
+      const { clipboard } = navigator;
+      Object.assign(window, { isCopied: () => clipboard.readText() });
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    });
+    const dialog = await openNewAccounts(page);
+    await dialog.getByLabel('Who is it for?').fill('Anna');
+    await dialog.getByRole('button', { name: 'Create invitation' }).click();
+    const made = dialog.getByTestId('new-link');
+    await made.getByRole('button', { name: 'Copy' }).click();
+    await expect(made.getByRole('button', { name: 'Copied' })).toBeVisible();
+    const copied = await page.evaluate(() => (window as unknown as { isCopied: () => Promise<string> }).isCopied());
+    expect(copied).toBe(await made.getByLabel('The invitation’s link').inputValue());
+    expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
+  } finally {
+    await admin.stop();
+  }
+});
+
 test('an administrator makes, copies and withdraws invitations, and follows the one that was used', async ({ browser }) => {
   const admin = await adminHub(browser);
   const { hub, page, context } = admin;

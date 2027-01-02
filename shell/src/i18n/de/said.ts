@@ -542,6 +542,7 @@ export const said = {
     '{title} ist in der Version vom {when} ({sha}) zurück. Die Kachel ließ sich nicht platzieren, weil board.json beschädigt ist.',
   // --- What the runner says: A refresh script (i18n/said.ts) ----------------
   'stopped after the {n} s time limit': 'nach {n} s angehalten, der längsten erlaubten Zeit',
+  'No internet connection: {error}': 'Keine Internetverbindung: {error}',
   'couldn’t start: {error}': 'konnte nicht starten: {error}',
   'ended by {signal}': 'durch {signal} beendet',
   'exited with code {code}': 'mit Code {code} beendet',

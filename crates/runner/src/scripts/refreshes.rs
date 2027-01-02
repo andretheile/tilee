@@ -238,6 +238,7 @@ impl Due<'_> {
             Came::Well => log.info("refresh.done", &[("widget", tile), ("ms", &ms)]),
             Came::Held(why) => log.warn("refresh.not-started", &[("widget", tile), ("reason", &why.text)]),
             Came::Waits(why) => log.info("refresh.not-started", &[("widget", tile), ("reason", &why.text)]),
+            Came::Offline(why) => log.info("refresh.no-internet", &[("widget", tile), ("reason", &why.text.lines().last().unwrap_or_default())]),
             Came::Failed(why) => log.warn("refresh.failed", &[("widget", tile), ("ms", &ms), ("reason", &why.text.lines().last().unwrap_or_default())]),
         }
         refreshes.change(|schedules, now| schedules.ended(tile, script, ran, now));

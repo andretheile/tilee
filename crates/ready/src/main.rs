@@ -57,6 +57,7 @@ whether people get in, and looks after it later.
 
   (none)              a few questions, then Tilee runs; once it does, a menu of what people do most often
   setup               the questions again: another way to reach it, another address
+  address             takes this machine's new address, when the router in a home network gave it another one
   check               whether it runs and people get in, and what is wrong if not
   invite [<handle>]   an invitation, as a link and as a picture to scan
   password <handle>   a link to set a new password with

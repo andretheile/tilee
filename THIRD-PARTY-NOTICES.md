@@ -80,6 +80,16 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
 
+### Scripts for the charts of tiles: Chart.js and its adapter for dates
+
+- **Where:** `crates/scripts/carried/`, compiled into the hub, which serves them to tiles.
+- **Origin:** unchanged files of the npm packages `chart.js`, version 4.5.1, and
+  `chartjs-adapter-date-fns`, version 3.0.0. In them are `@kurkle/color` and `date-fns`.
+- **Licence:** MIT.
+- **Copyright:** Chart.js Contributors, Jukka Kurkela, Sasha Koss and Lesha Koss; the lines are in
+  `crates/scripts/carried/LICENSE.md`.
+- **What a copy carries:** that file, which the hub's image has in `/usr/share/tilee/libraries`.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

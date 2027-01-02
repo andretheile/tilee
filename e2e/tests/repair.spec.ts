@@ -89,6 +89,24 @@ test('a script that failed three times in a row, or two at one run a day: what i
   await expect(page.locator('textarea.chat-input')).toHaveValue(/^Die Kachel version hat sich zuletzt am .+ aktualisiert\. Seitdem ist ihr Skript 3-mal hintereinander gescheitert\./);
 });
 
+test('without internet it is said once for all tiles, without blame, a button or a repair', async ({ world }) => {
+  const { page, runner } = await claudeReady(world, 'rpi', { files });
+  const offline = () => failed(4, 'No internet connection: fetch failed', { messageSaid: { code: 'refresh.no_internet', values: { error: 'fetch failed' } } });
+  await runner.uploadRefreshStatus({ version: offline(), weather: offline(), echo: failed(2, NODE('Error: API answered 404')) });
+  await page.goto('/');
+  const strips = page.locator('.tile-refresh-error.tile-offline');
+  await expect(strips).toHaveText(['No internet connection', 'No internet connection']);
+  await expect(strips.getByRole('button')).toHaveCount(0);
+  // Only the tile that fails by itself has the mark of something wrong.
+  await expect(page.locator('.tile-alert')).toHaveAccessibleName('Something’s wrong with Echo. Check your notifications.');
+  const panel = await openNotices(page);
+  const entry = entryOf(panel, 'No internet connection');
+  await expect(entry).toHaveCount(1);
+  await expect(entry.locator('.notice-sentence')).toHaveText('Version and Weather will get new data once the connection is back.');
+  await expect(entry.locator('.notice-action')).toHaveCount(0);
+  await expect(noticeOf(panel, 'refresh-failed')).toHaveCount(1);
+});
+
 test('failing that began shortly after a change of the tile offers its history first; a newer version of a taken tile comes before its repair; an older runner\'s report looks as before', async ({ world }) => {
   const { page, runner } = await claudeReady(world, 'rph', { files });
   await runner.commit('Show the wind too', { ...files(), 'widgets/version/index.html': '<p>wind</p>' }, iso(-49 * HOUR));

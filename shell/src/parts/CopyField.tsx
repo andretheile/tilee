@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { copyText } from './copy.ts';
 import { CheckIcon, CopyIcon } from './icons.tsx';
 import { t } from '../i18n/index.ts';
 
@@ -13,7 +14,7 @@ export function CopyField({ value, label, says }: { value: string; label: string
         className="button"
         aria-label={says === undefined ? t('Copy {what}', { what: label }) : undefined}
         onClick={() => {
-          void navigator.clipboard?.writeText(value).then(
+          void copyText(value).then(
             () => setCopied(true),
             () => setCopied(false),
           );

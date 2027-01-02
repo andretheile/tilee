@@ -65,6 +65,7 @@ impl Keeper {
         let name = more.first().copied();
         match command {
             "setup" => self.sets_up().await,
+            "address" => self.takes_new_address().await,
             "check" => self.checks().await,
             "invite" => self.invites(name).await,
             "password" => self.gives_a_password(name).await,
@@ -251,4 +252,4 @@ impl Keeper {
 }
 
 /// What somebody can type.
-const COMMANDS: &str = "setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell";
+const COMMANDS: &str = "setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell";

@@ -4,6 +4,7 @@
 // last used), and removes an app's access, which ends it at once; removing asks no password.
 
 import { useId, useState } from 'react';
+import { copyText } from '../../parts/copy.ts';
 import { AskFirst } from '../../parts/AskFirst.tsx';
 import { WithHint } from '../../parts/Hint.tsx';
 import { CheckIcon, CopyIcon, TrashIcon } from '../../parts/icons.tsx';
@@ -82,7 +83,7 @@ function CopyAddress({ value }: { value: string }) {
         className="button"
         aria-label={t('Copy {what}', { what: label })}
         onClick={() => {
-          void navigator.clipboard?.writeText(value).then(
+          void copyText(value).then(
             () => setCopied(true),
             () => setCopied(false),
           );

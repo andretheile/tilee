@@ -4,6 +4,8 @@
 // (page/notices/refresh.tsx); having it repaired is offered beside every cause. The page works it out when it
 // shows the notices, and nothing is kept of it.
 
+import type { Said } from '../rules/said.ts';
+
 /**
  * `key`: the service refuses the key or the sign-in, or it is missing. `service`: no network, the
  * service is disturbed or was asked too often, so that waiting helps. `update`: the tile was taken
@@ -27,6 +29,9 @@ export function refreshCause(message: string, tile: { hasKey: boolean; newer: bo
   if (status ? status >= 500 || status === 429 || status === 408 : SERVICE_WORDS.test(message)) return 'service';
   return tile.newer ? 'update' : 'script';
 }
+
+/** Whether the workspace's runner says that a refresh failed for want of an internet connection: then it is no fault of the tile's or its service's. */
+export const lacksInternet = (said: { messageSaid?: Said | null } | undefined): boolean => said?.messageSaid?.code === 'refresh.no_internet';
 
 const EVERY_PATTERN = /^([1-9][0-9]*)([mhd])$/;
 const EVERY_UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;

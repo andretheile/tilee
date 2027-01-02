@@ -5,9 +5,9 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -17,18 +17,21 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
+use tilee_setup::Way;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
 use crate::computer::{self, Computer, Docker, said};
 use crate::look::{self, Look};
-use crate::official;
+use crate::official::{self, Unsigned};
 use crate::own_place::VERSION;
 use crate::setup::{self, image};
 use crate::talk::{Talk, Task};
 
 const TOKEN: &str = "x-tilee-token";
+/// For so long after the newest image could not be fetched, nobody waits for it again. It is tried meanwhile (look.rs).
+const LATELY: Duration = Duration::from_secs(10 * 60);
 /// Everything is from here, and pictures are in the events themselves.
 const POLICY: &str =
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -39,6 +42,8 @@ pub struct Installer {
     pub computer: Computer,
     /// The ready server's image was fetched since this program was opened.
     was_fetched: AtomicBool,
+    /// When it could not be fetched, for another reason than its signature, and has not been since.
+    was_missed: Mutex<Option<Instant>>,
     fetching: tokio::sync::Mutex<()>,
     /// This program is where the person finds it later.
     pub is_kept: AtomicBool,
@@ -75,6 +80,7 @@ impl Installer {
             look: Look::default(),
             computer,
             was_fetched: AtomicBool::new(false),
+            was_missed: Mutex::default(),
             fetching: tokio::sync::Mutex::default(),
             is_kept: AtomicBool::new(false),
             home,
@@ -103,13 +109,21 @@ impl Installer {
     pub async fn fetches_newest(&self, docker: &Docker) -> anyhow::Result<()> {
         let _one_at_a_time = self.fetching.lock().await;
         if !self.has_newest(docker).await {
-            match setup::own_image() {
-                Some(image) => said(&mut docker.command(&["pull", "--quiet", &image])).await.map(drop)?,
-                None => official::fetch(docker).await?,
-            }
+            let fetched = match setup::own_image() {
+                Some(image) => said(&mut docker.command(&["pull", "--quiet", &image])).await.map(drop),
+                None => official::fetch(docker).await,
+            };
+            let is_missed = fetched.as_ref().is_err_and(|why| !why.is::<Unsigned>());
+            *self.was_missed.lock().unwrap_or_else(PoisonError::into_inner) = is_missed.then(Instant::now);
+            fetched?;
             self.was_fetched.store(true, Ordering::Relaxed);
         }
         Ok(())
+    }
+
+    /// Whether it could not be fetched a moment ago, as on a computer without a connection.
+    pub fn missed_newest_lately(&self) -> bool {
+        self.was_missed.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|at| at.elapsed() < LATELY)
     }
 }
 
@@ -180,6 +194,7 @@ async fn state(State(installer): State<Arc<Installer>>, Json(Known { seen }): Js
     Json(json!({
         "number": number,
         "program": VERSION,
+        "newAddress": known.state.as_ref().filter(|state| state.way == Way::Home).and_then(|state| computer::moved_to(&state.url)),
         "bringsAi": computer.brings_ai(),
         "dockerStarts": computer.docker_starts(desktop),
         "desktop": desktop,
@@ -221,12 +236,13 @@ struct Begin {
 }
 
 /// What the page can have done, and how many words may stand behind it. A shell is not among them.
-const TASKS: [(&str, std::ops::RangeInclusive<usize>); 21] = [
+const TASKS: [(&str, std::ops::RangeInclusive<usize>); 22] = [
     ("", 0..=1),
     ("move", 0..=0),
     ("left", 0..=0),
     ("docker", 0..=1),
     ("setup", 0..=0),
+    ("address", 0..=0),
     ("check", 0..=0),
     ("own", 0..=0),
     ("invite", 0..=1),

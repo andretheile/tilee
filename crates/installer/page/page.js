@@ -16,6 +16,8 @@ const app = {
   program: '0.0.0',
   bringsAi: false,
   dockerStarts: true,
+  /** This computer's in the network at home, when Tilee opens at one that it no longer has. */
+  newAddress: null,
   /** How Docker Desktop starts, where that is known. */
   desktop: null,
   /** On a Windows: the Tilee that is in Docker Desktop, or a new one, can do without that; and one that moved left all of it there. */

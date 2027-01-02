@@ -517,7 +517,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     it('knows no other commands, and names its own', () => {
       const { code, out } = setUp().run(['uninstall']);
       expect(code).toBe(1);
-      expect(flowing(out)).toContain('The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell.');
+      expect(flowing(out)).toContain('The commands: setup, address, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell.');
     });
   });
 
@@ -1068,6 +1068,30 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(machine.settings().PUBLIC_ORIGIN).toBe('http://192.168.1.77:4400');
       const nonsense = new Machine({ desktop: true }).run([], ['1', '3'], { ...talking, TILEE_ADDRESS: '1; id' });
       expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.text).toBe("This computer's address in your home network");
+    });
+
+    it('offers the name that the router has for this computer, which stays when its address does not', () => {
+      const known = { ...talking, TILEE_ADDRESS: '192.168.1.77', TILEE_NAME: 'ann-pc.fritz.box' };
+      for (const [answer, host] of [['1', 'ann-pc.fritz.box'], ['2', '192.168.1.77']] as const) {
+        const machine = new Machine({ desktop: true });
+        const { code, out } = machine.run([], ['1', '3', answer, 'ann'], known);
+        expect(code, out).toBe(0);
+        expect(machine.settings()).toMatchObject({ PUBLIC_ORIGIN: `http://${host}:4400`, WIDGET_ORIGIN: `http://${host}:4401` });
+      }
+    });
+
+    it('takes the address that the router gave this computer since', () => {
+      const machine = setUp();
+      const before = machine.settings();
+      const { code, out } = machine.run(['address'], [], { ...talking, TILEE_ADDRESS: '192.168.1.99' });
+      expect(code, out).toBe(0);
+      expect(machine.settings()).toEqual({ ...before, PUBLIC_ORIGIN: 'http://192.168.1.99:4400', WIDGET_ORIGIN: 'http://192.168.1.99:4401' });
+      expect(out).toContain('Tilee is now at http://192.168.1.99:4400 (before: http://192.168.1.20:4400).');
+      // One with a name is not moved.
+      const named = new Machine({ desktop: true });
+      named.run([], ['1', '3', '1', 'ann'], { ...talking, TILEE_ADDRESS: '192.168.1.77', TILEE_NAME: 'ann-pc.fritz.box' });
+      expect(named.run(['address'], [], { ...talking, TILEE_ADDRESS: '192.168.1.99' }).code).toBe(1);
+      expect(named.settings().PUBLIC_ORIGIN).toBe('http://ann-pc.fritz.box:4400');
     });
 
     it('asks a rented server where it stands, as its address says', () => {

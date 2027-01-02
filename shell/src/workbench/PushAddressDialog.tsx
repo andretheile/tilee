@@ -3,6 +3,7 @@
 // is shared with see; the dialog says so before it makes one.
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { copyText } from '../parts/copy.ts';
 import { useAction, type Action } from '../parts/action.ts';
 import { AskFirst } from '../parts/AskFirst.tsx';
 import { CloseButton } from '../parts/CloseButton.tsx';
@@ -106,7 +107,7 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
   }, [copied]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
       setCopied(true);
     } catch {
       field.current?.select();
