@@ -32,7 +32,7 @@ impl Keeper {
     pub async fn updates(&mut self) -> Done {
         self.alone()?;
         let (old, new) = self.server.versions()?;
-        let (folder, begun) = (self.server.folder.clone(), self.server.folder.join(BEGUN));
+        let begun = self.server.folder.join(BEGUN);
         // An update that was broken off is done again.
         if old == new && !begun.exists() && self.server.repository.is_some() {
             self.talk.tell(&words!("This is the newest version already: {new}.", "Das ist schon die neueste Version: {new}."));
@@ -51,13 +51,7 @@ impl Keeper {
             "Aktualisiere von Version {old} auf {new}. Alle können weiterarbeiten. Die Seite lädt sich von selbst neu."
         ));
         self.talk.gap();
-        // Only the backup before the last update is kept, in a folder of its own.
-        let (backup, before) = (folder.join("before-update.new"), folder.join("before-update"));
-        is_gone(&backup)?;
-        let backs_up = self.talk.log.runs(self.server.script("backup", &[&backup.to_string_lossy()]));
-        self.talk.step(&words!("Backing up first", "Sichere zuerst"), backs_up).await?;
-        is_gone(&before)?;
-        rename(backup, before)?;
+        self.backs_up_before("before-update").await?;
         // The backup held the server still for some seconds, in which it answered nobody, Docker's question for its health neither.
         let is_well = self.server.is_healthy_within(Duration::from_secs(60)).await;
         let old_faults = self.server.faults().await.unwrap_or_default();
@@ -139,7 +133,7 @@ impl Keeper {
 
     /// The new version tries itself: it reads everybody's data, and loads the page and the board of an administrator. What did
     /// not work in the version before either is no reason to go back to it.
-    async fn has_no_new_fault(&self, before: &[String]) -> Done {
+    pub async fn has_no_new_fault(&self, before: &[String]) -> Done {
         let whose = |fault: &str| fault.split_once(": ").map_or_else(|| fault.to_owned(), |(of, _)| of.to_owned());
         let old: Vec<String> = before.iter().map(|fault| whose(fault)).collect();
         let found = match self.server.faults().await {

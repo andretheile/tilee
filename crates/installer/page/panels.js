@@ -463,6 +463,14 @@ function settings(app) {
         make('p', { class: 'hint' }, t('Your Tilee runs in Docker Desktop, and only while somebody is signed in to this computer. It can move into its own small Linux. That starts with this computer and has no window.', 'Dein Tilee läuft in Docker Desktop, und nur, solange jemand an diesem Rechner angemeldet ist. Es kann in ein kleines eigenes Linux umziehen. Das startet mit diesem Rechner und hat kein Fenster.')),
         make('div', { class: 'row' }, app.button(t('Move out of Docker Desktop', 'Aus Docker Desktop umziehen'), 'move')),
       ),
+    app.hasOwnLinux &&
+      make(
+        'section',
+        {},
+        make('h2', {}, t('Linux and Docker', 'Linux und Docker')),
+        make('p', { class: 'hint' }, t('Your Tilee runs in a small Linux on this computer, with Docker in it. Both are brought up to date whenever they start. Here you can replace them with new ones, for example when something in there is broken. Everybody’s accounts, boards and files stay.', 'Dein Tilee läuft in einem kleinen Linux auf diesem Rechner, mit Docker darin. Beide werden bei jedem Start aktualisiert. Hier kannst du sie durch neue ersetzen, zum Beispiel wenn darin etwas kaputt ist. Konten, Boards und Dateien von allen bleiben.')),
+        make('div', { class: 'row' }, app.button(t('Renew the Linux', 'Linux erneuern'), 'renew')),
+      ),
     make(
       'section',
       {},
@@ -480,5 +488,5 @@ export const PANELS = {
   ai: { name: () => t('AI', 'KI'), draw: ai, of: ({ known: { state } }) => [state.models, state.runs, state.url] },
   backups: { name: () => t('Backups', 'Sicherungen'), draw: backupsTab, of: (app) => [app.backups, app.known.state?.runs, app.known.state?.copies] },
   logs: { name: () => t('Logs', 'Protokolle') },
-  settings: { name: () => t('Settings', 'Einstellungen'), draw: settings, of: ({ canLeaveDesktop, known: { state } }) => [canLeaveDesktop, state.settings, state.cannot, (state.people ?? []).map((one) => [one.handle, one.name]), state.memory.size, state.newest, state.version] },
+  settings: { name: () => t('Settings', 'Einstellungen'), draw: settings, of: ({ canLeaveDesktop, hasOwnLinux, known: { state } }) => [canLeaveDesktop, hasOwnLinux, state.settings, state.cannot, (state.people ?? []).map((one) => [one.handle, one.name]), state.memory.size, state.newest, state.version] },
 };

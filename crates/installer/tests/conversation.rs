@@ -712,14 +712,17 @@ case "$*" in
   *"--entrypoint tar"*" -x "*) cat > "has/$(echo "$*" | sed 's/.*source=\([a-z-]*\).*/\1/')" ;;
   *" watch") echo "{\"type\":\"state\",\"state\":{\"runs\":\"yes\",\"url\":\"$(basename "$PWD")\"}}"; while read -r again; do :; done ;;
   *" move") says question bring "board-hub:latest"; says question carry "board-ws-ann-db tilee"; [ "$answer" = y ] ;;
+  *" renew") says question bring "board-hub:latest caddy:2 tailscale:1@sha256:72c1"; [ "$answer" = y ] ;;
   *" arrive") if [ -e fails ]; then echo '{"type":"stop","text":"It does not start."}'; exit 1; fi; says question open "$(cat ports)" ;;
+  *" start") [ ! -e stays-away ] ;;
   *" left") rm has/tilee ;;
   *" remove") rm has/tilee; echo '{"type":"gone"}' ;;
   *TILEE_OWN_LINUX=1*) says question open "$(cat ports)"; if [ "$answer" = y ]; then : > has/tilee; fi ;;
 esac
 "#;
 
-/// Of `wsl.exe`: the small Linux is a folder, with that Docker in it.
+/// Of `wsl.exe`: the small Linux is a folder, with that Docker in it. The system that is to take its place is the folder `next`, and
+/// `before` has what was in the one before the change.
 const WSL: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit
 echo "$*" >> calls
@@ -730,8 +733,13 @@ case "$1" in
   -d)
     shift 5
     case "$*" in
-      /usr/bin/docker*) shift; exec linux/docker "$@" ;;
-      *tilee-docker" now") rm linux/rests ;;
+      *"/tilee-docker in one docker "*) shift 4; exec linux/docker "$@" ;;
+      *"/tilee-docker in other docker "*) shift 4; exec next/docker "$@" ;;
+      *"/tilee-docker now") rm linux/rests ;;
+      *"/tilee-docker makes other") [ ! -e unmade ] && mkdir -p next/has && cp docker ports next ;;
+      *"/tilee-docker changes") mkdir before; mv linux/has/image before; mv next/has/image linux/has; if [ -e fails-next ]; then touch linux/fails; fi ;;
+      *"/tilee-docker back") if [ -e before ]; then mv before/image linux/has; rm -f linux/fails; fi ;;
+      *"/tilee-docker stays") rm -rf next before ;;
       /bin/sh*) cat > /dev/null ;;
     esac ;;
 esac
@@ -883,5 +891,47 @@ async fn one_that_does_not_arrive_leaves_nothing_behind() {
         assert_eq!((&page.about().await["canLeaveDesktop"], &page.about().await["hasLeftOne"]), (&json!(true), &json!(false)), "{fault}");
         // Its server hears that it did not get there, and starts again.
         assert_eq!(page.calls("").contains("carry \n"), fault == "fails", "{fault}: {}", page.calls(""));
+    }
+}
+
+#[tokio::test]
+async fn a_new_linux_takes_the_place_of_the_one_that_is_there() {
+    for fault in ["", "unmade", "fails-next"] {
+        let page = on_windows(&[]).await;
+        assert_eq!(page.about().await["hasOwnLinux"], false);
+        assert_eq!(page.begin("", &[]).await, 204);
+        assert_eq!(page.ends().await.0, 0);
+        assert_eq!((&page.about().await["hasOwnLinux"], &*page.arrived("image")), (&json!(true), ""));
+        if !fault.is_empty() {
+            std::fs::write(page.there().join(fault), "").unwrap();
+        }
+
+        assert_eq!(page.begin("renew", &[]).await, 204);
+        let (code, words) = page.ends().await;
+        assert_eq!(code, i32::from(!fault.is_empty()), "{fault}: {words:?}");
+        let last = match fault {
+            "" => "Your Tilee runs in the new Linux now.",
+            "unmade" => "The Linux wasn't renewed. Your Tilee still runs in the old one.",
+            _ => "Your Tilee didn't work in the new Linux, so it runs in the old one again.",
+        };
+        assert!(words.last().unwrap().starts_with(last), "{fault}: {words:?}");
+        // What is there in the end came with the images from the one before, or is that one's own.
+        assert_eq!(page.arrived("image"), if fault.is_empty() { "the programs" } else { "" }, "{fault}");
+        assert!(page.there().join("linux/has/tilee").exists() && !page.there().join("next").exists() && !page.there().join("before").exists(), "{fault}");
+        let calls = page.calls("");
+        let began = calls.rfind("/tilee-docker makes other").unwrap();
+        let does: Vec<_> =
+            calls[began..].lines().filter_map(|call| call.split_once("/tilee-docker ")).map(|(_, does)| does).filter(|does| !does.starts_with("in ") && *does != "now").collect();
+        let wanted: &[&str] = match fault {
+            "" => &["makes other", "tries", "changes", "stays"],
+            "unmade" => &["makes other", "stays"],
+            _ => &["makes other", "tries", "changes", "back", "stays"],
+        };
+        assert_eq!(does, wanted, "{fault}: {calls}");
+        let images =
+            ["image save tilee-server:checked board-hub:latest caddy:2\n", "in other docker image load --quiet\n", "in other docker pull --quiet tailscale:1@sha256:72c1\n"];
+        assert_eq!(images.iter().all(|call| calls.contains(call)), fault != "unmade", "{calls}");
+        // One whose end nobody saw goes back before anything else is done.
+        assert!(calls[..began].contains("/tilee-docker back\n"), "{calls}");
     }
 }

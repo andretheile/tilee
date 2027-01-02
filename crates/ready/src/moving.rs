@@ -1,6 +1,8 @@
-//! Out of Docker Desktop, into the small Linux that the program with the window made on a Windows (`own_linux.rs` in
-//! crates/installer). That program copies the images and the volumes; here it is made ready, and started where it went.
+//! Into another Docker, for the program with the window on a Windows (`own_linux.rs` in crates/installer): out of Docker Desktop
+//! into the small Linux that it made, or from that Linux into a new one. That program copies the images, and the volumes where
+//! they don't stay; here it is made ready, and started where it went.
 
+use std::collections::BTreeSet;
 use std::fs::{read_to_string, remove_file, write};
 use std::time::Duration;
 
@@ -18,6 +20,8 @@ use crate::way::{url, way};
 
 /// What each workspace was made with, a line each: its container is made anew where it goes.
 const WORKSPACES: &str = ".workspaces";
+/// What did not work before, a line each.
+const FAULTS: &str = ".faults";
 const MADE_WITH: &str = concat!(
     "{{index .Config.Labels \"board.workspace\"}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{with .HostConfig.PidsLimit}}{{.}}{{else}}-1{{end}}",
     "|{{range .Config.Env}}{{$its := split . \"=\"}}{{if eq (index $its 0) \"BOARD_ALLOWANCE\"}}{{index $its 1}}{{end}}{{end}}",
@@ -28,31 +32,61 @@ impl Keeper {
     /// Where it was: it stands still while its volumes are copied, and goes on here if they do not get there.
     pub async fn moves(&mut self) -> Done {
         self.alone()?;
-        let mut images = vec![];
-        for name in ["board-hub:latest", "board-provisioner:latest", "board-workspace:latest"] {
-            if Program::docker(&["image", "inspect", name]).ends().await.is_ok() {
-                images.push(name);
-            }
-        }
         let stays = words!("Your Tilee didn't move. It still runs where it was.", "Dein Tilee ist nicht umgezogen. Es läuft weiter, wo es war.");
-        if self.has_done(Question::Bring { images: images.join(" ") }).await.ok().as_deref() != Some("y") {
+        if !self.has_brought_images().await? {
             self.talk.tell(&stays);
             return Err(Ended::Quietly);
         }
-        let kept = self.server.folder.join(WORKSPACES);
-        write(&kept, self.workspaces_as_made().await?)?;
+        self.notes_how_it_is().await?;
         self.talk.step(&words!("Stopping Tilee for a moment", "Halte Tilee kurz an"), self.rests()).await?;
         let (there, of_workspaces) = self.server.names_of("volume").await?;
         let own = OWN_VOLUMES.iter().copied().filter(|name| there.iter().any(|one| one == name));
         let volumes: Vec<&str> = own.chain(of_workspaces.iter().map(String::as_str)).chain([VOLUME]).collect();
         let is_there = self.has_done(Question::Carry { volumes: volumes.join(" ") }).await;
-        remove_file(kept)?;
+        self.forgets_how_it_was();
         if is_there.is_ok_and(|answer| answer == "y") {
             return Ok(());
         }
         self.talk.step(&words!("Starting Tilee where it was", "Starte Tilee, wo es war"), self.rises()).await?;
         self.talk.tell(&stays);
         Err(Ended::Quietly)
+    }
+
+    /// A new Linux with its Docker is made, which has the volumes next. Everybody goes on working meanwhile.
+    pub async fn renews(&mut self) -> Done {
+        self.alone()?;
+        self.backs_up_before("before-renewal").await?;
+        if !self.has_brought_images().await? {
+            return Err(Ended::Quietly);
+        }
+        self.notes_how_it_is().await
+    }
+
+    /// Whether the other Docker has the images that are needed there, so that nothing is fetched while nobody gets in.
+    async fn has_brought_images(&mut self) -> Done<bool> {
+        let of_this = format!("label=com.docker.compose.project.working_dir={}", self.server.folder.display());
+        let used = Program::docker(&["container", "ls", "--all", "--no-trunc", "--filter", &of_this, "--format", "{{.Image}}"]).says().await?;
+        let own = ["board-hub:latest", "board-provisioner:latest", "board-workspace:latest"];
+        // One that has no name any more was replaced by a newer one, and is not started again.
+        let names: BTreeSet<&str> = used.lines().filter(|name| name.contains(':') && !name.starts_with("sha256:")).chain(own).collect();
+        let mut images = vec![];
+        for name in names {
+            if Program::docker(&["image", "inspect", name]).ends().await.is_ok() {
+                images.push(name);
+            }
+        }
+        Ok(self.has_done(Question::Bring { images: images.join(" ") }).await.ok().as_deref() == Some("y"))
+    }
+
+    /// For where it goes: how each workspace was made, and what did not work here either.
+    async fn notes_how_it_is(&self) -> Done {
+        write(self.server.folder.join(WORKSPACES), self.workspaces_as_made().await?)?;
+        Ok(write(self.server.folder.join(FAULTS), self.server.faults().await.unwrap_or_default().join("\n"))?)
+    }
+    fn forgets_how_it_was(&self) {
+        for file in [WORKSPACES, FAULTS] {
+            _ = remove_file(self.server.folder.join(file));
+        }
     }
 
     async fn workspaces_as_made(&self) -> Done<String> {
@@ -86,7 +120,9 @@ impl Keeper {
         if self.server.has_boards() {
             self.talk.step(&words!("Starting the workspaces", "Starte die Arbeitsbereiche"), self.makes_workspaces()).await?;
         }
-        _ = remove_file(folder.join(WORKSPACES));
+        let before: Vec<String> = read_to_string(folder.join(FAULTS)).unwrap_or_default().lines().map(str::to_owned).collect();
+        self.forgets_how_it_was();
+        self.talk.step(&words!("Checking that everything works", "Prüfe, ob alles funktioniert"), self.has_no_new_fault(&before)).await?;
         // What is wrong with the way in now was so before.
         says_whether(&self.server, &self.talk, Duration::from_secs(300)).await;
         Ok(())

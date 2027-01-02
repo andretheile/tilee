@@ -126,8 +126,12 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
     await isThere(board, 'http://localhost:4400/');
 
-    if (hasOwnLinux()) await comesBackWithTheComputer(page, board);
-    else if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
+    if (hasOwnLinux()) {
+      await comesBackWithTheComputer(page, board);
+      await getsANewLinux(page, board);
+    } else if (SETTINGS) {
+      await dockerGoesToTheBackground(page, SETTINGS);
+    }
 
     await press(page, 'Backups');
     await press(page, 'Back up now');
@@ -444,9 +448,11 @@ if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
   return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 }).trim();
 }
 
+const IN_OWN_LINUX = ['wsl.exe', '-d', 'Tilee', '-u', 'root', '--exec'];
+
 /** The Docker that Tilee is in. On Linux the session of this test is from before its person was allowed to use it. */
 function itsDocker(): string[] {
-  if (hasOwnLinux()) return ['wsl.exe', '-d', 'Tilee', '-u', 'root', '--exec', 'docker'];
+  if (hasOwnLinux()) return [...IN_OWN_LINUX, '/usr/local/bin/tilee-docker', 'in', 'one', 'docker'];
   return process.platform === 'linux' ? ['sudo', DOCKER] : [DOCKER];
 }
 
@@ -517,6 +523,25 @@ async function comesBackWithTheComputer(page: Page, board: Page): Promise<void> 
   await isThere(board, 'http://localhost:4400/');
   await noOtherWindow();
   await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(2));
+}
+
+/** The Linux and its Docker are replaced by new ones, and everything of the Tilee is there as before. */
+async function getsANewLinux(page: Page, board: Page): Promise<void> {
+  const before = asks(IN_OWN_LINUX, 'sh', '-c', 'cat /tilee/one || echo a');
+  await press(page, 'Settings');
+  await press(page, 'Renew the Linux');
+  await choose(page, 'Renew it now?', 'Renew it');
+  const renewed = page.getByText('Your Tilee runs in the new Linux now.');
+  await expect(renewed.or(page.getByText(/in the old one|in the old Linux\.$/))).toBeVisible(minutes(15));
+  await expect(renewed).toBeVisible();
+  windows('renewed');
+  await press(page, 'Done');
+  await isThere(board, 'http://localhost:4400/');
+  expect(asks(IN_OWN_LINUX, 'sh', '-c', 'cat /tilee/one || echo a')).not.toBe(before);
+  // The old one is gone.
+  expect(asks(IN_OWN_LINUX, 'ls', '/tilee').split('\n').filter((name) => /^[ab]$/.test(name))).toHaveLength(1);
+  // It still starts with the computer.
+  await comesBackWithTheComputer(page, board);
 }
 
 /** Docker started without a window of its own, with its tour and its sign-in, and so did the Linux in Windows: they only confuse. */

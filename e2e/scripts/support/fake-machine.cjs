@@ -124,7 +124,10 @@ module.exports = (name, dir) => {
       const shown = args[args.indexOf('--format') + 1];
       if (a === 'image') answer(Object.keys(there).map((name) => (name.includes('@') ? name.replace('@', '|<none>|') : `${name.replace(':', '|')}|<none>`)).join('\n'));
       const is = (name) => (s.asleep.includes(name) || s.stopped ? ['exited', 'Exited (0) 2 minutes ago'] : ['running', `Up 2 minutes (${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'})`]);
-      answer(Object.entries(there).map(([name, labels]) => shown.replace(/\{\{\.(Names?|ID)\}\}/g, name).replace('{{.State}}', is(name)[0]).replace('{{.Status}}', is(name)[1]).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
+      const [, label, wanted] = /^label=([^=]+)=(.*)$/.exec(args[args.indexOf('--filter') + 1]) ?? [];
+      // One of a workspace has no name of its own any more.
+      const image = (name) => (name.startsWith('board-ws-') ? `sha256:${'5'.repeat(64)}` : { 'board-caddy': 'caddy:2.11-alpine', 'board-tailscale': 'tailscale/tailscale:v1@sha256:72c1' }[name] ?? `${name}:latest`);
+      answer(Object.entries(there).filter(([, labels]) => !label || labels[label] === wanted).map(([name, labels]) => shown.replace('{{.Image}}', image(name)).replace(/\{\{\.(Names?|ID)\}\}/g, name).replace('{{.State}}', is(name)[0]).replace('{{.Status}}', is(name)[1]).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
     }
     if (kept && b === 'rm') {
       const names = args.slice(2).filter((arg) => arg !== '--force');

@@ -102,10 +102,15 @@ enum Ended {
 pub async fn round(installer: &Installer, task: &Task) {
     loop {
         let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
+        // This program was closed while it renewed the Linux.
+        if let Some(linux) = installer.computer.own_linux().filter(OwnLinux::is_used) {
+            let _ = linux.ends_trial().await;
+        }
         let ended = match &*task.does {
             "docker" => starts_docker(&installer.computer, !task.with.is_empty(), &said).await,
             "move" => moves(installer, &said).await,
             "left" => deletes_left(installer, &said).await,
+            "renew" => renews(installer, &said).await,
             _ => match docker(&installer.computer, &said, Wanted::of(task)).await {
                 Some(docker) => {
                     let had_tilee = docker.has_tilee().await;
@@ -691,13 +696,22 @@ async fn moves(installer: &Installer, said: &Said<'_>) -> Ended {
     ended
 }
 
-/// Copies these images to the small Linux, and the one of the ready server itself: nothing is fetched or checked once more.
+/// Copies these images to the small Linux, or from there to the next one, and the one of the ready server itself: what was checked
+/// here is not checked once more. One that is named by its digest would lose that on the way, and is fetched by it instead.
 async fn brings(installer: &Installer, from: &Docker, images: &str, said: &Said<'_>) -> bool {
     let Some(linux) = installer.computer.own_linux() else { return false };
+    let to = if from.is_in_own_linux() { linux.next_docker() } else { linux.docker() };
     let image = image();
-    let names: Vec<&str> = ["image", "save", &image].into_iter().chain(images.split_whitespace()).collect();
+    let (fetched, copied): (Vec<&str>, Vec<&str>) = images.split_whitespace().partition(|name| name.contains('@'));
+    let names: Vec<&str> = ["image", "save", &image].into_iter().chain(copied).collect();
     let mut amount = Amount::of(said.talk);
-    let pours = pours(from.command(&names), linux.docker().command(&["image", "load", "--quiet"]), &mut amount);
+    let pours = async {
+        pours(from.command(&names), to.command(&["image", "load", "--quiet"]), &mut amount).await?;
+        for name in fetched {
+            computer::said(&mut to.command(&["pull", "--quiet", name])).await?;
+        }
+        Ok(())
+    };
     said.step("Copying Tilee's programs", "Kopiere die Programme von Tilee", pours).await.is_some()
 }
 
@@ -818,6 +832,60 @@ async fn deletes_left(installer: &Installer, said: &Said<'_>) -> Ended {
         "It is deleted. If you use Docker Desktop for nothing else, you can uninstall it.",
         "Es ist gelöscht. Benutzt du Docker Desktop sonst für nichts, kannst du es deinstallieren.",
     );
+    Ended::With(0)
+}
+
+// ---- Into a new Linux
+
+/// Puts a new small Linux with its Docker in the place of the one that is there, with everybody's data. That one goes on
+/// meanwhile, and again when Tilee does not work in the new one.
+async fn renews(installer: &Installer, said: &Said<'_>) -> Ended {
+    let computer = &installer.computer;
+    let Some(linux) = computer.own_linux().filter(OwnLinux::is_used) else { return Ended::With(1) };
+    let Some(before) = docker(computer, said, Wanted::Present).await else { return Ended::With(1) };
+    said.say(
+        "Your Tilee gets a new small Linux with a new Docker. Both are downloaded now from alpinelinux.org, about 150 MB. Accounts, boards, files, settings and the address stay. A backup is made first.",
+        "Dein Tilee bekommt ein neues kleines Linux mit einem neuen Docker. Beides wird jetzt von alpinelinux.org geholt, etwa 150 MB. Konten, Boards, Dateien, Einstellungen und die Adresse bleiben. Vorher wird gesichert.",
+    );
+    said.say(
+        "This takes a few minutes. Everybody can keep working until the change at the end. Then nobody can open Tilee for about a minute. If it doesn't work in the new Linux, the old one comes back by itself.",
+        "Das dauert ein paar Minuten. Bis zum Wechsel am Ende können alle weiterarbeiten. Dann kann etwa eine Minute lang niemand Tilee öffnen. Geht im neuen Linux etwas nicht, kommt das alte von selbst zurück.",
+    );
+    if said.choose("Renew it now?", "Jetzt erneuern?", &[("Renew it", "Erneuern"), ("Not now", "Jetzt nicht")]).await != 1 {
+        said.say("Nothing was changed.", "Es wurde nichts geändert.");
+        return Ended::With(0);
+    }
+    let does = |does: &str| Task { does: does.to_owned(), with: Vec::new() };
+    let is_ready = said.step("Downloading the new Linux and Docker", "Hole das neue Linux und Docker", linux.makes_next()).await.is_some()
+        && matches!(server(installer, &before, &does("renew"), said, true).await, Ended::With(0));
+    if !is_ready {
+        let _ = linux.stays().await;
+        said.say("The Linux wasn't renewed. Your Tilee still runs in the old one.", "Das Linux wurde nicht erneuert. Dein Tilee läuft weiter im alten.");
+        return Ended::With(1);
+    }
+    let works = said.step("Changing to the new Linux", "Wechsle in das neue Linux", linux.changes()).await.is_some()
+        && matches!(speak(installer, &linux.docker(), &image(), &does("arrive"), said).await, Ok(Ended::With(0)));
+    if !works {
+        let is_back = said.step("Going back to the old Linux", "Gehe zurück in das alte Linux", linux.goes_back()).await.is_some()
+            && matches!(speak(installer, &before, &image(), &does("start"), said).await, Ok(Ended::With(0)));
+        let _ = linux.stays().await;
+        if !is_back {
+            said.say(
+                "Your Tilee doesn't start in the old Linux either, so nobody can open it now. Restart this computer, then press “Check everything”. Your data is also in the backup from just before.",
+                "Auch im alten Linux startet dein Tilee nicht, also kann es gerade niemand öffnen. Starte diesen Rechner neu und drücke dann „Alles prüfen“. Deine Daten sind auch in der Sicherung von gerade eben.",
+            );
+            return Ended::With(1);
+        }
+        said.say(
+            "Your Tilee didn't work in the new Linux, so it runs in the old one again. Nothing is lost. Please report what is shown above: https://github.com/andretheile/tilee/issues",
+            "Dein Tilee lief im neuen Linux nicht, also läuft es wieder im alten. Es ist nichts verloren. Bitte melde, was oben steht: https://github.com/andretheile/tilee/issues",
+        );
+        return Ended::With(1);
+    }
+    if said.step("Deleting the old Linux", "Lösche das alte Linux", linux.stays()).await.is_none() {
+        return Ended::With(1);
+    }
+    said.say("Your Tilee runs in the new Linux now.", "Dein Tilee läuft jetzt im neuen Linux.");
     Ended::With(0)
 }
 

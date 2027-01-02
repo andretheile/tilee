@@ -1295,6 +1295,17 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         expect(code, out).toBe(1);
       });
 
+      it('there it ends with a fault that it did not have before', () => {
+        for (const [known, code] of [['ann: her board does not load', 0], ['', 1]] as const) {
+          const machine = arrived({ finds: { '0.7.0': ['ann: her board does not load'] } });
+          fs.writeFileSync(path.join(machine.folder, '.faults'), known);
+          const ended = machine.run(['arrive'], ['y'], within);
+          expect(ended.code, ended.out).toBe(code);
+          expect(ended.out.includes('ann: her board does not load')).toBe(code === 1);
+          expect(fs.existsSync(path.join(machine.folder, '.faults'))).toBe(false);
+        }
+      });
+
       it('later goes from where it was, and Tailscale keeps the device that moved', () => {
         const machine = before();
         machine.change({ tunnel: { ...machine.state.tunnel, running: true }, stopped: true });
@@ -1304,6 +1315,30 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         const calls = lines(machine);
         expect(calls.join('\n')).not.toContain('logout');
         expect(calls.at(-1)).toMatch(/^docker run --detach --rm .* sh tilee$/);
+      });
+    });
+
+    describe('a new Linux', () => {
+      const renews = (faults: string[], answer: string) => {
+        const machine = setUp();
+        machine.change({ caddy: true, tunnel: { ...machine.state.tunnel, running: true }, faults, finds: { '0.7.0': ['ann: her board does not load'] }, objects: { ...machine.state.objects, container: { 'board-ws-ann': { 'board.workspace': 'ann', 'board.provisioned': 'main' } } } });
+        return { machine, ...machine.run(['renew'], [answer], within) };
+      };
+
+      it('gets every program that runs, after a backup, while everybody goes on working', () => {
+        const { machine, code, out } = renews([], 'y');
+        expect(code, out).toBe(0);
+        expect(asked(out, 'bring')).toEqual(['board-hub:latest board-provisioner:latest board-workspace:latest caddy:2.11-alpine tailscale/tailscale:v1@sha256:72c1']);
+        expect(fs.existsSync(path.join(machine.folder, 'before-renewal'))).toBe(true);
+        expect(machine.read('.workspaces')).toBe('ann|2147483648|1500000000|1024|4g|main');
+        expect(machine.read('.faults')).toBe('ann: her board does not load');
+        expect(lines(machine).filter((call) => /^(backup|up|docker (stop|start|compose))/.test(call))).toEqual([`backup ${machine.folder}/before-renewal.new`]);
+      });
+
+      it.each([[['backup'], 'y'], [[], '']])('is left alone without a backup or the programs (%j)', (faults, answer) => {
+        const { machine, code, out } = renews(faults, answer);
+        expect(code, out).toBe(1);
+        expect(fs.existsSync(path.join(machine.folder, '.workspaces'))).toBe(false);
       });
     });
   });

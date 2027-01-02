@@ -1,6 +1,7 @@
 //! Windows: a small Linux of Tilee's own with Docker in it, so that a server needs no Docker Desktop, which has to be
 //! open all the time and shows itself. Windows has the place for it (WSL 2), the Linux is an Alpine as it is published, and
-//! its Docker is Alpine's, which is brought up to date whenever it starts.
+//! its Docker is Alpine's, which is brought up to date whenever it starts. What runs in there is `tilee-docker.sh`, which also
+//! says how that Docker and the Linux around it are renewed as a whole, while everybody's data stays.
 //!
 //! A task of Windows starts it with the computer, before anybody signs in, and looks every few minutes whether it is still
 //! there: somebody may put out all of WSL, and so does Windows when it updates that. For as long as the task's program
@@ -33,10 +34,6 @@ const BRANCH: &str = "v3.25";
 
 /// Starts Docker in it, and ends with it.
 const STARTS: &str = "/usr/local/bin/tilee-docker";
-/// What it and Docker say.
-const LOG: &str = "/var/log/tilee-docker.log";
-/// What says in there that it is the one that is used, and no half of a move.
-const USED: &str = "/var/lib/tilee-docker/used";
 
 pub struct OwnLinux {
     /// Its disk, and beside that what is known of it.
@@ -91,7 +88,11 @@ impl OwnLinux {
     }
 
     pub fn docker(&self) -> Docker {
-        Docker::in_own_linux(self.makings.wsl.clone(), &["-d", NAME, "-u", "root", "--exec", "/usr/bin/docker"])
+        Docker::in_own_linux(self.makings.wsl.clone(), &["-d", NAME, "-u", "root", "--exec", STARTS, "in", "one", "docker"])
+    }
+    /// The one in the system that is to take its place.
+    pub fn next_docker(&self) -> Docker {
+        Docker::in_own_linux(self.makings.wsl.clone(), &["-d", NAME, "-u", "root", "--exec", STARTS, "in", "other", "docker"])
     }
 
     /// Whether Tilee is in there, or will be.
@@ -106,7 +107,7 @@ impl OwnLinux {
 
     /// From now on it is the one. `left` when another one is still where that came from.
     pub async fn is_the_one(&self, left: bool) -> Result<()> {
-        said(&mut self.inside(&["/bin/sh", "-c", "mkdir -p \"$(dirname \"$0\")\" && touch \"$0\"", USED])).await?;
+        self.has_done("used").await?;
         Ok(tokio::fs::write(self.folder.join("used"), if left { LEFT } else { "" }).await?)
     }
 
@@ -143,7 +144,7 @@ impl OwnLinux {
         said(self.wsl(&["--import", NAME]).arg(&self.folder).arg(&root).args(["--version", "2"])).await?;
         self.writes("/etc/wsl.conf", SETTINGS).await?;
         self.writes(STARTS, &starts()).await?;
-        said(&mut self.inside(&["/sbin/apk", "add", "--no-cache", "docker", "docker-cli-compose", "passt"])).await?;
+        said(&mut self.inside(&[STARTS, "makes", "one"])).await?;
         // It reads its settings when it starts.
         said(&mut self.wsl(&["--terminate", NAME])).await.map(drop)
     }
@@ -153,27 +154,55 @@ impl OwnLinux {
     pub async fn starts(&self) -> Result<()> {
         if self.is_used() {
             self.follows_program().await?;
-            if said(&mut self.task(&["/run"])).await.is_ok() && self.answers_within(Duration::from_secs(120)).await {
+            if said(&mut self.task(&["/run"])).await.is_ok() && answers_within(&self.docker(), Duration::from_secs(120)).await {
                 return Ok(());
             }
         }
         // Once this one has ended, the task does it: one at a time has Docker.
-        self.inside(&[STARTS, "now"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("WSL")?;
-        if self.answers_within(Duration::from_secs(300)).await {
+        self.begins("now")?;
+        if answers_within(&self.docker(), Duration::from_secs(300)).await {
             return Ok(());
         }
-        bail!("{}", said(&mut self.inside(&["/usr/bin/tail", "-n", "12", LOG])).await.unwrap_or_else(|why| format!("{why:#}")))
+        bail!("{}", said(&mut self.inside(&[STARTS, "log"])).await.unwrap_or_else(|why| format!("{why:#}")))
     }
 
-    async fn answers_within(&self, patience: Duration) -> bool {
-        let until = tokio::time::Instant::now() + patience;
-        while self.docker().answers().await.is_err() {
-            if tokio::time::Instant::now() > until {
-                return false;
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+    /// Makes the next Linux with its Docker beside the one that runs, and starts it, without anybody's data.
+    pub async fn makes_next(&self) -> Result<()> {
+        self.follows_program().await?;
+        said(&mut self.inside(&[STARTS, "makes", "other"])).await?;
+        self.begins("tries")?;
+        if !answers_within(&self.next_docker(), Duration::from_secs(120)).await {
+            bail!("Docker does not answer in the new Linux");
         }
-        true
+        Ok(())
+    }
+
+    /// The next one becomes the one, with everybody's data. It is on trial until `stays`.
+    pub async fn changes(&self) -> Result<()> {
+        self.has_done("changes").await?;
+        self.starts().await
+    }
+    /// One that is on trial makes room for the one before.
+    pub async fn goes_back(&self) -> Result<()> {
+        self.ends_trial().await?;
+        self.starts().await
+    }
+    /// The same where nobody knows whether one is, without waiting for its Docker.
+    pub async fn ends_trial(&self) -> Result<()> {
+        self.has_done("back").await
+    }
+    /// The one stays, and the other is deleted.
+    pub async fn stays(&self) -> Result<()> {
+        self.has_done("stays").await
+    }
+
+    async fn has_done(&self, what: &str) -> Result<()> {
+        said(&mut self.inside(&[STARTS, what])).await.map(drop)
+    }
+
+    /// Has it do something that goes on for as long as this program runs.
+    fn begins(&self, what: &str) -> Result<()> {
+        self.inside(&[STARTS, what]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("WSL").map(drop)
     }
 
     /// What starts it is of this version, unless a newer Tilee Server was here.
@@ -183,8 +212,14 @@ impl OwnLinux {
         if there == starts() || is_newer(of, VERSION) { Ok(()) } else { self.writes(STARTS, &starts()).await }
     }
 
+    /// In place of the file, which may be running.
     async fn writes(&self, file: &str, text: &str) -> Result<()> {
-        let mut writer = self.inside(&["/bin/sh", "-c", "cat > \"$0\" && chmod 755 \"$0\"", file]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+        let mut writer = self
+            .inside(&["/bin/sh", "-c", "cat > \"$0.new\" && chmod 755 \"$0.new\" && mv \"$0.new\" \"$0\"", file])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
         writer.stdin.take().context("an input")?.write_all(text.as_bytes()).await?;
         let ended = writer.wait_with_output().await?;
         if !ended.status.success() {
@@ -239,6 +274,17 @@ impl OwnLinux {
     }
 }
 
+async fn answers_within(docker: &Docker, patience: Duration) -> bool {
+    let until = tokio::time::Instant::now() + patience;
+    while docker.answers().await.is_err() {
+        if tokio::time::Instant::now() > until {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    true
+}
+
 /// In the file "used": the Tilee from before has not been deleted yet.
 const LEFT: &str = "left";
 
@@ -258,35 +304,9 @@ const SETTINGS: &str = "[interop]\nenabled=false\nappendWindowsPath=false\n";
 const OF: &str = "# Written by Tilee Server ";
 
 fn starts() -> String {
-    STARTS_DOCKER.replace("{of}", &format!("{OF}{VERSION}")).replace("{used}", USED).replace("{branch}", BRANCH).replace("{log}", LOG)
+    // Git on a Windows may have written its lines as Windows does.
+    include_str!("tilee-docker.sh").replace('\r', "").replace("{of}", &format!("{OF}{VERSION}")).replace("{branch}", BRANCH)
 }
-
-const STARTS_DOCKER: &str = r#"#!/bin/sh
-{of}
-# Docker in this small Linux. Windows starts this with the computer, and every few minutes: then it ends at once.
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-[ -e {used} ] || [ "$1" = now ] || exit 0
-# All Linuxes of WSL share one network, and of two Dockers in there, each takes away the rules by which the other's containers
-# reach each other. So this one has a network of its own. pasta leads out of it, and to what is open in it. What is open for this
-# computer alone stays so, and nothing in it reaches what is open for the computer alone outside.
-network=/run/tilee-network
-leads() {
-  pgrep pasta >/dev/null || pasta --netns "$network" --config-net --runas 0 --host-lo-to-ns-lo --no-map-gw -t auto -u auto -T none -U none --quiet 9>&-
-}
-exec 9>/run/tilee-docker.lock
-flock -n 9 || { leads; exit 0; }
-nsenter --net="$network" true 2>/dev/null || { touch "$network" && unshare --net="$network" true; }
-log={log}
-if [ "$(wc -c 2>/dev/null <"$log" || echo 0)" -gt 5000000 ]; then mv "$log" "$log.1"; fi
-exec >>"$log" 2>&1
-echo "$(date -u +%FT%TZ) begins"
-# Before anything runs in it, and without a connection on another day.
-for part in main community; do echo "https://cdn.alpinelinux.org/{branch}/$part"; done >/etc/apk/repositories
-timeout 300 apk upgrade --no-cache --available || echo "not brought up to date"
-echo "$(date -u +%FT%TZ) starts Docker"
-leads
-exec nsenter --net="$network" dockerd --log-level warn
-"#;
 
 /// Who uses it, what starts Docker in it, and where to write what happened. For somebody who is an administrator Windows
 /// starts it before anybody has signed in. For anybody else that wants their password, so it starts when they sign in, and
@@ -375,7 +395,7 @@ mod tests {
     #[test]
     fn what_starts_docker_is_whole() {
         let starts = starts();
-        assert!(!["{of}", "{used}", "{branch}", "{log}"].iter().any(|gap| starts.contains(gap)) && starts.contains(&format!("\n{OF}{VERSION}\n")), "{starts}");
+        assert!(!["{of}", "{branch}"].iter().any(|gap| starts.contains(gap)) && starts.contains(&format!("\n{OF}{VERSION}\n")), "{starts}");
         let read = std::process::Command::new("sh").args(["-n", "-c", &starts]).status();
         assert!(cfg!(windows) || read.unwrap().success());
         // It begins with an Alpine of the branch that it follows.
