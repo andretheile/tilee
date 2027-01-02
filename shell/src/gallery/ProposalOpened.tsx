@@ -31,7 +31,7 @@ export function ProposalOpened({ id, onBack, onChanged }: { id: string; onBack: 
   return (
     <div className="settings-body proposal-opened" data-testid="proposal-opened">
       <button type="button" className="button button-small" onClick={onBack}>
-        <BackIcon size={12} /> {t('All proposals')}
+        <BackIcon size={12} /> {t('All suggestions')}
       </button>
       {!full ? (
         error ? <p className="share-hint">{decisionError(error)}</p> : <LoadingRows />
@@ -75,7 +75,7 @@ function Standing({ full }: { full: AdminProposalFull }) {
         {handle ? t('{path}, version {version}, suggested by {handle} {when}.', { path, version, handle, when }) : t('{path}, version {version}, suggested by a deleted account, {when}.', { path, version, when })}
       </p>
       <p role="status" data-testid="proposal-state" data-state={state}>
-        {proposalStateText(state, true)}
+        {proposalStateText(state)}
         {replaces !== null && ` ${t('Replaces version {version} in the gallery.', { version: replaces })}`}
       </p>
       {full.project && (

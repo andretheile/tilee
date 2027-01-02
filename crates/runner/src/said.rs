@@ -7,7 +7,7 @@ use tilee_rules::said::Table;
 
 pub const RUNNER: Table = tilee_rules::table! {
     // --- The room for the files and the database ----------------------------------------------------
-    "allowance.over": "Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database, or ask your admin for more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.",
+    "allowance.over": "Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database. Only an admin can give you more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.",
 
     // --- The jobs of tiles --------------------------------------------------------------------------
     "job.restarting": "Your AI is restarting. Start the job again in a moment.",
@@ -127,9 +127,9 @@ pub const RUNNER: Table = tilee_rules::table! {
     "run.server_ai.broke_off": "The server’s own AI stopped in the middle of its answer. Send your message again.",
     "run.server_ai.not_yours": "You can’t use this model any longer. Choose another one in Settings, Your AI.",
     "run.server_ai.spent": "You’ve used up this month’s budget for this model. Choose another one in Settings, Your AI, or wait until next month.",
-    "run.server_ai.misconfigured": "The server’s own AI doesn’t answer properly. Your admin can find the reason in the server’s log.",
+    "run.server_ai.misconfigured": "The server’s own AI doesn’t answer properly. An admin has to fix this. The reason is in the server’s log.",
     "run.server_ai.too_long": "This is too much for the server’s own AI to read at once. Start a new conversation or send less at a time.",
-    "run.not_bridged": "This server can’t run this version of {agent} safely, so the run was stopped. Ask your admin to update the server.",
+    "run.not_bridged": "This server can’t run this version of {agent} safely, so the run was stopped. An admin has to update the server.",
     "run.superseded": "The server started the next run, so this one was stopped.",
     "run.restarting": "Your AI is restarting, so the run didn’t start.",
     "run.earlier_not_stopped.builder": "The builder’s earlier run couldn’t be stopped, so this one didn’t start. Send it again in a moment.",

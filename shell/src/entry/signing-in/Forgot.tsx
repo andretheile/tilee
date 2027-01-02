@@ -25,7 +25,7 @@ export function ForgotPage() {
   if (step.kind === 'loading' || !options) return <AuthLayout title={t('Forgot your password?')}>{null}</AuthLayout>;
   if (!options.codes) {
     return (
-      <AuthLayout title={t('Forgot your password?')} lead={t('Ask the person who runs {app} for a link.', { app })}>
+      <AuthLayout title={t('Forgot your password?')} lead={t('Only an admin of {app} can give you a link for a new password.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
@@ -35,7 +35,7 @@ export function ForgotPage() {
       <AuthLayout title={t('Forgot your password?')} lead={t('We’ll send a code to your account’s e-mail address.')}>
         <AddressForm start={start} app={app} options={options} initial={step.address} message={step.message} />
         <div className="auth-links">{back}</div>
-        <p className="auth-note">{t('No e-mail address in your account? Ask the person who runs {app} for a link.', { app })}</p>
+        <p className="auth-note">{t('No e-mail address in your account? Then only an admin of {app} can give you a link.', { app })}</p>
       </AuthLayout>
     );
   }

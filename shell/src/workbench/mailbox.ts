@@ -50,7 +50,7 @@ export function mailboxErrorText(error: unknown): string {
       case 'workspace_starting':
         return t('Your AI is starting. Try again in a moment.');
       case 'workspace_not_protected':
-        return t('This server needs an update before it can store a mailbox. Nothing was sent.');
+        return t('This server can’t store a mailbox yet, so nothing was sent. An admin has to update it first.');
       case 'no_workspace':
         return t('A mailbox needs an AI of your own, and your board doesn’t have one yet.');
       case 'mailbox_not_for_page_account':

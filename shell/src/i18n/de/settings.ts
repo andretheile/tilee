@@ -120,7 +120,8 @@ export const settings = {
     'Aufträge, die dein Assistent nach Zeitplan erledigt. Die Antworten stehen im Chat mit ihm.',
   'Times are in {zone}.': 'Die Zeiten gelten für {zone}.',
   // --- Settings, Accounts: every account on the server (Accounts.tsx) -----------------------------
-  'Only admins see this list. Invitations are in {place}.': 'Nur Admins sehen diese Liste. Einladungen findest du unter {place}.',
+  'Only admins see this.': 'Das sehen nur Admins.',
+  'Invitations are in {place}.': 'Einladungen findest du unter {place}.',
   'With these models, people here don’t need a subscription of their own. They run on your computers, or you pay for them. You choose who can use which.':
     'Mit diesen Modellen brauchen die Leute hier kein eigenes Abo. Sie laufen auf deinen Computern, oder du bezahlst sie. Du wählst, wer welches nutzen darf.',
   // --- Page accounts -------------------------------------------------------------------------------
@@ -132,8 +133,8 @@ export const settings = {
   // --- Projects: repositories and packages from PyPI ---
   'Programs your tiles can use, from a repository or PyPI. Each one only reaches the hosts you allow here. You can have up to {n}.':
     'Programme, die deine Kacheln nutzen können, aus einem Repository oder von PyPI. Jedes erreicht nur die Hosts, die du hier erlaubst. Höchstens {n}.',
-  'Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the username is shown.':
-    'Kacheln und Looks, die Leute dieses Servers für die öffentliche Galerie vorschlagen. Prüf sie vor dem Abschicken: Der Benutzername steht dabei.',
+  'People here suggest these tiles and looks for the public gallery. An admin has to check each one before it is sent, because the username is shown.':
+    'Leute dieses Servers schlagen diese Kacheln und Looks für die öffentliche Galerie vor. Ein Admin muss jeden Vorschlag vor dem Abschicken prüfen, denn der Benutzername steht dabei.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
   'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät',

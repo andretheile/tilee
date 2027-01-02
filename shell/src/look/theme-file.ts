@@ -94,6 +94,14 @@ export interface OfferedLook {
 /** The theme once its look of one's own is gone: the look below it, with what the person adjusted. */
 export const withoutLook = (theme: ThemeFile): ThemeFile => tidyTheme({ ...theme, ...NO_LOOK });
 
+/**
+ * The look that the board had before the server gave every board the standard one, as the person had adjusted it. What is no
+ * part of a look stays as it is now.
+ */
+export function backTo(before: ThemeFile, { mode, fontSize, density, paints }: ThemeFile): ThemeFile {
+  return tidyTheme({ ...before, mode, fontSize, density, paints });
+}
+
 /** Another place for Today or for the chat; the colours and everything else stay. */
 export function withLayout(theme: ThemeFile, change: Partial<Layout>): ThemeFile {
   return written({ ...theme, style: lookStyle(theme), variant: chosenVariant(theme) }, { ...layoutOf(theme), ...change });

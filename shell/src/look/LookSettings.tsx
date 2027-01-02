@@ -17,7 +17,7 @@ import type { PaintedPlace } from './mix.ts';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
 import { TileColours } from './TileColours.tsx';
-import { leavesOpen, withLook, withStyle } from './theme-file.ts';
+import { backTo, leavesOpen, withLook, withStyle } from './theme-file.ts';
 import { useThemeOnItsWay, wears, type HasLook } from './theme.ts';
 import { useDraftLook, type ChangeLook } from './use-draft.ts';
 
@@ -47,7 +47,11 @@ interface LookSettingsProps {
 export function LookSettings({ board, boardName, places, shares, online, onBuilder }: LookSettingsProps) {
   const { draft, change, tryOut, remove } = useDraftLook(board);
   const looks = board.looks ?? [];
-  const worn = looks.find(({ name }) => name === draft.look);
+  const titled = ({ look, style }: ThemeFile) => {
+    const own = looks.find(({ name }) => name === look);
+    return own ? ownLookTitle(own) : lookText({ style }).name();
+  };
+  const before = draft.style === DEFAULT_THEME.style ? board.lookBefore : undefined;
   return (
     <fieldset className="settings-body" disabled={!online}>
       <Reaches online={online} />
@@ -57,6 +61,11 @@ export function LookSettings({ board, boardName, places, shares, online, onBuild
         <h3 className="settings-heading">{t('Choose a look')}</h3>
         {/* The one that the board has goes back to how it came. */}
         <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (wears(draft, { style }) ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
+        {before && (
+          <button type="button" className="button" onClick={() => change((now) => backTo(before, now))}>
+            {t('Back to “{look}”', { look: titled(before) })}
+          </button>
+        )}
       </section>
 
       {STYLE_LOOKS[draft.style].paints && <TileColours theme={draft} places={places} change={change} />}
@@ -74,7 +83,7 @@ export function LookSettings({ board, boardName, places, shares, online, onBuild
 
       {leavesOpen(draft, 'background') && <Background theme={draft} scheme={themeScheme(draft, prefersDark())} onChange={(patch) => change((now) => ({ ...now, ...patch }))} />}
       <SizeAndSpacing theme={draft} change={change} />
-      <Adjustments theme={draft} title={worn ? ownLookTitle(worn) : lookText(draft).name()} boardName={boardName} change={change} />
+      <Adjustments theme={draft} title={titled(draft)} boardName={boardName} change={change} />
       <AdvancedLooks theme={draft} change={change} onTryCss={(css) => tryOut({ css })} />
 
       <footer className="settings-reset">

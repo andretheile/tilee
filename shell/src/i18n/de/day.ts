@@ -59,8 +59,8 @@ export const day = {
   'Changed the assistant’s instructions for “{title}”.': 'Die Anweisungen des Assistenten für „{title}“ geändert.',
   'Read them': 'Lesen',
   // --- Settings: Notifications (Channels) --------------------------
-  'This server can’t reach you outside the board yet. Your admin can set up Telegram or mail.':
-    'Dieser Server kann dich außerhalb des Boards noch nicht erreichen. Dein Admin kann Telegram oder Mail einrichten.',
+  'This server can’t reach you outside the board yet. An admin has to set up Telegram or mail first.':
+    'Dieser Server kann dich außerhalb des Boards noch nicht erreichen. Ein Admin muss zuerst Telegram oder Mail einrichten.',
   'Questions from people I share tiles with': 'Fragen von Leuten, mit denen ich Kacheln teile',
   'With a button for each answer. The person who asks sees your answer.':
     'Mit einem Knopf für jede Antwort. Wer fragt, sieht deine Antwort.',
@@ -292,7 +292,7 @@ export const day = {
   'Unread:': 'Ungelesen:',
   'Waiting for you': 'Wartet auf dich',
   Problems: 'Probleme',
-  'For the admin': 'Für die Admins',
+  'For you as an admin': 'Für dich als Admin',
   'Clear all': 'Alle ausblenden',
   'Your builder has changed them since.': 'Dein Builder hat sie seitdem geändert.',
   'Off, because an admin hid their tile.': 'Aus, weil ein Admin die Kachel dazu verborgen hat.',

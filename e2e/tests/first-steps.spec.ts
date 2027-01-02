@@ -1063,13 +1063,13 @@ test('an invited person without an AI: tiles chosen while the workspace is still
     await stand.step(job.id, 'accepted');
     expect((await stand.done(job.id, false, 'image_missing', 'the image is not on this machine', null)).status).toBe(200);
     await expect(offer(page).getByRole('heading')).toHaveText('Your board isn’t ready yet');
-    await expect(offer(page)).toContainText("The person who runs Example knows about it. You don’t need to do anything.");
+    await expect(offer(page)).toContainText("An admin has to fix this. The admins already know.");
     await expect(step(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Suggest tiles' })).toHaveCount(0);
     await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
     // The card put away, the board says it.
     await card(page).getByRole('button', { name: 'Hide' }).click();
-    await expect(page.getByTestId('workspace-wait')).toContainText("Your board couldn’t be set up. The person who runs Example knows and will fix it.");
+    await expect(page.getByTestId('workspace-wait')).toContainText("Your board couldn’t be set up. An admin has to fix this. The admins already know.");
     await context.close();
   } finally {
     for (const runner of runners) await runner.disconnect();

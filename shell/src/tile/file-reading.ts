@@ -41,7 +41,7 @@ export function unsureWords({ names, count }: Unsure): string {
 function failureText(why: IntakeFailure | undefined): string {
   switch (why) {
     case 'fence':
-      return t('Tiles can’t read files here yet. This server needs an update first. Ask your admin.');
+      return t('Tiles can’t read files here yet. An admin has to update this server first.');
     case 'file':
       return t('The file couldn’t be opened.');
     case 'time':

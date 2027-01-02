@@ -146,8 +146,8 @@ export const everywhere = {
   'Your AI is offline. You can change your board when it’s back': 'Deine KI ist offline. Solange lässt sich dein Board nicht ändern',
   'On your board': 'Auf deinem Board',
   'Your AI is still being set up. Try again in a moment.': 'Deine KI wird noch eingerichtet. Versuch es gleich noch einmal.',
-  'Your AI couldn’t be set up yet. The person who runs this server knows about it.':
-    'Deine KI ließ sich noch nicht einrichten. Wer diesen Server betreibt, weiß Bescheid.',
+  'Your AI couldn’t be set up yet. An admin has to fix this. The admins already know.':
+    'Deine KI ließ sich noch nicht einrichten. Das muss ein Admin beheben. Die Admins wissen schon Bescheid.',
   'Your board is meant to run on your own computer. You can’t change anything until you start it there. Or keep your board here, in {place}.':
     'Dein Board soll auf deinem eigenen Computer laufen. Bis du es dort startest, lässt sich nichts ändern. Oder du behältst es hier, unter {place}.',
   'Your AI is offline. Try again when it’s back.': 'Deine KI ist offline. Versuch es noch einmal, sobald sie wieder da ist.',
@@ -188,8 +188,8 @@ export const everywhere = {
   'Sent to the builder': 'An den Builder geschickt',
   'Remove {name}': '{name} entfernen',
   'Ask the assistant': 'Frag den Assistenten',
-  'You can’t attach files until this server is updated. Ask your admin.':
-    'Dateien kannst du erst anhängen, wenn dieser Server ein Update hat. Frag deinen Admin.',
+  'You can’t attach files yet. An admin has to update this server first.':
+    'Dateien kannst du noch nicht anhängen. Ein Admin muss diesen Server zuerst aktualisieren.',
   'The server answered with {status}': 'Der Server hat mit {status} geantwortet',
   'Image: {alt}': 'Bild: {alt}',
   Image: 'Bild',
@@ -340,7 +340,7 @@ export const everywhere = {
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
   'This server sets this up by itself. You don’t have to do anything.': 'Dieser Server richtet das selbst ein. Du musst nichts tun.',
-  'The person who runs this server has suspended this account.': 'Wer diesen Server betreibt, hat dieses Konto gesperrt.',
+  'An admin has suspended this account.': 'Ein Admin hat dieses Konto gesperrt.',
   Remove: 'Entfernen',
   'Remove {title}': '{title} entfernen',
   'Download these files': 'Diese Dateien herunterladen',

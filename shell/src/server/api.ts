@@ -766,6 +766,8 @@ export type BoardResponse = {
   widgetOrigin: string;
   board: BoardLayout;
   theme: ThemeFile;
+  /** What the board had before the server gave every board the standard look. */
+  lookBefore?: ThemeFile;
   /** The person's own. */
   looks?: Array<OwnLook>;
   /** By their names on the board. Of one that cannot be shown, `problems` says why. */

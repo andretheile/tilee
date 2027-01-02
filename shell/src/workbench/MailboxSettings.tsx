@@ -36,8 +36,8 @@ const VENDOR_MAIL: Readonly<Record<AgentName, boolean>> = {
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */
 function mailboxNotice({ available, reason, publicKey, workspace: { online } }: MailboxStands, wakes: boolean): string | null {
   if (!available) {
-    if (reason === 'not_protected') return t('This server needs an update. It can’t keep your mailbox away from your AI yet. Ask your admin.');
-    return online ? t('This server needs an update before it can store a mailbox. Ask your admin.') : t('Your AI is offline. You’ll see your mailbox when it’s back.');
+    if (reason === 'not_protected') return t('This server can’t keep your mailbox away from your AI yet. An admin has to update it first.');
+    return online ? t('This server can’t store a mailbox yet. An admin has to update it first.') : t('Your AI is offline. You’ll see your mailbox when it’s back.');
   }
   if (!online && wakes) return t('Your AI is waking up. What you do here takes a moment.');
   if (!online) return t('Your AI is offline. You can change the mailbox when it’s back.');

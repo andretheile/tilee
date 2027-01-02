@@ -68,12 +68,12 @@ pub const HUB: Table = crate::table! {
     "chat.internet.less_note.off": "{reason}. This run had no internet.",
     "chat.internet.less_note.search": "{reason}. This run only searched.",
     "chat.internet.less_note.sites": "{reason}. This run only searched and opened pages on your sites.",
-    "chat.internet.more.search": "You chose “{asked}”, but this run could also search. It was stopped at once. Tell the admin of this server.",
-    "chat.internet.more.sites": "You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. Tell the admin of this server.",
-    "chat.internet.more.open": "You chose “{asked}”, but this run could open any page. It was stopped at once. Tell the admin of this server.",
-    "chat.internet.more_note.search": "You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. Tell the admin of this server.",
-    "chat.internet.more_note.sites": "You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. Tell the admin of this server.",
-    "chat.internet.more_note.open": "You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. Tell the admin of this server.",
+    "chat.internet.more.search": "You chose “{asked}”, but this run could also search. It was stopped at once. An admin has to look into this. Please tell one.",
+    "chat.internet.more.sites": "You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. An admin has to look into this. Please tell one.",
+    "chat.internet.more.open": "You chose “{asked}”, but this run could open any page. It was stopped at once. An admin has to look into this. Please tell one.",
+    "chat.internet.more_note.search": "You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.",
+    "chat.internet.more_note.sites": "You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.",
+    "chat.internet.more_note.open": "You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. An admin has to look into this. Please tell one.",
 
     // --- The chat's commands ----------------------------------------------------------------------
     "chat.help": "Commands:\n\n- `/model <name>`: sets the model of this conversation, or shows it.\n- `/effort <level>`: sets the thinking level of this conversation, or shows it.\n- `/web off|search|sites|open`: sets how much internet the assistant has, or shows it.\n- `/new`: the next message starts a new conversation.\n- `/stop`: stops the run that is going here.\n- `/help`: lists these commands.\n\nAnything else that starts with `/` goes to your AI, for its own commands and your skills.",
@@ -336,7 +336,7 @@ pub const HUB: Table = crate::table! {
     "welcome.freezer": "A list of what’s in the freezer",
     "welcome.cake": "Whose turn it is to bring cake",
     "welcome.colours": "Make the colours warmer",
-    "workspace.failed": "Your board couldn’t be set up. The person who runs {app} knows and will fix it.",
+    "workspace.failed": "Your board couldn’t be set up. An admin has to fix this. The admins already know.",
 
     // --- A workspace of one's own ------------------------------------------------------------------
     "workspace.connected": "A computer was connected to your board with a new key. The person who runs it can see your chats, attached files and the codes of your AI sign-ins. If this wasn’t you, choose “Forgot your password?” on the sign-in page. A new password ends it.",

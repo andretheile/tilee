@@ -26,6 +26,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 **Text**
 - Leave out every text a person can act without. What helps now and then goes behind a small "?" (`shell/src/parts/Hint.tsx`) or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
 - Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
+- What only an admin can do says so: "An admin has to update this server first". It reads the same for everybody, an admin included, and never "ask your admin". What only admins see says that too.
 - One word for one thing on every page, in the person's words: server, AI (by the name of its service: Claude, ChatGPT, Google AI, GitHub Copilot), assistant, builder, key, notifications, look, list. Never hub, workspace, agent, secret, token, notice or commit, but where an administrator reads. The commands, the names of settings of the server and other insides belong in the administrator's guide.
 - Plain, short sentences, as a rule with one comma at most. A button names what it does: "Create routine", not "Submit" or "Done".
 - German and English are each written on their own, from what the person needs to know there. Neither is a translation of the other.
@@ -67,7 +68,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - **Its type** is Rubik, cut down (`shell/src/looks/fonts/tilee_fonts.py`), in two weights. The day is the headline, large and not bold; a tile's figure is the largest thing in it.
 
 ## Calm
-`day`, called "Calm" on the page, was the standard before: boards that name it keep it. It is white tiles on the `mist` gradient, with its own slate accent.
+`day`, called "Calm" on the page, was the standard before. Every board that was there got the new one once, and from then on a board keeps what its person chooses. Calm is white tiles on the `mist` gradient, with its own slate accent.
 - **The day comes first.** Today has no card: its first sentence is the page's headline, a short note from the assistant or the date, and what is due stands under it. A note that is too long for a headline stays a paragraph.
 - **One thing at a time.** Chat stands in the top bar, so nothing lies over the tiles; open, it stands beside the page, which gives it its room from a window of 1160 pixels on. On a phone it stays at the lower edge, under the thumb, and steps aside while the page moves down.
 - **Black, slate and lines.** Every text colour keeps 7:1, the second level also on the `mist` gradient itself. Tiles stand on 1px hairlines with one soft shadow. The accent marks what can be pressed or is done; amber and red say soon and overdue, and nothing else.

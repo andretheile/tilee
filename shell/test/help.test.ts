@@ -323,7 +323,7 @@ describe('true for this server', () => {
     expect(helpEn(helpFacts(servers()[0]!)).lead).toContain('Example');
     expect(helpEn(UNKNOWN_FACTS).parts['more-help'].body).toContain('your server');
     setLanguage('de');
-    expect(helpDe(UNKNOWN_FACTS).parts['more-help'].body).toContain('deinen Server');
+    expect(helpDe(UNKNOWN_FACTS).parts['more-help'].body).toContain('deines Servers');
   });
 
   it('apps with access: where the server lets them in, the address, the rights and removing them; elsewhere that it does not; unknown, if it does', () => {

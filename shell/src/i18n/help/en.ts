@@ -381,7 +381,7 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('Waiting for you'))}: what only you can decide, such as a question, a suggested routine or a sign-in to your AI that ends soon.`,
             `${b(t('Problems'))}: what is broken, such as a tile’s refresh, a routine or an AI that is offline. If a script keeps failing, ${b(t('Have it repaired'))} writes the request to your builder, and you send it.`,
             `${b(t('New'))}: what happened, such as a tile someone shares with you, a newer version or a finished job.`,
-            `${b(t('For the admin'))}: only for the server’s admins.`,
+            `${b(t('For you as an admin'))}: only for the server’s admins.`,
           ),
           `New entries count as seen once you have looked at them, and go after 30 days. × removes an entry. ${b(t('Clear all'))} removes all new entries and problems. A problem comes back when it happens again. What waits for your answer stays until you answer.`,
           `A tile with a problem has a small mark in its title bar, which opens ${b(t('Notifications'))}.`,
@@ -522,7 +522,7 @@ export const helpEn: HelpWriter = (f) => {
             f.mail,
             `${b(t('Forgot your password?'))} on the sign-in page sends you a code for a new one.`,
             `If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends you a code for a new one.`,
-            `For a new password, ask the people who run ${app} for a link.`,
+            `Only an admin of ${app} can give you a link for a new password.`,
           ),
           (someChannel || f.devices !== false) && `${b(at('channels'))}: how your assistant can reach you besides the board.`,
           `${b(at('account'))}: change your name, download your tiles or delete your account.`,
@@ -534,7 +534,7 @@ export const helpEn: HelpWriter = (f) => {
             `If your server offers it, anyone can open a board with an e-mail address (${b(t('Create a board'))} on its first page). Otherwise you need an invitation.`,
             f.registration === 'closed'
               ? `No new boards are being made on ${app} right now. If you have one, you can sign in as before.`
-              : `A board on ${app} starts with an invitation from the people who run it.`,
+              : `A board on ${app} starts with an invitation. Only an admin can send you one.`,
           ),
           // Where the terms of use are, and when the board asks for them.
           by(
@@ -557,9 +557,9 @@ export const helpEn: HelpWriter = (f) => {
           h('signing-in', 'A new password, and other ways to sign in'),
           by(
             f.mail,
-            `${b(t('Forgot your password?'))} on the sign-in page sends a code to your e-mail address. If your account has no address, the person who runs ${app} can give you a link.`,
-            `If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends a code to your address. Otherwise the person who runs ${app} can give you a link.`,
-            `To set a new password, ask the person who runs ${app} for a link.`,
+            `${b(t('Forgot your password?'))} on the sign-in page sends a code to your e-mail address. If your account has no address, only an admin of ${app} can give you a link.`,
+            `If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends a code to your address. Otherwise only an admin of ${app} can give you a link.`,
+            `Only an admin of ${app} can give you a link for a new password.`,
           ),
           `While you are signed in, you can change your password in ${b(at('password'))}. Both sign you out on your other devices. Setting a forgotten password also removes ${f.passkeys === false ? '' : 'your passkeys and '}sign-ins through other services.`,
           by(
@@ -592,7 +592,7 @@ export const helpEn: HelpWriter = (f) => {
             f.apps,
             apps(app),
             `If your server offers it, you can let an AI app of your own, such as Claude or ChatGPT, use your board. ${b(at('apps'))} then shows the address to add in the app. ${b(t('Remove access'))} ends an app’s access.`,
-            `On ${app}, no AI app of your own can use your board. The people who run it haven’t switched that on.`,
+            `On ${app}, no AI app of your own can use your board. Only an admin can switch that on.`,
           ),
           h('page-accounts', 'Time zone and page accounts'),
           `${b(at('timezone'))} sets the time your routines run in. ${b(at('page-accounts'))} creates an account that you look after with others, such as a club’s, and switches to it. Only its owner can remove other managers or delete it. The owner is whoever has managed it longest.`,
@@ -708,11 +708,11 @@ export const helpEn: HelpWriter = (f) => {
       'more-help': {
         title: 'Where this help ends',
         short: list(
-          `Something doesn’t work as this help says? Ask the people who run ${app}.`,
-          by(f.imprint, 'Their imprint says who they are.', '', ''),
+          `Something doesn’t work as this help says? Ask an admin of ${app}.`,
+          by(f.imprint, `The imprint says who runs ${app}.`, '', ''),
         ),
         body: p(
-          `Only the people who run ${app} can:`,
+          `Only an admin of ${app} can:`,
           list(
             f.registration !== 'open' && f.registration !== 'closed' && 'invite someone new',
             by(
@@ -725,8 +725,8 @@ export const helpEn: HelpWriter = (f) => {
             'find out why something doesn’t work as this help says',
           ),
           // The way to the operator is their imprint, where there is one.
-          by(f.imprint, 'Who they are is in their imprint, linked below.', '', ''),
-          by(f.privacy, f.imprint ? 'Their privacy notice is linked below too.' : 'Their privacy notice is linked below.', '', ''),
+          by(f.imprint, `The imprint, linked below, says who runs ${app}.`, '', ''),
+          by(f.privacy, f.imprint ? 'The privacy notice is linked below too.' : 'The privacy notice is linked below.', '', ''),
           h('own-server', 'A server of your own'),
           `You can run a server like this one yourself, for example on a computer at home for your family. With a good graphics card it can also run an open model as the AI for all of you. The address of this server with ${b('/selfhost')} at the end leads to the program that sets it up.`,
         ),

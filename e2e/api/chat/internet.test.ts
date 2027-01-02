@@ -447,7 +447,7 @@ describe('what the runner gave', () => {
     const more = await going('Last');
     await events(more.run, [{ type: 'start', internet: { asked: 'search', given: 'open' } }, endEvent()]);
     expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual([
-      'You chose “search”, but this run could open any page. It was stopped at once. Tell the admin of this server.',
+      'You chose “search”, but this run could open any page. It was stopped at once. An admin has to look into this. Please tell one.',
     ]);
   });
 });
@@ -467,7 +467,7 @@ describe('more internet than chosen', () => {
     expect(after.messages.filter((m) => m.role === 'agent')).toEqual([]);
     const notices = after.messages.filter((m) => m.role === 'notice');
     expect(notices.map((m) => [m.notice, m.text])).toEqual([
-      ['internet', 'You chose “off”, but this run could open any page. It was stopped at once. Tell the admin of this server.'],
+      ['internet', 'You chose “off”, but this run could open any page. It was stopped at once. An admin has to look into this. Please tell one.'],
     ]);
     // What the runner reports later counts for nothing.
     expect((await events(run.run, [endEvent('Late.')])).status).toBe(409);
