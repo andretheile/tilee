@@ -1,6 +1,6 @@
 # 7. Deployment
 
-What runs where. The commands and settings are in [Running a server](../../docker/README.md).
+What runs where. The commands and settings are in [Running a server](../running-a-server.md).
 
 ## One server
 
@@ -44,7 +44,7 @@ flowchart TB
     WB --- VB
 ```
 
-- **Each workspace has a network of its own**, which only the hub joins. It reaches the hub and the internet, and no other workspace. It also reaches every address its host answers on, which [the operator has to close](../../docker/README.md#warning-workspaces-can-reach-the-host).
+- **Each workspace has a network of its own**, which only the hub joins. It reaches the hub and the internet, and no other workspace. It also reaches every address its host answers on, which [the operator has to close](../running-a-server.md#warning-workspaces-can-reach-the-host).
 - **The provisioner has no network.** It holds Docker's socket, and so whoever controls it is root on that computer. That is why it takes from the hub only a kind of job, a handle and a token.
 - **What is optional is a file.** Mail, Telegram, search by meaning, speech, an open model, numbers, events, identity providers and the link each have a file in `compose/`, which the operator names in `.env`. A server without it runs nothing of it.
 - **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup. `scripts/restore` brings a backup back, on the same computer or on a new one ([why it does so as a whole](09-decisions.md#33-a-backup-comes-back-with-one-command-whole-or-not-at-all)).
@@ -56,7 +56,7 @@ flowchart TB
 
 **How visitors get to it** is a file too. Caddy or Traefik stands in front with certificates. Where there is only one name, or none, the tiles are on another port of the same (`compose/one-name.yaml`, `compose/address.yaml`), which is another origin all the same. Where nobody can call the computer, `board-tailscale` takes Caddy's place and calls out (`compose/tailscale.yaml`).
 
-Which container has which volume is [a table in the guide](../../docker/README.md#what-runs-on-a-server), and so is [how much a server needs](../../docker/README.md#how-much-a-server-needs).
+Which container has which volume is [a table in the guide](../running-a-server.md#what-runs-on-a-server), and so is [how much a server needs](../running-a-server.md#how-much-a-server-needs).
 
 ## Several machines
 

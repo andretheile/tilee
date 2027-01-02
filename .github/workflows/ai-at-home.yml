@@ -1,5 +1,5 @@
-# The program that makes a computer at home the AI of a server (crates/ai, docker/README.md, "An open model of the server's
-# own"), on the three systems that it is for: the rest of Tilee runs on Linux alone, so nothing else shows that it still
+# The program that makes a computer at home the AI of a server (crates/ai; docs/running-a-server.md, "The server's own
+# AI"), on the three systems that it is for: the rest of Tilee runs on Linux alone, so nothing else shows that it still
 # builds and starts on Windows and on a Mac. It fetches llama.cpp as it was released for each system and has it answer with a
 # tiny model on the processor, as GitHub's machines have no graphics card.
 #

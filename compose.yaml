@@ -44,7 +44,7 @@ services:
       # WIDGET_ORIGIN are accepted anyway, so a server needs no other name here.
       ALLOWED_HOSTS: hub:4400
       # Every other setting the hub reads, from .env. Left out or empty, each is the hub's own
-      # default; docker/README.md, "The hub's settings", says what each does. e2e/scripts/settings.test.ts keeps this
+      # default; docs/running-a-server.md, "The hub's settings", says what each does. e2e/scripts/settings.test.ts keeps this
       # list and what the hub reads the same.
       APP_NAME: ${APP_NAME:-}
       # off: the plain chat alone, without boards and workspaces.

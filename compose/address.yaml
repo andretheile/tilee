@@ -8,7 +8,7 @@
 # Let's Encrypt gives certificates for a public IP address too, only with its profile "shortlived": they
 # hold for about six days, and Caddy gets a new one well before, so port 80 or 443 must stay reachable
 # from the internet. A browser names no server when it calls an address, so Caddy is told which
-# certificate to show (default_sni). docker/README.md, "Without a name", says what does not work so.
+# certificate to show (default_sni). docs/running-a-server.md, "Without a name", says what does not work so.
 
 services:
   caddy:

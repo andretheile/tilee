@@ -88,15 +88,15 @@ impl Keeper {
         self.alone()?;
         if !self.server.env_file().exists() {
             let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(self.server.env_file())?;
-            writeln!(file, "# Written by the ready server (docker/README.md, \"The ready server\"). Every setting is in \"The hub's settings\" there.")?;
+            writeln!(file, "# Written by the ready server (docs/running-a-server.md, \"The ready server\"). Every setting is in \"The hub's settings\" there.")?;
         }
         let before = url(&self.server.settings());
         let (wanted, person, model) = self.asks_everything(is_new).await?;
         let taken = if is_new || wanted.way != Way::Home { self.computer.ports_taken(&self.server, wanted.ports()).await.join(" ") } else { String::new() };
         if !taken.is_empty() {
             return stop(words!(
-                "Another program on this computer uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. If this server already has a web server in front, see docker/README.md, \"Behind an existing Traefik\".",
-                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Hat dieser Server schon einen Webserver davor, hilft docker/README.md, „Behind an existing Traefik“."
+                "Another program on this computer uses port {taken}, which Tilee needs for this. Stop that program, or start again and choose another way. If this server already has a web server in front, see docs/running-a-server.md, \"Behind an existing Traefik\".",
+                "Ein anderes Programm auf diesem Rechner benutzt Port {taken}, den Tilee dafür braucht. Beende es, oder fang noch einmal an und wähle einen anderen Weg. Hat dieser Server schon einen Webserver davor, hilft docs/running-a-server.md, „Behind an existing Traefik“."
             ));
         }
         self.changes_way(&wanted, person.as_deref(), is_new).await?;

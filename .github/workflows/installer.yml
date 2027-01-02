@@ -1,4 +1,4 @@
-# The installers of the ready server for macOS, Windows and Linux (crates/installer; docker/README.md, "The
+# The installers of the ready server for macOS, Windows and Linux (crates/installer; docs/running-a-server.md, "Tilee
 # Server, without a terminal"): built each on its own system, and tried there from the first click to a board, with
 # Docker installed by the installer itself (e2e/installer/README.md). On Windows also with a Tilee that is in Docker
 # Desktop, and moves out of it.

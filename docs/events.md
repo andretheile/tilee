@@ -39,7 +39,7 @@ What an administrator does with `hub admin` on the server itself is not told.
 
 ## Switching it on
 
-The events are read where [Prometheus reads the numbers](../docker/README.md#metrics-for-prometheus): on the hub's listener in the internal network `board-metrics`, never at the board's own address. They need a token of their own, and the token for Prometheus does not open them.
+The events are read where [Prometheus reads the numbers](running-a-server.md#metrics-for-prometheus): on the hub's listener in the internal network `board-metrics`, never at the board's own address. They need a token of their own, and the token for Prometheus does not open them.
 
 ```sh
 ( umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > events-token )

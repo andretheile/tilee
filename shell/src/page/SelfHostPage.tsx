@@ -14,10 +14,10 @@ import { Markdown } from '../parts/Markdown.tsx';
 type System = 'mac' | 'windows' | 'linux';
 
 const FILES_URL = `${SOURCE_REPOSITORY_URL}/releases/latest/download`;
-const GUIDE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docker/README.md#the-ready-server`;
+const GUIDE_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/running-a-server.md#the-ready-server`;
 const DOCKER_URL = 'https://docs.docker.com/engine/install/';
 const ARM_FILE = 'Tilee-Server-Linux-arm64.deb';
-/** As docker/README.md has it, "The ready server". */
+/** As docs/running-a-server.md has it, "The ready server". */
 const COMMAND = 'docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server';
 
 interface Download {

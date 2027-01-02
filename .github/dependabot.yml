@@ -94,5 +94,5 @@ updates:
   # Dependabot's Dockerfile parser reads only lines that begin with FROM and a literal image; it does
   # not read ARG lines or resolve ${…}, so it would open no pull request for them, and a configuration
   # here would look as if the images were watched. They are raised by hand, in a commit of their
-  # own, as docker/README.md says (NODE_IMAGE the same in hub and workspace, and NODE_VERSION in
+  # own, as docs/running-a-server.md says (NODE_IMAGE the same in hub and workspace, and NODE_VERSION in
   # test.yml).

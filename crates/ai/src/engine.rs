@@ -21,7 +21,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::fetch::{NotFetched, Source, fetch};
 
-/// Of llama.cpp. `docker/README.md`, "Raising a version", says how it is raised, together with that of the compose files.
+/// Of llama.cpp. `docs/running-a-server.md`, "Raising a version", says how it is raised, together with that of the compose files.
 const RELEASE: &str = "b13741";
 
 /// What was built of it for this kind of computer: with Vulkan, which the drivers of every maker's cards have, and on a

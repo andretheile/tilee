@@ -8,7 +8,7 @@ use crate::people::is_handle;
 use crate::talk::{Done, stop, words};
 use crate::way::{cannot, url};
 
-/// docker/README.md has them all, and what each means.
+/// docs/running-a-server.md has them all, and what each means.
 pub const SETTINGS: [&str; 10] = ["BOARDS", "APP_NAME", "ADMINS", "MAX_WORKSPACES", "PROVISION_MEMORY_BUDGET", "PASSKEYS", "MCP", "MAILBOXES", "PAGES", "SERVERS"];
 
 impl Keeper {
@@ -127,8 +127,8 @@ impl Keeper {
             _ => {
                 let all = SETTINGS.join(" ");
                 stop(words!(
-                    "There is no setting {name} here. You can set: {all}. All others are in .env, in the server's folder (docker/README.md).",
-                    "Eine Einstellung {name} gibt es hier nicht. Es gibt: {all}. Alle anderen stehen in .env, im Ordner des Servers (docker/README.md)."
+                    "There is no setting {name} here. You can set: {all}. All others are in .env, in the server's folder (docs/running-a-server.md).",
+                    "Eine Einstellung {name} gibt es hier nicht. Es gibt: {all}. Alle anderen stehen in .env, im Ordner des Servers (docs/running-a-server.md)."
                 ))
             }
         }

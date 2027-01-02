@@ -138,7 +138,7 @@ describe.skipIf(!ON)('the real image, started as compose/embed.yaml starts it', 
     const big = fromProbe(`import socket\ns = socket.create_connection(('board-embed', 8080), timeout=30)\ns.sendall(b'POST /v1/embed HTTP/1.1\\r\\nHost: board-embed\\r\\nContent-Type: application/json\\r\\nContent-Length: ' + str(600 * 1024).encode() + b'\\r\\n\\r\\n{')\ngot = b''\ntry:\n    while chunk := s.recv(4096):\n        got += chunk\nexcept OSError:\n    pass\nprint(got.decode(errors='replace'))`);
     expect(big).toMatch(/^HTTP\/1\.1 413[\s\S]*too_large/);
     const memoryNow = () => must(['exec', C, 'sh', '-c', MEMORY]).trim().split('\n').join(', ');
-    // How long it takes, for docker/README.md: a search request (median of 10), and one part of a
+    // How long it takes, for docs/running-a-server.md: a search request (median of 10), and one part of a
     // widget as the hub sends it (2,400 characters); and what it holds after them.
     const times = JSON.parse(fromProbe([
       'import json, time, urllib.request, statistics',

@@ -1,7 +1,7 @@
-// The hub's settings and the compose files (docker/README.md, "The hub's settings"). Every setting
+// The hub's settings and the compose files (docs/running-a-server.md, "The hub's settings"). Every setting
 // the hub reads from its environment reaches the hub's container from .env, or is fixed in
 // compose.yaml or the image on purpose; every setting a compose file gives the hub is one the hub
-// still reads; and .env.example and docker/README.md name each one. A setting the hub reads but compose
+// still reads; and .env.example and docs/running-a-server.md name each one. A setting the hub reads but compose
 // never passes is a switch that does nothing on a server. (Compose passes a setting that is not in .env
 // as empty, which the hub takes for not set: crates/kit/src/settings.rs.)
 
@@ -164,14 +164,14 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(passedFromEnv()).toEqual(expect.arrayContaining(['APP_NAME', 'PAGES', 'EXPLORE', 'MAX_PAGE_ACCOUNTS', 'DATA_LIMIT_MB']));
   });
 
-  it('.env.example and docker/README.md name every setting passed from .env', () => {
+  it('.env.example and docs/running-a-server.md name every setting passed from .env', () => {
     const example = read('.env.example');
-    const readme = read('docker/README.md');
+    const readme = read('docs/running-a-server.md');
     for (const name of [...passedFromEnv(), ...Object.keys(SERVICE_FROM_ENV), ...Object.keys(SERVICE_NEEDS), ...Object.keys(FROM_ENV_BY_FILE)]) {
       expect(example, `.env.example: ${name}`).toMatch(new RegExp(`^#?${name}=`, 'm'));
-      expect(readme, `docker/README.md: ${name}`).toContain(`\`${name}\``);
+      expect(readme, `docs/running-a-server.md: ${name}`).toContain(`\`${name}\``);
     }
-    for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docker/README.md`).toContain(`\`${name}\``);
+    for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docs/running-a-server.md`).toContain(`\`${name}\``);
     // Its list names every optional compose file, and one example line adds the usual ones.
     for (const file of COMPOSE_FILES.filter((f) => f !== 'compose.yaml')) expect(example, file).toMatch(new RegExp(`^#.*\\b${file.replace(/\./g, '\\.')}\\b`, 'm'));
     expect(example).toMatch(/^#COMPOSE_FILE=.*compose\/embed\.yaml:compose\/speech\.yaml:compose\/mail\.yaml:compose\/privacy\.yaml:compose\/imprint\.yaml:compose\/terms\.yaml$/m);
@@ -251,8 +251,8 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(ports).toBe('      - "${BIND_ADDRESS:-127.0.0.1}:4400:4400"\n      - "${BIND_ADDRESS:-127.0.0.1}:4401:4401"\n');
   });
 
-  it('docker/README.md says how sign-in with an identity provider, the imprint and the terms are set up, with made-up values only', () => {
-    const readme = read('docker/README.md');
+  it('docs/running-a-server.md says how sign-in with an identity provider, the imprint and the terms are set up, with made-up values only', () => {
+    const readme = read('docs/running-a-server.md');
     expect(readme).toContain('### Sign-in with an identity provider');
     expect(readme).toContain('https://BOARD_HOST/api/signin/oidc/<id>/callback');
     expect(readme).toContain('`mailProven`');

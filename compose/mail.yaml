@@ -1,5 +1,5 @@
 # Mail through a relay of yours. Needs MAIL_FROM, SMTP_HOST and SMTP_USER in .env and the relay's
-# password in the file ./smtp-password, mounted read-only. docker/README.md, "Mail".
+# password in the file ./smtp-password, mounted read-only. docs/running-a-server.md, "Mail".
 
 services:
   hub:
@@ -8,7 +8,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
       SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
-      # Optional: empty is the hub's default (docker/README.md, "Mail").
+      # Optional: empty is the hub's default (docs/running-a-server.md, "Mail").
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_TLS: ${SMTP_TLS:-}
       MAIL_PER_HOUR: ${MAIL_PER_HOUR:-}

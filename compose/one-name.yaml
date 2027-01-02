@@ -6,7 +6,7 @@
 #   WIDGET_HOST=home.example.org:8443
 #
 # Another port than 443 is another origin, so the page keeps its tiles apart as with two names; what one
-# name costs is in docker/README.md, "With only one name". Both are served with one certificate, which
+# name costs is in docs/running-a-server.md, "With only one name". Both are served with one certificate, which
 # needs ports 80 or 443 reachable from the internet, and 8443 beside them. Browsers open 8443 like any
 # other port; a company's network may not.
 

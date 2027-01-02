@@ -3,7 +3,7 @@
 #
 #   docker build -f docker/speech.Dockerfile -t board-speech .
 #
-# compose/speech.yaml runs it; docker/README.md ("Speaking to Tilee") says how to switch it on. It
+# compose/speech.yaml runs it; docs/running-a-server.md ("Speaking to Tilee") says how to switch it on. It
 # builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in it
 # is BuildKit's alone, which e2e/scripts/dockerfiles.test.ts checks. It builds on amd64 and on arm64
 # alike: every package is a wheel for both, fixed with its hashes in docker/speech/requirements.txt.

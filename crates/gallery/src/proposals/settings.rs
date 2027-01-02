@@ -16,7 +16,7 @@ const SECRETS: [&str; 3] = ["GALLERY_APP_KEY", "GALLERY_TOKEN", "GITHUB_TOKEN"];
 const GITHUB: &str = "https://api.github.com";
 /// The repository of the product's own gallery.
 const OURS: &str = "andretheile/tilee-gallery";
-const MANUAL: &str = "(docker/README.md, \"Proposing tiles to the gallery\")";
+const MANUAL: &str = "(docs/running-a-server.md, \"Proposing tiles to the gallery\")";
 
 /// The repository that this server proposes to.
 pub fn open(env: &Env, net: &Net, clock: &Clock) -> Result<Option<Repository>, Wrong> {

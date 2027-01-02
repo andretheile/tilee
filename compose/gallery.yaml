@@ -1,6 +1,6 @@
 # The gallery's GitHub App, through which the hub proposes tiles to the gallery. Needs GALLERY_APP_ID
 # in .env and the App's private key in the file ./gallery-app-key.pem, mounted read-only.
-# docker/README.md, "Proposing tiles to the gallery".
+# docs/running-a-server.md, "Proposing tiles to the gallery".
 
 services:
   hub:

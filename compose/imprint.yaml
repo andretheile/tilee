@@ -1,5 +1,5 @@
 # The imprint at /imprint and /impressum, linked from every page. Needs the file ./imprint.md, mounted
-# read-only. docker/README.md, "The imprint".
+# read-only. docs/running-a-server.md, "The imprint".
 
 services:
   hub:

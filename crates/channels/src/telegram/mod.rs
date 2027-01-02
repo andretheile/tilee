@@ -82,13 +82,13 @@ pub struct Itself {
 /// The bot as the operator set it up, if they did.
 pub fn bot(kit: &Kit, env: &Env, net: &Net) -> std::result::Result<Option<Bot>, Wrong> {
     if let Some(name) = ["TELEGRAM_TOKEN", "TELEGRAM_BOT_TOKEN"].into_iter().find(|name| env.get(name).is_some()) {
-        let why = "the bot's token is never in the environment. Put it into a file and name the file in TELEGRAM_TOKEN_FILE (docker/README.md, \"Telegram\")";
+        let why = "the bot's token is never in the environment. Put it into a file and name the file in TELEGRAM_TOKEN_FILE (docs/running-a-server.md, \"Telegram\")";
         return Err(Wrong(format!("{name} is set: {why}")));
     }
     let Some(file) = env.get("TELEGRAM_TOKEN_FILE").filter(|_| !kit.settings.is_local()) else { return Ok(None) };
     let settings = BotSettings { token_file: PathBuf::from(file), url: address(env)?, file_most: FILE_MOST };
     let bot = Bot::new(settings, net.clone(), kit.log.clone()).map_err(|why| {
-        let how = "it holds the bot's token and must be readable by the user the hub runs as (docker/README.md, \"Telegram\")";
+        let how = "it holds the bot's token and must be readable by the user the hub runs as (docs/running-a-server.md, \"Telegram\")";
         Wrong(format!("TELEGRAM_TOKEN_FILE {file} cannot be read by the hub's user or holds no bot token ({why}): {how}"))
     })?;
     Ok(Some(bot))

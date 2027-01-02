@@ -4,7 +4,7 @@
 #
 #   docker build -f docker/embed.Dockerfile -t board-embed .
 #
-# compose/embed.yaml runs it; docker/README.md ("Finding widgets by meaning") says how to switch it
+# compose/embed.yaml runs it; docs/running-a-server.md ("Finding widgets by meaning") says how to switch it
 # on. It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing
 # in it is BuildKit's alone, which e2e/scripts/dockerfiles.test.ts checks. It builds on amd64 and on
 # arm64 alike.

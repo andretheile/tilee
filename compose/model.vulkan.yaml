@@ -1,6 +1,6 @@
 # With compose/model.yaml: the model on a graphics card of this server that has Vulkan, such as AMD's and
 # Intel's. The server needs the driver that Linux itself has, and nothing else.
-# docker/README.md, "An open model of the server's own".
+# docs/running-a-server.md, "The model on the server itself".
 
 services:
   model:

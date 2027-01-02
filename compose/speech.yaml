@@ -1,6 +1,6 @@
 # The speech service, for speaking to the assistant and the builder: its container and an internal
 # network that holds only it and the hub, which gets SPEECH_URL. Its image is built on the server.
-# docker/README.md, "Speaking to Tilee".
+# docs/running-a-server.md, "Speaking to Tilee".
 
 services:
   hub:
@@ -33,7 +33,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Up to 1.1 GB at work (docker/README.md), more than half of it the model's file, which the system may drop.
+    # Up to 1.1 GB at work (docs/running-a-server.md), more than half of it the model's file, which the system may drop.
     mem_limit: ${SPEECH_MEMORY:-2g}
     memswap_limit: ${SPEECH_MEMORY:-2g}
     cpus: ${SPEECH_CPUS:-2}

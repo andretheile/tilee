@@ -1,7 +1,7 @@
 # With compose/traefik.yaml: host names of their own for public sites of accounts, brought to the
 # hub's widget port with the hub's routers' source range and Strict-Transport-Security header. Needs
 # SITE_HOSTS_RULE in .env; with compose/traefik.acme.yaml, uncomment the certresolver line.
-# docker/README.md, "A site at a host name of its own".
+# docs/running-a-server.md, "A site at a host name of its own".
 
 services:
   hub:

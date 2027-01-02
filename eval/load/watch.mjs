@@ -5,7 +5,7 @@
 //   or not the one before is answered): what everybody waits when the hub is held up;
 // - the memory and the processor time of its process and of the programs it started, and its open files,
 //   from /proc. Only Linux has it: elsewhere they are null;
-// - what the hub says of itself to monitoring programs (docker/README.md, "Metrics for Prometheus").
+// - what the hub says of itself to monitoring programs (docs/running-a-server.md, "Metrics for Prometheus").
 
 import fs from 'node:fs';
 import http from 'node:http';

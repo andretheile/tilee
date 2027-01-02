@@ -6,7 +6,7 @@ Tilee needs people who work on the program itself: the server and the workspaces
 
 1. **Pick something small.** The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) say what is there today, in which files to start and which tests to run. Say on the issue that you are on it. A fault you met yourself or a sentence that is wrong is as good a beginning.
 2. **Get it running** on your own computer, as [the next section](#getting-the-tree-running) says. For most changes you need neither Docker nor an AI.
-3. **Find the place** in the table below. Each crate begins with a comment that says what it is for, and [chapter 5 of the architecture](docs/architecture/05-building-blocks.md) shows how they belong together.
+3. **Find the place** in the table below. [The folders](#the-folders) are below it. Each crate begins with a comment that says what it is for, and [chapter 5 of the architecture](docs/architecture/05-building-blocks.md) shows how they belong together.
 4. **Change it, with a test** that fails without your change. While you work, run the tests in the table. You need not run every suite: the pull request does.
 5. **Open a pull request against `dev`** and say what a person notices ([more on that](#proposing-a-change)).
 
@@ -25,6 +25,23 @@ Tilee needs people who work on the program itself: the server and the workspaces
 Every sentence that a person sees is there in English and in German. If you speak only one of them, write the other as well as you can and say so in the pull request.
 
 For something larger, look at the [open ideas](https://github.com/andretheile/tilee/issues/34) and say on the issue what you have in mind before you start.
+
+## The folders
+
+| Folder | What is in it |
+|---|---|
+| [`crates/`](crates/README.md) | Everything written in Rust: the server, a workspace's side of it, and the programs for a computer at home. A line for each crate is there |
+| `shell/` | The page, in TypeScript with React |
+| `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
+| [`gallery/`](gallery/README.md) | The tiles to start from, ideas in words, the copy of the shared gallery |
+| `compose/` | What can be added to a server. `compose.yaml` beside it is the server itself, and `compose.workspace.yaml` and `compose.connector.yaml` are for a person's own computer |
+| [`docker/`](docker/README.md) | What the images are made of |
+| `scripts/` | The commands of whoever runs a server |
+| `docs/` | [Running a server](docs/running-a-server.md), [the architecture](docs/architecture/README.md) and [the other documents](README.md#documentation). `docs/test-vectors/` has cases of the rules that exist in two languages, which both are held to |
+| `e2e/` | The tests from outside: the hub over HTTP, the page in a browser, a workspace, the operator's scripts, whole Tilees |
+| [`eval/`](eval/README.md) | The benchmark for agents, and the hub under load |
+| `tools/` | Publishing from another repository, the deployer of a stage, the start for developing, checks by hand |
+| `.github/` | What GitHub runs on a pull request and for a release |
 
 ## Getting the tree running
 
@@ -47,7 +64,7 @@ MODE=server DATA_DIR=./data-server pnpm -s hub:admin invite     # in a second te
 
 In server mode the hub refuses to start while `GITHUB_TOKEN` is in its environment (a token belongs in a file): run `env -u GITHUB_TOKEN …` where your shell sets it, for the browser tests too.
 
-A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docker/README.md`](docker/README.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
+A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docs/running-a-server.md`](docs/running-a-server.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
 
 [`docs/architecture/`](docs/architecture/README.md) says how Tilee is built and why, and [its chapter 5](docs/architecture/05-building-blocks.md) where each part lives in the tree. A change that makes one of its sentences untrue corrects the sentence too.
 
@@ -97,7 +114,7 @@ Two more build an image when something that goes into it changes, for x86-64 and
 
 `trivy.yml` looks for known holes with [Trivy](https://trivy.dev), high and critical ones that a newer version closes. On a pull request it looks at the packages of the lock files and at the base images, and names in a warning what your change would bring in; it stays green and holds nothing up. Every night it looks at the published images too, and fails when a hole is new there. The log then only says how many, since everybody can read it: which ones stands on the repository's page under Security, Code scanning, for those with write access.
 
-Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main`, once a week: one for the minor and patch updates of the packages, one for those of the Rust crates, one for those of the actions, and one for each major update; a release has to be several days old before it is offered. It does not watch the base images in `docker/` (it does not read `ARG … _IMAGE=`): those are raised by hand, as [`docker/README.md`](docker/README.md) says. Its pull requests run the same checks as yours, and are read and merged like yours.
+Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main`, once a week: one for the minor and patch updates of the packages, one for those of the Rust crates, one for those of the actions, and one for each major update; a release has to be several days old before it is offered. It does not watch the base images in `docker/` (it does not read `ARG … _IMAGE=`): those are raised by hand, as [`docs/running-a-server.md`](docs/running-a-server.md) says. Its pull requests run the same checks as yours, and are read and merged like yours.
 
 ### A release
 

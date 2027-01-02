@@ -2,7 +2,7 @@
 # (scripts/add-workspace), connected to your hub by outgoing HTTPS only. It needs the token in the
 # file workspace-token beside this file, and your hub's address:
 #   BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
-# docker/README.md, "A workspace on your own computer", says each step and what the settings below do.
+# docs/running-a-server.md, "A workspace on your own computer", says each step and what the settings below do.
 
 name: tilee-workspace
 

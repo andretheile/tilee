@@ -37,7 +37,7 @@ pub(super) struct Configured {
 /// It needs an address on https, or on this machine for a trial. Elsewhere on plain http another host could set the
 /// cookies that somebody's sign-in depends on.
 pub(super) fn read(env: &Env, origin: &Origin) -> Result<Vec<Configured>, Wrong> {
-    const SEE: &str = "(docker/README.md, \"Sign-in with an identity provider\")";
+    const SEE: &str = "(docs/running-a-server.md, \"Sign-in with an identity provider\")";
     let Some(file) = env.get("OIDC_FILE") else { return Ok(Vec::new()) };
     if !origin.is_secure() {
         return Err(Wrong(format!(
@@ -177,7 +177,7 @@ mod tests {
         }
         for origin in ["http://tilee.example", "http://192.168.1.5:4400"] {
             let why = read_at(origin, &content).unwrap_err();
-            assert!(why.starts_with("OIDC_FILE needs PUBLIC_ORIGIN on https ") && why.contains(&format!("got {origin} (docker/README.md")), "{why}");
+            assert!(why.starts_with("OIDC_FILE needs PUBLIC_ORIGIN on https ") && why.contains(&format!("got {origin} (docs/running-a-server.md")), "{why}");
         }
     }
 
@@ -216,7 +216,7 @@ mod tests {
             (read_all(&[one(json!({})), one(json!({ "id": "other" }))]), "\"other\" has the issuer of another provider"),
         ] {
             let refused = read.unwrap_err();
-            assert!(refused.contains(why) && refused.starts_with("OIDC_FILE") && refused.contains("(docker/README.md, ") && !refused.contains(SECRET), "{refused}");
+            assert!(refused.contains(why) && refused.starts_with("OIDC_FILE") && refused.contains("(docs/running-a-server.md, ") && !refused.contains(SECRET), "{refused}");
         }
         let missing = read(&[("OIDC_FILE", "/no/such/oidc.json")].into_iter().collect(), &"https://tilee.example".parse().unwrap());
         assert!(missing.unwrap_err().0.starts_with("OIDC_FILE /no/such/oidc.json cannot be read by the hub's user (No such file"));

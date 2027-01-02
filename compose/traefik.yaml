@@ -5,7 +5,7 @@
 # names a resolver). Needs TRAEFIK_NETWORK and TRAEFIK_ADDRESS, Traefik's own address there, in .env.
 # Behind a CDN, set CLIENT_ADDRESS_HEADER ONLY together with TRAEFIK_SOURCE_RANGE, or anyone who
 # reaches port 443 directly chooses the address the hub counts them under.
-# docker/README.md, "Behind an existing Traefik".
+# docs/running-a-server.md, "Behind an existing Traefik".
 
 services:
   hub:

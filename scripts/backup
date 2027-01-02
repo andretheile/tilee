@@ -30,7 +30,7 @@
 # with BOARD_WORKSPACE_IMAGE.
 # BOARD_BACKUP_SECONDS (default 1800): how long one volume or database of a workspace may take.
 # A database comes back with scripts/restore-database; the rest is restored by hand: see
-# docker/README.md.
+# docs/running-a-server.md.
 set -euo pipefail
 umask 077
 

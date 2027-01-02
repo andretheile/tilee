@@ -18,7 +18,7 @@ use crate::workspace::{self, Place};
 
 const REFUSED_ALONE: &str = "the runner starts only inside the workspace image, whose start program keeps the agents, the scripts and the runner apart as users of their own; \
      run on its own, everything it starts would run as you, with your files, keys and logins in reach. Start the workspace with compose.workspace.yaml instead \
-     (docker/README.md, \"A workspace on your own computer\")";
+     (docs/running-a-server.md, \"A workspace on your own computer\")";
 const REFUSED_ROOT: &str = "refusing to run as root; run the runner as its own user (uid 1001, \"runner\")";
 
 /// The program, until it is told to stop (0), or cannot go on (1). The container starts it again then.

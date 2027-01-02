@@ -96,7 +96,7 @@ function MakeConnector({ onMade }: { onMade: (made: ConnectorToken) => void }) {
 
 /**
  * What the connector needs to start: its token, and the command with this server's address. The steps themselves are
- * docker/README.md's, "A connector at home"; here only what to copy, and where they are.
+ * docs/running-a-server.md's, "A connector at home"; here only what to copy, and where they are.
  */
 function MadeToken({ made, onDone }: { made: ConnectorToken; onDone: () => void }) {
   const id = useId();
@@ -113,7 +113,7 @@ function MadeToken({ made, onDone }: { made: ConnectorToken; onDone: () => void 
         {t('Save the key on the computer at home. It goes in the file connector-token next to compose.connector.yaml, in a copy of this repository. Only you should be able to read it. Then start the connector with this command:')}
       </p>
       <CopyField value={`BOARD_HUB_URL=${made.hubUrl} docker compose -f compose.connector.yaml up -d --build`} label={t('Start command')} />
-      <p className="field-hint">{t('Docker has to run there. Every step is in docker/README.md, in the section “A connector at home”.')}</p>
+      <p className="field-hint">{t('Docker has to run there. Every step is in docs/running-a-server.md, in the section “A connector at home”.')}</p>
       <div className="secret-form">
         <button type="button" className="button button-primary" onClick={onDone}>
           {t('I’ve saved it')}

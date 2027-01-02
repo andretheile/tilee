@@ -2,7 +2,7 @@
 # newer version of the package closes. About the others nothing can be done yet, so they are left out.
 #
 # Trivy was itself the way into other people's repositories once (March 2026: its releases and its actions were
-# replaced). So it runs as an image that is named by its digest (docker/README.md, "Raising a version"), without
+# replaced). So it runs as an image that is named by its digest (docs/running-a-server.md, "Raising a version"), without
 # an action of its makers, and is given nothing worth stealing: no token, not Docker's socket, and the repository
 # only to read.
 name: Known holes

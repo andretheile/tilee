@@ -50,17 +50,7 @@ flowchart LR
 | **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
 | **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `docker/speech/` |
 
-Beside the programs:
-
-| Folder | What is in it |
-|---|---|
-| `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
-| `gallery/` | The starters, ideas in words, the copy of the shared gallery |
-| `docs/test-vectors/` | Cases of the rules that exist in two languages, which both are held to |
-| `docker/`, `compose.yaml`, `compose/`, `scripts/` | Images, how they are put together, an operator's commands |
-| `tools/` | Publishing from another repository, the deployer of a stage, checks by hand |
-| `e2e/` | Tests from outside: the API, the browser, whole Tilees, the operator's scripts |
-| `eval/` | The benchmark for agents, and the hub under load |
+What is in the folders beside the programs is in [the map](../../CONTRIBUTING.md#the-folders), and [`crates/`](../../crates/README.md) has a line for each crate.
 
 The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 11](09-decisions.md#11-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
 

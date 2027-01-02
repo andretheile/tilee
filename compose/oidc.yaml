@@ -1,5 +1,5 @@
 # Sign-in with an identity provider. Needs the providers, with their client secrets, in the file
-# ./oidc.json, mounted read-only. docker/README.md, "Sign-in with an identity provider".
+# ./oidc.json, mounted read-only. docs/running-a-server.md, "Sign-in with an identity provider".
 
 services:
   hub:

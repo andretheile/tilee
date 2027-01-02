@@ -81,9 +81,9 @@ A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone o
 - Several models, with names of your own, such as "Family AI" and "Homework AI", on as many computers as you like. You say who may use which, and people choose one for each conversation. With your key from OpenRouter you can add paid ones, with a monthly limit for each person.
 - To connect a computer you paste one line into the terminal there. It fetches a model that fits the graphics card, or takes one that Ollama, LM Studio, vLLM or llama.cpp has there already. The computer calls your server, so nothing at home has to be opened.
 
-**Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)). Or [just the chat](docker/README.md#just-the-chat), which needs little memory; the boards can come later with one click.
+**Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)). Or [just the chat](docs/running-a-server.md#just-the-chat), which needs little memory; the boards can come later with one click.
 
-**What to expect.** It is slower than the large AIs: in that benchmark a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet: [tell us](https://github.com/andretheile/tilee/issues) how yours does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docker/README.md#the-servers-own-ai) has the details.
+**What to expect.** It is slower than the large AIs: in that benchmark a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet: [tell us](https://github.com/andretheile/tilee/issues) how yours does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docs/running-a-server.md#the-servers-own-ai) has the details.
 
 ## How it fits together
 
@@ -144,7 +144,7 @@ At home, without a terminal: [Tilee Server](https://tilee.app/selfhost) for macO
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. If the computer's graphics card can carry an open model, that is [the AI for everyone](#your-own-ai-at-home). Otherwise each person connects their own.
+Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docs/running-a-server.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. If the computer's graphics card can carry an open model, that is [the AI for everyone](#your-own-ai-at-home). Otherwise each person connects their own.
 
 By hand, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
 
@@ -154,7 +154,7 @@ docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
 
-Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docker/README.md#official-builds) (after version 0.5.0). [`docker/README.md`](docker/README.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
+Always start and update the hub with `scripts/up`, not with `docker compose up`, which leaves the workspaces unable to reach it. Instead of building the hub, you can run the [signed image of a release](docs/running-a-server.md#official-builds) (after version 0.5.0). [`docs/running-a-server.md`](docs/running-a-server.md) goes on from here: the first account, who may sign up, an existing Traefik, mail, Telegram, updates and backups.
 
 ### What it needs
 
@@ -166,7 +166,7 @@ Always start and update the hub with `scripts/up`, not with `docker compose up`,
 | **A hub with the workspaces it runs** | 4 GB for one person, 8 GB for a family, 16 GB for about ten people | 2; 4 recommended | about 25 GB, and up to 8 GB for each workspace |
 | **A workspace on your own computer** | 2 GB with one agent; 4 GB recommended | 2 | 15 GB free |
 
-What these numbers rest on, and what a server has to reach, is in [`docker/README.md`, "How much a server needs"](docker/README.md#how-much-a-server-needs).
+What these numbers rest on, and what a server has to reach, is in [`docs/running-a-server.md`, "How much a server needs"](docs/running-a-server.md#how-much-a-server-needs).
 
 ## Security and privacy
 
@@ -205,7 +205,7 @@ Open source needs strong hosting, and open models that build for it. Two pieces 
 | Document | Read it for |
 |---|---|
 | Help, at `/help` on every server | Using the board, in short, and the full documentation, a page for each topic; in English and German |
-| [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
+| [`docs/running-a-server.md`](docs/running-a-server.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
 | [`docs/architecture/`](docs/architecture/README.md) | How Tilee is built and why, for developers, in the twelve chapters of [arc42](https://arc42.org): what it must do, its parts, what happens in them, the decisions with their reasons, the risks |
 | [`docs/between-servers.md`](docs/between-servers.md) | How two Tilee servers share a tile: keys, signed messages, who may take part |

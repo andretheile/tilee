@@ -111,8 +111,8 @@ impl Keeper {
         std::fs::remove_file(self.server.mounted.join(&probe))?;
         if !is_there {
             return stop(words!(
-                "This program can't use the volumes of this Docker. Set up Tilee from the repository instead (docker/README.md).",
-                "Dieses Programm kann die Volumes dieses Dockers nicht benutzen. Richte Tilee stattdessen aus dem Repository ein (docker/README.md)."
+                "This program can't use the volumes of this Docker. Set up Tilee from the repository instead (docs/running-a-server.md).",
+                "Dieses Programm kann die Volumes dieses Dockers nicht benutzen. Richte Tilee stattdessen aus dem Repository ein (docs/running-a-server.md)."
             ));
         }
         set_permissions(&self.server.folder, Permissions::from_mode(0o700))?;

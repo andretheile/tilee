@@ -1,6 +1,6 @@
 # TLS in front of the hub with Caddy, which gets its own certificates for BOARD_HOST and WIDGET_HOST
 # on ports 80 and 443 and has a fixed address on board-hub-net, the hub's only trusted proxy. Needs
-# BOARD_HOST and WIDGET_HOST in .env. docker/README.md, "First start with Caddy" and "Caddy's address".
+# BOARD_HOST and WIDGET_HOST in .env. docs/running-a-server.md, "First start with Caddy" and "Caddy's address".
 # With only one name, add compose/one-name.yaml; with none, only an address, compose/address.yaml too.
 
 # One value for both places that need it: Caddy's address, and the hub's only trusted proxy.
