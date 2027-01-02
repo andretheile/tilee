@@ -66,7 +66,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   const confirm = dialog.getByTestId('far-confirm');
   await expect(confirm.getByRole('heading', { name: 'Share with someone on another server?' })).toBeFocused();
   await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look only', /^mira\.test unproven/]);
-  await expect(confirm).toContainText('The person who runs mira.test can read what is in this tile too.');
+  await expect(confirm).toContainText('The person who runs mira.test can read this tile too.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: 'Name or username' })).toBeFocused();
