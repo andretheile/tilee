@@ -363,7 +363,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Decided.** Tilee Server makes a small Linux for Tilee alone in WSL 2, the part of Windows that has a place for one: an Alpine as it is published, known by its checksum, with Docker from Alpine's packages. A scheduled task of Windows starts it with the computer, and looks every five minutes whether it is still there. All else is as it was: the same image of the server's program, the same questions, only that Docker is called through `wsl.exe`.
 
-**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd`, and brings itself up to date each time before that.
+**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd` and `pasta`, and brings itself up to date each time before that.
 
 **Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
 
@@ -373,7 +373,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
 
-**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too.
 
 ## Put off
 
