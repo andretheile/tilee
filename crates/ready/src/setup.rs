@@ -1,7 +1,7 @@
 //! Setting a Tilee up with a few questions, and changing later how people get to it.
 
 use std::fs::{File, OpenOptions};
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::net::Ipv4Addr;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::time::Duration;
@@ -477,8 +477,6 @@ impl Keeper {
             Way::Name => &["proxy"],
             Way::Address => &["proxy", "one-name", "address"],
             Way::HomeEncrypted => &["proxy", "one-name", "own-authority"],
-            // Windows leads to its Linux over IPv6.
-            Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["ipv6"],
             Way::Home | Way::Untold => &[],
         };
         let at_home = |value: String| if *way == Way::Home { value } else { String::new() };
@@ -490,9 +488,23 @@ impl Keeper {
             ("BIND_ADDRESS", at_home(if wanted.is_this_machine_alone() { "127.0.0.1" } else { "0.0.0.0" }.to_owned())),
             ("PUBLIC_ORIGIN", at_home(format!("http://{name}:4400"))),
             ("WIDGET_ORIGIN", at_home(format!("http://{name}:4401"))),
+            ("BIND_ADDRESS_IPV6", String::new()),
         ])?;
+        self.listens_over_ipv6()?;
         // With one of these switched on the hub would not start.
         Ok(self.server.set(cannot(&self.server.settings()).iter().map(|name| (&**name, String::new())))?)
+    }
+
+    /// Without a proxy, Tilee in a small Linux listens over IPv6 as well: Windows leads other devices there that way, and a
+    /// browser tries `localhost` that way first. What leads into that Linux takes such a call whether or not somebody listens, so
+    /// the browser would not go on to IPv4. A Tilee for this computer alone stays for it alone.
+    pub fn listens_over_ipv6(&self) -> io::Result<()> {
+        let settings = self.server.settings();
+        if !self.computer.has_own_linux || way(&settings) != Way::Home {
+            return Ok(());
+        }
+        let address = if url(&settings).starts_with("http://localhost:") { "::1" } else { "" };
+        self.server.set([("COMPOSE_FILE", self.server.compose_files(&["ipv6"])), ("BIND_ADDRESS_IPV6", address.to_owned())])
     }
 
     async fn says_where_it_is_now(&mut self, before: &str) -> Done {

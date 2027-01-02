@@ -434,7 +434,8 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `HUB_IMAGE` | The published image the hub runs, with its checksum, for the hub to name to other servers. `scripts/up` sets it itself, whatever `.env` says | set by `scripts/up` |
 | `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
 | `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
-| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant. `compose/ipv6.yaml` publishes them on every IPv6 address as well, for a home network | `127.0.0.1` |
+| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant. `compose/ipv6.yaml` publishes them on `BIND_ADDRESS_IPV6` as well | `127.0.0.1` |
+| `BIND_ADDRESS_IPV6` | The host's IPv6 address for the same ports, only with `compose/ipv6.yaml`: `::` is every one, for a home network, and `::1` this machine alone | `::` |
 | `TRUSTED_PROXIES` | Your own reverse proxy's address, only without a proxy variant (Caddy and Traefik set it themselves): the only address whose `X-Forwarded-For` the hub believes. Never a range that covers a workspace's network | none: believed from nobody |
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 

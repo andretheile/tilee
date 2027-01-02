@@ -1225,23 +1225,34 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
 
     it.each([
       ['the home network', ['1', '4', 'ann', 'y'], '4400 4401', 'compose.yaml:compose/ipv6.yaml'],
-      ['this computer alone', ['1', '5', 'ann', 'y'], '', 'compose.yaml'],
+      ['this computer alone', ['1', '5', 'ann', 'y'], '', 'compose.yaml:compose/ipv6.yaml', '::1'],
       ['the tunnel', ['1', '1', 'ann', 'y', ''], '', 'compose.yaml:compose/tailscale.yaml'],
       ['the home network, encrypted', ['1', '3', 'ann', 'y'], '80 443 8443', 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/own-authority.yaml'],
       ['a name', ['1', '2', 'tilee.example.org', 'ann', '', 'y'], '80 443 8443', 'compose.yaml:compose/proxy.yaml:compose/one-name.yaml'],
-    ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files) => {
+    ])('%s: has Windows let in who needs it, before it starts', (_, typed, ports, files, alone?: string) => {
       const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'], 'tilee.example.ts.net': ['203.0.113.1'] } });
       const { code, out } = machine.run([], typed, within);
       expect(code, out).toBe(0);
       expect(asked(out, 'open')).toEqual([ports]);
-      // Windows leads there over IPv6.
+      // Windows leads there over IPv6, and a browser on that computer goes there so first.
       expect(machine.settings().COMPOSE_FILE).toBe(files);
+      expect(machine.settings().BIND_ADDRESS_IPV6).toBe(alone);
       const events = said(out);
       expect(events.findIndex((event) => event.kind === 'open')).toBeLessThan(events.findIndex((event) => event.text === 'Starting Tilee'));
       // Its own network says nothing about Windows'.
       expect(lines(machine).some((call) => /^(ip .* get|ss) /.test(call))).toBe(false);
       expect(out).toContain('Turn off sleep mode on this computer');
       expect(out).not.toContain('Docker Desktop');
+    });
+
+    it('one of 0.7 for this computer alone listens over IPv6 as well once it is updated, and still for that alone', () => {
+      const machine = new Machine();
+      expect(machine.run([], ['1', '5', 'ann', 'y'], within).code).toBe(0);
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^BIND_ADDRESS_IPV6=.*\n/m, '').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.extra.yaml'));
+      machine.release('0.8.0');
+      const { code, out } = machine.run(['update'], [], within);
+      expect(code, out).toBe(0);
+      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose/ipv6.yaml:compose.extra.yaml', BIND_ADDRESS: '127.0.0.1', BIND_ADDRESS_IPV6: '::1' });
     });
 
     it('changes nothing when nobody allows that', () => {
@@ -1338,6 +1349,15 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         expect(made).toEqual([['2147483648', '1.5', '1024', '4g'], ['1073741824', '2', '512', '8g']]);
         expect(machine.read('copies/settings')).toBe('FOLDER=/mnt/d/Tilee copies\nKEEP=7\n');
         expect(fs.existsSync(path.join(machine.folder, '.workspaces'))).toBe(false);
+      });
+
+      it('there one for this computer alone stays so, and listens over IPv6 as well', () => {
+        const machine = arrived();
+        fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^(PUBLIC|WIDGET)_ORIGIN=http:\/\/[^:]+/gm, '$1_ORIGIN=http://localhost').replace(/^BIND_ADDRESS=.*$/m, 'BIND_ADDRESS=127.0.0.1'));
+        const { code, out } = machine.run(['arrive'], ['y'], within);
+        expect(code, out).toBe(0);
+        expect(asked(out, 'open')).toEqual(['']);
+        expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose/ipv6.yaml', BIND_ADDRESS: '127.0.0.1', BIND_ADDRESS_IPV6: '::1' });
       });
 
       it.each(['up', 'add-workspace'])('there it ends with a fault when %s does not work', (fault) => {

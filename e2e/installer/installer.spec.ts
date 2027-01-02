@@ -294,6 +294,17 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
 
     await getsANewLinux(page, board, home);
     await expect(async () => expect(inDocker('exec', '--user', 'work', 'board-ws-mira', 'cat', '/home/work/note.txt')).toBe('from before\n')).toPass(minutes(5));
+
+    // For this computer alone, a browser finds it as well: it tries `localhost` over IPv6 first.
+    await press(page, 'Set up');
+    await page.getByRole('button', { name: 'Change', exact: true }).first().click();
+    await choose(page, 'How do people get to your Tilee?', /^Only on this computer/);
+    await choose(page, 'Is that right?', 'Yes');
+    await expect(page.getByText(/^Tilee is now at http:\/\/localhost:4400 /)).toBeVisible(minutes(5));
+    await expect(async () => {
+      await board.goto('http://localhost:4400/', { timeout: 10_000 });
+      await expect(board.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 5_000 });
+    }).toPass(minutes(2));
   } finally {
     installer.kill();
   }

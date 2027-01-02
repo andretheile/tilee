@@ -4,10 +4,11 @@
 #   BIND_ADDRESS=0.0.0.0
 #
 # Tilee Server adds it on Windows, whichever addresses the home network has: from there Windows leads to its
-# small Linux over IPv6 (crates/installer/src/own_linux.rs).
+# small Linux over IPv6 (crates/installer/src/own_linux.rs). A Tilee for that computer alone has it too, with
+# BIND_ADDRESS_IPV6=::1, as a browser tries `localhost` over IPv6 first.
 
 services:
   hub:
     ports:
-      - "[::]:4400:4400"
-      - "[::]:4401:4401"
+      - "[${BIND_ADDRESS_IPV6:-::}]:4400:4400"
+      - "[${BIND_ADDRESS_IPV6:-::}]:4401:4401"
