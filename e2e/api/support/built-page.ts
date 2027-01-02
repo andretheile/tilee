@@ -1,4 +1,4 @@
-// A page as the build leaves it, for a server that is to have one (SHELL_DIST_DIR).
+// A page as the build leaves it, for a server that is to have one (PAGE_DIST_DIR).
 
 import fs from 'node:fs/promises';
 import path from 'node:path';

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { FakeRunner, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { apiCall, boardFiles, createAccount, expect, pinned, signIn, test, uniqueHandle } from '../support/server.ts';

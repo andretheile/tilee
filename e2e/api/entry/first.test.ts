@@ -59,7 +59,7 @@ test("the page has an address for everything that is no file, and only under the
 test('a page that connects hears which build is served, and the document it came with names the same', async () => {
   const folder = await tempDir();
   await fs.writeFile(path.join(folder, 'index.html'), '<head><title>Tilee</title></head>');
-  const world = await createWorld({ env: { SHELL_DIST_DIR: folder } });
+  const world = await createWorld({ env: { PAGE_DIST_DIR: folder } });
   await world.addUser('alice');
   const page = await world.shell('alice');
   const { data } = await page.waitFor((event) => event.event === 'build');

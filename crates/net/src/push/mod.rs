@@ -112,7 +112,7 @@ impl Pushes {
 }
 
 /// The message in the declarative form (WebKit's Declarative Web Push), which some browsers show by
-/// themselves and the page's service worker (`shell/public/sw.js`) reads for the others. A body that is too
+/// themselves and the page's service worker (`page/public/sw.js`) reads for the others. A body that is too
 /// long for a push service is cut.
 fn message(notice: &Notice<'_>) -> String {
     let title = Some(cut(notice.title, TITLE_MOST)).filter(|title| !title.is_empty()).unwrap_or_else(|| " ".into());

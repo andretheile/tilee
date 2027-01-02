@@ -1,6 +1,6 @@
 //! The colours of the tiles, in a look that gives each tile a colour of its own: a mix of seven, of which the person may
 //! change each one, and which tile has which. The colour of the page, the accent and the whole of the dark come from the
-//! mix, so that nobody has to choose those. The page does the same arithmetic in `shell/src/shared/theme/paints.ts`.
+//! mix, so that nobody has to choose those. The page does the same arithmetic in `page/src/shared/theme/paints.ts`.
 
 use std::collections::BTreeMap;
 

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 import { standInAccount, type GitHubStandIn } from '../api/support/github-stand-in.ts';
 import { ownLook } from '../looks/board.ts';
 import { FakeRunner } from '../support/fake-runner.ts';

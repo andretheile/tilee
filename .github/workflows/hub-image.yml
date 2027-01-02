@@ -14,7 +14,7 @@ on:
       - docker/hub.Dockerfile
       - docker/age.sh
       - docker/rust.sh
-      - shell/**
+      - page/**
       - gallery/**
       - crates/**
       - Cargo.toml

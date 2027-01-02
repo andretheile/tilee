@@ -1,19 +1,19 @@
 // The picture that a link to Tilee's own pages shows in a post or a chat (og:image, crates/hub/src/page/search_engines.rs):
-// `pnpm link-picture` draws it into shell/public/link-picture.png. Three tiles stand as in Tilee's mark: the sentence of the
+// `pnpm link-picture` draws it into page/public/link-picture.png. Three tiles stand as in Tilee's mark: the sentence of the
 // front page, one tile from the picture beside it (FamilyWeek.tsx), and the name. Most people see it as wide as a
 // phone, so it says little, and large. X cuts a strip off above and below and writes the address or the title over the lower
 // left corner, so nothing stands there that has to be read.
 
 import fs from 'node:fs';
 import { chromium } from '@playwright/test';
-import { SUN } from '../../shell/src/shared/looks/tilee.ts';
-import { STANDARD_MIX } from '../../shell/src/shared/theme/paints.ts';
-import { STYLE_PRESETS } from '../../shell/src/shared/theme/presets.ts';
+import { SUN } from '../../page/src/shared/looks/tilee.ts';
+import { STANDARD_MIX } from '../../page/src/shared/theme/paints.ts';
+import { STYLE_PRESETS } from '../../page/src/shared/theme/presets.ts';
 
 const { light: colour } = STYLE_PRESETS.tilee;
 const [dove, white, deep, sage] = STANDARD_MIX;
-const FONT = fs.readFileSync(new URL('../../shell/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64');
-const PICTURE = new URL('../../shell/public/link-picture.png', import.meta.url);
+const FONT = fs.readFileSync(new URL('../../page/src/looks/fonts/rubik-tilee.woff2', import.meta.url)).toString('base64');
+const PICTURE = new URL('../../page/public/link-picture.png', import.meta.url);
 
 const DAYS = [
   ['Mon', 'Kim', 'kim'],

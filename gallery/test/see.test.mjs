@@ -40,7 +40,7 @@ async function faultsOf(html, data, frames, { byFinger = false, mode = 'light', 
 }
 
 // The size of a fault is measured in letters, so they come from here and not from the machine.
-const LETTERS = readFileSync(new URL('../../shell/src/fonts/plus-jakarta-sans-latin.woff2', import.meta.url)).toString('base64');
+const LETTERS = readFileSync(new URL('../../page/src/fonts/plus-jakarta-sans-latin.woff2', import.meta.url)).toString('base64');
 const page = (style, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>@font-face { font-family: Letters; font-weight: 200 800; src: url(data:font/woff2;base64,${LETTERS}); }
   body { margin: 0; padding: 12px; font-family: Letters; text-rendering: geometricPrecision; } p { margin: 0; } ${style}</style></head><body>${body}</body></html>`;
 const COVER = { width: 300, height: 200, view: 'cover' };

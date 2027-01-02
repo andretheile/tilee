@@ -1,4 +1,4 @@
-//! The page as it is built (`shell/dist`): its files, which are the same for everybody, and the document that the hub
+//! The page as it is built (`page/dist`): its files, which are the same for everybody, and the document that the hub
 //! fills for each.
 
 use std::collections::HashMap;
@@ -128,7 +128,7 @@ impl Build {
 
 struct Kind {
     media_type: &'static str,
-    /// It may lie compressed beside itself (`shell/scripts/precompress.mjs`).
+    /// It may lie compressed beside itself (`page/scripts/precompress.mjs`).
     compressed: bool,
     /// A film is asked for in pieces, and Safari plays none that does not come so.
     in_pieces: bool,

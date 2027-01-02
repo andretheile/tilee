@@ -4,7 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { boardFiles, expect, test } from '../support/server.ts';
 import { openSetting, tileMenuEntry } from '../support/menu.ts';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 
 /** The corner of each of these, as a share of its height: 0.5 and more is a pill. */
 const roundness = (parts: Locator) =>

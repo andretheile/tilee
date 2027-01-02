@@ -142,7 +142,7 @@ fn a_tile_hears_what_the_board_tells_it_and_a_phone_shows_the_band_it_draws_in()
             if (answer.reason?.code === 'no_database' && has()) document.querySelector('p').style.background = '#00ff00';
           });
         </script>"#;
-    let font = include_bytes!("../../../../shell/src/looks/fonts/tilee-blocks.woff2");
+    let font = include_bytes!("../../../../page/src/looks/fonts/tilee-blocks.woff2");
     let mut request = request(&Value::Null);
     let says = request["says"].as_array_mut().unwrap();
     says.push(json!({ "type": "board:fonts", "fonts": [{ "family": "Seen", "weight": "400", "data": STANDARD.encode(font) }] }));

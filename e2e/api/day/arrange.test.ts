@@ -1,7 +1,7 @@
 // The board that arranges itself each morning: the routine's mark and who may set it, the summary a
 // run reads, the order's bounds, the entries that wait for the person put first, the day's limit, the
 // day that ends at midnight in the account's time zone, who gets `arranged` with the board, and what
-// drops today's order. The order the page shows is in shell/test/arrange.test.ts.
+// drops today's order. The order the page shows is in page/test/arrange.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { boardFiles, REPORT } from '../support/board.ts';

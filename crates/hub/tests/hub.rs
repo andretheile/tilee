@@ -41,7 +41,7 @@ impl World {
         let [page, tiles] = self.ports.map(|port| port.to_string());
         let at = |name: &str| self.folder.path().join(name).to_str().unwrap().to_owned();
         let (data, build, gallery) = (at("data"), at("build"), concat!(env!("CARGO_MANIFEST_DIR"), "/../../gallery"));
-        let all = [("MODE", "server"), ("DATA_DIR", &data), ("SHELL_DIST_DIR", &build), ("GALLERY_DIR", gallery), ("PORT", &page), ("WIDGET_PORT", &tiles)];
+        let all = [("MODE", "server"), ("DATA_DIR", &data), ("PAGE_DIST_DIR", &build), ("GALLERY_DIR", gallery), ("PORT", &page), ("WIDGET_PORT", &tiles)];
         all.iter().chain(more).copied().collect()
     }
 
@@ -74,7 +74,7 @@ fn build(folder: &Path) {
 
 #[tokio::test]
 async fn the_page_knows_what_it_may_ask() {
-    let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
+    let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../page/src/server/api.ts");
     let world = World::new().await;
     // What a server has only where whoever runs it switched it on is there too: tiles between servers, mailboxes, the
     // proposals with the gallery's app, passkeys, other programs, and signing in through another service.
@@ -97,7 +97,7 @@ async fn the_page_knows_what_it_may_ask() {
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }
-    assert!(fs::read_to_string(known).unwrap_or_default() == api, "shell/src/server/api.ts is not as the hub's routes are; `pnpm api:types` writes it anew");
+    assert!(fs::read_to_string(known).unwrap_or_default() == api, "page/src/server/api.ts is not as the hub's routes are; `pnpm api:types` writes it anew");
 }
 
 #[tokio::test]

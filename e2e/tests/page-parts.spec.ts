@@ -1,5 +1,5 @@
-// The page's parts that load on their own: the German catalog (shell/src/i18n/de.ts) and the help's
-// texts in each language (shell/src/i18n/help/). An English page asks for neither; a German page asks
+// The page's parts that load on their own: the German catalog (page/src/i18n/de.ts) and the help's
+// texts in each language (page/src/i18n/help/). An English page asks for neither; a German page asks
 // for its catalog beside the main script and draws nothing in English first; switching to German loads
 // the catalog, and a file that does not come leaves the page as it was, usable and in one language,
 // until the next try; the help opens in both languages, also when its first request fails. What an open
@@ -17,9 +17,9 @@ import { G } from '../support/german.ts';
 import { family } from '../support/known-pages.ts';
 import { accountMenu, chooseToAdd, settingsWindow, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { memoryManifest } from '../support/tiles.ts';
-import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
+import { HELP_PARTS } from '../../page/src/i18n/help/parts.ts';
 
-const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
+const ASSETS = path.join(ROOT, 'page', 'dist', 'assets');
 
 /** The one script of the build that contains `marker`: something only that part has. */
 function partWith(marker: string): string {

@@ -30,7 +30,7 @@ test.afterAll(() => {
 /** Another build of the page: the built one, with an index.html that differs. */
 function anotherBuild(name: string): string {
   const dist = path.join(temp, name);
-  fs.cpSync(path.join(ROOT, 'shell', 'dist'), dist, { recursive: true });
+  fs.cpSync(path.join(ROOT, 'page', 'dist'), dist, { recursive: true });
   const index = path.join(dist, 'index.html');
   fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace('</head>', `  <!-- ${name} -->\n  </head>`));
   return dist;
@@ -87,7 +87,7 @@ async function openBoard(browser: import('@playwright/test').Browser, files = bo
 /** The hub is updated: stopped, and started again over `dist`. The page connects again by itself. */
 async function update(hub: Awaited<ReturnType<typeof startRestartableHub>>, page: Page, dist: string): Promise<void> {
   await hub.kill();
-  await hub.restart({ SHELL_DIST_DIR: dist });
+  await hub.restart({ PAGE_DIST_DIR: dist });
   await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout: 15_000 });
 }
 

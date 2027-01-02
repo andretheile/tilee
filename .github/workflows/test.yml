@@ -130,8 +130,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm typecheck
       # What the page works out by itself, without a browser.
-      - run: pnpm shell:test
-      - run: pnpm --filter @tilee/shell build
+      - run: pnpm page:test
+      - run: pnpm --filter @tilee/page build
       # The deployer's: here and not with the scripts', whose job is one of the long ones.
       - run: pnpm deploy:test
       # The runner image has shellcheck.
@@ -268,7 +268,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
       - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm --filter @tilee/shell build
+      - run: pnpm --filter @tilee/page build
       # The 4 stands here and in the job's name and matrix.
       - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/4 --reporter=list,html
         env:

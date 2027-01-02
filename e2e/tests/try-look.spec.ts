@@ -5,7 +5,7 @@
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';

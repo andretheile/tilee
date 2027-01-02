@@ -3,8 +3,8 @@
 // they keep it, and which has no say where the page asks them for something.
 
 import type { Locator, Page } from '@playwright/test';
-import { BUTTONS, EDGES, FULL_SCREENS, PAGES, SHADOWS, TITLES, type Way } from '../../shell/src/look/part-choices.ts';
-import { themeBase } from '../../shell/src/shared/theme.ts';
+import { BUTTONS, EDGES, FULL_SCREENS, PAGES, SHADOWS, TITLES, type Way } from '../../page/src/look/part-choices.ts';
+import { themeBase } from '../../page/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import type { Trigger } from '../support/fake-runner.ts';
 import { openSetting, tapArea } from '../support/menu.ts';

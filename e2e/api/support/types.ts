@@ -1,6 +1,6 @@
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NowActor, NowLine, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
-import { AGENT_NAMES } from '../../../shell/src/rules/agent-words.ts';
+import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NowActor, NowLine, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../page/src/server/api.ts';
+import { AGENT_NAMES } from '../../../page/src/rules/agent-words.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
   AccountPage as PageResponse,
@@ -114,15 +114,15 @@ export type {
   WidgetInfo,
   WorkspaceSetup,
   WorkspaceStatus,
-} from '../../../shell/src/server/api.ts';
-export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
+} from '../../../page/src/server/api.ts';
+export type { ChatEvent } from '../../../page/src/server/chat-event.ts';
 // The words and limits that the page knows too.
-export { GALLERY_PROJECT_PURPOSE_MAX, GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from '../../../shell/src/gallery/rules.ts';
-export { runAgentLabel } from '../../../shell/src/rules/agent-words.ts';
-export { manifestConnect, manifestStep, manifestTitle } from '../../../shell/src/rules/manifest-words.ts';
-export { dueRank, type NowLineInput } from '../../../shell/src/rules/now-lines.ts';
-export { APP_PROPOSED } from '../../../shell/src/rules/routines.ts';
-export { MAX_SECRETS, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '../../../shell/src/rules/secret-names.ts';
+export { GALLERY_PROJECT_PURPOSE_MAX, GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from '../../../page/src/gallery/rules.ts';
+export { runAgentLabel } from '../../../page/src/rules/agent-words.ts';
+export { manifestConnect, manifestStep, manifestTitle } from '../../../page/src/rules/manifest-words.ts';
+export { dueRank, type NowLineInput } from '../../../page/src/rules/now-lines.ts';
+export { APP_PROPOSED } from '../../../page/src/rules/routines.ts';
+export { MAX_SECRETS, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '../../../page/src/rules/secret-names.ts';
 export { GALLERY_PROPOSAL_CONSENT_TEXT, INTERNET_LEVEL_TEXT } from '../../support/hub-says.ts';
 
 /** What `POST /api/chat/messages` answers to a message that starts a run, and to a command that the hub answers itself. */

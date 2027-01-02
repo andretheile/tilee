@@ -1,6 +1,6 @@
 // Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, as the
 // document that a hub makes of it, with the SDK and the headers (gallery/starters.mjs), and with the
-// board's real theme tokens (shell/src/shared/theme.ts). The page
+// board's real theme tokens (page/src/shared/theme.ts). The page
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
@@ -12,13 +12,13 @@
 //
 // Playwright comes from the repository root. Without its Chromium these tests are skipped.
 // They show every starter in the standard look, with its fonts, where a test names no style of its own. `GALLERY_LOOK=terminal`
-// before the command takes that look in its place: for whoever builds one (shell/src/shared/looks.ts).
+// before the command takes that look in its place: for whoever builds one (page/src/shared/looks.ts).
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { STYLE_LOOKS, tileLook } from '../../shell/src/shared/looks.ts';
-import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
-import { itemChangeOf } from '../../shell/src/rules/item-change.ts';
+import { STYLE_LOOKS, tileLook } from '../../page/src/shared/looks.ts';
+import { DEFAULT_THEME, themeBase, themeTokenSet } from '../../page/src/shared/theme.ts';
+import { itemChangeOf } from '../../page/src/rules/item-change.ts';
 import { starters, tileeGallery } from '../starters.mjs';
 
 const SHELL_ORIGIN = 'http://shell.test';
@@ -46,7 +46,7 @@ export const starterManifest = (name) => JSON.parse(STARTERS[name].files.find((f
 
 // ---------------------------------------------------------------- tile sizes
 
-// The grid of the standard look (shell/src/looks/tilee.css): 12 columns and rows of 88 px, a gap of 6 px, a title
+// The grid of the standard look (page/src/looks/tilee.css): 12 columns and rows of 88 px, a gap of 6 px, a title
 // bar of 40 px (44 px on a touch screen) and no border. A board 1,200 px wide is a window
 // of 1,280 px; a phone of 360 px shows one column of 328 px.
 const ROW = 88;
@@ -85,7 +85,7 @@ const LOOK = process.env.GALLERY_LOOK ?? DEFAULT_THEME.style;
 const LOOK_FONTS = (STYLE_LOOKS[LOOK].fonts ?? []).map(({ family, file, weight }) => ({
   family,
   weight,
-  bytes: readFileSync(new URL(`../../shell/src/looks/fonts/${file}`, import.meta.url)).toString('base64'),
+  bytes: readFileSync(new URL(`../../page/src/looks/fonts/${file}`, import.meta.url)).toString('base64'),
 }));
 
 /** The size of a tile's text: the SDK's base, or the look's own step. */

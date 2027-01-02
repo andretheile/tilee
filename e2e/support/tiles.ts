@@ -2,7 +2,7 @@
 // (manifest and own_script.rs): for boards that start with such a tile, and for the runner that the
 // tests play (fake-runner.ts).
 
-import type { ScriptLanguage, TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { ScriptLanguage, TileScript } from '../../page/src/rules/tile-script.ts';
 
 /** The files that a take may bring. */
 export const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;

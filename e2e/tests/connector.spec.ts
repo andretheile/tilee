@@ -8,7 +8,7 @@
 // encrypted, on the connector's route; a connector that is not connected; a board on the hub; German.
 
 import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { FakeConnector, sendTileFiles } from '../support/fake-connector.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { openSetting, readHint, tileMenuEntry } from '../support/menu.ts';

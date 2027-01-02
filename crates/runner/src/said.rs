@@ -1,7 +1,7 @@
 //! What the runner says to a person: each sentence with its code, from which the page makes its own in its language.
 //!
 //! How to add one: give it a code under the heading of its part, make it with [`say!`], and add the page's sentence for
-//! the code, with its German, in `shell/src/i18n/said-table.ts` and `de.ts`.
+//! the code, with its German, in `page/src/i18n/said-table.ts` and `de.ts`.
 
 use tilee_rules::said::Table;
 
