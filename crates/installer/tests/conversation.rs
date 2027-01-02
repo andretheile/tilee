@@ -283,20 +283,20 @@ async fn it_shows_how_the_server_is_and_what_became_of_it() {
 #[tokio::test]
 async fn it_sees_that_this_computer_has_another_address_at_home() {
     let page = with_a_tilee(&[]).await;
-    let at = |way: Way, url: &str| {
+    // It looks anew after everything that is done, and by itself only now and then.
+    let at = async |way: Way, url: &str| {
         let state = State { way, url: url.to_owned(), runs: Runs::Yes, ..State::default() };
         std::fs::write(page.there().join("state"), format!("{}\n", json!(Event::State { state: Box::new(state) }))).unwrap();
+        assert_eq!(page.begin("check", &[]).await, 204);
+        page.until(|event| event["type"] == "end").await;
+        page.knows(|known| known["state"]["url"] == url).await;
+        serde_json::from_str::<Value>(&page.call("state", json!({ "seen": 0 })).await.1).unwrap()["newAddress"].take()
     };
-    at(Way::Home, "http://10.255.254.253:4400");
-    page.knows(|known| known["state"]["url"] == "http://10.255.254.253:4400").await;
-    let new = async || serde_json::from_str::<Value>(&page.call("state", json!({ "seen": 0 })).await.1).unwrap()["newAddress"].take();
-    assert_eq!(new().await, json!(tilee_installer::computer::address_at_home()));
+    assert_eq!(at(Way::Home, "http://10.255.254.253:4400").await, json!(tilee_installer::computer::address_at_home()));
     assert_eq!(page.begin("address", &[]).await, 204);
     page.until(|event| event["type"] == "end").await;
     assert!(page.args().ends_with(" tilee-server:checked address\n"), "{}", page.args());
-    at(Way::Tailscale, "http://10.255.254.253:4400");
-    page.knows(|known| known["state"]["way"] == "tailscale").await;
-    assert_eq!(new().await, Value::Null);
+    assert_eq!(at(Way::Tailscale, "http://10.255.254.252:4400").await, Value::Null);
 }
 
 /// The page has the server's program do some things, and is no way to all of it.
