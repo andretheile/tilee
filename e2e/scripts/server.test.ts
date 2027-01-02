@@ -1184,6 +1184,10 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(machine.run(['address'], [], { ...at, TILEE_ADDRESS: '192.168.1.99' }).out).toContain('Tilee is now at http://192.168.1.99 (before: http://192.168.1.77).');
       expect(machine.settings()).toMatchObject({ BOARD_HOST: '192.168.1.99', WIDGET_HOST: '192.168.1.99:8443' });
       expect(machine.settings().COMPOSE_FILE).toContain('compose/own-authority.yaml');
+      // Nor is an address on the internet offered, for which it cannot sign.
+      const open = new Machine({ address: '8.8.4.4' }).run([], ['1', '1', '3', '8.8.4.4'], talking);
+      const [first, again] = said(open.out).filter((event) => event.type === 'question').slice(-2);
+      for (const question of [first, again]) expect(question).toMatchObject({ text: "This computer's address in your home network", default: '' });
     });
 
     it('takes the address that the router gave this computer since', () => {

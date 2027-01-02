@@ -266,13 +266,14 @@ impl Keeper {
                 Ok(Wanted::one_name(Way::Name, name))
             }
             way @ (2 | 3) => {
-                let known = address.map(|address| address.to_string()).unwrap_or_default();
+                // Its own authority signs for no address on the internet.
+                let fits = |address: &Ipv4Addr| way == 3 || address.is_private();
+                let known = address.filter(fits).map(|address| address.to_string()).unwrap_or_default();
                 // A window's program knows it, and the person seldom does.
                 let mut name = if self.talk.is_program { self.asks_name_at_home(&known).await? } else { String::new() };
                 while name.is_empty() {
                     name = self.talk.asks(&words!("This computer's address in your home network", "Die Adresse dieses Rechners in deinem Heimnetz"), &known).await?.to_lowercase();
-                    // Its own authority signs for no address on the internet.
-                    let is_address = name.parse().is_ok_and(|address: Ipv4Addr| way == 3 || address.is_private());
+                    let is_address = name.parse().is_ok_and(|address| fits(&address));
                     if !is_address && !is_name(&name) && !(way == 3 && name == "localhost") {
                         self.talk.say(&words!("This isn't an address. It looks like 192.168.1.20.", "Das ist keine Adresse. Sie sieht aus wie 192.168.1.20."));
                         name.clear();
