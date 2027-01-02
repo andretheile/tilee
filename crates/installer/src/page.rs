@@ -30,8 +30,7 @@ use crate::talk::{Talk, Task};
 
 const TOKEN: &str = "x-tilee-token";
 /// Everything is from here, and pictures are in the events themselves.
-const POLICY: &str =
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 pub struct Installer {
     pub talk: Talk,
@@ -136,6 +135,9 @@ pub fn router(installer: Arc<Installer>) -> Router {
         .route("/kit.js", get(|| file("text/javascript; charset=utf-8", include_str!("../page/kit.js"))))
         .route("/style.css", get(|| file("text/css; charset=utf-8", include_str!("../page/style.css"))))
         .route("/icon.svg", get(|| file("image/svg+xml", include_str!("../../../shell/public/favicon.svg"))))
+        .route("/OFL.txt", get(|| file("text/plain; charset=utf-8", include_str!("../../../shell/src/looks/fonts/OFL.txt"))))
+        .route("/rubik.woff2", get(|| file("font/woff2", include_bytes!("../../../shell/src/looks/fonts/rubik-tilee.woff2"))))
+        .route("/rubik-ext.woff2", get(|| file("font/woff2", include_bytes!("../../../shell/src/looks/fonts/rubik-tilee-ext.woff2"))))
         // Sent while the page closes, which can set no header.
         .route("/api/leaves", post(leaves))
         .merge(api)
@@ -143,7 +145,7 @@ pub fn router(installer: Arc<Installer>) -> Router {
         .with_state(installer)
 }
 
-async fn file(kind: &'static str, content: &'static str) -> impl IntoResponse {
+async fn file(kind: &'static str, content: impl IntoResponse) -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, kind),

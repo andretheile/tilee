@@ -11,6 +11,11 @@ export default defineConfig({
   timeout: 240_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
+  // The film of a minute is made of parts of the others. `--no-deps` takes them as they lie in out/.
+  projects: [
+    { name: 'films', grepInvert: /minute$/ },
+    { name: 'minute', grep: /minute$/, dependencies: ['films'] },
+  ],
   use: {
     ...devices['Desktop Chrome'],
     actionTimeout: 10_000,

@@ -72,13 +72,23 @@ repository others made, under which licence, and what a copy has to carry.
 ### Font: Rubik Tilee, from Rubik
 
 - **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
-  carries them too, under hashed names.
+  carries them too, under hashed names, and so does the program of Tilee Server.
 - **Origin:** changed copies of files of the npm package `@fontsource-variable/rubik`, version 6.0.1,
   with fewer signs and weights. `tilee_fonts.py` in the same folder makes them.
 - **Licence:** SIL Open Font License 1.1.
 - **Copyright:** Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 - **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
   licence's whole text.
+
+### The photos of the film of a person's page
+
+- **Where:** `e2e/films/photos/`, three JPEG files, cut and made smaller. `docs/media/page.gif` shows them.
+- **Origin:** Wikimedia Commons: `lake.jpg` is
+  [Loch Cameron on a foggy autumn morning](https://commons.wikimedia.org/wiki/File:Loch_Cameron_on_a_foggy_autumn_morning.jpg)
+  by Pseudopanax, `trail.jpg` is
+  [Bij de Duvelsdel](https://commons.wikimedia.org/wiki/File:Bij_de_Duvelsdel_(30880400502).jpg) by Alex Hoekerd, and
+  `hills.jpg` is [Am Weißbrunnsee](https://commons.wikimedia.org/wiki/File:Am_Wei%C3%9Fbrunnsee.JPG) by Dr. Ekkard Daume.
+- **Licence:** the first is in the public domain, the other two are given to everybody under CC0 1.0.
 
 ### The example of EmbeddingGemma's model card
 
