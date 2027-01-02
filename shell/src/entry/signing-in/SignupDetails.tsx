@@ -15,7 +15,7 @@ import { AuthLayout } from './AuthLayout.tsx';
 import { chosenTile } from './chosen-tile.ts';
 import { PrivacyLink } from './code-flow.tsx';
 import { IdentityLine } from './identity.tsx';
-import { HandleHint, NameField } from './fields.tsx';
+import { createMine, createYours, HandleHint, NameField } from './fields.tsx';
 import { useNewHandle, type Checked } from './new-handle.ts';
 import { TermsBox, useConsent } from './terms.tsx';
 
@@ -43,7 +43,7 @@ interface HandleFieldProps {
 function HandleField({ handle, onChange, checked, fixed }: HandleFieldProps) {
   return (
     <label className="field">
-      <span className="field-label">{t('Your handle')}</span>
+      <span className="field-label">{t('Your username')}</span>
       <input
         className="input"
         name="handle"
@@ -70,9 +70,7 @@ function HandleField({ handle, onChange, checked, fixed }: HandleFieldProps) {
 
 function leadOf(address: string, identity: IdentityWaiting | null) {
   // The line of the sign-in names the address the service proved.
-  if (identity?.address) return t('Choose how you appear.');
-  const shown = { address: <strong>{address}</strong> };
-  return identity ? tx('Your address {address} is confirmed. Now choose how you appear.', shown) : tx('Your address {address} is confirmed. Now choose how you appear and how you sign in.', shown);
+  return identity?.address ? null : tx('{address} is confirmed.', { address: <strong>{address}</strong> });
 }
 
 /** Name, handle and password (or the sign-in it is made with), after the right code. */
@@ -111,19 +109,19 @@ export function SignupDetails({ address, fixed, app, options, identity, over, on
   // there and adds it.
   const message =
     taken && identity
-      ? t('This address already has a board. Sign in there with your password, and add the sign-in with {name} in {place}.', { name: identity.provider.name, place: settingsPlace('sign-ins') })
+      ? t('This address already has an account. Sign in with your password, then add {name} in {place}.', { name: identity.provider.name, place: settingsPlace('sign-ins') })
       : failed
         ? mailMessage(failed, 'details', app)
         : null;
 
   return (
-    <AuthLayout title={t('Create your board')} lead={leadOf(address, identity)}>
+    <AuthLayout title={createYours()} lead={leadOf(address, identity)}>
       {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
         <input type="email" name="email" autoComplete="username" value={address} readOnly hidden />
         <NameField value={name} onChange={setName} autoFocus />
         <HandleField handle={handle} onChange={setHandle} checked={checked} fixed={fixed !== null} />
-        {!identity && <PasswordField value={password} onChange={setPassword} label={t('Choose a password')} hint={t("At least 10 characters. You'll sign in with your e-mail address or your handle, and this password.")} />}
+        {!identity && <PasswordField value={password} onChange={setPassword} label={t('Choose a password')} />}
         {consent.asked && (
           <TermsBox
             checked={consent.accepted}
@@ -140,10 +138,10 @@ export function SignupDetails({ address, fixed, app, options, identity, over, on
             {t('Sign in')}
           </a>
         )}
-        <SubmitButton busy={busy}>{t('Create my board')}</SubmitButton>
+        <SubmitButton busy={busy}>{createMine()}</SubmitButton>
       </form>
       <p className="auth-note">
-        {app ? t('{app} keeps your e-mail address so that you can sign in with it and set a new password yourself, and to write to you about your account. Nothing else.', { app }) : null} <PrivacyLink options={options} />
+        {app ? t('{app} uses your e-mail address only to sign you in and to write to you about your account.', { app }) : null} <PrivacyLink options={options} />
       </p>
     </AuthLayout>
   );

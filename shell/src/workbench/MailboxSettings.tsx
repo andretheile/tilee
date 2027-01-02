@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { agentOf, agents } from '../agents/index.ts';
 import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -35,12 +36,12 @@ const VENDOR_MAIL: Readonly<Record<AgentName, boolean>> = {
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */
 function mailboxNotice({ available, reason, publicKey, workspace: { online } }: MailboxStands, wakes: boolean): string | null {
   if (!available) {
-    if (reason === 'not_protected') return t('This server needs an update before it can keep a mailbox: it does not yet keep it out of your AI’s reach. Ask your administrator.');
-    return online ? t('This server has not said whether it can keep a mailbox, which means it needs an update. Ask your administrator.') : t('Your AI is offline. Its mailbox shows here once it is back.');
+    if (reason === 'not_protected') return t('This server needs an update. It can’t keep your mailbox away from your AI yet. Ask your admin.');
+    return online ? t('This server needs an update before it can store a mailbox. Ask your admin.') : t('Your AI is offline. You’ll see your mailbox when it’s back.');
   }
-  if (!online && wakes) return t('Your AI is waking. What you do here waits for it a moment.');
-  if (!online) return t('Your AI is offline. You can connect, test or remove the mailbox once it is back.');
-  if (!publicKey) return t('Your AI is starting. The mailbox can be connected in a moment.');
+  if (!online && wakes) return t('Your AI is waking up. What you do here takes a moment.');
+  if (!online) return t('Your AI is offline. You can change the mailbox when it’s back.');
+  if (!publicKey) return t('Your AI is starting. You can connect the mailbox in a moment.');
   return null;
 }
 
@@ -99,7 +100,7 @@ export function MailboxSettings() {
           onCancel={held && !held.refused ? () => setReplacing(false) : null}
           onDone={(said) => {
             setReplacing(false);
-            setDone(() => said ?? (() => t('Connected. Test it to see that the server takes the sign-in.')));
+            setDone(() => said ?? (() => t('Saved. Now test if the sign-in works.')));
           }}
         />
       )}
@@ -119,13 +120,13 @@ function Vendors({ agents }: { agents: readonly AgentName[] }) {
         <p key={name} className="mailbox-vendor" data-agent={name}>
           {VENDOR_MAIL[name] ? (
             <>
-              {t('Claude brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.')}{' '}
+              {t('Claude can read mail and calendar from your Claude account. That’s the better way. Connect them at claude.ai and allow reading there. Leave sending and deleting on “ask”.')}{' '}
               <a href={CLAUDE_CONNECTORS} target="_blank" rel="noopener noreferrer">
                 {t('Connectors at claude.ai')}
               </a>
             </>
           ) : (
-            t('{agent} does not bring your mail. Connect your mailbox here.', { agent: AGENT_SERVICES[name] })
+            t('{agent} can’t read your mail itself. Connect your mailbox here.', { agent: AGENT_SERVICES[name] })
           )}
         </p>
       ))}
@@ -154,7 +155,7 @@ function Connected({ held: { server, setAt, refused }, ready, onBusy, onReplace,
     onBusy();
     void run(async () => {
       const said = await testMailbox();
-      setTested(() => said ?? (() => t('The mailbox can be read.')));
+      setTested(() => said ?? (() => t('Your mailbox is connected.')));
     }, 'test');
   };
   const remove = () => {
@@ -171,17 +172,17 @@ function Connected({ held: { server, setAt, refused }, ready, onBusy, onReplace,
         <span className="secret-meta" title={fullTime(setAt)}>
           {t('Connected {when}', { when: relativeTime(setAt, now) })}
         </span>
-        {ready && busy === null && !asking && (
+        {ready && (busy === null || removing) && (
           <span className="secret-actions">
-            <button type="button" className="button button-small" onClick={test}>
+            <button type="button" className="button button-small" disabled={removing} onClick={test}>
               {t('Test#mailbox')}
             </button>
             {!refused && (
-              <button type="button" className="button button-small" onClick={onReplace}>
+              <button type="button" className="button button-small" disabled={removing} onClick={onReplace}>
                 {t('Replace')}
               </button>
             )}
-            <button type="button" className="button button-small button-danger" onClick={() => setAsking(true)}>
+            <button type="button" className="button button-small button-danger" aria-expanded={asking} onClick={() => setAsking(true)}>
               <TrashIcon size={12} /> {t('Remove')}
             </button>
           </span>
@@ -190,24 +191,18 @@ function Connected({ held: { server, setAt, refused }, ready, onBusy, onReplace,
       {/* Said once: Test's own answer says it where there is one. */}
       {refused && !tested && !error && (
         <p className="form-error" role="alert">
-          {t('The mail server refused the user name or password. Nothing is tried until you enter them anew below.')}
+          {t('The mail server refused the user name or password. Enter them again below.')}
         </p>
       )}
       {busy === 'test' && (
         <p className="secret-status mailbox-busy" role="status">
-          <SpinnerIcon size={12} /> {waking ? waitingWord() : t('Trying the mailbox once. This takes up to half a minute.')}
+          <SpinnerIcon size={12} /> {waking ? waitingWord() : t('Testing the mailbox. This can take half a minute.')}
         </p>
       )}
       {asking && (
-        <div className="secret-confirm" role="group" aria-label={t('Remove the mailbox?')}>
-          <p>{t('Remove the mailbox? The user name and the password are deleted, and your assistant can no longer read your mail.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={removing} data-waiting={removing && waking ? '' : undefined} onClick={remove}>
-            {removing ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {removing && waking ? waitingWord() : t('Remove')}
-          </button>
-          <button type="button" className="button button-small" disabled={removing} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
+        <AskFirst about={t('Remove the mailbox?')} yes={removing && waking ? waitingWord() : t('Remove')} busy={removing} waits={busy !== null} onYes={remove} onNo={() => setAsking(false)}>
+          {t('Remove the mailbox? The user name and password are deleted. Your assistant can no longer read your mail.')}
+        </AskFirst>
       )}
       {(error !== null || tested) && (
         <p className={error === null ? 'secret-status' : 'form-error'} role={error === null ? 'status' : 'alert'} data-testid="mailbox-answer">

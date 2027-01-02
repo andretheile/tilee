@@ -41,13 +41,13 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
           <p className="agents-separation-off" data-testid="separation-off">
             <LockIcon size={12} />{' '}
             {ownMachine
-              ? t('Your AI runs on your own computer and has not said that it is kept from its own sign-in. It is only in the container of compose.workspace.yaml: start it that way.')
-              : t('It cannot be checked yet whether each AI is kept from its own sign-in: this server needs an update first. Ask your administrator.')}
+              ? t('Your AI runs on your computer, and its sign-in isn’t protected there. Start it with compose.workspace.yaml.')
+              : t('This server needs an update before this can be checked. Ask your admin.')}
           </p>
         )}
         {ownMachine && (
           <p className="dialog-link" data-testid="own-machine">
-            {t('Your AI runs on your own computer: its sign-ins and your tiles\' scripts are there, not on this server.')}
+            {t('Your AI runs on your own computer. Its sign-ins and your scripts are there too.')}
           </p>
         )}
         {installed.map((name) => {
@@ -75,8 +75,8 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
         })}
         <p className="dialog-link agents-foot">
           {ownMachine
-            ? t('Prefer a terminal? On your computer, in the AI\'s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI\'s user> --workdir /home/<the AI\'s user> workspace <its command>.')
-            : t("Prefer a terminal? Your administrator can open one for you.")}
+            ? t('Prefer a terminal? On your computer, in the AI’s own home folder and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the AI’s user> --workdir /home/<the AI’s user> workspace <its command>.')
+            : t('Prefer a terminal? Ask your admin.')}
         </p>
       </div>
     </details>

@@ -12,17 +12,17 @@ test('an invite leads to an account, its first visit and a board served from an 
   expect(link).toMatch(new RegExp(`^${server.url}/invite/[A-Za-z0-9_-]{43}$`));
 
   await page.goto(link);
-  await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
   // A handle is suggested from the name; the person may type another.
   await page.getByLabel('Your name').fill('Ann Example');
-  await expect(page.getByRole('textbox', { name: /^Your handle/ })).toHaveValue('ann');
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  await expect(page.getByRole('textbox', { name: /^Your username/ })).toHaveValue('ann');
+  await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
 
   // The first visit: Ann goes on without an AI.
   await expect(page).toHaveURL(`${server.url}/welcome`);
-  await page.getByRole('button', { name: "I don't have any of these" }).click();
+  await page.getByRole('button', { name: 'I don’t have any of these' }).click();
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(`${server.url}/`);
   await expect(page.getByRole('button', { name: 'Account: Ann Example' })).toBeVisible();
@@ -47,7 +47,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   // The invite worked once.
   const again = await page.context().browser()!.newPage();
   await again.goto(link);
-  await expect(again.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
+  await expect(again.getByRole('heading', { name: 'This invitation doesn’t work' })).toBeVisible();
   await again.close();
 });
 
@@ -88,7 +88,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
   const panel = await boardHistory(page);
-  await expect(panel.locator('.commit-message')).toHaveText(['Show version 3', 'Add the version widget', 'Initial board']);
+  await expect(panel.locator('.commit-message')).toHaveText(['Show version 3', 'Add the version widget', 'First version']);
   await expect(panel.locator('.commit-meta time')).toHaveText(['just now', '2 hours ago', '3 days ago']);
   await expect(panel.locator('[data-current] .badge')).toHaveText('Current');
 
@@ -104,12 +104,12 @@ test('the history lists the commits, and a restore makes a new commit with the o
 
   await oldest.hover();
   await oldest.getByRole('button', { name: 'Restore' }).click();
-  await expect(oldest.getByText('Restore the board to this version?')).toBeVisible();
+  await expect(oldest.getByText('Go back to this version of the board?')).toBeVisible();
   await oldest.getByRole('button', { name: 'Restore this version' }).click();
   await expect(oldest.getByText('Restoring…')).toBeVisible();
 
   // The runner restored: a new commit on top, history kept, the board back at version 1.
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version from \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(panel.locator('[data-current] .commit-meta')).toContainText('you');
   await expect(panel.locator('.commit')).toHaveCount(4);
   await expect(panel.getByText(/^Restored the version from/)).toBeVisible();
@@ -187,10 +187,10 @@ test('signing in and out', async ({ page, server }) => {
   // Nothing of the board is reachable before signing in.
   expect((await page.request.get('/api/board')).status()).toBe(401);
 
-  await page.getByLabel('Handle').fill(handle);
+  await page.getByLabel('Username').fill(handle);
   await page.getByLabel('Password').fill('not the password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('alert')).toHaveText("That handle and password don't match.");
+  await expect(page.getByRole('alert')).toHaveText('That username and password don’t match.');
 
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -225,7 +225,7 @@ test('a reset link sets a new password', async ({ page, server }) => {
   expect((await signIn('a much better password')).status).toBe(200);
   // The link worked once.
   await page.goto(link);
-  await expect(page.getByRole('heading', { name: "This link doesn't work" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
 });
 
 test("a second user cannot read the first user's board, data or widget documents", async ({ world, server }) => {
@@ -334,7 +334,7 @@ test('a new password signs the user out of a board left open elsewhere, without 
   await expect(device.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
   // The new password works there; the device that set it stayed signed in.
-  await device.getByLabel('Handle').fill(handle);
+  await device.getByLabel('Username').fill(handle);
   await device.getByLabel('Password').fill('another good password');
   await device.getByRole('button', { name: 'Sign in' }).click();
   await expect(frame(device, 'version').locator('#version')).toHaveText('version 1');

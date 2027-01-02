@@ -12,7 +12,7 @@
     {"id": "e2", "date": "@today-1d", "amount": 84.35, "category": "food", "note": "Wocheneinkauf"},
     {"id": "e3", "date": "@today-2d", "amount": 24.0, "category": "fun", "note": "Kino mit Jonas"},
     {"id": "e4", "date": "@today-3d", "amount": 61.2, "category": "move", "note": "Tanken"},
-    {"id": "e5", "date": "@today-4d", "amount": 38.5, "category": "out", "note": "Pizza mit Lena"},
+    {"id": "e5", "date": "@today-4d", "amount": 38.5, "category": "out", "note": "Pizza mit Mia"},
     {"id": "e6", "date": "@today-6d", "amount": 17.85, "category": "care", "note": "Drogerie"},
     {"id": "e7", "date": "@today-7d", "amount": 23.4, "category": "food", "note": "Wochenmarkt"},
     {"id": "e8", "date": "@today-8d", "amount": 91.1, "category": "food", "note": "Wocheneinkauf"},

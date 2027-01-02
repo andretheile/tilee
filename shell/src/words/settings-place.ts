@@ -109,7 +109,7 @@ const NAMES: Record<SettingsSpot, (state: NameState | null) => string> = {
   'server-ai': () => AGENT_SERVICES.server,
   accounts: () => t('Accounts'),
   'new-accounts': () => t('New accounts'),
-  proposals: () => t('Proposed for everyone'),
+  proposals: () => t('Suggested for everyone'),
   account: () => t('Your account'),
   name: () => t('Name'),
   language: () => t('Language'),
@@ -173,6 +173,10 @@ export const isLeaving = (entry: SettingsEntry): entry is LeavingEntry => entry 
 export function entryName(spot: SettingsSpot, state: NameState | null = null): string {
   return NAMES[spot](state);
 }
+
+/** What "Your name in tiles" is, said in the settings and where its answers are. */
+export const peopleLead = (): string =>
+  t('Some shared tiles want to show your name and ask you first. You can change your answers here.');
 
 /** What of an entry to show first, beside what its address says: a project's card under Projects, or the step that gives up a workspace of one's own. */
 export type SettingsFocus = 'leave-workspace' | { project: string } | null;

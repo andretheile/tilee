@@ -22,7 +22,7 @@ import { isConsent, SettingRow } from './SettingRow.tsx';
 /** What the hub said of each value that does not fit, by the settings' names. */
 const refusedFields = (failure: unknown) => (failure instanceof HubError && failure.code === 'invalid_settings' ? ((failure.details.fields ?? {}) as Record<string, string>) : null);
 
-const saveError = (failure: unknown) => (Object.keys(refusedFields(failure) ?? {}).length > 0 ? t('Nothing was saved: a value does not fit its setting.') : errorSentence(failure));
+const saveError = (failure: unknown) => (Object.keys(refusedFields(failure) ?? {}).length > 0 ? t('Not saved. One value doesn’t fit its setting.') : errorSentence(failure));
 
 /** The settings with what the person typed; read again when the list's word on them changes (a save in another tab, an update). */
 function useSettings(project: string, summary: ProjectSettingsSummary) {
@@ -159,13 +159,13 @@ function Rows({ form, now: { settings, package: its }, requiredFirst }: { form: 
     <>
       <p className="field-hint project-settings-words">
         {its
-          ? tx('The names and explanations of these settings are the package’s own words, as {package} gives them.', { package: <span className="project-settings-package">{its}</span> })
-          : t('The names and explanations of these settings are the package’s own words.')}
+          ? tx('These names and explanations come from {package}.', { package: <span className="project-settings-package">{its}</span> })
+          : t('These names and explanations come from the package.')}
       </p>
       {ordered.length > 0 && <div className="project-settings-rows">{ordered.map(row)}</div>}
       {consent.length > 0 && (
         <section className="project-settings-consent" data-testid="project-settings-consent" aria-label={t('Health data')}>
-          <WithHint about={t('Health data')} hint={t('Only you turn these on, here. Nobody can turn them on for you, not the builder and not the assistant.')}>
+          <WithHint about={t('Health data')} hint={t('Only you can turn this on, here on this page.')}>
             <p className="field-label">{t('Health data')}</p>
           </WithHint>
           {consent.map(row)}
@@ -186,7 +186,7 @@ function Save({ form, now }: { form: Form; now: ProjectSettings }) {
   return (
     <div className="entry-actions project-settings-actions">
       <span className="field-hint" id={id} role="status">
-        {form.saved ? t('Saved.') : now.savedAt === null ? t('Not saved yet: saving takes the values shown, the defaults too.') : ''}
+        {form.saved ? t('Saved.') : now.savedAt === null ? t('Not saved yet. “Save” applies all values shown.') : ''}
       </span>
       <button type="submit" className="button button-primary button-small" disabled={!form.canSave} aria-describedby={id}>
         {form.busy && <SpinnerIcon size={12} />}
@@ -220,8 +220,8 @@ function ResetNotice({ settings, project }: { settings: readonly ProjectSetting[
     <div className="dialog-notice project-settings-reset" role="note" data-testid="project-settings-reset">
       <p>
         {by
-          ? t('An update put these settings back to their defaults, because {package} changed them: {names}.', { package: by, names })
-          : t('An update put these settings back to their defaults, because the package changed them: {names}.', { names })}
+          ? t('These settings are back to the default because {package} changed them: {names}.', { package: by, names })
+          : t('These settings are back to the default because an update changed them: {names}.', { names })}
       </p>
       <button
         type="button"

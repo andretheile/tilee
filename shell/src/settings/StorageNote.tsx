@@ -24,12 +24,12 @@ function Lines({ storage }: { storage: StorageUse }) {
   return (
     <div className="settings-storage">
       {data && (
-        <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
+        <p className="menu-storage" data-testid="storage" title={t('Space for your tiles’ data')}>
           {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
         </p>
       )}
       {workspace && storage.workspace && (
-        <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your files and database together, of the space you have")}>
+        <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t('Space for your files and database')}>
           {storage.workspace.databasePresent === false
             ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })
             : t('Files and database: {used} of {limit}', { used: sizeText(storage.workspace.files + storage.workspace.database), limit: sizeText(storage.workspace.limit) })}

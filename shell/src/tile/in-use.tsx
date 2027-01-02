@@ -13,7 +13,7 @@ export function FrameStopped({ onShowAgain }: { onShowAgain: () => void }) {
   return (
     <div className="frame-stopped" role="status" data-testid="frame-stopped">
       <p>
-        <KeyboardIcon size={13} /> {t('It took the keyboard by itself, so the board stopped it.')}
+        <KeyboardIcon size={13} /> {t('Stopped, because it took the keyboard by itself.')}
       </p>
       <button type="button" className="button button-small" onClick={onShowAgain}>
         {t('Show it again')}
@@ -53,7 +53,7 @@ export function useInUse(foreign: boolean, title: string, box: RefObject<HTMLEle
       type="button"
       className="frame-cover"
       aria-pressed={open}
-      aria-label={t('Press to use: {title}', { title })}
+      aria-label={t('Press to use {title}', { title })}
       onClick={() => {
         // A press on this frame's own "Press to use" (focus-guard.ts).
         if (!openRef.current && frame.current) pressedToUse(frame.current);

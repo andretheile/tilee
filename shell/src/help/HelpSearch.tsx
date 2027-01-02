@@ -4,7 +4,7 @@
 // opens the first, and Escape empties the field.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { SearchIcon } from '../parts/icons.tsx';
+import { SearchField } from '../parts/SearchField.tsx';
 import { linkTo } from '../parts/hooks.ts';
 import { isOfInputMethod } from '../parts/shortcut.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
@@ -61,30 +61,23 @@ export function HelpSearch({ text, base, part, onTop }: { text: HelpText; base: 
       onBlur={(event) => !box.current?.contains(event.relatedTarget) && setOpen(false)}
       data-testid="help-search"
     >
-      <label className="help-search-field">
-        <SearchIcon size={15} />
-        <input
-          ref={field}
-          className="input"
-          type="text"
-          role="searchbox"
-          aria-label={t('Search the help')}
-          aria-controls={shown ? hits : undefined}
-          placeholder={t('Search the help')}
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setOpen(true);
-          }}
-        />
-      </label>
+      <SearchField
+        ref={field}
+        className="help-search-field"
+        label={t('Search the help')}
+        placeholder={t('Search the help')}
+        aria-controls={shown ? hits : undefined}
+        query={query}
+        onSearch={(text) => {
+          setQuery(text);
+          setOpen(true);
+        }}
+      />
       {shown && (
         // A press on a hit keeps the focus in the field until it is one: losing it would close the list under the press.
         <div className="help-hits" id={hits} onMouseDown={(event) => event.preventDefault()}>
           <p className={found.length > 0 ? 'sr-only' : 'help-nothing'} role="status">
-            {found.length > 0 ? t('Places found: {count}', { count: found.length }) : t('Nothing in the help has these words.')}
+            {found.length > 0 ? t('Places found: {count}', { count: found.length }) : t('No results in the help.')}
           </p>
           {found.length > 0 && (
             <ul>

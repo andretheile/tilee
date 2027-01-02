@@ -26,7 +26,7 @@ export function ConnectorsSettings() {
     <div className="settings-body connector-settings" data-testid="connector-settings">
       {value.unavailable === 'hub_board' ? (
         <p className="dialog-notice" role="status" data-testid="connector-unavailable">
-          {t('Your board has no AI of its own yet. A connector runs the scripts your AI builds, so it has nothing to run yet.')}
+          {t('Your board has no AI of its own yet, so a connector has nothing to do.')}
         </p>
       ) : (
         <>
@@ -76,7 +76,7 @@ function MakeConnector({ onMade }: { onMade: (made: ConnectorToken) => void }) {
             disabled={step.busy}
             onChange={(event) => setName(event.target.value.toLowerCase())}
           />
-          <span className="field-hint">{t('Lower-case letters, digits and -. A tile names it to run there.')}</span>
+          <span className="field-hint">{t('Lowercase letters, digits and “-”. Tiles use this name to run there.')}</span>
         </label>
         {step.field({ id: ids.password })}
         <div className="secret-form">
@@ -106,17 +106,17 @@ function MadeToken({ made, onDone }: { made: ConnectorToken; onDone: () => void 
         {t('The key of “{name}”', { name: made.name })}
       </h3>
       <p className="dialog-notice" role="status">
-        {t('This key is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their keys and passwords.')}
+        {t('You’ll only see it this once. Copy it now and give it to your connector. Anyone who has it can run the tiles you allow, with their passwords.')}
       </p>
       <CopyField value={made.token} label={t('The connector’s key')} />
       <p className="field-hint">
-        {t('On the computer at home, in a copy of this repository, save the key in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:')}
+        {t('Save the key on the computer at home. It goes in the file connector-token next to compose.connector.yaml, in a copy of this repository. Only you should be able to read it. Then start the connector with this command:')}
       </p>
       <CopyField value={`BOARD_HUB_URL=${made.hubUrl} docker compose -f compose.connector.yaml up -d --build`} label={t('Start command')} />
-      <p className="field-hint">{t('It needs Docker there. docker/README.md, section “A connector at home”, says each step.')}</p>
+      <p className="field-hint">{t('Docker has to run there. Every step is in docker/README.md, in the section “A connector at home”.')}</p>
       <div className="secret-form">
         <button type="button" className="button button-primary" onClick={onDone}>
-          {t('I have kept it')}
+          {t('I’ve saved it')}
         </button>
       </div>
     </section>

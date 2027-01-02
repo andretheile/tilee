@@ -3,6 +3,7 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { WithHint } from '../parts/Hint.tsx';
 import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { useUnsaved } from '../parts/settings-foot.tsx';
@@ -87,7 +88,7 @@ export function ValueForm({
       ) : (
         stored && (
           <p className="secret-status" role="status">
-            <CheckIcon size={12} /> {place.connector === null ? t('Stored.') : t('Stored at your connector “{name}”.', { name: place.connector })}
+            <CheckIcon size={12} /> {place.connector === null ? t('Stored.') : t('Saved at your connector “{name}”.', { name: place.connector })}
           </p>
         )
       )}
@@ -131,12 +132,12 @@ export function StoredKey({ name, updatedAt, usedBy, place, ready }: Stored & { 
         <span className="secret-meta" title={t('Set {when}', { when: fullTime(updatedAt) })}>
           {usedBy.length === 0 ? t('Used by no tile') : t('Used by {widgets}', { widgets: joinAnd(usedBy.map(titleOf)) })}
         </span>
-        {ready && mode === 'idle' && (
+        {ready && mode !== 'replace' && (
           <span className="secret-actions">
-            <button type="button" className="button button-small" onClick={() => setMode('replace')}>
+            <button type="button" className="button button-small" disabled={deleting} onClick={() => setMode('replace')}>
               {t('Replace')}
             </button>
-            <button type="button" className="button button-small button-danger" aria-label={t('Delete {name}', { name })} onClick={() => setMode('delete')}>
+            <button type="button" className="button button-small button-danger" aria-label={t('Delete {name}', { name })} aria-expanded={mode === 'delete'} onClick={() => setMode('delete')}>
               <TrashIcon size={12} />
             </button>
           </span>
@@ -146,20 +147,14 @@ export function StoredKey({ name, updatedAt, usedBy, place, ready }: Stored & { 
         <div className="secret-replace">
           <ValueForm name={name} place={place} action="Replace" autoFocus onDone={() => setMode('idle')} />
           <button type="button" className="button button-small" onClick={() => setMode('idle')}>
-            {t('Keep the stored one')}
+            {t('Keep the saved one')}
           </button>
         </div>
       )}
       {ready && mode === 'delete' && (
-        <div className="secret-confirm" role="group" aria-label={t('Delete {name}?', { name })}>
-          <p>{t('Delete {name}? Scripts that use it no longer get it.', { name })}</p>
-          <button type="button" className="button button-small button-danger" disabled={deleting} data-waiting={deleting && waking ? '' : undefined} onClick={() => void run(remove)}>
-            {deleting ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {deleting && waking ? waitingWord() : t('Delete')}
-          </button>
-          <button type="button" className="button button-small" disabled={deleting} onClick={() => setMode('idle')}>
-            {t('Keep it')}
-          </button>
-        </div>
+        <AskFirst about={t('Delete {name}?', { name })} yes={deleting && waking ? waitingWord() : t('Delete')} busy={deleting} onYes={() => void run(remove)} onNo={() => setMode('idle')}>
+          {t('Delete {name}? Scripts that use this key won’t get it any more.', { name })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -200,7 +195,7 @@ export function AddKey({ place, taken }: { place: KeyPlace; taken: ReadonlySet<s
       </button>
       {added !== null && (
         <p className="secret-status" role="status">
-          <CheckIcon size={12} /> {place.connector === null ? t('{name} is stored.', { name: added }) : t('{name} is stored at your connector “{connector}”.', { name: added, connector: place.connector })}
+          <CheckIcon size={12} /> {place.connector === null ? t('{name} is saved.', { name: added }) : t('{name} is saved at your connector “{connector}”.', { name: added, connector: place.connector })}
         </p>
       )}
     </div>
@@ -228,7 +223,7 @@ function AddKeyForm({ words, place, taken, typed: { name, value }, onType, onAdd
   const waking = useWaking();
   const sending = busy !== null;
   useUnsaved(!sending && (name !== '' || value !== ''));
-  const wrong = refused === null ? null : (secretNameText(refused) ?? t('{name} is in the list above: set or replace it there.', { name: refused }));
+  const wrong = refused === null ? null : (secretNameText(refused) ?? t('{name} is already in the list above. Change it there.', { name: refused }));
   const submit = () => {
     if (secretNameText(name) !== null || taken.has(name)) {
       clear();
@@ -240,7 +235,7 @@ function AddKeyForm({ words, place, taken, typed: { name, value }, onType, onAdd
   };
   return (
     <section className="settings-section">
-      <WithHint about={words} hint={t('A tile’s script gets a key only when the tile names it. Ask the builder to name it there.')}>
+      <WithHint about={words} hint={t('A script only gets keys that its tile names. Ask the builder to name this one there.')}>
         <h3 className="settings-heading">{words}</h3>
       </WithHint>
       <form

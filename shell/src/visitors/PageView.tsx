@@ -12,7 +12,7 @@ import type { Chunk } from '../chunks.ts';
 import { Backdrop } from '../look/index.ts';
 import type { Connection } from '../parts/Connection.tsx';
 import { PageFoot } from '../parts/Foot.tsx';
-import { LockIcon } from '../parts/icons.tsx';
+import { MissingTile } from '../parts/MissingTile.tsx';
 import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask, type AccountPage, type PageWidget } from '../server/index.ts';
@@ -144,11 +144,12 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
         {gone && off && <OwnPageOff waiting={off.waiting} />}
         {gone && off === null && (
           <>
-            <span className="public-status-icon" aria-hidden="true">
-              <LockIcon size={18} />
-            </span>
-            <h1 className="status-title">{t('There is no page here')}</h1>
-            <p className="status-text">{t('This address has no page, or its owner switched it off.')}</p>
+            <MissingTile />
+            <h1 className="status-title">{t('There’s no page at this address')}</h1>
+            <p className="status-text">{t('Its owner may have switched it off.')}</p>
+            <a className="button" href="/">
+              {t('To the front page')}
+            </a>
           </>
         )}
       </VisitorStatus>
@@ -166,7 +167,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
           <div className="empty">
             <p className="empty-title">{t('Nothing here yet')}</p>
             <p className="empty-text">
-              {page.viewer.kind === 'owner' ? t('Put a tile on your page from its share dialog.') : t('{name} has not put anything on this page yet.', { name: page.owner.name })}
+              {page.viewer.kind === 'owner' ? t('To put a tile on your page, open its share window.') : t('{name} hasn’t put anything on this page yet.', { name: page.owner.name })}
             </p>
           </div>
         ) : (

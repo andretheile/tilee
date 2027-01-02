@@ -191,7 +191,7 @@ describe('deleting an account there', () => {
     const mails = (await world.mailsTo('quentin@example.org')).filter(({ subject }) => /account was deleted/.test(subject));
     expect(mails).toHaveLength(1);
     // It was not they who did it.
-    expect(mails[0]!.text).toContain('was deleted by the person who runs Example.');
+    expect(mails[0]!.text).toContain('The person who runs Example deleted your account @quentin');
     expect(world.log.join('\n')).not.toContain('quentin@example.org');
   });
 

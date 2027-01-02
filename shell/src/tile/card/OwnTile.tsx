@@ -6,6 +6,7 @@ import { useAsksForKey } from '../../parts/asking.ts';
 import { useHeld } from '../../parts/held.ts';
 import type { BoardResponse, EmbedInfo, SiteInfo } from '../../server/index.ts';
 import { hasOwnPage, type ThemeTokens } from '../../shared/index.ts';
+import { usePaint } from '../../parts/paint.ts';
 import { wall } from '../../parts/wall.ts';
 import { useTileActions } from '../actions.ts';
 import { putData, waitingTiles } from '../data.ts';
@@ -61,7 +62,7 @@ function whatShows({ manifest, embed, people }: TileInfo, stopped: string | null
   return people?.answer === null ? 'people' : 'page';
 }
 
-export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onProjects }: OwnTileProps) {
+export function OwnTile({ name, board, info, tokens: boardTokens, at, folder, onSecrets, onProjects }: OwnTileProps) {
   const { zone, folderCover, collapse, line } = at;
   const handle = board.user ?? '';
   const title = shownTitle(info.manifest);
@@ -84,6 +85,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
   const telling = changesWait || upkeep.strip !== null || added.strips.length > 0 || Boolean(upkeep.alert);
   const { quiet, onEmpty } = useSelfCollapse(handle, name, collapse, framed && !telling && !questions.waits);
   const fit = fitOf(shows, info, board);
+  const { paint, tokens } = usePaint(boardTokens, at.paintAs ?? name);
   const { ref: bodyRef, report } = useFit(handle, name, zone !== 'pinned' || fit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   // A key it misses is asked for by its strip alone.
   const asksForKey = upkeep.strip?.kind === 'secrets' && !collapsed && line === undefined;
@@ -98,6 +100,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
       name={name}
       at={at}
       title={title}
+      paint={paint}
       state={trouble.stopped === null ? 'ok' : 'error'}
       data={{ 'data-refresh': upkeep.state, 'data-shared': added.seenBy ? '' : undefined }}
       articleRef={article}
@@ -242,7 +245,7 @@ function InPlaceOfPage({ name, title, board, info, shows, trouble, card }: InPla
     case 'site': {
       // A site of the account: no document and no data of its own.
       const site: SiteInfo = info.site ?? { name: info.manifest.site ?? '', public: null };
-      if (board.mode !== 'server') return <TileError heading={t('This server does not show sites')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />;
+      if (board.mode !== 'server') return <TileError heading={t('This server doesn’t show sites')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />;
       return <SiteBody key={`${name}:${board.view ?? 'draft'}:${info.revision}`} url={info.url} site={site} title={title} owner problems={[...problemsFor(board.problems, name), ...siteProblems(board.problems, site.name)]} />;
     }
     case 'stopped':
@@ -259,7 +262,7 @@ function InPlaceOfPage({ name, title, board, info, shows, trouble, card }: InPla
 /** A page of another site, which the person allows first. */
 function OwnEmbed({ embed, title, server }: { embed: EmbedInfo; title: string; server: boolean }) {
   const [asks, setAsks] = useState(false);
-  if (!server) return <TileError heading={t('This server does not show embeds')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
+  if (!server) return <TileError heading={t('This server doesn’t show other websites in tiles')} details={[{ text: t('This tile would show {url}.', { url: embed.url }) }]} />;
   return (
     <>
       <EmbedBody embed={embed} title={title} owner onAllow={() => setAsks(true)} />

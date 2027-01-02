@@ -57,7 +57,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await expect(todo.locator('.gallery-card-title')).toHaveText('To-do');
     await todo.scrollIntoViewIfNeeded();
     await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Ring the landlord about the radiator' })).toBeVisible();
-    await expect(todo.getByRole('button', { name: 'Sign up to take it' })).toBeVisible();
+    await expect(todo.getByRole('button', { name: 'Sign up to use it' })).toBeVisible();
     await expect(todo.getByRole('button', { name: 'Add to my board' })).toHaveCount(0);
     await fitsWidth(page);
 
@@ -70,7 +70,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await page.getByRole('searchbox', { name: 'Search the gallery' }).fill('');
 
     // The one action: register, with the chosen tile kept in this browser.
-    await todo.getByRole('button', { name: 'Sign up to take it' }).click();
+    await todo.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     const address = `visitor-${Date.now()}@example.org`;
@@ -82,7 +82,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await page.keyboard.press('Enter');
     await expect(page.getByLabel('Your name')).toBeFocused();
     await page.getByLabel('Your name').fill('Vera Visitor');
-    await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+    await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
     await expect(page.getByText(`@${handle} is free`)).toBeVisible();
     await page.getByLabel('Choose a password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create my board' }).click();
@@ -91,7 +91,7 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
     await expect(page).toHaveURL(`${mail.server.url}/gallery`);
     const chosen = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(chosen).toHaveAttribute('data-chosen', '');
-    await expect(chosen.getByRole('status')).toHaveText('You chose this tile before you signed up. Add it to your board when you like.');
+    await expect(chosen.getByRole('status')).toHaveText('You chose this tile earlier.');
     await expect(chosen.getByRole('button', { name: 'Add to my board' })).toBeVisible();
     await expect(chosen).toBeInViewport();
     expect(await page.evaluate(() => window.sessionStorage.getItem('tilee.visitor-tile'))).toBeNull();
@@ -117,8 +117,8 @@ test('the visitor\'s gallery in German, at a phone\'s width', async ({ browser }
     const todo = page.locator('article.gallery-card[data-entry="st_todo"]');
     await expect(todo.locator('.gallery-card-title')).toHaveText('Aufgaben');
     await todo.scrollIntoViewIfNeeded();
-    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Vermieterin wegen der Heizung anrufen' })).toBeVisible();
-    await expect(todo.getByRole('button', { name: G('Sign up to take it') })).toBeVisible();
+    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: 'Paket zur Post zurückbringen' })).toBeVisible();
+    await expect(todo.getByRole('button', { name: G('Sign up to use it') })).toBeVisible();
     await expect(page.getByRole('link', { name: G('Sign up'), exact: true })).toBeVisible();
     await fitsWidth(page);
   } finally {
@@ -136,8 +136,8 @@ test('on a hub of invitations /gallery is the sign-in page, and the sign-in page
   // Nor is there a front page before the form, or a request for tiles to try.
   const asked = tileRequests(page);
   await page.goto('/');
-  await expect(page.getByLabel('Handle')).toBeFocused();
-  await expect(page.getByText('There is no sign-up here.')).toBeVisible();
+  await expect(page.getByLabel('Username')).toBeFocused();
+  await expect(page.getByText('You need an invitation to join.')).toBeVisible();
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(400);
   await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
@@ -177,7 +177,7 @@ test('"Try it" in the visitor\'s gallery opens the tile whole: milk is added to 
     await openCard(shopping);
     await expect(whole.getByRole('textbox', { name: 'New item' })).toBeVisible();
     await expect(milk).toHaveCount(0);
-    await opened.getByRole('button', { name: 'Sign up to take it' }).click();
+    await opened.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(opened).toHaveCount(0);
   } finally {
@@ -205,7 +205,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     await expect(picture.getByText('Can you collect Emil on Thursday at 16:00?')).toBeVisible();
     await expect(picture.locator('button, a, input, iframe, img')).toHaveCount(0);
     // No form here, so nothing has the keyboard.
-    await expect(page.getByLabel('Handle')).toHaveCount(0);
+    await expect(page.getByLabel('Username')).toHaveCount(0);
     await fitsWidth(page);
     await page.waitForTimeout(500);
     expect(asked).toEqual([]);
@@ -216,7 +216,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     const part = page.getByRole('region', { name: 'Try a few tiles' });
     await expect(part.getByRole('heading', { name: 'Try a few tiles' })).toBeInViewport({ ratio: 1 });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
+    await expect(part.getByText('Ready-made tiles work without an AI. To build your own, connect one such as Claude or ChatGPT.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);
@@ -240,7 +240,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     await expect(chores.locator('iframe')).toHaveCount(1);
     await fitsWidth(page);
 
-    await chores.getByRole('button', { name: 'Sign up to take it' }).click();
+    await chores.getByRole('button', { name: 'Sign up to use it' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
     await expect(page.getByRole('heading', { name: 'Create your board' })).toBeVisible();
     await expect(page.locator('article.gallery-card')).toHaveCount(0);
@@ -270,7 +270,7 @@ test('somebody with a board signs in from the front page, by the keyboard alone,
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${mail.server.url}/login`);
     await expect(page).toHaveTitle('Sign in');
-    await expect(page.getByLabel(/^(E-mail address or handle|Handle)$/)).toBeFocused();
+    await expect(page.getByLabel(/^(E-mail address or username|Username)$/)).toBeFocused();
     await page.keyboard.type(handle);
     await page.keyboard.press('Tab');
     await page.keyboard.type(PASSWORD);
@@ -331,7 +331,7 @@ test('on a large screen the front page is there in German without its tiles\' li
     // A hub that does not say what it offers: the form, as ever.
     await page.route('**/api/signin/options', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal' } } }));
     await page.goto('/');
-    await expect(page.getByLabel(G('Handle'))).toBeFocused();
+    await expect(page.getByLabel(G('Username'))).toBeFocused();
     await page.unroute('**/api/signin/options');
 
     // Addresses that come with a task show the form alone, and ask for nothing.

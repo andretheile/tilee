@@ -11,7 +11,7 @@ import { heldBody } from '../support/wire.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const HUB_EDITS_PER_MINUTE = 60;
-const DEFAULT_THEME = { version: 1, mode: 'light', style: 'day', fontSize: 'medium', density: 'comfortable', background: { kind: 'gradient', preset: 'mist' }, tileOpacity: 1 };
+const DEFAULT_THEME = { version: 1, mode: 'light', style: 'tilee', fontSize: 'medium', density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
 
 /** How many states the history of a board on the hub keeps. */
 const HUB_HISTORY_MAX = 20;

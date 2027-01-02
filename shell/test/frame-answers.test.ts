@@ -32,6 +32,8 @@ const { frameAnswers } = await import('../src/tile/frame-answers.ts');
 
 const DARK = resolveTheme(DEFAULT_THEME, true);
 const LIGHT = resolveTheme(DEFAULT_THEME, false);
+/** What a frame is told of it: everything but the colours of the other tiles. */
+const toldOf = ({ paints: _others, ...look }: typeof DARK) => look;
 const settled = async () => {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
 };
@@ -102,7 +104,7 @@ describe('a frame that starts', () => {
     const frame = open();
     const [init, ...others] = await frame.start();
     expect(others).toEqual([]);
-    expect(init).toMatchObject({ type: 'board:init', name: 'list', readOnly: false, data: { n: 1 }, updatedAt: 'one', byMe: true, theme: DARK });
+    expect(init).toMatchObject({ type: 'board:init', name: 'list', readOnly: false, data: { n: 1 }, updatedAt: 'one', byMe: true, theme: toldOf(DARK) });
     expect(Object.keys(init!).filter((key) => ['people', 'asks', 'fit', 'graph', 'viewer'].includes(key))).toEqual([]);
     expect(await frame.start()).toEqual([]);
   });
@@ -112,7 +114,7 @@ describe('a frame that starts', () => {
     frame.changes({ data: { n: 2 }, updatedAt: 'two' });
     frame.draw({ tokens: LIGHT });
     expect(frame.since()).toEqual([]);
-    expect(await frame.start()).toMatchObject([{ type: 'board:init', theme: LIGHT, data: { n: 2 }, byMe: false }]);
+    expect(await frame.start()).toMatchObject([{ type: 'board:init', theme: toldOf(LIGHT), data: { n: 2 }, byMe: false }]);
   });
 
   it('hears afterwards of new data, another look, other questions and a note chosen, each once', async () => {
@@ -144,7 +146,7 @@ describe('a frame that starts', () => {
     vi.advanceTimersByTime(999);
     expect(slow.since()).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(slow.since()).toMatchObject([{ type: 'board:theme', theme: DARK }]);
+    expect(slow.since()).toMatchObject([{ type: 'board:theme', theme: toldOf(DARK) }]);
     give({ data: { n: 1 }, updatedAt: 'one' });
     await settled();
     expect(slow.since()[0]).toMatchObject({ type: 'board:init', data: { n: 1 } });

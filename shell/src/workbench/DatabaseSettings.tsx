@@ -18,11 +18,11 @@ import { GivenFiles } from './GivenFiles.tsx';
 import { KeptOriginals } from './KeptOriginals.tsx';
 
 const REASONS: Record<NoDatabase, () => string> = {
-  no_workspace: () => t('No database yet: it comes with your own AI.'),
-  not_protected: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
-  no_database: () => t('There is no database for tiles yet: this server needs an update first. Ask your administrator.'),
-  workspace_offline: () => t('Your AI is offline. You see what is in the database once it is back.'),
-  unavailable: () => t('The database did not answer just now. Try again in a moment.'),
+  no_workspace: () => t('No database yet. It comes with an AI of your own.'),
+  not_protected: () => t('This server needs an update before tiles can have a database. Ask your admin.'),
+  no_database: () => t('This server needs an update before tiles can have a database. Ask your admin.'),
+  workspace_offline: () => t('Your AI is offline. You’ll see the database when it’s back.'),
+  unavailable: () => t('The database isn’t answering right now. Try again in a moment.'),
 };
 
 export function DatabaseSettings() {
@@ -35,7 +35,7 @@ export function DatabaseSettings() {
   return (
     <div className="settings-body database-settings" data-testid="database">
       {usage && <Allowance usage={usage} />}
-      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : busy ? <p className="share-hint">{t('Looking at the database…')}</p> : <LoadingRows />)}
+      {!info && !error && (busy && waking ? <WaitingForWorkspace /> : busy ? <p className="share-hint">{t('Loading the database…')}</p> : <LoadingRows />)}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -64,7 +64,7 @@ function Allowance({ usage }: { usage: WorkspaceUsage }) {
         <span>{t('Files and database')}</span>
         <strong>{t('{used} of {max}', { used: sizeText(used), max: sizeText(usage.limit) })}</strong>
       </div>
-      <div className="allowance-meter" role="meter" aria-label={t('Files and database of the allowance')} aria-valuemin={0} aria-valuemax={usage.limit} aria-valuenow={used}>
+      <div className="allowance-meter" role="meter" aria-label={t('Space used by files and database')} aria-valuemin={0} aria-valuemax={usage.limit} aria-valuenow={used}>
         <span className="allowance-database" style={{ width: part(dbBytes) }} />
         <span className="allowance-files" style={{ width: part(usage.files) }} />
       </div>
@@ -78,8 +78,8 @@ function Allowance({ usage }: { usage: WorkspaceUsage }) {
           <WarningIcon size={13} />
           <span>
             {noBuilder
-              ? t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again.')
-              : t('Your space for files and the database is full. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
+              ? t('Your space for files and the database is full. Jobs and some scripts wait until there’s room.')
+              : t('Your space for files and the database is full. Jobs and some scripts wait until there’s room. Ask the builder what can go.')}
           </span>
         </p>
       )}
@@ -131,10 +131,10 @@ function Tables({ tables, present, busy, onAgain }: { tables: NonNullable<Databa
         <div className="routines-empty database-empty">
           <p>
             {!present
-              ? t('No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.')
+              ? t('No database yet. It’s created when the builder or a tile needs it.')
               : noBuilder
-                ? t('No tables yet. The scripts of tiles make them.')
-                : t('Ask the builder for what you want to keep over time, such as every run with its records; its scripts make the tables.')}
+                ? t('No tables yet. Tiles create them when they need some.')
+                : t('Tell the builder what you want to collect over time, such as every run with its records.')}
           </p>
         </div>
       ) : (

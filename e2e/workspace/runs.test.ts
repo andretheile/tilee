@@ -267,7 +267,7 @@ describe('a file in the repository that would change how an agent works', () => 
     await open(agent);
     await workspace.sh(`echo '{}' > ${file}`);
     const { run } = await (await chat.says('Hello')).over();
-    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the file ${file} would make`) });
+    expect(run.error).toMatchObject({ kind: 'unavailable', message: expect.stringContaining(`the file ${file} would let`) });
   });
 });
 
@@ -419,9 +419,9 @@ describe('an agent that may not go on', () => {
   test('is signed out when it asks for a sign-in instead of answering', async () => {
     const agy = await open('antigravity');
     const { run } = await (await chat.says('Hello [fake:needs-login]')).over();
-    expect(run.error).toMatchObject({ kind: 'auth', message: expect.stringMatching(/^Google AI is not signed in: it asked for a sign-in instead of answering\. Connect it again on the board\.$/) });
+    expect(run.error).toMatchObject({ kind: 'auth', message: expect.stringMatching(/^Google AI isn’t signed in\. Connect it again on the board\.$/) });
     await waitFor(async () => (await agents()).antigravity?.signedIn === false, 15_000);
-    expect((await agents()).antigravity?.detail).toBe('Its last run asked for a sign-in instead of answering. Connect it again.');
+    expect((await agents()).antigravity?.detail).toBe('Its last run asked for a sign-in. Connect it again.');
     expect(await agy.lives('run')).toBe(false);
   });
 });

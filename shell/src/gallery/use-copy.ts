@@ -74,7 +74,7 @@ export function useCopy(tile: string, ended: boolean): ShownCopy {
 /** The hub judges copies of an account at most 20 times a minute; any other refusal in its words. */
 export function judgedErrorText(failure: unknown): string {
   if (failure instanceof HubError && failure.status === 429 && failure.code !== 'too_many_offers') {
-    return t('Your copies were checked many times in the last minute. Wait a moment, then try again.');
+    return t('Too many checks. Wait a moment.');
   }
   return errorSentence(failure);
 }

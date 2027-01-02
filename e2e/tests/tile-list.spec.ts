@@ -67,7 +67,7 @@ test('"/" opens the list on the board and in a folder, the arrow keys go through
   await page.keyboard.press('ArrowUp');
   await expect(search(page)).toBeFocused();
   await page.keyboard.type('zebra');
-  await expect(list(page).getByText('No tile on your board matches “zebra”.')).toBeVisible();
+  await expect(list(page).getByText('No tile matches “zebra”.')).toBeVisible();
   await expect(list(page).getByRole('link', { name: 'Search the gallery' })).toHaveAttribute('href', '/gallery?q=zebra');
   await page.keyboard.press('Escape');
   await expect(search(page)).toHaveValue('');

@@ -7,7 +7,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CloseButton } from '../parts/CloseButton.tsx';
-import { WithHint } from '../parts/Hint.tsx';
 import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { waitingWord } from '../parts/Waking.tsx';
 import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
@@ -39,8 +38,8 @@ function dataVersionNote(chosen: number | null, current: number | null): string 
   if (chosen === null || current === null || chosen === current) return null;
   const values = { version: formatNumber(chosen), now: formatNumber(current) };
   return chosen < current
-    ? t('This version expects its data in an older form (version {version}, now {now}). It may not show your current data correctly.', values)
-    : t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', values);
+    ? t('This version stored its data differently (version {version}, now {now}). It may not show your current data correctly.', values)
+    : t('This version already stored its data differently (version {version}, now {now}). It may not show your current data correctly.', values);
 }
 
 interface VersionProps {
@@ -132,7 +131,7 @@ function RestoreQuestion({ title, note, can, sends, onRestore, onCancel }: Quest
   const waking = isWaking(useAround((page) => page.board()?.workspace));
   return (
     <div className="commit-confirm" role="group" aria-label={t('Confirm restore')}>
-      <p>{t('Restore “{title}” to this version? The current version stays in the history.', { title })}</p>
+      <p>{t('Go back to this version of “{title}”? The current one stays in the history.', { title })}</p>
       {note && (
         <p className="commit-data-note" data-testid="data-version-note">
           <AlertIcon size={13} />
@@ -192,7 +191,7 @@ function Versions({ name, title, online, history, error: loadError }: { name: st
       setConfirming(null);
     } catch (error) {
       setRequestError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI went offline. Try again once it is back.') : errorSentence(error),
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? t('Your AI just went offline. Try again when it’s back.') : errorSentence(error),
       );
     } finally {
       setSending(null);
@@ -221,14 +220,12 @@ function Versions({ name, title, online, history, error: loadError }: { name: st
 
   return (
     <section className="widget-history-part" ref={section} aria-labelledby="widget-history-built" data-testid="history-built">
-      <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>}>
-        <h3 className="settings-heading" id="widget-history-built">
-          {t('How it is built')}
-        </h3>
-      </WithHint>
+      <h3 className="settings-heading" id="widget-history-built">
+        {t('How it is built')}
+      </h3>
       {!online && (
         <p className="panel-notice" data-tone="muted" role="status">
-          {t('Your AI is offline. You can restore once it is back.')}
+          {t('Your AI is offline. You can restore when it’s back.')}
         </p>
       )}
       <RestoreNotice task={restore} commits={history?.commits ?? []} />
@@ -239,7 +236,7 @@ function Versions({ name, title, online, history, error: loadError }: { name: st
       )}
 
       {missing ? (
-        <p className="panel-empty">{t('No saved versions of this tile yet. They appear once a change to it has been saved.')}</p>
+        <p className="panel-empty">{t('No earlier versions yet. They appear when something about the tile gets rebuilt.')}</p>
       ) : !history ? (
         <p className="panel-empty" role={loadError === null ? undefined : 'alert'}>
           {loadError === null ? t('Loading the history…') : errorSentence(loadError)}

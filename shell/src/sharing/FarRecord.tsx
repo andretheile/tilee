@@ -23,12 +23,12 @@ function endedBy(share: GivenAway | TakenIn, given: boolean): string {
     case 'expired':
       return t('nobody answered in time');
     case 'blocked':
-      return t('the administrator ended it');
+      return t('an admin ended it');
     case 'refused':
-      return t('the other server did not take it');
+      return t('the other server didn’t accept it');
     case 'replaced':
     case null:
-      return t('it was replaced by a newer one');
+      return t('replaced by a newer offer');
   }
 }
 
@@ -56,7 +56,7 @@ export function FarRecord() {
             share.state === 'ended'
               ? [share.endedAt ?? share.offeredAt, endedBy(share, given)]
               : share.state === 'accepted'
-                ? [share.answeredAt ?? share.offeredAt, given ? t('they took it') : t('you took it')]
+                ? [share.answeredAt ?? share.offeredAt, given ? t('they accepted it') : t('you accepted it')]
                 : [share.offeredAt, t('offered')];
           return (
             <li key={`${given}:${'server' in share ? share.server.name : ''}:${share.share}`} className="log-entry" data-state={share.state}>

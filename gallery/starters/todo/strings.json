@@ -2,8 +2,7 @@
   "en": {
     "tasks": "Tasks",
     "nothingToDo": "Nothing to do",
-    "noTasks": "No tasks yet",
-    "openToAdd": "Open it to add your first task.",
+    "noTasks": "What must not be forgotten?",
     "addBelow": "Add a task below.",
     "addTask": "Add a task",
     "newTask": "New task",
@@ -26,13 +25,13 @@
     "cancel": "Cancel",
     "noDay": "No day",
     "nowDue": "Due today: {text}",
-    "nowOverdue": "Overdue: {text}"
+    "nowOverdue": "Overdue: {text}",
+    "dueTomorrow": "due tomorrow"
   },
   "de": {
     "tasks": "Aufgaben",
     "nothingToDo": "Nichts zu tun",
-    "noTasks": "Noch keine Aufgaben",
-    "openToAdd": "Öffne sie, um deine erste einzutragen.",
+    "noTasks": "Was darf nicht liegen bleiben?",
     "addBelow": "Trag unten eine Aufgabe ein.",
     "addTask": "Aufgabe eintragen",
     "newTask": "Neue Aufgabe",
@@ -55,6 +54,7 @@
     "cancel": "Abbrechen",
     "noDay": "Kein Tag",
     "nowDue": "Heute fällig: {text}",
-    "nowOverdue": "Überfällig: {text}"
+    "nowOverdue": "Überfällig: {text}",
+    "dueTomorrow": "morgen fällig"
   }
 }

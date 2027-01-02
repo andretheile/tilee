@@ -174,7 +174,7 @@ export function ToCheck({ sets, several, onOpen, onChanged, onChat }: ToCheckPro
           {t('Show all {n}', { n: rows.length })}
         </button>
       )}
-      {more > 0 && shown.length === rows.length && <p className="field-hint">{t('{n} more comes once these are done.|{n} more come once these are done.', { n: more })}</p>}
+      {more > 0 && shown.length === rows.length && <p className="field-hint">{t('{n} more after these.|{n} more after these.', { n: more })}</p>}
     </div>
   );
 }
@@ -187,7 +187,7 @@ function OlderPages({ pages, several, onOpen }: { pages: readonly { set: SetKey;
       {pages.map(({ set, path, title }) => (
         <li key={`${set ?? ''}\n${path}`} className="to-check-row" data-why="older">
           <div className="to-check-ask">
-            <p className="to-check-question">{t('“{title}” is another one now, and somebody you show it to still sees the older words.', { title })}</p>
+            <p className="to-check-question">{t('“{title}” has changed. Someone still sees the old version.', { title })}</p>
             <div className="to-check-foot">
               <span className="knows-links">{several && <span className="knows-entry-meta">{nameOfAssistant(around, set)}</span>}</span>
               <span className="to-check-answers">

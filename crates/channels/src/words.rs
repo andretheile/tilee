@@ -37,28 +37,28 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
     let (text, opens) = match text("/kind") {
         "routine-proposed" => {
             let routine = text("/routine/title");
-            (say(format!("{routine} waits for your yes"), format!("{routine} wartet auf dein Ja")), "/settings/routines".into())
+            (say(format!("Allow the routine “{routine}”?"), format!("Die Routine „{routine}“ erlauben?")), "/settings/routines".into())
         }
         "routine-wants" => {
             let routine = text("/routine/title");
-            (say(format!("{routine} asks for more"), format!("{routine} bittet um mehr")), "/settings/routines".into())
+            (say(format!("{routine} wants to do more"), format!("{routine} bittet um mehr")), "/settings/routines".into())
         }
         "routine-change" => {
             let routine = text("/routine/title");
-            (say(format!("A change of {routine} waits for your yes"), format!("Eine Änderung in {routine} wartet auf dein Ja")), "/settings/routines".into())
+            (say(format!("Allow the change to {routine}?"), format!("Die Änderung in {routine} erlauben?")), "/settings/routines".into())
         }
         // What it changes stays on the board. The entry in the bell leads to the answer that proposed it.
-        "settings-proposal" => (say("A change of your settings waits for your yes".into(), "Eine Änderung deiner Einstellungen wartet auf dein Ja".into()), "/?notices".into()),
+        "settings-proposal" => (say("Allow this change to your settings?".into(), "Die Änderung deiner Einstellungen erlauben?".into()), "/?notices".into()),
         "job-request" => {
             let job = text("/job");
-            (say(format!("The builder asks to start {job}"), format!("Der Builder bittet, {job} zu starten")), of_tile())
+            (say(format!("The builder wants to start {job}"), format!("Der Builder möchte {job} starten")), of_tile())
         }
         "project-request" => {
             let name = text("/title");
             let said = if is("/change", "add") {
-                say(format!("A project waits for your yes: {name}"), format!("Ein Projekt wartet auf dein Ja: {name}"))
+                say(format!("Allow the project {name}?"), format!("Das Projekt {name} erlauben?"))
             } else {
-                say(format!("An update of {name} waits for your yes"), format!("Eine Aktualisierung von {name} wartet auf dein Ja"))
+                say(format!("Allow the update of {name}?"), format!("Das Update von {name} erlauben?"))
             };
             (said, "/settings/projects".into())
         }
@@ -74,29 +74,29 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "table-grant" => {
             let table = text("/table");
-            (say(format!("The assistant asks to write to the table {table}"), format!("Der Assistent bittet, in die Tabelle {table} zu schreiben")), "/settings/database".into())
+            (say(format!("The assistant wants to write to the table {table}"), format!("Der Assistent möchte in die Tabelle {table} schreiben")), "/settings/database".into())
         }
         "tile-run" => {
             let said = if is("/state", "changed") {
-                say(format!("{title} changed: allow it at home again"), format!("{title} hat sich geändert: Erlaube sie zu Hause noch einmal"))
+                say(format!("{title} has changed. Allow it at home again?"), format!("{title} hat sich geändert. Zu Hause wieder erlauben?"))
             } else {
-                say(format!("{title} waits for your yes to run at home"), format!("{title} wartet auf dein Ja, um zu Hause zu laufen"))
+                say(format!("Allow {title} to run at home?"), format!("Darf {title} zu Hause laufen?"))
             };
             (said, "/settings/connectors".into())
         }
         // Neither what it changes nor the name of the file leaves the board. The answer is given in the bell.
-        "proposed-data" => (say(format!("A change of {title} waits for your yes"), format!("Eine Änderung in {title} wartet auf dein Ja")), "/?notices".into()),
+        "proposed-data" => (say(format!("Allow the change to {title}?"), format!("Die Änderung in {title} erlauben?")), "/?notices".into()),
         "signin" => {
             let agent = agents::label(text("/agent")).unwrap_or_default();
             let said = if facts["ended"] == true {
-                say(format!("Your sign-in to {agent} has ended"), format!("Deine Anmeldung bei {agent} ist abgelaufen"))
+                say(format!("You’ve been signed out of {agent}"), format!("Deine Anmeldung bei {agent} ist abgelaufen"))
             } else {
-                say(format!("Your sign-in to {agent} ends soon"), format!("Deine Anmeldung bei {agent} läuft bald ab"))
+                say(format!("You’ll soon be signed out of {agent}"), format!("Deine Anmeldung bei {agent} läuft bald ab"))
             };
             (said, "/settings/agent-sign-in".into())
         }
         "terms" if is("/state", "changed") => {
-            (say("The terms of use of this server have changed".into(), "Die Nutzungsbedingungen dieses Servers haben sich geändert".into()), "/".into())
+            (say("This server’s terms of use have changed".into(), "Die Nutzungsbedingungen dieses Servers haben sich geändert".into()), "/".into())
         }
         "terms" => (say("This server has terms of use".into(), "Dieser Server hat Nutzungsbedingungen".into()), "/".into()),
         "address" => (say("Add e-mail address".into(), "E-Mail-Adresse hinzufügen".into()), "/settings/e-mail-address".into()),
@@ -107,13 +107,13 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
         }
         "ask-prepared" => {
             let (routine, asked) = (text("/prepared/routine"), text("/prepared/text"));
-            (say(format!("“{routine}” prepared a question: {asked}"), format!("„{routine}“ hat eine Frage vorbereitet: {asked}")), of_tile())
+            (say(format!("“{routine}” has prepared a question: {asked}"), format!("„{routine}“ hat eine Frage vorbereitet: {asked}")), of_tile())
         }
         "wish" => {
             let (name, wished) = (text("/wish/with/name"), text("/wish/text"));
-            (say(format!("{name} wishes: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
+            (say(format!("{name} has a request: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
         }
-        "built" => (say(format!("The new version of {title} waits for your yes"), format!("Die neue Version von {title} wartet auf dein Ja")), of_tile()),
+        "built" => (say(format!("Give the others the new version of {title}?"), format!("Den anderen die neue Version von {title} geben?")), of_tile()),
         _ => return None,
     };
     Some(Told { tile, text, opens })
@@ -145,22 +145,22 @@ mod tests {
         let (bell, german) = (all_in("page/notices"), all_in("i18n/de"));
         let (routine, tile) = (json!({ "id": "r", "title": "{routine}" }), json!({ "widget": "plants", "title": "{tile}" }));
         let cases = [
-            (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "{routine} waits for your yes", "/settings/routines"),
-            (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} asks for more", "/settings/routines"),
-            (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "A change of {tile} waits for your yes", "/settings/routines"),
-            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "A change of your settings waits for your yes", "/?notices"),
-            (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder asks to start {job}", "/widget/plants"),
-            (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "A project waits for your yes: {name}", "/settings/projects"),
-            (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "An update of {name} waits for your yes", "/settings/projects"),
+            (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "Allow the routine “{routine}”?", "/settings/routines"),
+            (json!({ "kind": "routine-wants", "routine": routine, "tile": tile }), "{routine} wants to do more", "/settings/routines"),
+            (json!({ "kind": "routine-change", "routine": { "title": "{tile}" }, "tile": null }), "Allow the change to {tile}?", "/settings/routines"),
+            (json!({ "kind": "settings-proposal", "settings": ["language"], "by": "assistant" }), "Allow this change to your settings?", "/?notices"),
+            (json!({ "kind": "job-request", "tile": tile, "job": "{job}" }), "The builder wants to start {job}", "/widget/plants"),
+            (json!({ "kind": "project-request", "title": "{name}", "change": "add" }), "Allow the project {name}?", "/settings/projects"),
+            (json!({ "kind": "project-request", "title": "{name}", "change": "update" }), "Allow the update of {name}?", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "setting": "{setting}", "label": null, "by": "builder" }), "The builder suggests a value for “{setting}”", "/settings/projects"),
             (json!({ "kind": "setting-proposal", "label": { "en": "{setting}" }, "by": "assistant" }), "The assistant suggests a value for “{setting}”", "/settings/projects"),
-            (json!({ "kind": "table-grant", "table": "{table}" }), "The assistant asks to write to the table {table}", "/settings/database"),
-            (json!({ "kind": "tile-run", "tile": tile, "state": "changed" }), "{tile} changed: allow it at home again", "/settings/connectors"),
-            (json!({ "kind": "tile-run", "tile": tile, "state": "waits" }), "{tile} waits for your yes to run at home", "/settings/connectors"),
-            (json!({ "kind": "proposed-data", "tile": tile }), "A change of {tile} waits for your yes", "/?notices"),
-            (json!({ "kind": "signin", "agent": "codex", "ended": true }), "Your sign-in to {agent} has ended", "/settings/agent-sign-in"),
-            (json!({ "kind": "signin", "agent": "codex", "ended": false }), "Your sign-in to {agent} ends soon", "/settings/agent-sign-in"),
-            (json!({ "kind": "terms", "state": "changed" }), "The terms of use of this server have changed", "/"),
+            (json!({ "kind": "table-grant", "table": "{table}" }), "The assistant wants to write to the table {table}", "/settings/database"),
+            (json!({ "kind": "tile-run", "tile": tile, "state": "changed" }), "{tile} has changed. Allow it at home again?", "/settings/connectors"),
+            (json!({ "kind": "tile-run", "tile": tile, "state": "waits" }), "Allow {tile} to run at home?", "/settings/connectors"),
+            (json!({ "kind": "proposed-data", "tile": tile }), "Allow the change to {tile}?", "/?notices"),
+            (json!({ "kind": "signin", "agent": "codex", "ended": true }), "You’ve been signed out of {agent}", "/settings/agent-sign-in"),
+            (json!({ "kind": "signin", "agent": "codex", "ended": false }), "You’ll soon be signed out of {agent}", "/settings/agent-sign-in"),
+            (json!({ "kind": "terms", "state": "changed" }), "This server’s terms of use have changed", "/"),
             (json!({ "kind": "terms", "state": "new" }), "This server has terms of use", "/"),
             (json!({ "kind": "address" }), "Add e-mail address", "/settings/e-mail-address"),
             (
@@ -170,11 +170,11 @@ mod tests {
             ),
             (
                 json!({ "kind": "ask-prepared", "prepared": { "routine": "{routine}", "text": "{text}" }, "tile": tile }),
-                "“{routine}” prepared a question: {text}",
+                "“{routine}” has prepared a question: {text}",
                 "/widget/plants",
             ),
-            (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} wishes: {text}", "/widget/plants"),
-            (json!({ "kind": "built", "tile": tile }), "The new version of {tile} waits for your yes", "/widget/plants"),
+            (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} has a request: {text}", "/widget/plants"),
+            (json!({ "kind": "built", "tile": tile }), "Give the others the new version of {tile}?", "/widget/plants"),
         ];
         for (facts, english, opens) in cases {
             let said = |language| one(&facts, language).unwrap().text.replace("ChatGPT", "{agent}");

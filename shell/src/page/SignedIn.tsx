@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from '../shared/index.ts';
 import { SignInDialog, useSignIn } from '../agents/index.ts';
 import { boardTitle, FileReadingWindow, shownTitle } from '../tile/index.ts';
-import { BoardBackdrop, LookInUse, TryingLook } from '../look/index.ts';
+import { BoardBackdrop, LookInUse, OwnCss, TryingLook } from '../look/index.ts';
 import { firstVisit, welcome, WelcomePage } from '../entry/index.ts';
 import { GALLERY_ROUTE } from '../gallery/index.ts';
 import { useAgentsLoaded } from './agents.ts';
@@ -26,6 +26,9 @@ import { isWaking } from '../rules/workspace.ts';
 import { useKept, type BoardResponse } from '../server/index.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from '../parts/sheet.ts';
 import { wall } from '../parts/wall.ts';
+
+/** What is left of it on a server without boards. */
+export { ChatSettings } from './ChatSettings.tsx';
 
 const SHARED_ROUTE = /^\/shared\/?$/;
 const LISTS_ROUTE = /^\/lists\/?$/;
@@ -82,6 +85,8 @@ export function SignedIn({ path, board, tokens }: Props) {
             <WithGallery board={board} tokens={tokens}>
               {backdrop}
               {!wall && <TryingLook board={board} />}
+              {/* On the board itself: what others gave, and what is given to them, is on pages of its own. */}
+              {!sharingPage && <OwnCss css={(board.theme.css ?? board.theme.wears?.css)?.page} />}
               <LookInUse value={lookOf(board.theme)}>
                 <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} />
               </LookInUse>

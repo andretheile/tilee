@@ -60,7 +60,7 @@ describe('a stranger', () => {
     await world.pass(11 * MINUTE);
     expect(await asks('alice@example.org')).toBe('yes');
     const mail = (await world.mailsTo('alice@example.org')).at(-1)!;
-    expect([mail.subject, mail.text]).toEqual([expect.stringContaining('About your'), expect.stringContaining('already belongs to a board')]);
+    expect([mail.subject, mail.text]).toEqual([expect.stringContaining('About your'), expect.stringContaining('but it already has one')]);
   });
 
   it('starts without the assistant that builds where the administrator set that for new accounts', async () => {

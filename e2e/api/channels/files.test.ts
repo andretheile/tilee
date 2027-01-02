@@ -89,7 +89,7 @@ it('a file that Telegram refuses is named on the board with the reason; the text
   world.telegram.hostile('sendPhoto', { kind: 'refuse', status: 403, description: 'Forbidden: not enough rights to send photos to the chat' });
   const run = await assistant.asked('make me a chart');
   await assistant.tells(run, 'Chart of the day.', [chart]);
-  expect(await remark()).toBe('The text went to Telegram, but not the file chart.png: Telegram refused it (403, Forbidden: not enough rights to send photos to the chat). It is here on the board.');
+  expect(await remark()).toBe('The text went to Telegram, but Telegram refused the file chart.png (403, Forbidden: not enough rights to send photos to the chat). You can open it here.');
   await assistant.tells(run, 'And the route.', [await given(Buffer.from('<gpx/>\n'), 'route.gpx')]);
   expect((await arrived(1)).map(({ name }) => name)).toEqual(['route.gpx']);
   expect([texts('Chart of the day.').length, world.telegram.count('sendPhoto')]).toEqual([1, 1]);
@@ -127,7 +127,7 @@ it('each file is one of the day’s 40: the agent and the board are told which o
   const told = await assistant.tells(await assistant.asked('make me two'), 'Two files.', [one, two]);
   expect(told.body).toEqual({ told: [{ channel: 'telegram', sent: true, filesNotSent: [{ ref: two, reason: 'daily_limit' }] }] });
   expect(await sentToday()).toBe(40);
-  expect(await remark()).toBe('The file two.png was not sent to Telegram: 40 messages went there today, the most a day, and each file is one of them. It is here on the board.');
+  expect(await remark()).toBe('The file two.png wasn’t sent to Telegram: the limit of 40 messages a day is reached. You can open it here.');
   expect((await arrived(1)).map(({ name }) => name)).toEqual(['one.png']);
 }, 20_000);
 
@@ -158,7 +158,7 @@ it('what waits for a suspended account goes out no more, neither its text nor it
   await world.admin('unsuspend', 'alice');
   await world.session('alice');
   world.telegram.text(CHAT, '/start');
-  await world.said(CHAT, 'This chat is paired with @alice');
+  await world.said(CHAT, 'This chat is connected to @alice');
   expect([texts('Your chart.'), gone()]).toEqual([[], []]);
 });
 
@@ -174,7 +174,7 @@ it('a mail has the text and the names of its files, and none of their bytes', as
   expect(mails).toHaveLength(1);
   const { raw, text } = mails[0]!;
   expect(text).toContain('Your week, in a chart.');
-  expect(text).toContain("Files with it, on your board in the assistant's chat under this message: week-chart.png");
+  expect(text).toContain('Files in the assistant’s chat on your board: week-chart.png');
   expect(text).not.toContain('file:');
   expect(raw).not.toMatch(/Content-Disposition: attachment|multipart\/mixed|image\/png/i);
 });

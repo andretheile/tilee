@@ -18,7 +18,8 @@ Tilee needs people who work on the program itself: the server and the workspaces
 | How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
 | What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |
 | Installing, updating and backing up a server | `scripts/`, `docker/`, `compose*.yaml` | `pnpm scripts:test <file>` |
-| Tilee Server, the program that sets one up without a terminal | `crates/installer`; its questions are in `scripts/server` | `cargo test -p tilee-installer` |
+| The ready server, which sets one up with a few questions | `crates/ready` | `cargo test -p tilee-ready`, `pnpm scripts:test` |
+| Tilee Server, which shows those questions without a terminal | `crates/installer` | `cargo test -p tilee-installer` |
 | Open models at home and the chat at `/chat` | `crates/ai` (the program on that computer), `crates/model` (who may ask which model) and `crates/talk`; the page of the chat in `shell/src/talk/` | `cargo test -p tilee-ai -p tilee-model -p tilee-talk`, and `e2e/tests/plain-chat.spec.ts` and `server-ai.spec.ts` |
 
 Every sentence that a person sees is there in English and in German. If you speak only one of them, write the other as well as you can and say so in the pull request.
@@ -68,7 +69,8 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), and small runs with hubs of their own | Node, Rust |
 | `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; `LOOKS=<file.json>` before it draws the look of one file; the pictures go to `e2e/looks/out/`. The README's pictures are its `<look>-<light or dark>-desk-board.png`, made smaller | `pnpm build` first, and `pnpm exec playwright install chromium` once |
 | `pnpm films` | Records seven short films of the board with made-up people, each as a GIF, an MP4 and a small MP4 in `e2e/films/out/`, and draws one picture, of the plain chat; the tests' stand-ins play the agent and the model. The README's clips are its `build.gif`, `day.gif`, `notebook.gif`, `together.gif` and `contribute.gif`, and that picture its `chat.png`, copied to `docs/media/`. What `contribute` says of Tilee stands in `e2e/films/contribute.ts`: when one of the pieces it calls missing is there, change it and record the film again. The documentation pages' (`/help/tiles`) are `file` and `start`, whose `.small` files are copied to `shell/src/clips/`. `pnpm films -g build` records one, and with `DRAFT=1` before it only a sheet of its pictures | `pnpm build` and `pnpm native` first, `pnpm exec playwright install chromium` once, and ffmpeg |
-| `pnpm link-picture` | Draws `shell/public/link-picture.png`, the picture that a link to tilee.app shows in a post or a chat, from `e2e/films/link-picture.ts` | `pnpm exec playwright install chromium` once, and the font Inter |
+| `pnpm link-picture` | Draws `shell/public/link-picture.png`, the picture that a link to tilee.app shows in a post or a chat, from `e2e/films/link-picture.ts` | `pnpm exec playwright install chromium` once |
+| `pnpm icons` | Draws the icons of the two apps in `shell/public/` from `favicon.svg` and `chat.svg` there, in the sizes that phones ask for | As above |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `BOARD_CONTAINER_TEST=1 pnpm scripts:test container workspaces-docker embed-service` | The provisioner in its container, the scripts, and the embedding service's image, on a real Docker | Docker; about half an hour |

@@ -37,7 +37,7 @@ const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055
 const fromLinear = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
 /** sRGB hex to OKLCH (L 0..1, C, h in radians). */
-function toOklch(hex: string): [number, number, number] {
+export function toOklch(hex: string): [number, number, number] {
   const [r, g, b] = hexToRgb(hex).map(toLinear) as Rgb;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -63,7 +63,7 @@ function oklchToLinear(L: number, C: number, h: number): Rgb {
 }
 
 /** The colour at lightness L with hue h, with as much of chroma C as fits in sRGB. */
-function fromOklch(L: number, C: number, h: number): string {
+export function fromOklch(L: number, C: number, h: number): string {
   const inGamut = (rgb: Rgb) => rgb.every((c) => c >= -1e-6 && c <= 1 + 1e-6);
   let chroma = C;
   if (!inGamut(oklchToLinear(L, chroma, h))) {

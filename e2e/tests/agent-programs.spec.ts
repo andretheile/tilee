@@ -41,8 +41,8 @@ test('an AI that the server does not have: installed at the settings, signed in,
 
   // Whose program it is, whose terms apply and where they are stand there before anything is fetched.
   const dialog = page.getByRole('dialog', { name: 'Connect Claude' });
-  await expect(dialog).toContainText('Claude works through Claude Code, a program from Anthropic that is not here yet.');
-  await expect(dialog).toContainText("Anthropic's terms apply, and you sign in with your own account.");
+  await expect(dialog).toContainText('Claude needs the program Claude Code from Anthropic.');
+  await expect(dialog).toContainText("Anthropic’s terms apply.");
   const terms = dialog.getByRole('link', { name: 'Terms of Anthropic' });
   await expect(terms).toHaveAttribute('href', /^https:\/\/code\.claude\.com\//);
   await expect(terms).toHaveAttribute('rel', /noopener/);
@@ -101,10 +101,10 @@ test('each AI that a person can have installed says whose it is and links to its
   await page.goto('/');
   const agents = await openAgents(page);
   for (const [name, service, words, terms] of [
-    ['codex', 'ChatGPT', 'ChatGPT works through Codex, a program from OpenAI', 'openai.com'],
-    ['grok', 'Grok', 'Grok works through Grok Build, a program from SpaceXSI', 'x.ai'],
-    ['antigravity', 'Google AI', 'Google AI works through Antigravity, a program from Google', 'antigravity.google'],
-    ['copilot', 'GitHub Copilot', 'GitHub Copilot works through GitHub Copilot CLI, a program from GitHub', 'github.com'],
+    ['codex', 'ChatGPT', 'ChatGPT needs the program Codex from OpenAI', 'openai.com'],
+    ['grok', 'Grok', 'Grok needs the program Grok Build from SpaceXSI', 'x.ai'],
+    ['antigravity', 'Google AI', 'Google AI needs the program Antigravity from Google', 'antigravity.google'],
+    ['copilot', 'GitHub Copilot', 'GitHub Copilot needs the program GitHub Copilot CLI from GitHub', 'github.com'],
   ] as const) {
     await agents.locator(`[data-agent="${name}"]`).getByRole('button', { name: 'Install', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: `Connect ${service}` });
@@ -131,7 +131,7 @@ test('at the first visit: only what this server has or lets a person have, on a 
     await expect(page.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT']);
     await page.locator('.choice').filter({ hasText: 'ChatGPT' }).click();
     await page.getByRole('button', { name: 'ChatGPT verbinden' }).click();
-    await expect(page.getByText('ChatGPT arbeitet über Codex, ein Programm von OpenAI, das noch nicht hier ist.')).toBeVisible();
+    await expect(page.getByText('ChatGPT braucht das Programm Codex von OpenAI.')).toBeVisible();
     await fitsWidth(page);
     await page.getByRole('button', { name: 'Codex installieren' }).click();
     expect(await runner.waitForTrigger('program-install')).toMatchObject({ agent: 'codex' });

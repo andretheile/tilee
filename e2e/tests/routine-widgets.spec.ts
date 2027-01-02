@@ -44,19 +44,19 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   const tile = page.locator(pinned('echo'));
   const run = await tileMenuEntry(tile, 'Run the routine “Echo keeper” now');
   await expect(run).toBeDisabled();
-  await expect(run).toHaveAttribute('title', 'Allow the routine in the routines panel first');
+  await expect(run).toHaveAttribute('title', 'Allow the routine first, under Routines');
   await page.keyboard.press('Escape');
   await expect(tile.locator('.tile-routine')).toHaveCount(0);
   const waits = noticeOf(await openNotices(page), 'routine-proposed');
-  await expect(waits.locator('.notice-title')).toHaveText('Echo keeper waits for your yes');
+  await expect(waits.locator('.notice-title')).toHaveText('Allow the routine “Echo keeper”?');
   // The builder's run proposed it, and the notice says so.
-  await expect(waits.locator('.notice-sentence')).toHaveText('A routine the builder proposed for the tile “Echo”.');
+  await expect(waits.locator('.notice-sentence')).toHaveText('Suggested by the builder, for the tile “Echo”.');
 
   // "Look at it": the routines panel shows it in full; the user allows it.
   await waits.getByRole('button', { name: 'Look at it' }).click();
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.locator('.routine-row[data-waiting]')).toBeFocused();
-  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: needs your answer' });
   await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
   await expect(proposal).toContainText('Every hour');
   await expect(dialog.locator('.routine-waiting')).toHaveText('waiting for you');
@@ -72,22 +72,22 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The tile says which routine keeps it current; its refresh action runs the routine.
-  await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Kept current by Echo keeper');
+  await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Echo keeper keeps this up to date');
   await (await tileMenuEntry(tile, 'Run the routine “Echo keeper” now')).click();
   await expect.poll(() => writes).toEqual([403]);
 
   // The routines panel asks the user, naming the widget and who sees it.
   await openSetting(page, 'Routines');
-  const question = dialog.getByRole('group', { name: 'Echo keeper asks to write Echo' });
+  const question = dialog.getByRole('group', { name: 'Echo keeper wants to write to Echo' });
   await expect(question).toContainText('Shared with everyone on this server.');
-  await expect(dialog.locator('.routine-widget')).toHaveText('Keeps Echo current');
+  await expect(dialog.locator('.routine-widget')).toHaveText('Keeps Echo up to date');
   await question.getByRole('button', { name: 'Allow' }).click();
   await expect(question).toHaveCount(0);
-  await expect(dialog.locator('.routine-writes')).toContainText('May write Echo while it is shared.');
+  await expect(dialog.locator('.routine-writes')).toContainText('May write to Echo.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Now the routine's run may write it, and the widget shows it.
-  await expect(tile.locator('.tile-refresh-label')).toHaveText(/^Kept current by Echo keeper, /);
+  await expect(tile.locator('.tile-refresh-label')).toHaveText(/^Echo keeper keeps this up to date, last /);
   await (await tileMenuEntry(tile, 'Run the routine “Echo keeper” now')).click();
   await expect.poll(() => writes).toEqual([403, 200]);
   await expect(frame(page, 'echo').locator('#value')).toHaveText('kept current 2');
@@ -102,7 +102,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   await runner.edit(files);
   await openSetting(page, 'Routines');
   const orphan = dialog.locator('.routine-orphan');
-  await expect(orphan).toContainText('is gone, so it is off');
+  await expect(orphan).toContainText('is gone, so it’s off');
   await expect(dialog.getByRole('switch', { name: 'Echo keeper runs on its schedule' })).not.toBeChecked();
   await orphan.getByRole('button', { name: 'Delete it' }).click();
   await expect(dialog.getByText('No routines yet')).toBeVisible();

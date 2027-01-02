@@ -53,7 +53,7 @@ test('the link at the foot of a page without a session changes the page at once,
   await page.getByRole('button', { name: 'Deutsch' }).click();
   await expect(page.getByRole('heading', { name: G('Sign in') })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await expect(page.getByText(G('Handle'), { exact: true })).toBeVisible();
+  await expect(page.getByText(G('Username'), { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: G('Sign in') })).toBeVisible();
   await expect(page.getByTestId('language-link')).toHaveText('English');
   await expect(page).toHaveTitle(G('Sign in'));
@@ -63,18 +63,18 @@ test('the link at the foot of a page without a session changes the page at once,
   await page.locator('input[name="handle"]').fill('nobody');
   await page.locator('input[name="password"]').fill('not the password');
   await page.getByRole('button', { name: G('Sign in') }).click();
-  await expect(page.getByRole('alert')).toHaveText(G("That handle and password don't match."));
+  await expect(page.getByRole('alert')).toHaveText(G('That username and password don’t match.'));
 
   // The browser keeps it: after a reload, and on its invitation and new-password pages.
   await page.reload();
   await expect(page.getByRole('heading', { name: G('Sign in') })).toBeVisible();
   await page.goto('/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
-  await expect(page.getByRole('heading', { name: G("This invitation doesn't work") })).toBeVisible();
+  await expect(page.getByRole('heading', { name: G('This invitation doesn’t work') })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
   // And back.
   await page.getByRole('button', { name: 'English' }).click();
-  await expect(page.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This invitation doesn’t work' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
   // A German browser gets German without choosing; an English one with a German choice before, German.
@@ -224,10 +224,10 @@ test('a new account gets the language of its invitation page', async ({ browser,
       const page = await context.newPage();
       await page.goto(`/invite/${code}`);
       if (chooseGerman) {
-        await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'You’re invited' })).toBeVisible();
         await page.getByRole('button', { name: 'Deutsch' }).click();
       }
-      await expect(page.getByRole('heading', { name: G("You're invited") })).toBeVisible();
+      await expect(page.getByRole('heading', { name: G('You’re invited') })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', 'de');
       await page.locator('input[name="name"]').fill('Neue Person');
       await page.locator('input[name="handle"]').fill(handle);
@@ -571,7 +571,7 @@ for (const width of WIDTHS) {
         expect(await cutOff(out), 'public link').toEqual([]);
         screens.push('public-link');
         await out.goto(`/invite/${server.admin('invite').split('/').at(-1)}`);
-        await expect(out.getByRole('heading', { name: G("You're invited") })).toBeVisible();
+        await expect(out.getByRole('heading', { name: G('You’re invited') })).toBeVisible();
         expect(await cutOff(out), 'invitation').toEqual([]);
         screens.push('invitation');
       } finally {

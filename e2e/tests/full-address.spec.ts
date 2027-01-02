@@ -15,12 +15,12 @@ test('the account menu names the account as other servers know it, and with that
   const menu = await accountMenu(page);
   await expect(menu.locator('.menu-handle')).toHaveText(`@${handle}`);
   await expect(menu.locator('.menu-address')).toHaveText(address);
-  await expect(menu.locator('.menu-address')).toHaveAttribute('title', 'This account’s name on other servers. It is not an e-mail address.');
+  await expect(menu.locator('.menu-address')).toHaveAttribute('title', 'This account’s name on other servers. It isn’t an e-mail address.');
 
   const stranger = await world.anonymous();
   await stranger.goto('/');
   // As a person writes it: with the @ in front, and in any case.
-  await stranger.getByLabel('Handle').fill(`@${address.toUpperCase()}`);
+  await stranger.getByLabel('Username').fill(`@${address.toUpperCase()}`);
   await stranger.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await stranger.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(stranger.getByRole('button', { name: 'Account: Mira Example' })).toBeVisible();
@@ -40,10 +40,10 @@ test('a tile is shared with somebody by their full address, and they see it; an 
   await mira.page.goto('/');
   await (await tileMenuEntry(mira.page.locator(pinned('echo')), 'Share')).click();
   const dialog = mira.page.getByRole('dialog', { name: /^Share “/ });
-  const field = dialog.getByRole('textbox', { name: 'Name or handle' });
+  const field = dialog.getByRole('textbox', { name: 'Name or username' });
   await field.fill(`${theo.handle}@elsewhere.example`);
   await field.press('Enter');
-  await expect(dialog.getByRole('alert')).toHaveText('That address is on another server. Here you can only name people who have an account on this one.');
+  await expect(dialog.getByRole('alert')).toHaveText('This address belongs to another server. Only people from this one work here.');
   await expect(dialog.locator('.share-person-row')).toHaveCount(0);
 
   await field.fill(`${theo.handle}@${nameOf(server.url)}`);

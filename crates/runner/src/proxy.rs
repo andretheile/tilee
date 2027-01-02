@@ -18,6 +18,7 @@ use tilee_log::Log;
 use tilee_net::{Net, NotOpened};
 use tilee_rules::projects::Host;
 use tilee_rules::text::first;
+use tilee_workspace::start::{PROXY_FOR_ACTIONS, PROXY_FOR_PROJECTS};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::tcp::{ReadHalf, WriteHalf};
 use tokio::net::{TcpListener, TcpStream};
@@ -27,10 +28,6 @@ use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::users::{Seat, Slot};
 
-/// The port of a project's slot is as many above this one as its number, and that of an action's seat as many above the
-/// other. The packet filter names them too (`tilee_workspace::start`).
-const PROJECTS: u16 = 4600;
-const ACTIONS: u16 = 4610;
 /// So many connections of one user are there at once. One more is closed.
 const AT_ONCE: usize = 64;
 /// So many of them look for their host at once. The others wait for that.
@@ -114,8 +111,8 @@ impl Whose {
 
     const fn port(self) -> u16 {
         match self {
-            Self::Project(slot) => PROJECTS + slot.number() as u16,
-            Self::Tile(seat) => ACTIONS + seat.number() as u16,
+            Self::Project(slot) => PROXY_FOR_PROJECTS + slot.number() as u16,
+            Self::Tile(seat) => PROXY_FOR_ACTIONS + seat.number() as u16,
         }
     }
 

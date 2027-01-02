@@ -7,7 +7,7 @@ import { KEY, ModelStandIn } from '../api/support/model-stand-in.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { menuEntry, openSetting } from '../support/menu.ts';
-import { fitsWidth } from '../support/page.ts';
+import { fitsWidth, openChat } from '../support/page.ts';
 import { createAccount, expect, PASSWORD, serverWorld, signIn, test as base, type World } from '../support/server.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -54,9 +54,9 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   const boards: string[] = [];
   page.on('request', (request) => boards.push(new URL(request.url()).pathname));
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: 'Hello Nora, what is it about?' })).toBeVisible();
-  await expect(page.getByText('it sees nothing of your board')).toBeVisible();
-  await expect(page.getByText('Glimmer 30B answers')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you need, Nora?' })).toBeVisible();
+  await expect(page.getByText('It can’t see your board')).toBeVisible();
+  await expect(page.getByText('It runs on Glimmer 30B')).toBeVisible();
   // There is one, and nothing to choose.
   await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
@@ -139,14 +139,14 @@ test('nobody opens the conversation of somebody else, and a link to it asks for 
 
   const quins = await world.page('quin');
   await quins.goto(link);
-  await expect(quins.getByText('There is no such conversation.')).toBeVisible();
+  await expect(quins.getByText('This conversation no longer exists.')).toBeVisible();
   await expect(quins.getByText('A secret of mine')).toHaveCount(0);
 
   const context = await browser.newContext({ baseURL: server.url });
   const page = await context.newPage();
   await page.goto(link);
   await expect(page.getByText('to your chat')).toBeVisible();
-  await page.getByLabel('Handle', { exact: true }).fill('paul');
+  await page.getByLabel('Username', { exact: true }).fill('paul');
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(link);
@@ -166,7 +166,7 @@ test('a new account learns of both links, and the board leads to the chat while 
   await fitsWidth(phone);
   const opened = phone.waitForEvent('popup');
   await links.getByRole('link').last().click();
-  await expect((await opened).getByRole('heading', { name: 'Hello Rosa, what is it about?' })).toBeVisible();
+  await expect((await opened).getByRole('heading', { name: 'What do you need, Rosa?' })).toBeVisible();
 
   const { page } = await world.user('sina', { name: 'Sina Example' });
   await page.goto('/');
@@ -185,7 +185,7 @@ test('a new account learns of both links, and the board leads to the chat while 
     await expect(entry).toHaveCount(0, { timeout: 500 });
   }).toPass();
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: 'There is no AI for you here' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'There is no AI for you here yet' })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
   await who.getByText('Everyone here').click();
   await expect(field(page)).toBeVisible();
@@ -210,16 +210,16 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         const picker = page.getByRole('button', { name: /^Model:/ });
         await expect(picker).toHaveText('Glimmer 30B');
-        await expect(page.getByText('Glimmer 30B answers, on a computer of whoever runs this server.')).toBeVisible();
+        await expect(page.getByText('It runs on Glimmer 30B, on a computer of the person who runs this server.')).toBeVisible();
         await picker.click();
         const [own, paid] = [page.getByRole('menuitemradio', { name: /^Glimmer 30B/ }), page.getByRole('menuitemradio', { name: /^Large 5/ })];
         await expect(own).toBeChecked();
-        await expect(paid).toContainText('By Acme, through OpenRouter');
+        await expect(paid).toContainText('From Acme, through OpenRouter');
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('choose.png') });
         await paid.click();
         await expect(picker).toHaveText('Large 5');
-        await expect(page.getByText('What you write goes to OpenRouter and to Acme.')).toBeVisible();
+        await expect(page.getByText('What you write goes to OpenRouter and Acme.')).toBeVisible();
 
         model.cost = 0.999;
         await asks(page, 'How do I begin a speech?');
@@ -228,10 +228,10 @@ test('who may use several models chooses one for each conversation, and goes on 
 
         // The dollar for this month is used up: nobody else answers until they say so.
         const status = page.locator('.talk-composer').getByRole('status');
-        await expect(status).toContainText(/^You have used up your \$1 for \w+\. Large 5 answers again from /);
+        await expect(status).toContainText(/^You’ve used up your \$1 for \w+\. Large 5 answers again from /);
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('used-up.png') });
-        await status.getByRole('button', { name: 'Go on with Glimmer 30B' }).click();
+        await status.getByRole('button', { name: 'Continue with Glimmer 30B' }).click();
         await expect(status).toHaveCount(0);
         await asks(page, 'And how does it end?');
         await expect(answers(page)).toHaveCount(2);
@@ -258,7 +258,7 @@ test('it is an app of its own for a home screen, and speaks German', async ({ br
   await signIn(context, server, 'tim');
   const page = await context.newPage();
   await page.goto('/chat');
-  await expect(page.getByRole('heading', { name: G('Hello {name}, what is it about?', { name: 'Tim' }) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: G('What do you need, {name}?', { name: 'Tim' }) })).toBeVisible();
   const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href)).json() as Promise<{ name: string; start_url: string; icons: { src: string }[] }>);
   expect(manifest).toMatchObject({ name: 'Tilee Chat', start_url: '/chat' });
   for (const { src } of manifest.icons) expect((await page.request.get(src)).headers()['content-type']).toBe('image/png');
@@ -271,4 +271,43 @@ test('it is an app of its own for a home screen, and speaks German', async ({ br
   await expect(page.getByRole('navigation', { name: G('Conversations') }).getByRole('link', { name: 'A little talk' })).toBeVisible();
   await fitsWidth(page);
   await context.close();
+});
+
+test('whoever waits for the model sees how many people are before them, in the chat of the board too', async ({ world, server, model }, testInfo) => {
+  await Promise.all([createAccount(server, 'uma', 'Uma Example'), createAccount(server, 'vera', 'Vera Example')]);
+  const [umas, veras] = [await world.page('uma'), await world.page('vera', PHONE)];
+  await Promise.all([umas.goto('/chat'), veras.goto('/chat')]);
+  Object.assign(model, { pauseMs: 100, answers: (question: string) => (question === 'Count' ? 'One more. '.repeat(400) : `You said: ${question}`) });
+  await asks(umas, 'Count');
+  await expect(umas.locator('[data-writes]')).toContainText('One more.');
+  await asks(veras, 'Am I next?');
+  await expect(veras.locator('[data-writes]')).toHaveText('One moment, 1 person is ahead of you.');
+
+  // A build asks the model as well, as the agent in a workspace does.
+  const { runner, page } = await world.user('will', { name: 'Will Example' });
+  await runner.connect();
+  await runner.reportAgents({ server: { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' } });
+  await page.goto('/');
+  const chat = await openChat(page);
+  await chat.getByRole('tab', { name: 'Builder' }).click();
+  await chat.getByRole('textbox', { name: 'Message to the builder' }).fill('A list of things to do');
+  await page.keyboard.press('Enter');
+  const run = await runner.waitForTrigger('agent-run');
+  const builds = page.request.post('/api/model/v1/chat/completions', {
+    headers: { authorization: `Bearer ${run.servedModel!.key}` },
+    data: { model: 'org/glimmer:30b', stream: true, messages: [{ role: 'user', content: 'Build it' }] },
+  });
+  const live = chat.locator('.chat-working');
+  await expect(live).toHaveText('One moment, 2 people are ahead of you.');
+  await fitsWidth(veras);
+  await veras.screenshot({ path: testInfo.outputPath('waits-phone.png') });
+  await page.screenshot({ path: testInfo.outputPath('waits-board.png') });
+  // Also where the page is opened only now.
+  await page.reload();
+  await expect(live).toHaveText('One moment, 2 people are ahead of you.');
+
+  await umas.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(answers(veras)).toHaveText(/You said: Am I next/);
+  await expect(live).toHaveText('Server AI is starting…');
+  expect(await (await builds).text()).toContain('Build');
 });

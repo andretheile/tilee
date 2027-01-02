@@ -44,10 +44,10 @@ export function OwnPageOff({ waiting }: { waiting: number }) {
       <h1 className="status-title" id="own-page-off">
         {t('Your page is off')}
       </h1>
-      <p className="status-text">{t('Nobody else can see it: to everyone else, this address has no page.')}</p>
+      <p className="status-text">{t('Only you can see it. For everyone else, there’s no page at this address.')}</p>
       {waiting > 0 && (
         <p className="status-text" data-testid="own-page-waiting">
-          {t('{n} tile is marked “On my page” and waits there.|{n} tiles are marked “On my page” and wait there.', { n: waiting })}
+          {t('{n} tile is set to show on your page. It appears when you switch the page on.|{n} tiles are set to show on your page. They appear when you switch the page on.', { n: waiting })}
         </p>
       )}
       <div className="own-page-off-actions">

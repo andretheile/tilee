@@ -4,7 +4,8 @@
 
 import { useId, useState } from 'react';
 import { useAction } from '../parts/action.ts';
-import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { AskFirst } from '../parts/AskFirst.tsx';
+import { CheckIcon, LockIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -66,7 +67,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
     <>
       <About run={run} connector={connector} />
       {run.digest === null ? (
-        <p className="first-step-reason">{t('The files of this tile have not arrived yet. You can allow it once they are here.')}</p>
+        <p className="first-step-reason">{t('Its files aren’t here yet. You can allow it after that.')}</p>
       ) : (
         <Files files={run.files} />
       )}
@@ -94,7 +95,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
       ) : (
         done && (
           <p className="secret-status" role="status">
-            <CheckIcon size={12} /> {done === 'addresses' ? t('The new addresses are kept. The script reaches them from its next run.') : t('Allowed. It runs at your connector from now on.')}
+            <CheckIcon size={12} /> {done === 'addresses' ? t('Saved. The new addresses apply from the next run.') : t('Allowed. The tile now runs at your connector.')}
           </p>
         )
       )}
@@ -110,15 +111,15 @@ function About({ run: { state, approved, reason, refresh }, connector: name }: {
     <>
       <p className="tile-setup-lead">
         {state === 'approved'
-          ? t('This tile’s script runs on your connector “{name}”, in your home network. You allowed it {when}.', { name, when: relativeTime(approved!.at, now) })
-          : t('This tile’s script runs on your connector “{name}”, in your home network. Nothing of it runs there before you allow it here.', { name })}
+          ? t('This tile runs at your connector “{name}” in your home network. Allowed {when}.', { name, when: relativeTime(approved!.at, now) })
+          : t('This tile runs at your connector “{name}” in your home network once you allow it.', { name })}
       </p>
       {state === 'changed' && (
         <p className="dialog-notice" role="status" data-testid="tile-run-changed">
-          {t('Its files changed since you allowed it. The script stands still until you allow these files.')}
+          {t('Its files have changed. It only runs again when you agree.')}
         </p>
       )}
-      {state === 'refused' && reason && <p className="first-step-reason">{t('This tile’s script does not run: {reason}', { reason: reasonText(reason) })}</p>}
+      {state === 'refused' && reason && <p className="first-step-reason">{t('This tile’s script doesn’t run: {reason}', { reason: reasonText(reason) })}</p>}
       {refresh && (
         <dl className="job-definition" data-testid="tile-run-command">
           <div>
@@ -146,9 +147,9 @@ function Files({ files }: Pick<TileRun, 'files'>) {
   return (
     <section className="tile-run-files" aria-labelledby={id}>
       <h5 className="tile-run-heading" id={id}>
-        {t('The files it runs')}
+        {t('These files run there')}
       </h5>
-      <p className="field-hint">{t('Read them before you allow it: this is the code that will run in your home network.')}</p>
+      <p className="field-hint">{t('Read them before you agree. This code runs in your home network.')}</p>
       {files.map((file) => (
         <OneFile key={file.path} file={file} />
       ))}
@@ -167,7 +168,7 @@ function OneFile({ file }: { file: TileRun['files'][number] }) {
       </summary>
       {open &&
         (file.text === null ? (
-          <p className="field-hint tile-run-binary">{t('This file is not text, so it cannot be shown here.')}</p>
+          <p className="field-hint tile-run-binary">{t('This file isn’t text, so it can’t be shown here.')}</p>
         ) : (
           <pre className="code-file-text" tabIndex={0} aria-label={file.path}>
             <ShownText text={file.text} />
@@ -204,7 +205,7 @@ function Places({ run: { reaches, state }, addresses, refused, busy, same, onTyp
       {reaches.length > 0 ? (
         <>
           <h5 className="tile-run-heading" id={id}>
-            {t('What it may reach at home')}
+            {t('What it can reach at home')}
           </h5>
           {reaches.map((place) => (
             <label key={place.name} className="field">
@@ -227,17 +228,17 @@ function Places({ run: { reaches, state }, addresses, refused, busy, same, onTyp
             </label>
           ))}
           <p className="field-hint">
-            <LockIcon size={12} /> {t('The script can reach exactly these addresses and nothing else in your home network.')}
+            <LockIcon size={12} /> {t('Only these addresses, and nothing else in your home network.')}
           </p>
         </>
       ) : (
-        <p className="field-hint">{t('It reaches nothing in your home network.')}</p>
+        <p className="field-hint">{t('Nothing in your home network.')}</p>
       )}
       <div className="first-step-actions">
         {(!approved || reaches.length > 0) && (
           <button type="submit" className="button button-small button-primary" disabled={busy !== null || same}>
             {busy === 'allow' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
-            {approved ? t('Keep these addresses') : t('Allow at home')}
+            {approved ? t('Save addresses') : t('Allow at home')}
           </button>
         )}
       </div>
@@ -249,20 +250,20 @@ function TakeBack({ at, busy, onTakeBack }: { at: string; busy: string | null; o
   const [asking, setAsking] = useState(false);
   return (
     <div className="tile-run-withdraw">
-      {!asking ? (
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(true)} title={fullTime(at)}>
-          {t('Take back the yes')}
-        </button>
-      ) : (
-        <div className="secret-confirm" role="group" aria-label={t('Take back the yes?')}>
-          <p>{t('Take back the yes? Nothing of this tile runs at your connector until you allow it again.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void onTakeBack().then((gone) => gone && setAsking(false))}>
-            {busy === 'withdraw' ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {t('Take it back')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(false)}>
-            {t('Keep it')}
-          </button>
-        </div>
+      <button type="button" className="button button-small" disabled={busy !== null} aria-expanded={asking} onClick={() => setAsking(true)} title={fullTime(at)}>
+        {t('Stop allowing this')}
+      </button>
+      {asking && (
+        <AskFirst
+          about={t('Stop allowing this?')}
+          yes={t('Take it back')}
+          busy={busy === 'withdraw'}
+          waits={busy !== null}
+          onYes={() => void onTakeBack().then((gone) => gone && setAsking(false))}
+          onNo={() => setAsking(false)}
+        >
+          {t('Stop allowing this? The tile no longer runs at your connector.')}
+        </AskFirst>
       )}
     </div>
   );

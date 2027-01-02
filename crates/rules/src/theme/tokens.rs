@@ -4,6 +4,8 @@ use serde::Serialize;
 
 use super::colour::{Colour, Toward, WHITE};
 use super::looks::{Palette, Setting};
+use super::paints::{self, Painted};
+use super::parts::{Inks, Parts};
 use super::{Background, Density, Font, FontSize, Mode, Scheme, Style, Theme, Variant};
 
 /// What a tile is given of its board's look, for light and for dark, so that its document is drawn right before anybody
@@ -40,8 +42,11 @@ struct Shown {
     zoom: f64,
     shadow: Cow<'static, str>,
     glow: String,
-    /// Below 1 only over a background.
+    /// Below 1 over a background, and 0 in a tile of another account that the page paints.
     tile_opacity: f64,
+    /// A tile is given these as CSS.
+    #[serde(skip)]
+    parts: Option<Parts>,
 }
 
 /// The colours that are read.
@@ -68,9 +73,10 @@ const INK: Colour = Colour(0x0b0b10);
 const CLEAN_INK: Colour = Colour(0x111113);
 
 impl Tokens {
-    pub(super) fn of(theme: &Theme) -> Self {
+    /// `tile`: the one that they are for; without it they are the board's.
+    pub(super) fn of(theme: &Theme, tile: Option<&str>) -> Self {
         let mode = if theme.mode == Mode::Auto && theme.preset().glows { Mode::Dark } else { theme.mode };
-        let shown = |scheme| Shown::of(theme, scheme);
+        let shown = |scheme| Shown::of(theme, scheme).in_its_paint(theme, tile, scheme);
         match mode {
             Mode::Auto => Self { mode, light: shown(Scheme::Light), dark: shown(Scheme::Dark) },
             Mode::Light => Self { mode, light: shown(Scheme::Light), dark: shown(Scheme::Light) },
@@ -78,12 +84,22 @@ impl Tokens {
         }
     }
 
-    /// The CSS that the look has for its tiles; empty for one that has none.
+    /// The CSS that the look has for its tiles, for a document that is drawn before anybody says whether it is light or dark;
+    /// empty for a look that has none.
     pub fn tile_css(&self) -> String {
+        let dark = self.dark.parts.as_ref().filter(|_| self.mode == Mode::Auto).map(|parts| parts.tile_variables(&self.dark.inks(), self.dark.mode)).unwrap_or_default();
+        let dark = if dark.is_empty() { dark } else { format!("\n@media (prefers-color-scheme: dark) {{\n@layer board {{\n{dark}}}\n}}") };
+        self.tile_css_in(false) + &dark
+    }
+
+    /// The same for one of light and dark.
+    pub fn tile_css_in(&self, is_dark: bool) -> String {
+        let shown = if is_dark { &self.dark } else { &self.light };
         let look = self.light.style.look();
         // A look that is printed says today in its red, or in the accent the person chose.
         let second = look.prints && self.light.text.accent != self.light.text.fg;
-        format!("{}{}", look.tile, if second { "\n@layer board { :root { --t-second: var(--board-accent); } }" } else { "" })
+        let parts = shown.parts.as_ref().map(|parts| parts.tile_css(&shown.inks(), shown.mode)).unwrap_or_default();
+        format!("{}{}{parts}", look.tile, if second { "\n@layer board { :root { --t-second: var(--board-accent); } }" } else { "" })
     }
 }
 
@@ -100,6 +116,16 @@ impl Tokens {
                 }
             }
             assert!(text.accent_fg.contrast(text.accent) >= least, "{shown:?}");
+        }
+    }
+
+    /// Panics when a text of either reads worse than `least` on the tile that the page paints behind it.
+    pub(super) fn check_on(&self, painted: &Self, least: f64) {
+        for (shown, behind) in [(&self.light, &painted.light), (&self.dark, &painted.dark)] {
+            let text = &shown.text;
+            for colour in [text.fg, text.muted, text.accent, text.danger, text.warning, text.success] {
+                assert!(colour.contrast(behind.surface) >= least, "{colour} on {}: {shown:?}", behind.surface);
+            }
         }
     }
 
@@ -126,9 +152,16 @@ impl Shown {
         let plate = theme.palette.filter(|_| free(Setting::Palette));
         let palette = plate.map_or(&preset.palette, |plate| plate.palette()).get(scheme);
         let accent = theme.accent.filter(|_| free(Setting::Accent)).unwrap_or(*preset.accent.get(scheme));
+        let of_the_mix = look.paints.then(|| (paints::palette(theme.mix(), scheme, palette), paints::accent(theme.mix(), scheme)));
+        let (palette, accent) = of_the_mix.as_ref().map_or((palette, accent), |(palette, accent)| (palette, *accent));
         let font = theme.font.filter(|_| free(Setting::Font));
         let density = if free(Setting::Density) { theme.density } else { Density::Comfortable };
-        let tile_opacity = if theme.background != Background::None && free(Setting::Background) { theme.tile_opacity } else { 1.0 };
+        let parts = theme.parts().map(Cow::into_owned);
+        let tile_opacity = match &parts {
+            _ if theme.background != Background::None && free(Setting::Background) => theme.tile_opacity,
+            Some(parts) => parts.tile_opacity(),
+            None => 1.0,
+        };
 
         let grounds = grounds(palette, tile_opacity, scheme);
         let toward = scheme.toward_ink();
@@ -178,7 +211,37 @@ impl Shown {
             },
             tile_opacity,
             text,
+            parts,
         }
+    }
+
+    /// The same in the colour of the tile that it is for, in a look that gives each tile one.
+    fn in_its_paint(self, theme: &Theme, tile: Option<&str>, scheme: Scheme) -> Self {
+        if let Some(is_deep) = theme.another_is_deep {
+            let deep = is_deep && scheme == Scheme::Light;
+            // What reads on the colour that is hardest to write on, the sage or the red, reads on the others too.
+            let surface = paints::painted(&paints::STANDARD, if deep { 3 } else { 2 }, scheme).surface;
+            let shown = self.on(theme, paints::painted(&paints::STANDARD, if deep { 7 } else { 4 }, scheme));
+            return Self { bg: surface, surface, text: Text { accent_fg: surface, ..shown.text.clone() }, tile_opacity: 0.0, ..shown };
+        }
+        match tile {
+            Some(tile) if theme.style.look().paints => self.on(theme, paints::painted(theme.mix(), theme.paint_of(tile), scheme)),
+            _ => self,
+        }
+    }
+
+    /// The same on a colour of its own, with each that is written with moved to where it reads there.
+    fn on(self, theme: &Theme, paint: Painted) -> Self {
+        let Painted { deep, surface, fg, muted, border } = paint;
+        let mode = if deep { Scheme::Dark } else { Scheme::Light };
+        let Palette { danger, warning, success, .. } = theme.preset().palette.get(mode);
+        let reads = |colour: &Colour| colour.readable_on(&[surface], paints::READS, mode.toward_ink());
+        let text = Text { fg, muted, accent: fg, accent_fg: surface, danger: reads(danger), warning: reads(warning), success: reads(success) };
+        Self { mode, bg: surface, surface, border, text, ..self }
+    }
+
+    fn inks(&self) -> Inks {
+        Inks { bg: self.bg, surface: self.surface, fg: self.text.fg, muted: self.text.muted, border: self.border, accent: self.text.accent }
     }
 }
 
@@ -259,6 +322,7 @@ impl Font {
             Self::Rounded => {
                 r#"ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, source-sans-pro, sans-serif"#
             }
+            Self::Plain => r#""MS Sans Serif", "Microsoft Sans Serif", Arial, "Liberation Sans", Helvetica, sans-serif"#,
         }
     }
 }

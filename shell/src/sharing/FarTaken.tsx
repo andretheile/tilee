@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { SpinnerIcon, UsersIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept, type TakenIn } from '../server/index.ts';
@@ -29,7 +30,7 @@ export function Offers() {
             {t('Offered from other servers')}
           </h2>
           <p className="sub-text">
-            {t('Anybody may offer you a tile and choose any name, so look at the address. If you take it, your server fetches it from theirs, and they learn that you took it.')}
+            {t('People choose their own names, so check the address before you accept.')}
           </p>
           <ul className="rows">
             {offers.map((offer) => (
@@ -41,9 +42,9 @@ export function Offers() {
       {away.length > 0 && (
         <section className="sub-section" aria-labelledby="far-away">
           <h2 id="far-away" className="sub-heading">
-            {t('Not here at the moment')}
+            {t('Not available right now')}
           </h2>
-          <p className="sub-text">{t('You took these tiles, and their servers have not sent them. They come back by themselves.')}</p>
+          <p className="sub-text">{t('These tiles can’t be reached right now. They’ll come back by themselves.')}</p>
           <ul className="rows">
             {away.map((share) => (
               <ReceivedRow key={`${share.server.name}/${share.share}`} share={share} />
@@ -105,33 +106,28 @@ function FarRowText({ share }: { share: TakenIn }) {
   );
 }
 
-/** Ends what the person took, after a second press: only its owner can offer it again. */
+/** Ends what the person took: only its owner can offer it again. */
 export function GiveBack({ share }: { share: TakenIn }) {
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
-  const title = sharedTitle(share.title);
+  const [title, name] = [sharedTitle(share.title), share.owner.name];
   return (
-    <span className="row-actions">
-      {confirming ? (
-        <>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => leaveFar(share))}>
-            {busy && <SpinnerIcon size={12} />}
-            {t('Give it back')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirming(false)}>
-            {t('Keep it')}
-          </button>
-        </>
-      ) : (
-        <button type="button" className="button button-small" aria-label={t('Give “{title}” back to {name}', { title, name: share.owner.name })} onClick={() => setConfirming(true)}>
+    <>
+      <span className="row-actions">
+        <button type="button" className="button button-small" aria-label={t('Give “{title}” back to {name}', { title, name })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
           {t('Give back')}
         </button>
+      </span>
+      {confirming && (
+        <AskFirst about={t('Give “{title}” back to {name}', { title, name })} yes={t('Give it back')} busy={busy !== null} onYes={() => void run(() => leaveFar(share))} onNo={() => setConfirming(false)}>
+          {t('Give “{title}” back? Only {name} can share it with you again.', { title, name })}
+        </AskFirst>
       )}
       {error && (
-        <span className="form-error" role="alert">
+        <p className="form-error row-error" role="alert">
           {error}
-        </span>
+        </p>
       )}
-    </span>
+    </>
   );
 }

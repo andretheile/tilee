@@ -50,7 +50,7 @@ function Opened({ entry, example, tokens, onStale, appName, needsWorkspace, onHu
       <div className="gallery-opened-says">
         {entry.description && <p className="gallery-card-desc">{entry.description}</p>}
         <Facts entry={entry} appName={appName} needsWorkspace={needsWorkspace} onHub={onHub} whole />
-        <p className="gallery-opened-example">{t('This is example data. Nothing you change here is kept.')}</p>
+        <p className="gallery-opened-example">{t('Example data. Changes aren’t saved here.')}</p>
       </div>
       <div className="tile gallery-opened-tile">
         {example && (

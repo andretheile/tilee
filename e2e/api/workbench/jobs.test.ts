@@ -206,7 +206,7 @@ describe('the runner says', () => {
     const page = await world.shell('alice');
     await world.pass(1000);
     await world.round('jobs');
-    const message = 'It did not report its end within its limit of 30 min; there may have been a restart.';
+    const message = 'The job didn’t report back within its limit of 30 min. There may have been a restart.';
     expect(await alice.run('sync')).toMatchObject({ state: 'failed', message, messageSaid: { code: 'jobs.no_end_minutes', values: { n: 30 } } });
     await page.waitFor((event) => event.event === 'jobs');
     expect(refusal(await alice.says(run, DONE))).toEqual([409, 'job_ended']);

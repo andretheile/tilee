@@ -227,7 +227,7 @@ test('day', async ({ world, server, browser }) => {
     await page.mouse.move(0, 0);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await film.show(700);
-    for (const [style, name] of [['glaze', 'Glazed tiles'], ['leaf', 'Tear-off calendar'], ['lines', 'One line each'], ['terminal', 'Terminal'], ['day', 'Calm']] as const) {
+    for (const [style, name] of [['glaze', 'Glazed tiles'], ['leaf', 'Tear-off calendar'], ['lines', 'One line each'], ['terminal', 'Terminal'], ['day', 'Calm'], ['tilee', 'Coloured tiles']] as const) {
       const theme = style === DEFAULT_THEME.style ? DEFAULT_THEME : themeBase(style);
       await runner.commit(`Look: ${name}`, { ...home.files, 'theme.json': JSON.stringify({ ...theme, mode: 'light' }) });
       await expect(page.locator('html')).toHaveAttribute('data-style', style);
@@ -265,15 +265,15 @@ test('start', async ({ world, server, browser }) => {
   await filmed(browser, 'start', [{ page, ...DESK_ALONE }], async (film) => {
     film.say('Begin with tiles that are ready to use.');
     await film.show(1200);
-    await film.press(card.locator('label', { hasText: 'Me and my family' }), { hold: 300 });
-    await film.press(card.getByRole('button', { name: 'Everyday and shopping' }), { hold: 300 });
-    await film.press(card.getByRole('button', { name: 'Show suggestions' }), { hold: 1000 });
-    await film.press(card.getByRole('button', { name: /^Add \d tiles$/ }), { hold: 0 });
+    await card.getByRole('combobox', { name: 'Who uses your board?' }).selectOption({ label: 'my family and me' });
+    await film.show(500);
+    await film.press(card.getByRole('button', { name: 'everyday life and shopping' }), { hold: 1200 });
+    await film.press(card.getByRole('button', { name: /^Keep these \d$/ }), { hold: 0 });
     await rest(page);
     await film.show(900);
     film.say('Choose how your board looks.');
     await film.press(card.getByRole('radio', { name: /^Tear-off calendar/ }), { hold: 900 });
-    await film.press(card.getByRole('radio', { name: /^Calm/ }), { hold: 500 });
+    await film.press(card.getByRole('radio', { name: /^Coloured tiles/ }), { hold: 500 });
     await film.press(card.getByRole('button', { name: 'Use this look' }), { hold: 800 });
     film.say('Want tiles made just for you? Connect the AI you already use.');
     await film.press(card.getByRole('radiogroup').getByText('Claude', { exact: true }), { hold: 500 });
@@ -290,10 +290,12 @@ test('start', async ({ world, server, browser }) => {
     film.say('Then say what you would like to see.');
     const chat = page.locator('.chat-panel');
     await film.show(900);
-    await film.press(chat.getByRole('button', { name: 'Show the weather where I live' }), { hold: 500 });
+    await film.press(chat.getByRole('textbox', { name: 'Message to the builder' }), { hold: 80 });
+    await film.type(page, 'Show the weather where I live', { letters: 3, ms: 80 });
+    await film.show(400);
     await film.press(chat.getByRole('button', { name: /^Send/ }), { hold: 700 });
     weather.open();
-    await expect(chat).toContainText('is on your board');
+    await expect(chat).toContainText('on your board');
     // On a slow machine the tile can draw itself before it has its size; it does so again when its window changes.
     await frame(page, 'weather').locator('html').evaluate(() => void window.dispatchEvent(new Event('resize')));
     await expect(frame(page, 'weather').locator('#svg path').first()).toBeVisible();

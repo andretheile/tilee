@@ -115,10 +115,10 @@ pub(super) fn prepared(prepared: &Prepared, zone: &Zone, language: Language) -> 
     let need = settled_when(prepared.need, &prepared.answers[0], language);
     let ends = prepared.until.map(|until| moment(until, zone, language));
     let settled = match (language, ends) {
-        (En, Some(ends)) => format!("Settled when: {need}. Ends {ends}."),
-        (En, None) => format!("Settled when: {need}."),
-        (De, Some(ends)) => format!("Entschieden, wenn: {need}. Endet {ends}."),
-        (De, None) => format!("Entschieden, wenn: {need}."),
+        (En, Some(ends)) => format!("When is it decided? {need}. Ends {ends}."),
+        (En, None) => format!("When is it decided? {need}."),
+        (De, Some(ends)) => format!("Wann steht es fest? {need}. Endet {ends}."),
+        (De, None) => format!("Wann steht es fest? {need}."),
     };
     let enters = prepared.change.as_ref().map(|change| unlinked(&enters(change, &prepared.answers[0], language)));
     let about = match language {
@@ -168,7 +168,7 @@ pub(super) fn over(language: Language) -> Answered {
 
 /// A question that is no longer this person's to answer or to send: nothing of it stays.
 pub(super) fn gone(language: Language) -> Answered {
-    let gone = if language == En { "This question is no longer there." } else { "Diese Frage gibt es nicht mehr." };
+    let gone = if language == En { "This question no longer exists." } else { "Diese Frage gibt es nicht mehr." };
     Answered { said: gone.to_owned(), now: Some(plain(gone)) }
 }
 
@@ -186,10 +186,10 @@ pub(super) fn yours(answer: &str, language: Language) -> String {
 /// A prepared question that did not go from there.
 pub(super) fn not_sent(is_late: bool, language: Language) -> &'static str {
     match (language, is_late) {
-        (En, true) => "Its time is over. Change it on your board.",
+        (En, true) => "It has ended. Change it on your board.",
         (De, true) => "Ihre Zeit ist vorbei. Ändere sie auf deinem Board.",
-        (En, false) => "It could not be sent from here. Look at it on your board.",
-        (De, false) => "Von hier ging sie nicht hinaus. Sieh sie dir auf deinem Board an.",
+        (En, false) => "It couldn’t be sent from here. Open it on your board.",
+        (De, false) => "Sie ließ sich von hier nicht senden. Öffne sie auf deinem Board.",
     }
 }
 
@@ -242,7 +242,9 @@ mod tests {
     #[test]
     fn a_prepared_question_names_those_only_who_can_be_asked() {
         let ready = prepared(&written("a.example", &[("Ben", None), ("Carl", Some(WhyNot::Today))]), &Zone::utc(), En).unwrap();
-        assert!(ready.text.contains("\nTo: Ben.\n") && ready.text.contains("The first yes is entered: www example, done = yes.") && ready.text.contains("Tile “a example”."));
+        assert!(
+            ready.text.contains("\nTo: Ben.\n") && ready.text.contains("The first “yes” goes into the tile: www example, done = yes.") && ready.text.contains("Tile “a example”.")
+        );
         assert_eq!(ready.buttons[0][0].label, "Ask 1 person");
         assert_eq!(prepared(&written("a", &[("Ben", Some(WhyNot::No))]), &Zone::utc(), En), None);
     }
@@ -252,10 +254,7 @@ mod tests {
         let mut one = ask();
         one.change = Some(carried(&change(serde_json::json!({ "who": "$name" })), "x"));
         let said = question(&one, How::Reminded, De).unwrap().text;
-        assert_eq!(
-            said,
-            "Erinnerung. Anna fragt: Who can drive?\n\nKachel „Rides“ von Anna. Anna sieht deine Antwort. Ist deins das erste Ja, wird dein Name in die Kachel eingetragen."
-        );
+        assert_eq!(said, "Erinnerung. Anna fragt: Who can drive?\n\nKachel „Rides“ von Anna. Anna sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.");
     }
 
     #[test]

@@ -147,7 +147,7 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-by')).toHaveText('From the Tilee gallery');
   const opened = await openCard(runs);
-  await expect(opened.getByTestId('gallery-project')).toHaveText('Sets up example-sync 1.2.0 from PyPI, as the gallery has it, reaching api.example.org and *.cdn.example.org');
+  await expect(opened.getByTestId('gallery-project')).toHaveText('Installs example-sync 1.2.0 from PyPI and reaches api.example.org and *.cdn.example.org. The gallery has it like this too.');
   await shot(opened, 'opened');
 
   await opened.getByRole('button', { name: 'Add to my board' }).click();
@@ -155,10 +155,10 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   const part = dialog.getByTestId('take-project');
   await expect(part.getByRole('heading')).toHaveText('Its project: example_sync');
   await expect(part).toContainText('Package: example-sync 1.2.0');
-  await expect(part).toContainText('It may reach, over https only: api.example.org');
-  await expect(dialog.getByTestId('take-project-gallery')).toHaveText('The project comes from the gallery shared with everyone, as its maintainers merged it; nobody on this server checked its packages.');
-  await expect(dialog.getByTestId('take-project-purpose')).toHaveText(`What the gallery says it is for: ${PURPOSE.en}`);
-  await expect(dialog.getByTestId('script-sentence')).toContainText('This tile brings a script by someone outside this server.');
+  await expect(part).toContainText('Sites it can reach, over https only: api.example.org');
+  await expect(dialog.getByTestId('take-project-gallery')).toHaveText('The project comes from the gallery for everyone. Nobody on this server checked its packages.');
+  await expect(dialog.getByTestId('take-project-purpose')).toHaveText(`Purpose, says the gallery: ${PURPOSE.en}`);
+  await expect(dialog.getByTestId('script-sentence')).toContainText('This tile contains a script from outside this server.');
   expect(taker.runner.received.filter((t) => t.type === 'library-take' || (t.type as string) === 'project-apply')).toEqual([]);
   await shot(dialog, 'take-yes');
 
@@ -198,12 +198,12 @@ test('in German, at a phone’s width: the card and the take’s yes', async ({ 
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-card-title')).toHaveText('Läufe');
   const opened = await openCard(runs);
-  await expect(opened.getByTestId('gallery-project')).toHaveText(inGerman('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
+  await expect(opened.getByTestId('gallery-project')).toHaveText(inGerman('Installs {package} {version} from PyPI and reaches {hosts}. The gallery has it like this too.', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
   await shot(opened, 'opened-de-phone');
   await opened.getByRole('button', { name: inGerman('Add to my board') }).click();
   const dialog = page.locator('dialog.take-dialog');
-  await expect(dialog.getByTestId('take-project-purpose')).toHaveText(inGerman('What the gallery says it is for: {purpose}', { purpose: PURPOSE.de }));
-  await expect(dialog.getByTestId('take-project-gallery')).toHaveText(inGerman('The project comes from the gallery shared with everyone, as its maintainers merged it; nobody on this server checked its packages.'));
+  await expect(dialog.getByTestId('take-project-purpose')).toHaveText(inGerman('Purpose, says the gallery: {purpose}', { purpose: PURPOSE.de }));
+  await expect(dialog.getByTestId('take-project-gallery')).toHaveText(inGerman('The project comes from the gallery for everyone. Nobody on this server checked its packages.'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(dialog, 'take-yes-de-phone');
 });
@@ -268,10 +268,10 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   const german = dialog.getByLabel('What the project run_sync is for, in German (optional)');
   await expect(en).toHaveValue(OWN_PURPOSE);
   await expect(german).toHaveValue('');
-  await expect(purpose).toContainText('In English: everyone who takes this tile reads it before they say yes to the project.');
+  await expect(purpose).toContainText('Everyone reads this before they allow the project.');
   await dialog.getByTestId('everyone-consent').locator('input').check();
   // Without English it cannot be proposed.
-  const button = dialog.getByRole('button', { name: 'Propose it for everyone' });
+  const button = dialog.getByRole('button', { name: 'Suggest it for everyone' });
   await en.fill('');
   await expect(button).toBeDisabled();
   await en.fill(TYPED_PURPOSE.en);
@@ -290,12 +290,12 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   const admin = await chief(browser, server);
   try {
     await admin.page.goto('/');
-    await openSetting(admin.page, 'Proposed for everyone');
+    await openSetting(admin.page, 'Suggested for everyone');
     const settings = admin.page.locator('dialog.settings-dialog');
     const row = settings.locator('.proposal-row').filter({ hasText: owner.handle });
     await row.getByRole('button', { name: 'Open' }).click();
     const opened = settings.getByTestId('proposal-opened');
-    await expect(opened.getByTestId('proposal-project')).toHaveText('It runs the project run_sync, which the gallery does not have: projects/run_sync/ goes with it, version 1.');
+    await expect(opened.getByTestId('proposal-project')).toHaveText('The project run_sync is new to the gallery: projects/run_sync/ goes too, version 1.');
     await expect(opened.getByTestId('proposal-project-files').locator('details.code-file summary code')).toHaveText(['projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await expect(opened.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json', 'job.py', 'refresh.py', 'projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
     await shot(settings, 'admin-proposal-files');
@@ -331,10 +331,10 @@ test('in German: a tile whose project the gallery has at another lock shows the 
   await expect(there.getByTestId('consent-project')).toBeVisible();
   await there.getByLabel(inGerman('Name of the idea')).fill('runs-again');
   await there.getByTestId('everyone-consent').locator('input').check();
-  await expect(there.getByRole('button', { name: inGerman('Propose it for everyone') })).toBeEnabled();
+  await expect(there.getByRole('button', { name: inGerman('Suggest it for everyone') })).toBeEnabled();
   await expect(there.getByTestId('contribute-purpose')).toHaveCount(0);
   const making = same.owner.page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/library/${same.entry}/contribution`);
-  await there.getByRole('button', { name: inGerman('Propose it for everyone') }).click();
+  await there.getByRole('button', { name: inGerman('Suggest it for everyone') }).click();
   expect((await making).postDataJSON()).not.toHaveProperty('purpose');
   await expect(there.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
 });

@@ -9,7 +9,7 @@ import { ShownText } from '../parts/ShownText.tsx';
 import type { TileUpdatePlaybook } from '../server/index.ts';
 
 const reachSentence = () =>
-  t('Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.');
+  t('Your assistant follows them for this tile. It can use everything it’s already allowed to. They don’t allow it more.');
 
 interface Following {
   /** Whether the box is ticked that lets the assistant follow them: never by itself. */
@@ -45,10 +45,10 @@ export function TakeInstructions({ text, version, ...following }: { text: string
       <h3 id="take-instructions" className="dialog-part-title">
         {t('Instructions for your assistant')}
       </h3>
-      <p className="share-hint">{t('From the gallery shared with everyone, reviewed there, version {version}.', { version })}</p>
+      <p className="share-hint">{t('From the gallery for everyone, reviewed there, version {version}.', { version })}</p>
       <p className="share-hint">{reachSentence()}</p>
       <WholeText text={text} testId="take-instructions-text" />
-      <FollowBox {...following} without={t('Without the tick the tile comes with them switched off; you can switch them on later in its menu.')} />
+      <FollowBox {...following} without={t('Otherwise they stay off. You can switch them on later in the tile’s menu.')} />
     </section>
   );
 }
@@ -56,15 +56,15 @@ export function TakeInstructions({ text, version, ...following }: { text: string
 function changeSentence({ change, editedByBuilder }: TileUpdatePlaybook): string {
   switch (change) {
     case 'added':
-      return t('This version brings instructions for your assistant, from the gallery shared with everyone, reviewed there.');
+      return t('New: instructions for your assistant. The gallery for everyone has reviewed them.');
     case 'changed':
-      return t('This version changes the instructions for your assistant, from the gallery shared with everyone, reviewed there. First what changes, then the whole new text.');
+      return t('The instructions for your assistant change. The gallery for everyone has reviewed them.');
     case 'removed':
       return editedByBuilder
-        ? t('This version has no instructions for your assistant any more. Your builder changed the ones you have, so they stay, as your own.')
-        : t('This version has no instructions for your assistant any more: the update takes them out.');
+        ? t('This version has no instructions any more. Yours stay, because you changed them.')
+        : t('This version has no instructions for your assistant any more.');
     default:
-      return t('Its project changes, and the instructions for your assistant act through it: say again whether your assistant follows them.');
+      return t('Its project changes. Decide again whether your assistant follows the instructions.');
   }
 }
 
@@ -97,18 +97,18 @@ export function UpdateInstructions({ playbook, version, ...following }: { playbo
       {playbook.editedByBuilder && change !== 'removed' && (
         <p className="panel-notice" data-tone="danger" role="note" data-testid="update-playbook-edited">
           <AlertIcon size={14} />
-          <span>{t('Your builder changed the instructions you have, or wrote them: they are your own. The update replaces them with the gallery’s text; the tile’s history keeps them.')}</span>
+          <span>{t('The update replaces your own instructions. They stay in the history.')}</span>
         </p>
       )}
       {asked && <p className="share-hint">{reachSentence()}</p>}
       {before !== null && after !== null && before !== after && <Diff before={before} after={after} />}
       {after !== null && (
         <>
-          <p className="share-hint">{version !== null ? t('The whole new text, version {version}:', { version: formatNumber(version) }) : t('The whole new text:')}</p>
+          <p className="share-hint">{version !== null ? t('New text, version {version}:', { version: formatNumber(version) }) : t('New text:')}</p>
           <WholeText text={after} testId="update-playbook-text" />
         </>
       )}
-      {asked && <FollowBox {...following} without={t('Without the tick the tile is updated and the instructions come switched off; you can switch them on later in its menu.')} />}
+      {asked && <FollowBox {...following} without={t('Otherwise they’re off after the update. You can switch them on in the tile’s menu.')} />}
     </section>
   );
 }

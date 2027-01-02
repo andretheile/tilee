@@ -14,9 +14,9 @@ type Reason = 'offline' | 'timeout' | 'failed';
 
 /** Why the workspace's files cannot be had (the hub's 409 `workspace_unreachable` and its `reason`). */
 const REASONS: Record<Reason, () => string> = {
-  offline: () => t('Your AI is offline, so not all files can be gathered now.'),
-  timeout: () => t('The files did not come in time.'),
-  failed: () => t('The files could not be read.'),
+  offline: () => t('Your AI is offline, so some files are missing.'),
+  timeout: () => t('The files didn’t arrive in time.'),
+  failed: () => t('The files couldn’t be read.'),
 };
 
 interface Failure {
@@ -32,13 +32,13 @@ function failureOf(error: unknown): Failure {
       const reason = error.details.reason;
       return { text: (REASONS[reason as Reason] ?? REASONS.failed)(), offerHub: true };
     }
-    if (error.code === 'busy') return { text: t('The server is making other downloads right now. Try again in a moment.'), offerHub: false };
+    if (error.code === 'busy') return { text: t('Other downloads are running right now. Try again in a moment.'), offerHub: false };
   }
   return { text: errorSentence(error), offerHub: false };
 }
 
 /** What is in it, and what is not: behind the "?", and nothing the search of the settings should find it by. */
-export const ExportHint = () => t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no key, no sign-in, no history, and nothing that others share with you.');
+export const ExportHint = () => t('A ZIP file with your tiles, their data and your board’s look. It leaves out keys, sign-ins, history and tiles others share with you.');
 
 export function ExportSettings() {
   const [busy, setBusy] = useState<'own' | 'hub' | null>(null);
@@ -73,13 +73,13 @@ export function ExportSettings() {
       </div>
       {busy !== null && (
         <p className="field-hint" role="status">
-          {busy === 'own' && fromWorkspace ? t('The files are being gathered. This can take up to a minute.') : t('The file is being made.')}
+          {busy === 'own' && fromWorkspace ? t('Collecting the files. This can take a minute.') : t('Creating the file.')}
         </p>
       )}
       {done && (
         <p className="export-done" role="status">
-          {done.instead ? t('Downloaded what the server holds, without the scripts and other files that are only where your AI runs.') : t('Downloaded.')}
-          {done.left > 0 && ` ${t('{n} file was left out; README.txt in the file says which and why.|{n} files were left out; README.txt in the file says which and why.', { n: done.left })}`}
+          {done.instead ? t('Downloaded, but without your tiles’ scripts.') : t('Downloaded.')}
+          {done.left > 0 && ` ${t('{n} file is missing. README.txt says why.|{n} files are missing. README.txt says why.', { n: done.left })}`}
         </p>
       )}
       {failure && (
@@ -92,7 +92,7 @@ export function ExportSettings() {
                 {t('Download what the server holds')}
               </button>
               <p className="field-hint">
-                {t('That has each tile’s page, your layout and look, and the data, but not the scripts and other files that are only where your AI runs.')}
+                {t('It has the pages, data, layout and look, but not the scripts.')}
               </p>
             </div>
           )}

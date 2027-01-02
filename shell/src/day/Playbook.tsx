@@ -73,7 +73,7 @@ export function PlaybookBody({ playbook }: { playbook: PlaybookInfo }) {
       )}
       {playbook.rewritten && (
         <p className="dialog-notice" role="note">
-          {t('Your builder wrote these instructions again while they were off. They stay off; this is the new text.')}
+          {t('Your builder rewrote these instructions. They stay off.')}
         </p>
       )}
       {blocked && <p className="field-hint">{blocked}</p>}
@@ -110,8 +110,8 @@ export function PlaybookDialog({ widget, title, onClose }: { widget: string; tit
             about={t('Instructions for the assistant')}
             hint={
               playbook?.taken
-                ? t('What your assistant follows when it works with “{title}”. They came with the tile from the gallery.', { title })
-                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })
+                ? t('What your assistant follows for “{title}”. It came with the tile from the gallery.', { title })
+                : t('What your assistant follows for “{title}”. Your builder wrote it.', { title })
             }
           >
             <h2 id={titleId}>{t('Instructions for the assistant')}</h2>

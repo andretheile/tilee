@@ -11,8 +11,8 @@
   /* The cover: how many are open, as many of them as fit, each ticked off with a press, and how many more;
      opened, every to-do with its delete button, the field to add one and "Clear done". */
   #first { flex: none; overflow: visible; }
+  #first:empty { display: none; }
   /* "Add one below" is for the opened tile, where the field is; the cover of a fresh list says to open it. */
-  :root[data-view='cover'] #empty-hint { display: none; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
   /* The one line of a frame at most 100 px high: how many are open, then what. */
   .tiny { display: none; flex: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -41,7 +41,7 @@
   .error { font-size: var(--t-s); color: var(--board-danger); }
   body.read-only .add, body.read-only .delete { display: none; }
   @media (max-height: 170px) { .bar, .hint, .meta, .more { display: none; } li { padding: 4px 0; } }
-  @media (max-height: 120px) { .add, #empty-hint, #empty-invite { display: none; } }
+  @media (max-height: 120px) { .add { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
     ul { display: none; }
@@ -58,6 +58,11 @@
     /* The delete button's 44 px begin beside it. */
     .ask { min-width: 44px; margin-right: 12px; }
   }
+  /* On the cover what is for the person looking leads, in the size of a tile's lead. */
+  li.lead { padding-bottom: 12px; }
+  li.lead .check { margin-top: 2px; }
+  .t-blank .whose { flex: none; width: 52px; height: 22px; margin-left: auto; border: 1.5px dashed color-mix(in srgb, var(--board-muted) 55%, var(--board-surface)); border-radius: var(--t-pill); }
+  .t-blank .t-row { min-height: 36px; align-items: center; }
 </style>
 </head>
 <body>
@@ -70,7 +75,16 @@
 <ul class="t-cover" id="first" aria-label="{{t.tasks}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
 <ul class="t-fade t-detail" id="list" aria-label="{{t.tasks}}"></ul>
-<div class="empty t-empty" id="empty" hidden><strong id="empty-title">{{t.nothingToDo}}</strong><span class="t-cover" id="empty-invite" hidden>{{t.openToAdd}}</span><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="empty t-empty" id="empty" hidden>
+  <strong class="t-lead" id="empty-title">{{t.nothingToDo}}</strong>
+  <div class="t-blank" aria-hidden="true">
+    <div class="t-row"><span class="t-check"></span><i style="width: 55%"></i><span class="whose"></span></div>
+    <div class="t-row"><span class="t-check"></span><i style="width: 40%"></i><span class="whose"></span></div>
+    <div class="t-row"><span class="t-check"></span><i style="width: 50%"></i><span class="whose"></span></div>
+  </div>
+  <span class="t-button t-cover">{{t.addTask}}</span>
+  <span class="t-detail" id="empty-hint">{{t.addBelow}}</span>
+</div>
 <div class="error" id="error" role="status" hidden></div>
 <form class="add t-detail" id="add" autocomplete="off">
   <input class="t-field" id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
@@ -97,7 +111,8 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
-  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
+  const COVER = document.documentElement.dataset.view === 'cover';
+  if (COVER) $('count').className = 'count t-lead';
   const ASK_MAX = 160;   // characters of a question
 
   let stored = [];   // the list as the board last delivered it
@@ -167,9 +182,9 @@
   }
 
   /** One to-do, ticked off with a press; with its delete button in the opened tile's list (`full`). */
-  function row(item, full = true) {
+  function row(item, full = true, lead = false) {
     const li = document.createElement('li');
-    li.className = isDone(item) ? 't-row done' : 't-row';
+    li.className = ['t-row', lead && 'lead', isDone(item) && 'done'].filter(Boolean).join(' ');
     const check = document.createElement('button');
     check.type = 'button';
     check.className = 'check t-check';
@@ -183,7 +198,7 @@
     const body = document.createElement('div');
     body.className = 'body';
     const text = document.createElement('span');
-    text.className = 'text';
+    text.className = lead ? 'text t-lead' : 'text';
     text.textContent = item.text;
     body.append(text);
     const meta = [];
@@ -247,7 +262,9 @@
     $('list').replaceChildren(...items.map((item) => row(item)));
     const done = items.filter(isDone).length;
     const todo = items.filter((i) => !isDone(i));
-    board.fitRows($('first'), todo, (item) => row(item, false), (n) => {
+    // What is for the person looking comes first, and leads.
+    const mine = todo.filter((i) => i.for && me() && i.for === me().id);
+    board.fitRows($('first'), [...mine, ...todo.filter((i) => !mine.includes(i))], (item, at) => row(item, false, at === 0 && mine.length > 0), (n) => {
       $('more').hidden = n === 0;
       $('more').textContent = fill(T.more, { n });
     });
@@ -263,8 +280,9 @@
       $('tiny').append(b, `: ${todo.map((i) => i.text).join(', ')}`);
       $('tiny').title = fill(T.open, { n: todo.length });
     } else $('tiny').textContent = items.length ? T.allDone : '';
-    $('bar').hidden = items.length === 0;
-    $('count').textContent = fill(T.open, { n: items.length - done });
+    // On the cover the rows say what is open; it counts nothing, and says when all is done.
+    $('bar').hidden = items.length === 0 || (COVER && todo.length > 0);
+    $('count').textContent = COVER ? T.allDone : fill(T.open, { n: todo.length });
     // Clearing what is done takes it out of the data (whoever may edit), and everyone's marks of it
     // (the owner, named or not); marks of to-dos that are gone go with the owner's next clear.
     const stale = mayBeOwner() ? orphans().length : 0;
@@ -272,9 +290,8 @@
     $('clear').textContent = done > 0 ? fill(T.clearDone, { n: done }) : T.tidy;
     $('list').hidden = items.length === 0;
     $('empty').hidden = !loaded || items.length > 0;
-    $('empty-title').textContent = fresh ? T.noTodos : T.nothingToDo;
-    $('empty-invite').hidden = !fresh || board.readOnly === true;
-    $('empty-hint').textContent = board.readOnly ? T.listEmpty : T.addBelow;
+    $('empty-title').textContent = board.readOnly ? T.listEmpty : fresh ? T.noTodos : T.nothingToDo;
+    $('empty-hint').hidden = board.readOnly === true;
     $('hint').hidden = !(knows() && !me());
     $('hint').textContent = T.unnamed;
     options();

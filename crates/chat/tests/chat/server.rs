@@ -5,6 +5,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tilee_chat::{ErrorKind, SignedIn, Status};
+use tilee_model::RunWaits;
 use tilee_rules::agents::Agent;
 use tilee_stand_ins::{Reply, Web};
 
@@ -57,6 +58,24 @@ async fn asks_model(hub: &Hub, key: &str) -> (StatusCode, String) {
 }
 
 #[tokio::test]
+async fn a_page_sees_who_comes_before_a_run() {
+    let (hub, _model) = with_model().await;
+    reports(&hub, &[("server", true)]).await;
+    let _runner = hub.runner().await;
+    let run = hub.run("assistant", "Hello").await;
+    let mut page = hub.page_of("chat");
+    for before in [Some(2), None] {
+        hub.kit.tell(&RunWaits { account: "anna".into(), run: run.as_str().into(), before });
+        let waits = json!({ "conversation": "assistant", "run": run, "event": { "type": "waits", "before": before } });
+        assert!(page.heard().await.contains(&waits));
+        let (_, chat) = hub.asks("GET", "/api/chat?conversation=assistant", Value::Null).await;
+        assert_eq!(chat["run"].get("before").cloned(), before.map(Value::from));
+    }
+    // One that it does not know changes nothing.
+    hub.kit.tell(&RunWaits { account: "anna".into(), run: "other".into(), before: Some(1) });
+}
+
+#[tokio::test]
 async fn it_answers_whoever_has_no_other() {
     let (hub, _model) = with_model().await;
     let (server, claude) = (json!("server"), json!("claude"));
@@ -64,7 +83,7 @@ async fn it_answers_whoever_has_no_other() {
     // Anna's Claude was signed out.
     reports(&hub, &[("claude", false), ("server", true)]).await;
     assert_eq!(stands(&hub).await, (server.clone(), json!("takeover"), vec!["claude".into(), "server".into()], offer));
-    let words = "Server AI answers the chat now, because Claude was signed out. Routines do not run with Server AI until you choose it.";
+    let words = "Server AI answers the chat now because Claude was signed out. Routines don’t run with Server AI until you choose it.";
     assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("agent", words)));
     // It gives way to one that she signs in to herself, without a word.
     reports(&hub, &[("claude", true), ("server", true)]).await;
@@ -77,7 +96,7 @@ async fn it_answers_whoever_has_no_other() {
     // The operator takes it back.
     lets(&hub, true, None).await;
     assert_eq!(stands(&hub).await, (claude, json!("takeover"), vec!["claude".into(), "codex".into()], json!([])));
-    let words = "Claude answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with Claude until you choose it.";
+    let words = "Claude answers the chat now because you can’t use the server’s own AI any longer. Routines don’t run with Claude until you choose it.";
     assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("agent", words)));
     // The conversation began anew when Claude was signed out, as somebody else may sign in. Nobody else has the server's AI.
     assert_eq!(said(&hub.reads("assistant").await).iter().filter(|(who, _)| *who == "conversation").count(), 1);
@@ -130,7 +149,7 @@ async fn it_can_be_chosen_while_its_model_still_comes() {
     let mut runner = hub.runner().await;
     hub.writes("assistant", "Hello").await;
     hub.kit.work.settled().await;
-    let words = "Not started: the server's own AI is still being set up. Send your message again once it is there.";
+    let words = "Not started: the server’s own AI is still being set up. Send your message again once it’s ready.";
     assert!(said(&hub.reads("assistant").await).iter().any(|(_, text)| *text == words), "{:?}", said(&hub.reads("assistant").await));
 
     line(json!({ "is": "serving", "model": "glimmer-30b", "context": 32_768 })).await;
@@ -162,10 +181,10 @@ async fn nobody_signs_in_to_it_or_chooses_a_model_that_it_has_not() {
     assert_eq!(hub.refused("PUT", "/api/agents/models", choose(json!({ "model": "opus" }))).await.1, "invalid_model");
     assert_eq!(hub.refused("PUT", "/api/agents/models", choose(json!({ "effort": "low" }))).await.1, "invalid_effort");
     for (command, words) in [
-        ("/model opus", "“opus” is not one of the server's models that you may use. Choices: org/glimmer:30b."),
+        ("/model opus", "You can’t use “opus” on this server. Choices: org/glimmer:30b."),
         ("/model", "The assistant uses “org/glimmer:30b” (the default). Choices: org/glimmer:30b."),
         ("/model Org/Glimmer:30b", "The assistant now uses “org/glimmer:30b”."),
-        ("/effort", "Server AI has no thinking level to choose."),
+        ("/effort", "You can’t choose a thinking level for Server AI."),
     ] {
         hub.asks("POST", "/api/chat/messages", json!({ "text": command, "conversation": "assistant" })).await;
         assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("command", words)));
@@ -177,10 +196,10 @@ async fn nobody_signs_in_to_it_or_chooses_a_model_that_it_has_not() {
     assert_eq!(stands(&hub).await.3[0]["title"], "Family AI");
     for (command, words) in [
         ("/model", "The assistant uses “Family AI”. Choices: Family AI."),
-        ("/model default", "The assistant uses the default again: “Family AI”."),
+        ("/model default", "The assistant uses “Family AI” again (the default)."),
         ("/model family ai", "The assistant now uses “Family AI”."),
         ("/model org/glimmer:30b", "The assistant now uses “Family AI”."),
-        ("/model opus", "“opus” is not one of the server's models that you may use. Choices: Family AI."),
+        ("/model opus", "You can’t use “opus” on this server. Choices: Family AI."),
     ] {
         hub.asks("POST", "/api/chat/messages", json!({ "text": command, "conversation": "assistant" })).await;
         assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("command", words)));
@@ -244,7 +263,7 @@ async fn a_run_that_waited_does_not_begin_once_it_is_gone() {
     let ended = hub.ended().into_iter().find(|ended| ended.run.id == run.id).unwrap().run;
     let error = ended.error.unwrap();
     assert_eq!((ended.status, error.kind), (Status::Failed, ErrorKind::Unavailable));
-    assert_eq!(error.message, "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.");
+    assert_eq!(error.message, "Not started: you can’t use the server’s own AI any longer. Choose another AI in Settings, Your AI.");
 }
 
 /// Anna's builder works with another one than her assistant.
@@ -289,9 +308,9 @@ async fn each_kind_of_run_has_the_model_that_was_chosen_for_it() {
         said(&read).last().unwrap().1.to_owned()
     };
     changes("INSERT INTO model_spent (model, account, month, spent) VALUES (7, 'anna', '2026-12', 5000000000); UPDATE models SET title = 'The good one' WHERE id = 7").await;
-    assert_eq!(last().await, "Not started: your $5 for “The good one” this month are used up. Choose another model in Settings, Your AI, or wait until next month.");
+    assert_eq!(last().await, "Not started: you’ve used up your $5 for “The good one” this month. Choose another model in Settings, Your AI, or wait until next month.");
     changes("UPDATE models SET for_chosen = 1 WHERE id = 7").await;
-    assert_eq!(last().await, "Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Your AI.");
+    assert_eq!(last().await, "Not started: you can’t use the chosen model any longer. Choose another one in Settings, Your AI.");
 }
 
 #[tokio::test]
@@ -324,7 +343,7 @@ async fn an_agent_proposes_a_model_by_what_it_is_called() {
     let token = trigger["runToken"].as_str().unwrap();
     let settings = hub.gets(token, "/api/workspace/settings").await.1["settings"].take();
     let of = settings.as_array().unwrap().iter().find(|setting| setting["name"] == "model.assistant").unwrap();
-    assert_eq!((&of["now"], &of["choices"]), (&json!("default"), &json!(["Family AI", "The good one"])));
+    assert_eq!((&of["now"], &of["default"], &of["choices"]), (&json!("default"), &json!("Family AI"), &json!(["Family AI", "The good one"])));
 
     let path = format!("/api/workspace/runs/{run}/settings");
     let wants = async |model: &str| hub.posts(token, &path, json!({ "set": { "model.assistant": model } })).await;

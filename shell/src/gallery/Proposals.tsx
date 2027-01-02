@@ -1,4 +1,4 @@
-// The settings' part "Proposed for everyone", for administrators of a hub with the gallery's App. How the App stands in one
+// The settings' part "Suggested for everyone", for administrators of a hub with the gallery's App. How the App stands in one
 // sentence when it does not work, then every proposal with its tile's title, the handle, when, and where it stands. One
 // that is opened is in ProposalOpened.tsx.
 
@@ -33,9 +33,9 @@ export function ProposalsSettings() {
       )}
       <Failed>{error ? decisionError(error) : null}</Failed>
       {proposals.length === 0 ? (
-        <p className="share-hint">{t('Nothing is proposed yet.')}</p>
+        <p className="share-hint">{t('Nothing suggested yet.')}</p>
       ) : (
-        <ul className="inv-list" aria-label={t('Proposed for everyone')}>
+        <ul className="inv-list" aria-label={t('Suggested for everyone')}>
           {proposals.map((proposal) => (
             <ProposalRow key={proposal.id} proposal={proposal} />
           ))}
@@ -62,7 +62,7 @@ function ProposalRow({ proposal: { id, of, state, title, handle, madeAt, checkFa
         </span>
         <span className="inv-sub">
           {proposalStateText(state, true)}
-          {checkFailedAt && ` ${t('The gallery has not answered since {when}.', { when: fullTime(checkFailedAt) })}`}
+          {checkFailedAt && ` ${t('The gallery hasn’t answered since {when}.', { when: fullTime(checkFailedAt) })}`}
         </span>
       </span>
       <button type="button" className="button button-small" onClick={() => openProposal.set(id)}>

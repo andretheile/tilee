@@ -49,14 +49,14 @@ export function OwnComputer({ pairing: { hasToken, managedAvailable, managedSlot
   const id = useId();
   return (
     <section className="settings-section" aria-labelledby={id}>
-      <WithHint about={t('On your own computer')} hint={t('For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.')}>
+      <WithHint about={t('On your own computer')} hint={t('You need a computer with Docker. It has to be on when your AI or your tiles should work. It connects to this server over HTTPS, so you don’t have to open a port.')}>
         <h4 className="settings-heading" id={id}>
           {t('On your own computer')}
         </h4>
       </WithHint>
       {!hasToken && <OwnComputerLinks />}
       <p className="field-hint" role="note">
-        {t('Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the key like a password. Changing your password ends it.')}
+        {t('The person who runs that computer can see your chats, attached files and the codes of your AI sign-ins. They can also change your board. Keep the key as safe as a password. It ends when you change your password.')}
       </p>
       {asking !== null ? (
         <TokenForm action={asking} busy={busy} step={step} onGo={onGo} onCancel={() => onAsk(null)} />
@@ -84,9 +84,9 @@ export function OwnComputer({ pairing: { hasToken, managedAvailable, managedSlot
 
 const WHAT: Record<TokenAction, { hint: () => string; button: () => string }> = {
   create: { hint: () => t('With this key your computer can act for your board. Enter your password to create one.'), button: () => t('Run it on your own computer') },
-  rotate: { hint: () => t('Replacing the key disconnects your computer at once.'), button: () => t('Replace key') },
+  rotate: { hint: () => t('A new key disconnects your computer at once.'), button: () => t('Replace key') },
   revoke: {
-    hint: () => t('This ends the key of that computer. Your board is kept on this server again and can change at once; to go on with your AI, connect a computer again or run it on this server.'),
+    hint: () => t('The key of that computer ends. Your board moves back to this server, and you can change it at once. For your AI, connect a computer again or run it here.'),
     button: () => t('Disconnect your computer'),
   },
 };
@@ -102,7 +102,7 @@ function TokenForm({ action, busy, step, onGo, onCancel }: { action: TokenAction
     >
       {action === 'create' && (
         <p className="dialog-notice" role="note" data-testid="workspace-locks">
-          {t('From then on your board waits for your computer: nothing on it can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends the wait at any time.')}
+          {t('You can only change your board again once your computer is connected. Have Docker and the files ready. You can stop waiting at any time with “Disconnect your computer”.')}
         </p>
       )}
       <p className="field-hint">{WHAT[action].hint()}</p>
@@ -141,23 +141,23 @@ export function PairedToken({ created, onDone }: { created: WorkspaceToken; onDo
       </h4>
       <ol className="first-steps-list steps-to-follow">
         <Step n={1} state="open" next={false} level={4} title={t('Get the files')}>
-          <p>{t('Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.')}</p>
+          <p>{t('Download the files and unpack them. Open the folder in a terminal. Docker has to be running.')}</p>
           <OwnComputerLinks />
         </Step>
         <Step n={2} state="open" next={false} level={4} title={t('Save the key')}>
-          <p>{t('It is shown only once. Copy it now and keep it to yourself.')}</p>
+          <p>{t('You’ll only see it this once. Copy it now and keep it to yourself.')}</p>
           <CopyField value={created.token} label={t('The key for your computer')} says={t('Copy')} />
-          <p>{t('In that folder, start this command, paste the key, press Enter and then Ctrl-D. It puts the key into a file that only you can read.')}</p>
+          <p>{t('Run this command in the folder. Paste the key, then press Enter and Ctrl-D. It goes into a file only you can read.')}</p>
           <CopyField value={save} label={t('Save command')} says={t('Copy command')} />
         </Step>
         <Step n={3} state="open" next={false} level={4} title={t('Start it')}>
-          <p>{t('The first start takes several minutes. Once it has connected, your board can change again and you can connect your AI.')}</p>
+          <p>{t('The first start takes several minutes. After that, you can connect your AI and change your board again.')}</p>
           <CopyField value={command} label={t('Start command')} says={t('Copy command')} />
         </Step>
       </ol>
       <div className="secret-form">
         <button type="button" className="button button-primary" onClick={onDone}>
-          {t('I have kept it')}
+          {t('I’ve saved it')}
         </button>
       </div>
     </section>

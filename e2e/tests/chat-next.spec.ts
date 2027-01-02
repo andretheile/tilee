@@ -101,7 +101,7 @@ test('next steps as buttons under the newest answer: a press sends that text, an
   await input.fill('Make Echo show the time');
   await input.press('Enter');
   const row = chat.locator('.chat-next');
-  await expect(row.getByTestId('changed-hint')).toContainText('“Echo” is in the gallery as version 1 and has changed since.');
+  await expect(row.getByTestId('changed-hint')).toContainText('“Echo” is in the gallery as version 1. Your tile is newer.');
   await expect(row.locator('button')).toHaveText(['Make a new copy', YES, NO]);
   await shot(page, 'next-with-hint', chat);
 

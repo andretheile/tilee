@@ -65,7 +65,7 @@ async function device(browser: import('@playwright/test').Browser, mail: MailHub
 
 async function signInWithPassword(page: Page, handle: string): Promise<void> {
   await page.goto('/');
-  await page.getByLabel('E-mail address or handle').fill(handle);
+  await page.getByLabel('E-mail address or username').fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
@@ -81,7 +81,7 @@ async function addPasskey(page: Page, name: string): Promise<void> {
   await settings.getByLabel('Name of the passkey').fill(name);
   await settings.getByLabel('Your password').fill(PASSWORD);
   await settings.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(settings.getByText(`Added: ${name}. It signs you in on this board from now on.`)).toBeVisible();
+  await expect(settings.getByText(`Passkey added: ${name}`)).toBeVisible();
   await expect(settings.getByTestId('passkey').filter({ hasText: name })).toBeVisible();
 }
 
@@ -104,20 +104,20 @@ test('a passkey added in Settings with the password signs in from the sign-in pa
     await settings.getByRole('button', { name: 'Add a passkey' }).click();
     await expect(settings.getByLabel('Name of the passkey')).toHaveValue(/^Chrome on /);
     await settings.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText('Enter your password: adding a passkey asks for it every time.');
+    await expect(settings.getByRole('alert')).toHaveText('Enter your password first.');
     await settings.getByLabel('Your password').fill('not the password');
     await settings.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText("That password isn't right.");
+    await expect(settings.getByRole('alert')).toHaveText('That password isn’t right.');
     expect(await one.credentials()).toHaveLength(0);
     await addPasskey(one.page, 'Work laptop');
     const [credential] = await one.credentials();
     expect(credential).toMatchObject({ isResidentCredential: true, rpId: 'localhost' });
     const told = await nthMail(mail.relay, address, 2);
-    expect(told.subject).toBe('A passkey was added to your Example board');
+    expect(told.subject).toBe('A passkey was added to your Example account');
 
     await signOut(one.page);
     // Offered, with the field's autofill, where the server has passkeys on.
-    await expect(one.page.getByLabel('E-mail address or handle')).toHaveAttribute('autocomplete', 'username webauthn');
+    await expect(one.page.getByLabel('E-mail address or username')).toHaveAttribute('autocomplete', 'username webauthn');
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(one.page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
     // It was used: the list says when.
@@ -172,7 +172,7 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await one.page.goto('/settings/passkeys');
     const phone = one.page.getByTestId('passkey').filter({ hasText: 'Phone' });
     await phone.getByRole('button', { name: 'Remove Phone' }).click();
-    await expect(phone.getByText('Remove the passkey Phone? It no longer signs you in. Your password stays.')).toBeVisible();
+    await expect(phone.getByText('Remove the passkey Phone? Your password stays.')).toBeVisible();
     await phone.getByRole('button', { name: 'Keep it' }).click();
     await expect(one.page.getByTestId('passkey')).toHaveCount(2);
     await phone.getByRole('button', { name: 'Remove Phone' }).click();
@@ -180,8 +180,8 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await expect(one.page.getByTestId('passkey')).toHaveCount(1);
     await signOut(two.page);
     await two.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(two.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
-    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example board');
+    await expect(two.page.getByRole('alert')).toHaveText('That passkey didn’t work. Try again or use your password.');
+    expect((await nthMail(mail.relay, address, 4)).subject).toBe('A passkey was removed from your Example account');
 
     // Renamed.
     await one.page.getByTestId('passkey').filter({ hasText: 'Laptop' }).getByRole('button', { name: 'Rename Laptop' }).click();
@@ -196,10 +196,10 @@ test('a second device, a removal after asking, and a reset that ends every passk
     await two.page.getByLabel('New password').fill('a much better password');
     await two.page.getByRole('button', { name: 'Set password and sign in' }).click();
     await expect(two.page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
-    expect((await nthMail(mail.relay, address, 5)).subject).toBe('Your Example password was set anew');
+    expect((await nthMail(mail.relay, address, 5)).subject).toBe('Your Example password was changed');
     await signOut(one.page);
     await one.page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(one.page.getByRole('alert')).toHaveText("That passkey didn't sign you in. Try again, or sign in with your password.");
+    await expect(one.page.getByRole('alert')).toHaveText('That passkey didn’t work. Try again or use your password.');
     await two.page.goto('/settings/passkeys');
     await expect(two.page.getByRole('button', { name: 'Add a passkey' })).toBeVisible();
     await expect(two.page.getByRole('list', { name: 'Your passkeys' })).toHaveCount(0);
@@ -225,13 +225,13 @@ test('after a sign-in with the password, the page says why a passkey no longer w
       db.close();
     }
     await signOut(one.page);
-    await one.page.getByLabel('E-mail address or handle').fill(handle);
+    await one.page.getByLabel('E-mail address or username').fill(handle);
     await one.page.getByLabel('Password').fill(PASSWORD);
     await one.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     const notice = one.page.getByTestId('passkey-notice');
-    await expect(notice.getByRole('heading', { name: 'A passkey of yours no longer works here' })).toBeVisible();
+    await expect(notice.getByRole('heading', { name: 'One of your passkeys no longer works here' })).toBeVisible();
     await expect(notice).toContainText('Old phone');
-    await expect(notice).toContainText('Made for old.example: it no longer signs in, since this board is at localhost now.');
+    await expect(notice).toContainText('Made for old.example. It no longer works because this server is now at localhost.');
     await notice.getByRole('button', { name: 'Open Passkeys' }).click();
     await expect(one.page.getByTestId('passkey').filter({ hasText: 'Old phone' })).toContainText('Made for old.example');
   } finally {
@@ -246,7 +246,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
   try {
     await one.page.goto('/');
     await expect(one.page.getByRole('button', { name: G('Sign in with a passkey') })).toBeVisible();
-    await one.page.getByLabel(G('E-mail address or handle')).fill(handle);
+    await one.page.getByLabel(G('E-mail address or username')).fill(handle);
     await one.page.getByLabel(G('Password')).fill(PASSWORD);
     await one.page.getByRole('button', { name: G('Sign in'), exact: true }).click();
     await expect(one.page.getByRole('button', { name: new RegExp(handle) })).toBeVisible();
@@ -257,7 +257,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
     await settings.getByRole('button', { name: G('Add a passkey') }).click();
     await settings.getByLabel(G('Your password')).fill('falsch');
     await settings.getByRole('button', { name: G('Add'), exact: true }).click();
-    await expect(settings.getByRole('alert')).toHaveText(G("That password isn't right."));
+    await expect(settings.getByRole('alert')).toHaveText(G('That password isn’t right.'));
     await settings.getByLabel(G('Your password')).fill(PASSWORD);
     await settings.getByRole('button', { name: G('Add'), exact: true }).click();
     await expect(settings.getByTestId('passkey')).toHaveCount(1);
@@ -265,7 +265,7 @@ test('in German: the sign-in page offers passkeys, and what went wrong is said i
     mail.server.admin('remove-passkeys', handle);
     await signOut(one.page, G('Sign in'));
     await one.page.getByRole('button', { name: G('Sign in with a passkey') }).click();
-    await expect(one.page.getByRole('alert')).toHaveText(G("That passkey didn't sign you in. Try again, or sign in with your password."));
+    await expect(one.page.getByRole('alert')).toHaveText(G('That passkey didn’t work. Try again or use your password.'));
   } finally {
     await one.context.close();
   }
@@ -279,7 +279,7 @@ test('a server without passkeys offers none: no button, no autofill, no challeng
   await page.goto(server.url);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  await expect(page.getByLabel(/^(Handle|E-mail address or handle)$/)).toHaveAttribute('autocomplete', 'username');
+  await expect(page.getByLabel(/^(Username|E-mail address or username)$/)).toHaveAttribute('autocomplete', 'username');
   await expect(page.getByTestId('passkey-sign-in')).toHaveCount(0);
   expect(asked).toEqual([]);
 });

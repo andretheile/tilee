@@ -22,7 +22,7 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
     },
     icon: ChatIcon,
     get fresh() {
-      return t('New conversation with the assistant: it starts fresh; earlier messages stay here');
+      return t('Start over with the assistant. Earlier messages stay here.');
     },
   },
   builder: {
@@ -31,7 +31,7 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
     },
     icon: WrenchIcon,
     get fresh() {
-      return t('New conversation with the builder: it starts fresh; earlier messages stay here');
+      return t('Start over with the builder. Earlier messages stay here.');
     },
   },
 };
@@ -148,7 +148,7 @@ export function ChatHead({ tileChat, under, onKnows, onClose }: Props) {
           type="button"
           className="icon-button"
           aria-label={t('New conversation')}
-          title={tileChat ? t('New conversation in this tile chat: it starts fresh; earlier messages stay here') : TABS[mode].fresh}
+          title={tileChat ? t('Start over in this tile chat. Earlier messages stay here.') : TABS[mode].fresh}
           disabled={!isLoaded}
           onClick={() => void beginAnew(tab).catch(() => {})}
         >

@@ -29,7 +29,7 @@ export function Everything({ pages, own, others, onGo, onTile }: { pages: Pages;
           <div className="memory-sky-field" style={{ height: `${all.height}px` }}>
             {all.fields.map((field) => (
               <div key={field.of.handle} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
-                <bdi>{t('Notes of {name}', { name: field.of.name })}</bdi>
+                <bdi>{t('Notes from {name}', { name: field.of.name })}</bdi>
               </div>
             ))}
             <svg className="memory-lines" aria-hidden="true">
@@ -47,7 +47,7 @@ export function Everything({ pages, own, others, onGo, onTile }: { pages: Pages;
               </button>
             ))}
           </div>
-          {all.more > 0 && <p className="field-hint">{t('{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.', { n: all.more })}</p>}
+          {all.more > 0 && <p className="field-hint">{t('{n} more page isn’t in the picture. Search for its name.|{n} more pages aren’t in the picture. Search for their names.', { n: all.more })}</p>}
         </>
       )}
     </section>

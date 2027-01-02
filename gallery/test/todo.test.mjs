@@ -123,7 +123,8 @@ describe('the to-do starter: a day for a task', () => {
       ]);
       assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       assert.deepEqual(await saidBy('plain'), []);
-      assert.deepEqual(await due(board, 'w', 'first'), [['Water the plants', null, false], ['Pay the rent', 'due today', false], ['Return the parcel', 'overdue since Wed 25 Nov', true], ['Tax return', 'due Sun 31 Jan', false]]);
+      // What has its day within a week stands first, and the first of it leads.
+      assert.deepEqual(await due(board, 'w', 'first'), [['Return the parcel', 'overdue since Wed 25 Nov', true], ['Pay the rent', 'due today', false], ['Water the plants', null, false], ['Tax return', 'due Sun 31 Jan', false]]);
       // A press on the board's tick: the task is done here too, and nothing else changed.
       const after = pressed({ items }, lines[0].done);
       assert.deepEqual(after, { items: items.map((i) => (i.id === 'c' ? { ...i, done: true } : i)) });
@@ -176,8 +177,8 @@ describe('the to-do starter: a day for a task', () => {
 describe('the todo starter fresh and emptied', () => {
   it('fresh it invites on its cover and stays open; used and emptied it says "Nothing to do" and is empty (both languages)', async (t) => {
     for (const [lang, locale, words] of [
-      ['en', 'en-GB', { cover: 'No tasks yet Open it to add your first task.', opened: 'No tasks yet Add a task below.', emptied: 'Nothing to do', add: 'New task', del: 'Delete Milk' }],
-      ['de', 'de-DE', { cover: 'Noch keine Aufgaben Öffne sie, um deine erste einzutragen.', opened: 'Noch keine Aufgaben Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun', add: 'Neue Aufgabe', del: 'Milk löschen' }],
+      ['en', 'en-GB', { cover: 'What must not be forgotten? Add a task', opened: 'What must not be forgotten? Add a task below.', emptied: 'Nothing to do Add a task', add: 'New task', del: 'Delete Milk' }],
+      ['de', 'de-DE', { cover: 'Was darf nicht liegen bleiben? Aufgabe eintragen', opened: 'Was darf nicht liegen bleiben? Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun Aufgabe eintragen', add: 'Neue Aufgabe', del: 'Milk löschen' }],
     ]) {
       const html = starterPage('todo', lang);
       const board = await openBoard({
@@ -187,7 +188,7 @@ describe('the todo starter fresh and emptied', () => {
       }, { locale });
       if (!board) return t.skip('no Chromium');
       try {
-        const shown = (name) => board.frame(name).evaluate(() => document.getElementById('empty').innerText.replace(/\s+/g, ' ').trim());
+        const shown = (name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#empty > :not(.t-blank)')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join(' ').replace(/\s+/g, ' ').trim());
         const empty = async (name) => (await board.log()).empty.filter((e) => e.frame === name).at(-1)?.empty;
         await until(async () => (await empty('emptied')) === true, { message: 'the emptied tile says it is empty' });
         assert.equal(await empty('fresh'), false, 'a fresh tile is not empty: it invites');

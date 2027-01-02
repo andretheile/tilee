@@ -56,7 +56,7 @@ export function NextSteps({ message, messages, titleOf, isNewest, isLong, blocke
       ))}
       {saysLong && (
         <div className="chat-next-hint" data-testid="long-hint">
-          <p className="chat-next-note">{t('This conversation has grown long, so each step takes the builder longer. A new one starts fresh; earlier messages stay here.')}</p>
+          <p className="chat-next-note">{t('This conversation has grown long, which slows the builder down. Start a new one to speed it up. Earlier messages stay here.')}</p>
           <button type="button" className="chat-suggest" onClick={onBeginAnew}>
             <PlusIcon size={13} /> {t('New conversation')}
           </button>

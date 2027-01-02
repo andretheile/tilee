@@ -66,13 +66,13 @@ export function dayText(day: string): string {
 export function sourceText(fact: Pick<NoteFactShown, 'source'>, run: NoteRun | undefined, around: Around): string | null {
   const { source } = fact;
   if (source === null) return null;
-  if (source === 'you') return run ? t('You said so in “{chat}”', { chat: chatName(run.conversation, around) }) : t('You said so');
-  if (source === 'corrected') return t('You corrected it');
+  if (source === 'you') return run ? t('From you in “{chat}”', { chat: chatName(run.conversation, around) }) : t('From you');
+  if (source === 'corrected') return t('Corrected by you');
   if (source === 'mail') return t('From a mail');
   if (source === 'calendar') return t('From your calendar');
   if (source === 'web') return t('From a web page');
   const far = farIn(source);
-  if (far) return t('From the notes of {owner}', { owner: `@${far.owner}` });
+  if (far) return t('From {owner}’s notes', { owner: `@${far.owner}` });
   const at = source.indexOf(':');
   const [kind, name] = [source.slice(0, at), source.slice(at + 1)];
   if (kind === 'service') return t('From {name}', { name });
@@ -81,7 +81,7 @@ export function sourceText(fact: Pick<NoteFactShown, 'source'>, run: NoteRun | u
   const tile = tileIn(source)?.tile ?? name;
   const ref = parseWidgetRef(tile);
   const theirs = shownTitle(around.board?.widgets[tile]?.manifest) ?? around.titleOfShared(tile);
-  return ref ? t('From the tile “{title}” of {owner}', { title: theirs ?? ref.name, owner: `@${ref.owner}` }) : t('From the tile “{title}”', { title: nameOfSet(around, tile) });
+  return ref ? t('From the tile “{title}” by {owner}', { title: theirs ?? ref.name, owner: `@${ref.owner}` }) : t('From the tile “{title}”', { title: nameOfSet(around, tile) });
 }
 
 function chatName(conversation: string, { tileChats }: Around): string {

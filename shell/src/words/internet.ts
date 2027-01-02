@@ -23,10 +23,10 @@ export function levelName(level: InternetLevel): string {
 }
 
 const LEVEL_TEXT: Record<InternetLevel, () => string> = {
-  off: () => t('No web tools: a run that was steered could send nothing out.'),
-  search: () => t('Web search: a run that was steered could put words into a search query, which goes to the search its vendor uses, not to an address of its choosing.'),
-  sites: () => t('Web search, and pages on the sites you list: a run that was steered could send data to those sites only.'),
-  open: () => t('Web search and any page: a run that was steered could send what it can read anywhere.'),
+  off: () => t('No internet. Even if somebody tricks the AI, it can’t send anything out.'),
+  search: () => t('Search only. If somebody tricks the AI, it could put words into a search. They’d only go to its provider’s search engine.'),
+  sites: () => t('Search, and open the sites you list. If somebody tricks the AI, it could only send data to those sites.'),
+  open: () => t('Search, and open any page. If somebody tricks the AI, it could send everything it can read anywhere.'),
 };
 
 /** What each level lets a run that was steered do: INTERNET_LEVEL_TEXT. */
@@ -50,26 +50,26 @@ export function levelWord(level: string): string {
 /** What a routine's proposal says of its own level. */
 export const ROUTINE_WANTS: Record<Exclude<InternetLevel, 'off'>, () => string> = {
   search: () => t('This routine wants to search the web.'),
-  sites: () => t('This routine wants to open pages on your listed sites.'),
+  sites: () => t('This routine wants to open the sites you’ve listed.'),
   open: () => t('This routine wants to open any page on the internet.'),
 };
 
 /** An agent that cannot give a level and gives a stricter one, by the level asked and the one given. */
 const STRICTER: Partial<Record<`${InternetLevel}>${InternetLevel}`, (agent: string) => string>> = {
-  'search>off': (agent) => t('{agent} cannot be kept to searching; it will have no web tools.', { agent }),
-  'sites>off': (agent) => t('{agent} cannot limit pages to your sites; it will have no web tools.', { agent }),
-  'sites>search': (agent) => t('{agent} cannot limit pages to your sites; it will search only.', { agent }),
-  'open>off': (agent) => t('{agent} cannot open any page; it will have no web tools.', { agent }),
-  'open>search': (agent) => t('{agent} cannot open any page; it will search only.', { agent }),
-  'open>sites': (agent) => t('{agent} cannot open any page; it will search and open pages on your sites only.', { agent }),
+  'search>off': (agent) => t('{agent} can’t do search only, so it will have no internet.', { agent }),
+  'sites>off': (agent) => t('{agent} can’t stick to your sites, so it will have no internet.', { agent }),
+  'sites>search': (agent) => t('{agent} can’t stick to your sites, so it will only search.', { agent }),
+  'open>off': (agent) => t('{agent} can’t open just any page, so it will have no internet.', { agent }),
+  'open>search': (agent) => t('{agent} can’t open just any page, so it will only search.', { agent }),
+  'open>sites': (agent) => t('{agent} can’t open just any page, so it will search and open your sites only.', { agent }),
 };
 
 /** An agent that gives nothing as strict as the level: its runs do not start. */
 const REFUSES: Record<InternetLevel, (agent: string, choose: string) => string> = {
-  off: (agent, choose) => t('{agent} cannot switch its web search off, so its runs will not start at “off”: {choose}', { agent, choose }),
-  search: (agent, choose) => t('{agent} cannot be kept to searching, so its runs will not start at “search”: {choose}', { agent, choose }),
-  sites: (agent, choose) => t('{agent} cannot limit pages to your sites, so its runs will not start at “sites”: {choose}', { agent, choose }),
-  open: (agent, choose) => t('{agent} cannot open any page, so its runs will not start at “open”: {choose}', { agent, choose }),
+  off: (agent, choose) => t('{agent} can’t switch off web search, so nothing starts at “off”: {choose}', { agent, choose }),
+  search: (agent, choose) => t('{agent} can’t do search only, so nothing starts at “search”: {choose}', { agent, choose }),
+  sites: (agent, choose) => t('{agent} can’t stick to your sites, so nothing starts at “sites”: {choose}', { agent, choose }),
+  open: (agent, choose) => t('{agent} can’t open just any page, so nothing starts at “open”: {choose}', { agent, choose }),
 };
 
 /** A level's name inside a sentence: lowercase in English, as it is in German, where nouns keep their capital. */

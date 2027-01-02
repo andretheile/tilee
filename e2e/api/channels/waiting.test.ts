@@ -72,7 +72,7 @@ it('is told once, two minutes after it began and never before: the tile’s name
   await phone.says(1);
   const { waiting } = (await world.api<NoticesResponse>('GET', '/api/notices', { as: 'alice' })).body;
   expect(phone.shown).toEqual([
-    expect.objectContaining({ notification: expect.objectContaining({ title: 'Todo', body: 'Morning waits for your yes', navigate: `${world.origin}/settings/routines`, lang: 'en' }), app_badge: String(waiting) }),
+    expect.objectContaining({ notification: expect.objectContaining({ title: 'Todo', body: 'Allow the routine “Morning”?', navigate: `${world.origin}/settings/routines`, lang: 'en' }), app_badge: String(waiting) }),
   ]);
   // Never twice, also not by a server that started again.
   await later(SOON_MS);
@@ -85,7 +85,7 @@ it('is told once, two minutes after it began and never before: the tile’s name
   await answered(morning);
   await proposed('Morning', 'todo');
   await later(SOON_MS);
-  expect(await phone.says(2)).toEqual(Array(2).fill(['Todo', 'Morning waits for your yes']));
+  expect(await phone.says(2)).toEqual(Array(2).fill(['Todo', 'Allow the routine “Morning”?']));
 });
 
 it('what is answered within the two minutes is never told', async () => {
@@ -108,7 +108,7 @@ it('what began together is one notification that says how many, under the board�
   await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } });
   await proposed('Vier');
   await later(SOON_MS);
-  expect((await phone.says(2))[1]).toEqual(['Ada’s board', 'Vier wartet auf dein Ja']);
+  expect((await phone.says(2))[1]).toEqual(['Ada’s board', 'Die Routine „Vier“ erlauben?']);
   await proposed('Fünf');
   await proposed('Sechs');
   await later(SOON_MS);
@@ -127,7 +127,7 @@ it('what waited when the first device was allowed, or when the switch came on, i
   expect(phone.came).toEqual([]);
   await proposed('After');
   await later(SOON_MS);
-  expect(await phone.says(1)).toEqual([['Ada’s board', 'After waits for your yes']]);
+  expect(await phone.says(1)).toEqual([['Ada’s board', 'Allow the routine “After”?']]);
   await world.api('DELETE', `/api/channels/device/${phone.id}`, { as: 'alice' });
   await proposed('For nobody');
   await later(SOON_MS);
@@ -156,7 +156,7 @@ it('questions of others have a switch of their own, and a reminder of one is tol
   await proposed('Heard');
   await later(SOON_MS);
   await phone.says(2);
-  expect(bodies(phone)[1]).toBe('Heard waits for your yes');
+  expect(bodies(phone)[1]).toBe('Allow the routine “Heard”?');
   // On again: what waits is no news, until its person is reminded, the next day at six in the evening.
   await switched({ asks: true });
   await later(SOON_MS);
@@ -180,7 +180,7 @@ it('what begins to wait by time alone is seen as well: a sign-in of an agent tha
   await later(2 * MINUTE_MS);
   expect(phone.came).toEqual([]);
   await later(SOON_MS);
-  expect(await phone.says(1)).toEqual([['Ada’s board', 'Your sign-in to Claude ends soon']]);
+  expect(await phone.says(1)).toEqual([['Ada’s board', 'You’ll soon be signed out of Claude']]);
   expect(phone.shown[0]!.notification.navigate).toBe(`${world.origin}/settings/agent-sign-in`);
 });
 

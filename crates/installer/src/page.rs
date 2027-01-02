@@ -176,7 +176,18 @@ struct Known {
 async fn state(State(installer): State<Arc<Installer>>, Json(Known { seen }): Json<Known>) -> impl IntoResponse {
     let (number, known) = Look::after(&installer, seen, Duration::from_secs(20)).await;
     let computer = &installer.computer;
-    Json(json!({ "number": number, "program": VERSION, "bringsAi": computer.brings_ai(), "dockerStarts": computer.docker_starts().await, "known": known }))
+    let (desktop, linux) = (computer.desktop_starts().await, computer.own_linux());
+    Json(json!({
+        "number": number,
+        "program": VERSION,
+        "bringsAi": computer.brings_ai(),
+        "dockerStarts": computer.docker_starts(desktop),
+        "desktop": desktop,
+        // On a Windows it can do without Docker Desktop, and does not; or it moved out of there, and left all of it.
+        "canLeaveDesktop": linux.as_ref().is_some_and(|linux| !linux.is_used()),
+        "hasLeftOne": linux.is_some_and(|linux| linux.has_left_one()),
+        "known": known,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -210,9 +221,11 @@ struct Begin {
 }
 
 /// What the page can have done, and how many words may stand behind it. A shell is not among them.
-const TASKS: [(&str, std::ops::RangeInclusive<usize>); 19] = [
-    ("", 0..=0),
-    ("docker", 0..=0),
+const TASKS: [(&str, std::ops::RangeInclusive<usize>); 21] = [
+    ("", 0..=1),
+    ("move", 0..=0),
+    ("left", 0..=0),
+    ("docker", 0..=1),
     ("setup", 0..=0),
     ("check", 0..=0),
     ("own", 0..=0),

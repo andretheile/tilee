@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::colour::Colour;
+use super::parts::Parts;
 use super::{Font, Plate, Scheme, Style, Variant};
 
 /// Something there is once for light and once for dark.
@@ -36,7 +37,7 @@ pub struct Palette {
 
 /// What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
-#[schemars(rename = "OwnLookValues")]
+#[schemars(inline)]
 pub struct Preset {
     #[serde(flatten)]
     pub palette: Both<Palette>,
@@ -50,6 +51,9 @@ pub struct Preset {
     /// It is made for the dark: `auto` shows it so, and its accent glows.
     #[serde(skip)]
     pub glows: bool,
+    /// How its parts are drawn. None of Tilee's own looks says it here: those have CSS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Parts>,
 }
 
 /// A setting of theme.json that a look can bring itself: what the file holds of it does not show while the look does.
@@ -74,6 +78,8 @@ pub struct Look {
     pub tile: &'static str,
     /// Its accent is the ink until the person chooses one, which is then the second colour of the print.
     pub prints: bool,
+    /// Each tile has a colour of its own ([`super::paints`]).
+    pub paints: bool,
 }
 
 impl<T> Both<T> {
@@ -88,6 +94,7 @@ impl<T> Both<T> {
 impl Style {
     pub const fn look(self) -> &'static Look {
         match self {
+            Self::Tilee => &TILEE,
             Self::Day => &DAY,
             Self::Glaze => &GLAZE,
             Self::Leaf => &LEAF,
@@ -176,7 +183,30 @@ static CLAY: Both<Palette> = Both {
     dark: palette([0x181311, 0x221b18, 0xf5ece6, 0xb09d93, 0x382d28, 0xf58478, 0xeebc68, 0x73c898], "0 1px 0 rgb(0 0 0 / 0.48), 0 8px 20px -8px rgb(0 0 0 / 0.56)"),
 };
 
-/// The standard look: text at 7:1 with a cool ink for an accent, and tiles that stand above the page in the dark too. Its
+/// The standard look: tiles in colours of their own, without a shadow or a line around them. The page, its lines and the accent
+/// are made from the mix (`paints`); here they are those of the standard one.
+static TILEE: Look = Look {
+    preset: Preset {
+        palette: Both {
+            light: palette([0xe4e8eb, 0xffffff, 0x171d26, 0x2f3743, 0xc8cfd4, 0x8f1028, 0x5e3c00, 0x0c5233], "none"),
+            dark: palette([0x0f1418, 0x1f2429, 0xffffff, 0xd5dae1, 0x3c434a, 0xffb9b0, 0xf3cf62, 0xa5e3bf], "none"),
+        },
+        accent: accent(0x3b5570, 0xdbe4ed),
+        radius: 8.0,
+        font: Font::System,
+        contrast: Some(7.0),
+        glows: false,
+        parts: None,
+    },
+    variants: &[],
+    brings: &[Setting::Palette, Setting::Accent, Setting::Radius, Setting::Background],
+    font: Some(r#""Rubik Tilee", "Rubik Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
+    tile: include_str!("tiles/tilee.css"),
+    prints: false,
+    paints: true,
+};
+
+/// The standard before `tilee`: text at 7:1 with a cool ink for an accent, and tiles that stand above the page in the dark too. Its
 /// second text level keeps its measure on the gradient `mist`, where the page sets text without a plate.
 static DAY: Look = Look {
     preset: Preset {
@@ -195,6 +225,7 @@ static DAY: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[
         (Variant::Calm, &CALM.preset),
@@ -208,6 +239,7 @@ static DAY: Look = Look {
     font: None,
     tile: include_str!("tiles/day.css"),
     prints: false,
+    paints: false,
 };
 
 /// White tiles with a line of grout between them. The accent is the glaze, which the page mixes the rest from, so these
@@ -223,12 +255,14 @@ static GLAZE: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[Setting::Palette, Setting::Radius, Setting::Background],
     font: Some(r#""Familjen Grotesk", "Familjen Grotesk Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/glaze.css"),
     prints: false,
+    paints: false,
 };
 
 /// Printed in black on white, or the other way round, with one red, for today and for what is overdue.
@@ -243,12 +277,14 @@ static LEAF: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[Setting::Palette, Setting::Radius, Setting::Background],
     font: Some(r#""Libre Franklin Tilee", "Libre Franklin Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/leaf.css"),
     prints: true,
+    paints: false,
 };
 
 /// Two colours, blotting paper and ink, which change places in the dark. No third one says a state: a word does.
@@ -263,12 +299,14 @@ static LINES: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[(Variant::Mint, &MINT), (Variant::Butter, &BUTTER), (Variant::Sky, &SKY), (Variant::Stone, &STONE)],
     brings: &[Setting::Palette, Setting::Accent, Setting::Radius, Setting::Density, Setting::Background],
     font: Some(r#""Atkinson Tilee", "Atkinson Tilee Ext", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif"#),
     tile: include_str!("tiles/lines.css"),
     prints: false,
+    paints: false,
 };
 
 /// One ink on one paper. Colour says only a state; the accent is the ink itself until the person chooses one.
@@ -283,12 +321,14 @@ static TERMINAL: Look = Look {
         font: Font::Mono,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[(Variant::Green, &GREEN), (Variant::Amber, &AMBER), (Variant::Blue, &BLUE)],
     brings: &[Setting::Palette, Setting::Font, Setting::Radius, Setting::Background],
     font: Some(r#""Iosevka Tilee", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace"#),
     tile: include_str!("tiles/terminal.css"),
     prints: false,
+    paints: false,
 };
 
 /// The standard before `day`: pure page colours, text at 7:1, quiet hairlines and one soft shadow.
@@ -303,22 +343,25 @@ static CALM: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Travertine, porcelain tiles and terracotta.
 static ATELIER: Look = Look {
-    preset: Preset { palette: travertine(), accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false },
+    preset: Preset { palette: travertine(), accent: accent(0xc44628, 0xc44628), radius: 10.0, font: Font::Atelier, contrast: Some(4.5), glows: false, parts: None },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// A plainer look. Nothing here is ever changed: a board that names it keeps its look, to the pixel.
@@ -333,12 +376,14 @@ static CLEAN: Look = Look {
         font: Font::System,
         contrast: None,
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Warm paper and ink, small corners, a serif.
@@ -353,12 +398,14 @@ static PAPER: Look = Look {
         font: Font::Serif,
         contrast: Some(4.5),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// For reading: pure page colours, strong lines, all text at 7:1.
@@ -373,12 +420,14 @@ static CONTRAST: Look = Look {
         font: Font::System,
         contrast: Some(7.0),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Pastel and calm: a lavender page, tiles without a border that float on soft shadows.
@@ -396,12 +445,14 @@ static SOFT: Look = Look {
         font: Font::System,
         contrast: Some(4.5),
         glows: false,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Dark first: near-black blue, thin lines, and the accent glows.
@@ -419,12 +470,14 @@ static NEON: Look = Look {
         font: Font::System,
         contrast: Some(4.5),
         glows: true,
+        parts: None,
     },
     variants: &[],
     brings: &[],
     font: None,
     tile: "",
     prints: false,
+    paints: false,
 };
 
 /// Mint and forest.
@@ -438,6 +491,7 @@ static MINT: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Butter and plum.
@@ -451,6 +505,7 @@ static BUTTER: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Sky and oxblood.
@@ -464,6 +519,7 @@ static SKY: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Stone and black.
@@ -477,6 +533,7 @@ static STONE: Preset = Preset {
     font: Font::System,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Green phosphor; in light, green ink.
@@ -490,6 +547,7 @@ static GREEN: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// Amber phosphor; in light, brown ink.
@@ -503,6 +561,7 @@ static AMBER: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };
 
 /// White on blue; in light, blue ink.
@@ -516,4 +575,5 @@ static BLUE: Preset = Preset {
     font: Font::Mono,
     contrast: Some(7.0),
     glows: false,
+    parts: None,
 };

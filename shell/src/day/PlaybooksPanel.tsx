@@ -25,7 +25,7 @@ export function PlaybooksPanel() {
   return (
     <div className="settings-body playbooks-settings" data-testid="playbooks-settings">
       {playbooks.length === 0 ? (
-        <p className="field-hint">{t('None of your tiles has instructions for the assistant yet. Your builder writes them when a tile needs them.')}</p>
+        <p className="field-hint">{t('None of your tiles has instructions. Your builder writes them when needed.')}</p>
       ) : (
         <ul className="secret-rows">
           {playbooks.map((playbook) => (

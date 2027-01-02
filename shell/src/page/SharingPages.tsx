@@ -147,7 +147,7 @@ function NoTile({ board, tileRef, titleId, onClose }: { board: BoardResponse; ti
           <h2 id={titleId} className="tile-title">
             {ended ? endedSentence(ended) : t('Not shared with you')}
           </h2>
-          <p>{!known ? errorSentence(error) : ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')}</p>
+          <p>{!known ? errorSentence(error) : ended ? endedText(ended) : t('There is no tile at this address, or it isn’t shared with you.')}</p>
         </>
       ) : (
         <LoadingRows n={2} />

@@ -50,8 +50,8 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
       >
         <Head
           id={`${id}-title`}
-          title={t('Wish for a change')}
-          lead={t('Of the tile “{title}”. Only {name} reads it, and decides whether it is built. Then everybody who has the tile gets it.', { title, name: owner })}
+          title={t('Request a change')}
+          lead={t('For the tile “{title}”. {name} decides whether to build it. Then everyone who has the tile gets it.', { title, name: owner })}
           onClose={onClose}
         />
         <div className="field">
@@ -81,12 +81,12 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
           </p>
         )}
         <p role="status" className="share-hint">
-          {sent ? t('{name} has your wish. You hear when it is in the tile.', { name: owner }) : ''}
+          {sent ? t('{name} has your request. You’ll hear when it’s done.', { name: owner }) : ''}
         </p>
         {wishes.length > 0 && (
           <section className="dialog-part" aria-labelledby={`${id}-yours`}>
             <h3 className="dialog-part-title" id={`${id}-yours`}>
-              {t('Your wishes for this tile')}
+              {t('Your requests for this tile')}
             </h3>
             <ul className="ask-list">
               {wishes.map((wish) => (
@@ -101,7 +101,7 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
           </button>
           <button type="submit" className="button button-primary" disabled={isEmpty || busy !== null} data-testid="wish-send">
             {busy === 'send' && <SpinnerIcon size={13} />}
-            {t('Send the wish')}
+            {t('Send request')}
           </button>
         </footer>
       </form>
@@ -111,9 +111,9 @@ export function WishWindow({ dataKey, title, owner, onClose }: WindowProps & { o
 
 /** How far a wish is, for whoever has it. */
 const FAR: Record<TileWish['state'], (name: string) => string> = {
-  open: (name) => t('{name} has not answered yet.', { name }),
+  open: (name) => t('{name} hasn’t answered yet.', { name }),
   taken: (name) => t('{name} is having it built.', { name }),
-  in: () => t('It is in the tile.'),
+  in: () => t('It’s done.'),
   declined: (name) => t('{name} says: not now.', { name }),
 };
 
@@ -129,7 +129,7 @@ function OwnWish({ wish }: { wish: TileWish }) {
       {wish.state !== 'taken' && (
         <div className="ask-actions">
           <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => dropWish(wish.id), 'drop')}>
-            {busy === 'drop' && <SpinnerIcon size={12} />} {wish.state === 'open' ? t('Take the wish back') : t('Remove from the list')}
+            {busy === 'drop' && <SpinnerIcon size={12} />} {wish.state === 'open' ? t('Withdraw the request') : t('Remove from the list')}
           </button>
         </div>
       )}
@@ -150,10 +150,10 @@ export function WishesDialog({ dataKey, title, onClose }: WindowProps) {
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="wishes-dialog">
       <div className="dialog-body">
-        <Head id={titleId} title={t('Wishes for “{title}”', { title })} onClose={onClose} />
+        <Head id={titleId} title={t('Requests for “{title}”', { title })} onClose={onClose} />
         {wishes.length === 0 ? (
           <p className="share-hint" role="status">
-            {t('There is no wish here any more.')}
+            {t('There’s no request here any more.')}
           </p>
         ) : (
           <ul className="ask-list">
@@ -175,7 +175,7 @@ export function WishesDialog({ dataKey, title, onClose }: WindowProps) {
 /** How far a wish is, for the tile's owner; one that waits has its answers instead. */
 const DONE: Record<Exclude<TileWish['state'], 'open'>, () => string> = {
   taken: () => t('Your builder has it.'),
-  in: () => t('It is in the tile.'),
+  in: () => t('It’s done.'),
   declined: () => t('You said: not now.'),
 };
 
@@ -188,7 +188,7 @@ function WishOfAnother({ wish }: { wish: TileWish }) {
   return (
     <li className="ask-item" aria-labelledby={headId} data-wish={wish.id} data-state={state}>
       <p className="tile-ask-who">
-        <Facts of={[t('{name} wishes', { name: wish.with.name }), <time dateTime={wish.at}>{fullTime(wish.at)}</time>]} />
+        <Facts of={[t('{name} requests', { name: wish.with.name }), <time dateTime={wish.at}>{fullTime(wish.at)}</time>]} />
       </p>
       <h3 className="tile-ask-text" id={headId}>
         {wish.text}
@@ -198,7 +198,7 @@ function WishOfAnother({ wish }: { wish: TileWish }) {
       {state === 'open' && (
         <p className="share-hint">
           <button type="button" className="link-button" disabled={busy !== null} onClick={() => (sure ? void run(() => stopWishes(wish.id), 'stop') : setSure(true))}>
-            {sure ? t('No wishes and no questions from {name} any more: press again', { name: wish.with.name }) : t('No more from {name}…', { name: wish.with.name })}
+            {sure ? t('No more questions and requests from {name}: press again', { name: wish.with.name }) : t('No more from {name}…', { name: wish.with.name })}
           </button>
         </p>
       )}

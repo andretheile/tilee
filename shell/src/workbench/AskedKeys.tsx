@@ -73,7 +73,7 @@ function KeyCard({ name, asked, last, connector: at, tiles }: CardProps) {
       <div className="routine-proposal" data-state="allowed" {...data}>
         <p className="routine-proposal-head">
           <CheckIcon size={12} />
-          <span role="status">{tx('{key} is stored.', { key })}</span>
+          <span role="status">{tx('{key} is saved.', { key })}</span>
         </p>
       </div>
     );

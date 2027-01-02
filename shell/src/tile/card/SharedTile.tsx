@@ -7,6 +7,7 @@ import type { TilePhone, TileSwitch } from '../../parts/TileMenuPopover.tsx';
 import { UnprovenMark } from '../../parts/UnprovenMark.tsx';
 import type { AccountUser, EmbedInfo, ShareAccess, SiteInfo, TilePeople, TileServer } from '../../server/index.ts';
 import { tokensForAnotherAccount, type ThemeTokens } from '../../shared/index.ts';
+import { usePaint } from '../../parts/paint.ts';
 import { useAround } from '../around.ts';
 import { putData, waitingTiles } from '../data.ts';
 import { EmbedBody, EmbedNote } from '../Embed.tsx';
@@ -91,9 +92,11 @@ export function SharedTile({ tile, tokens, at, place, phone, news }: SharedTileP
   const fit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
   const { ref: bodyRef, report } = useFit(viewer ?? '', key, zone !== 'pinned' || fit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   useLooked(key, article, { shown: framed && !collapsed && line === undefined && zone !== 'shared' && tellsNews(board, key), opened: zone === 'full' });
+  const paintAs = at.paintAs ?? key;
+  const { paint } = usePaint(tokens, paintAs);
   // Of the person's theme only what the hub put into its document (themeForAnotherAccount), also
   // when the look changes: the rest would tell its owner who looks.
-  const frameTokens = useMemo(() => tokensForAnotherAccount(tokens), [tokens]);
+  const frameTokens = useMemo(() => tokensForAnotherAccount(tokens, paintAs), [tokens, paintAs]);
 
   const body = () => {
     if (embed) return <EmbedBody key={`${key}:${revision}`} embed={embed} title={called(tile)} owner={false} />;
@@ -137,6 +140,7 @@ export function SharedTile({ tile, tokens, at, place, phone, news }: SharedTileP
       title={title}
       label={editable ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.handle }) : called(tile)}
       className="tile-shared"
+      paint={paint}
       state={trouble.stopped === null ? 'ok' : 'error'}
       data={{ 'data-owner': owner.handle, 'data-access': editable ? 'edit' : 'view' }}
       articleRef={article}

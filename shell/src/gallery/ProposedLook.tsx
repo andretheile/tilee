@@ -24,12 +24,12 @@ export function ProposedLook({ proposed: { look, en, de, credit, after, moved, c
           </>
         )}
       </dl>
-      <p className="field-hint">{credit ? t('Credited to {name}.', { name: credit }) : t('Without a name to be credited by.')}</p>
+      <p className="field-hint">{credit ? t('Credited to {name}.', { name: credit }) : t('Nobody is credited.')}</p>
       {after && <p className="field-hint">{madeFrom(after)}</p>}
-      <p className="field-hint">{t('The lowest contrast of any text is {light} to 1 in light and {dark} to 1 in dark.', { light: ratio(contrast.light), dark: ratio(contrast.dark) })}</p>
+      <p className="field-hint">{t('Lowest text contrast: {light} to 1 in light, {dark} to 1 in dark.', { light: ratio(contrast.light), dark: ratio(contrast.dark) })}</p>
       {moved.length > 0 && (
         <>
-          <p className="field-hint">{t('So that everything reads, some colours are shown in another shade than they were chosen:')}</p>
+          <p className="field-hint">{t('These colours are adjusted so that everything stays readable:')}</p>
           <ul className="look-moved">
             {moved.map(({ field, from, to }) => (
               <li key={field}>

@@ -95,7 +95,7 @@ test('a session that ended meanwhile: the sign-in page, and then the board of wh
   await world.runner(next).commit('Initial board', boardFiles(2));
   await page.context().clearCookies();
   await page.reload();
-  await page.getByLabel('Handle').fill(next);
+  await page.getByLabel('Username').fill(next);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.locator(pinned('echo'))).toBeVisible();

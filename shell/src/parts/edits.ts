@@ -81,7 +81,7 @@ export function edits<T>({ name, put, of, notMade }: Kind<T>): Edit<T> {
         return await put(mine.value);
       } catch (error) {
         if (!(error instanceof UnreachableError)) throw error;
-        const message = () => t('The server is restarting. Your change is not saved yet; it is sent when the server is back.');
+        const message = () => t('The server is restarting. Your change will be saved when it’s back.');
         sayOverBoard({ about: name, message, tone: 'info' });
         await whenBack();
         if (pending.get() !== mine) return null;
@@ -111,7 +111,7 @@ export function edits<T>({ name, put, of, notMade }: Kind<T>): Edit<T> {
   const ended = (mine: Pending<T>, outcome: Outcome) => {
     if (pending.get() !== mine) return;
     if (outcome.ok) made(mine, outcome);
-    else failed(outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('It could not be written.'));
+    else failed(outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('It couldn’t be written.'));
   };
 
   const refused = (error: unknown): Told =>

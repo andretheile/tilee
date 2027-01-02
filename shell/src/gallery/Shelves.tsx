@@ -123,7 +123,7 @@ export const FoundShelf = ({ q, ask, ...rest }: { q: string; ask?: React.ReactNo
     heading={t('Tiles that fit')}
     empty={
       <>
-        <p>{t('No tile here fits “{q}”.', { q })}</p>
+        <p>{t('No tile fits “{q}”.', { q })}</p>
         {ask}
       </>
     }
@@ -135,15 +135,15 @@ export const FoundShelf = ({ q, ask, ...rest }: { q: string; ask?: React.ReactNo
 type KindProps = { filter: GalleryFilter } & Pick<ShelfProps, 'count' | 'children'>;
 
 export const StartersShelf = ({ filter, ...rest }: KindProps) =>
-  (filter === 'all' || filter === 'starters') && <Shelf heading={t('Starters')} alone={filter === 'starters'} empty={t('No starters are shown on this server.')} id="gallery-starters" {...rest} />;
+  (filter === 'all' || filter === 'starters') && <Shelf heading={t('Starters')} alone={filter === 'starters'} empty={t('This server shows no ready-made tiles.')} id="gallery-starters" {...rest} />;
 
 export const GalleriesShelf = ({ filter, ...rest }: KindProps) =>
   (filter === 'all' || filter === 'galleries') && (
     <Shelf
       heading={t('From galleries')}
       alone={filter === 'galleries'}
-      hint={t('Tiles that people gave to everyone, from the galleries this server follows. Someone outside this server wrote them.')}
-      empty={t('No tile of a gallery is shown on this server.')}
+      hint={t('Tiles from people outside this server.')}
+      empty={t('This server shows no tiles from other galleries.')}
       id="gallery-shared"
       hideEmpty={filter === 'all'}
       {...rest}

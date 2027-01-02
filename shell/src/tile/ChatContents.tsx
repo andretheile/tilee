@@ -54,13 +54,13 @@ function ChangedTile({ run, one, title, onHistory }: { run: string; one: RunCont
     stands === 'back'
       ? t('Put back')
       : went === 'gone'
-        ? t('What was there before is no longer kept.')
+        ? t('These earlier contents are no longer saved.')
         : stands === 'changed'
           ? onHistory
-            ? t('Changed again since then. Look in its history.')
-            : t('Changed again since then, so it can no longer be undone here.')
+            ? t('Changed again since then. Check its history.')
+            : t('Changed again since then, so you can’t undo it here any more.')
           : stands === 'asks'
-            ? t('What was there before has another form than the tile reads now. It may not show it correctly.')
+            ? t('The tile now stores its data differently. It may not show the old contents correctly.')
             : null;
 
   const undo = async (otherVersion: boolean) => {
@@ -100,7 +100,7 @@ function ChangedTile({ run, one, title, onHistory }: { run: string; one: RunCont
           <HistoryIcon size={13} /> {t('History')}
         </button>
       )}
-      {stands === 'asks' && undoButton(t('Put it back all the same'), true)}
+      {stands === 'asks' && undoButton(t('Bring it back anyway'), true)}
       {error && (
         <p className="form-error" role="alert">
           {error}

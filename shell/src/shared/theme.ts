@@ -18,14 +18,17 @@
 
 import type { ThemeDensity, ThemeFile, ThemeFont, ThemeFontSize, ThemeStyle, ThemeVariant } from './theme-file.ts';
 import { STYLE_LOOKS, wornTheme } from './looks.ts';
+import { partsOpacity, partsOver, type LookParts } from './parts.ts';
+import { painted, paintedAccent, paintedPalette, paintOf, STANDARD_MIX, type Painted } from './theme/paints.ts';
 import { accentForeground, contrastRatio, ensureContrast, hexToRgb, normalizeHexColor, over, withAlpha } from './theme/colour.ts';
 import { COLOR_PLATES, own, presetOf, STYLE_PRESETS, STYLE_VARIANTS } from './theme/presets.ts';
 
 export { accentForeground, contrastRatio, ensureContrast, hexToRgb, normalizeHexColor, rgbToHex, withAlpha } from './theme/colour.ts';
+export { ownPaint, PAINT_COUNT, painted, paintOf, STANDARD_MIX } from './theme/paints.ts';
 export { COLOR_PLATES, presetOf, STYLE_PRESETS, STYLE_VARIANTS, variantsOf } from './theme/presets.ts';
 
 /**
- * The standard look: the `day` style in light, on the mist gradient, with the style's own accent.
+ * The standard look: the `tilee` style in light, with the style's own mix of colours.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -33,10 +36,10 @@ export { COLOR_PLATES, presetOf, STYLE_PRESETS, STYLE_VARIANTS, variantsOf } fro
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'day',
+  style: 'tilee',
   fontSize: 'medium',
   density: 'comfortable',
-  background: { kind: 'gradient', preset: 'mist' },
+  background: { kind: 'none' },
   tileOpacity: 1,
 };
 
@@ -61,7 +64,7 @@ export function themeBase(style: unknown): ThemeFile {
 
 /**
  * Resolved theme, as handed to widgets in `board.theme`: every widget, one's own and another
- * account's, gets exactly these fields. A colour plate is not among them: its
+ * account's, gets exactly these fields, but for the last two (looks.ts, `lookForTile`). A colour plate is not among them: its
  * colours are already in `bg`, `surface` and the rest, so its name never reaches a frame.
  */
 export interface ThemeTokens {
@@ -96,8 +99,20 @@ export interface ThemeTokens {
   shadow: string;
   /** A glow in the accent colour (`neon`), or `none`. */
   glow: string;
-  /** How solid tiles are: below 1 only while there is a background behind them. */
+  /** How solid tiles are: below 1 while there is a background behind them, and 0 where the page paints a tile of another account. */
   tileOpacity: number;
+  /** The colours of the tiles, in a look that gives each its own. A tile is given the colours of its own and none of this. */
+  paints?: TilePaints;
+  /** How the look draws its parts. A tile is given those inside it as CSS (looks.ts, `tileLook`). */
+  parts?: LookParts;
+  /** CSS of the person's own, for the inside of their own tiles. */
+  tileCss?: string;
+}
+
+/** The seven colours that show, and which of them the person chose for which tile. */
+export interface TilePaints {
+  mix: readonly string[];
+  of?: Record<string, number>;
 }
 
 /** Both colour schemes for one theme.json, so a document can pick before the shell answers. */
@@ -122,6 +137,7 @@ export const FONT_STACKS: Record<ThemeFont, string> = {
   // Local fonts only: nothing is ever loaded from another site.
   rounded:
     'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, source-sans-pro, sans-serif',
+  plain: '"MS Sans Serif", "Microsoft Sans Serif", Arial, "Liberation Sans", Helvetica, sans-serif',
 };
 
 /** `fontSize` as the zoom factor the SDK applies to a widget's root element. */
@@ -189,10 +205,14 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
   const preset = presetOf({ style, variant, wears });
   const mode = themeScheme({ mode: theme.mode, style, variant, wears }, systemPrefersDark);
   const plate = own(COLOR_PLATES, theme.palette);
-  const palette = plate ? plate[mode] : preset[mode];
+  const paints = look.paints && { ...theme.paints, mix: theme.paints?.mix ?? look.paints };
+  const palette = paints ? paintedPalette(paints.mix, mode, preset[mode]) : plate ? plate[mode] : preset[mode];
   const customPalette = plate !== undefined;
-  const tileOpacity = effectiveTileOpacity(theme);
-  const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant, wears }, mode);
+  // A style that is drawn in its own way has no other parts.
+  const parts = look.own?.length ? undefined : partsOver(theme.parts, wears?.parts);
+  const tileOpacity = theme.background.kind === 'none' ? partsOpacity(parts) : effectiveTileOpacity(theme);
+  const tileCss = (theme.css ?? wears?.css)?.tiles;
+  const chosen = paints ? paintedAccent(paints.mix, mode) : (normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant, wears }, mode));
   const direction = mode === 'light' ? 'darker' : 'lighter';
 
   // Where text sits: tiles and the page, and while tiles are translucent the worst a tile can be.
@@ -266,6 +286,9 @@ export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): Theme
     shadow: palette.shadow,
     glow,
     tileOpacity,
+    ...(paints ? { paints } : {}),
+    ...(parts ? { parts } : {}),
+    ...(tileCss ? { tileCss } : {}),
   };
 }
 
@@ -287,9 +310,33 @@ export function themeForAnotherAccount(theme: Pick<ThemeFile, 'mode' | 'style' |
   return { version: 1, mode: theme.mode, style: theme.style, ...(theme.variant ? { variant: theme.variant } : {}), fontSize: theme.fontSize, density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
 }
 
-/** The same for the page, from the viewer's resolved tokens: what the hub put into the tile's document, in the scheme in effect. */
-export function tokensForAnotherAccount(tokens: ThemeTokens): ThemeTokens {
-  return resolveTheme(themeForAnotherAccount(tokens), tokens.mode === 'dark');
+/**
+ * The same for the page, from the viewer's resolved tokens: what the hub put into the tile's document, in the scheme in effect.
+ * In a look whose tiles have colours of their own, the tile `ref` is told no colour: its page lets through what the board paints
+ * behind it, and learns only whether it is written on that in ink or in white.
+ */
+export function tokensForAnotherAccount(tokens: ThemeTokens, ref: string): ThemeTokens {
+  const plain = resolveTheme(themeForAnotherAccount(tokens), tokens.mode === 'dark');
+  if (!tokens.paints) return plain;
+  const { mode, paints } = tokens;
+  const deep = mode === 'light' && painted(paints.mix, paintOf(ref, paints), mode).deep;
+  // What reads on the colour that is hardest to write on, the sage or the red, reads on the others too.
+  const { surface } = painted(STANDARD_MIX, deep ? 3 : 2, mode);
+  return { ...inPaint(plain, painted(STANDARD_MIX, deep ? 7 : 4, mode)), bg: surface, surface, accentFg: surface, tileOpacity: 0 };
+}
+
+/** `tokens` on a colour of its own, each that is written with moved to where it reads there. */
+export function inPaint(tokens: ThemeTokens, { deep, surface, fg, muted, border }: Painted): ThemeTokens {
+  const mode = deep ? 'dark' : 'light';
+  const { danger, warning, success } = STYLE_PRESETS[tokens.style][mode];
+  const reads = (colour: string) => ensureContrast(colour, [surface], 7, deep ? 'lighter' : 'darker');
+  return { ...tokens, mode, bg: surface, surface, fg, muted, border, accent: fg, accentFg: surface, danger: reads(danger), warning: reads(warning), success: reads(success) };
+}
+
+/** The tokens of a tile or a folder of the board, in its own colour where the look gives it one. */
+export function tileTokens(tokens: ThemeTokens, ref: string): ThemeTokens {
+  const { paints, mode } = tokens;
+  return paints ? inPaint(tokens, painted(paints.mix, paintOf(ref, paints), mode)) : tokens;
 }
 
 /**

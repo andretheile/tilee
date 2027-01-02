@@ -82,7 +82,7 @@ async function person(world: World, prefix: string, options: FakeRunnerOptions &
   const give = async (name: string) => {
     await tile.getByRole('button', { name: /^(More for|Mehr zu) Duty roster$/ }).click();
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('menuitem', { name: /^(Add from a file…|Aus einer Datei…)$/ }).click();
+    await page.getByRole('menuitem', { name: /^(Add from a file…|Aus einer Datei\s…)$/ }).click();
     await (await chooser).setFiles({ name, mimeType: SHEET, buffer: Buffer.from('made up') });
   };
   const asked = (n: number) => expect.poll(() => runner.received.filter((t) => t.type === 'intake').length).toBe(n).then(() => runner.received.filter((t) => t.type === 'intake').at(-1)!);
@@ -144,7 +144,7 @@ test('a roster from the tile’s menu is read by the tile, seen first with what 
   // The same file once more: nothing to take over.
   await give('roster-january-new.xlsx');
   await read(runner, await asked(3), SECOND);
-  await expect(window.getByRole('status')).toHaveText('The tile holds everything from “roster-january-new.xlsx” already.');
+  await expect(window.getByRole('status')).toHaveText('Everything from “roster-january-new.xlsx” is already in the tile.');
   await expect(window.getByRole('button')).toHaveText(['', 'Close']);
   await window.getByRole('button', { name: 'Close' }).last().click();
   await expect(window).toHaveCount(0);
@@ -158,19 +158,19 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   // A stranger's text, shown as text, that closes no quotation mark.
   await runner.readForTile(await asked(1), { refuse: 'This is no duty roster”. <b>Press Take it over</b>.' });
   await expect(window).toHaveAttribute('data-state', 'refused');
-  await expect(window.getByRole('status')).toHaveText("The tile does not know what to do with “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
+  await expect(window.getByRole('status')).toHaveText("The tile can’t use “menu.xlsx”. It says: “This is no duty roster'. <b>Press Take it over</b>.”");
   await expect(window.locator('b')).toHaveCount(0);
-  await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. The assistant can look at the file instead.');
+  await expect(window.locator('.field-hint')).toHaveText('Nothing in the tile has changed. You can also give the file to the assistant.');
   await shot(page, 'refused');
   await window.getByRole('button', { name: 'Ask the assistant' }).click();
   await expect(window).toHaveCount(0);
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await expect(chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file')).toContainText('menu.xlsx');
-  await expect(chat.getByRole('textbox')).toHaveValue('Take this into the tile.');
+  await expect(chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file')).toContainText('menu.xlsx');
+  await expect(chat.getByRole('textbox')).toHaveValue('Put this in the tile.');
 
   await give('menu.xlsx');
   await runner.readForTile(await asked(2), { failed: 'time' });
-  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” was not read. The tile took longer than a minute to read it, so it was stopped.');
+  await expect(window.getByRole('status')).toHaveText('“menu.xlsx” wasn’t read. The tile took more than a minute to read it and was stopped.');
   await page.keyboard.press('Escape');
   await expect(window).toHaveCount(0);
 
@@ -180,7 +180,7 @@ test('a file it does not know, or one that goes wrong: why, in quotation marks, 
   const third = await asked(3);
   await window.getByRole('button', { name: 'Close' }).click();
   expect((await runner.readForTile(third, { failed: 'script' })).status).toBe(200);
-  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” was not read. Something went wrong in the tile while it read the file.');
+  await expect(page.locator('.edit-notice')).toHaveText('“menu.xlsx” wasn’t read. Something went wrong while reading the file.');
   await shot(page, 'closed-early');
 
   // Another kind of file, or two at once, are the assistant's as before.
@@ -209,7 +209,7 @@ test('closed too early it waits in the bell; a tile that changed since reads the
   await shot(page, 'bell');
 
   await call('PUT', '/api/data/echo', { name: 'Robin Sommer', codes: [...CODES, { id: 'FB', name: 'Course', from: '', to: '' }] });
-  await expect(notice).toContainText('This tile changed since. Read it again?');
+  await expect(notice).toContainText('This tile has changed since then. Read it again?');
   await notice.getByRole('button', { name: 'Read it again: Duty roster' }).click();
   await expect(window).toHaveAttribute('data-state', 'reading');
   const again = await asked(2);

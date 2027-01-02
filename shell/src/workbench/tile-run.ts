@@ -26,14 +26,14 @@ export function tileRunLine(runsAt: TileRunInfo): string | null {
   const name = runsAt.connector;
   switch (runsAt.state) {
     case 'no_connector':
-      return t('This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.', { name, place: settingsPlace('connectors') });
+      return t('This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}.', { name, place: settingsPlace('connectors') });
     case 'refused':
       // The hub's reason: what the widget.json declares, the limit of tiles, or a page account.
-      return runsAt.reason ? t('This tile’s script does not run: {reason}', { reason: reasonText(runsAt.reason) }) : null;
+      return runsAt.reason ? t('This tile’s script doesn’t run: {reason}', { reason: reasonText(runsAt.reason) }) : null;
     case 'no_files':
-      return t('This tile’s script runs at your connector “{name}”. Its files have not arrived yet; you can allow it once they are here.', { name });
+      return t('This tile runs at your connector “{name}”. Its files aren’t here yet. You can allow it after that.', { name });
     case 'approved':
-      return runsAt.online ? null : t('Your connector “{name}” is not connected, so this tile’s script does not run. The tile shows what it last had.', { name });
+      return runsAt.online ? null : t('Your connector “{name}” isn’t connected. The tile shows what it last had.', { name });
     default:
       return null;
   }

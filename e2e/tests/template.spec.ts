@@ -49,8 +49,8 @@ test('the reference tiles on a board: a fresh to-do list invites and is not empt
   placeExamples(hub.workspace);
   await page.goto('/');
   const cover = page.frameLocator(`${pinned('todo')} iframe`);
-  await expect(cover.getByText('No tasks yet')).toBeVisible();
-  await expect(cover.getByText('Open it to add your first task.')).toBeVisible();
+  await expect(cover.getByText('What must not be forgotten?')).toBeVisible();
+  await expect(cover.getByText('Add a task', { exact: true })).toBeVisible();
   await expect(cover.locator('body')).not.toHaveClass(/\bis-empty\b/);
   const weather = page.frameLocator(`${pinned('weather')} iframe`);
   await expect(weather.getByText('No forecast yet')).toBeVisible();
@@ -62,7 +62,7 @@ test('the reference to-do tile, opened by its title, adds and ticks an item that
   await page.goto('/');
   // At rest the tile is its cover: no field to add; its title opens it, at its address.
   const cover = page.frameLocator(`${pinned('todo')} iframe`);
-  await expect(cover.getByText('No tasks yet')).toBeVisible();
+  await expect(cover.getByText('What must not be forgotten?')).toBeVisible();
   await expect(cover.getByRole('textbox', { name: 'New task' })).toBeHidden();
   await page.locator(pinned('todo')).getByRole('button', { name: 'Open Todo', exact: true }).click();
   await expect(page).toHaveURL(/\/widget\/todo$/);

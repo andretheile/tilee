@@ -57,8 +57,8 @@ test('a chat message sent while the hub restarts arrives exactly once, and no st
     await assistant.fill('Will it rain tomorrow?');
     await assistant.press('Enter');
     await lost;
-    await expect(panel.getByText('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.')).toBeVisible();
-    await expect(page.locator('.reach-banner')).toHaveText('The server is not reachable right now. Waiting for it to come back…');
+    await expect(panel.getByText('The server is restarting. Your message will be sent when it’s back.')).toBeVisible();
+    await expect(page.locator('.reach-banner')).toHaveText('Can’t reach the server right now. Waiting for it to come back…');
     // What the user wrote stays.
     await expect(assistant).toHaveValue('Will it rain tomorrow?');
     await noStatusCode();
@@ -68,7 +68,7 @@ test('a chat message sent while the hub restarts arrives exactly once, and no st
     const builder = page.getByLabel('Message to the builder');
     await builder.fill('Add a clock');
     await builder.press('Enter');
-    await expect(panel.getByText('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.')).toBeVisible();
+    await expect(panel.getByText('The server is restarting. Your message will be sent when it’s back.')).toBeVisible();
     await expect(builder).toHaveValue('Add a clock');
     await noStatusCode();
     // Reading goes on quietly: the board stays as it was.

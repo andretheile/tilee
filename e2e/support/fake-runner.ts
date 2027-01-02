@@ -188,6 +188,8 @@ export interface Trigger {
   mode?: 'assistant' | 'builder';
   origin?: 'chat' | 'routine';
   runToken?: string;
+  /** `agent-run` with the server's AI: the model that it asks at the hub, with the key of the run. */
+  servedModel?: { name: string; key: string };
   routine?: { id: string; title: string; quiet: boolean };
   /** `agent-run`: the files the message carried, to fetch and confirm. */
   attachments?: { id: string; name: string; size: number; type: string }[];
@@ -1276,7 +1278,7 @@ export class FakeRunner {
     const script = trigger.script!;
     const name = trigger.widget ?? this.#freeName(script.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'script', this.#takenNames(trigger))!;
     const { files } = this.#takenOf(name);
-    if (trigger.widget && takenHash(files) !== trigger.base) return { ok: false, message: 'The script changed since you opened it, so yours was not saved. Copy what you wrote, open it again and put it in there.', messageSaid: { code: 'script.changed' } };
+    if (trigger.widget && takenHash(files) !== trigger.base) return { ok: false, message: 'The script has changed since you opened it, so yours wasn’t saved. Copy your text, open the script again and paste it there.', messageSaid: { code: 'script.changed' } };
     const next: Files = Object.fromEntries(Object.entries(this.draft).filter(([p]) => !files.some((f) => p === `widgets/${name}/${f.path}`)));
     const before = files.find((f) => f.path === 'widget.json');
     for (const f of before ? scriptFiles(script, JSON.parse(before.content)) : scriptFiles(script)) next[`widgets/${name}/${f.path}`] = f.content;

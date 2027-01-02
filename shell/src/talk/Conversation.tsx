@@ -2,8 +2,9 @@
 // beginning of a new one, which also says what this chat is and is not.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { whereNow, whoReads, whyAway } from '../agents/index.ts';
+import { whereNow, whoIsBefore, whoReads, whyAway } from '../agents/index.ts';
 import { CheckIcon, ChevronIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
+import { hasBoards } from '../parts/has-boards.ts';
 import { fullTime } from '../parts/hooks.ts';
 import { Markdown } from '../parts/Markdown.tsx';
 import { MenuPopover } from '../parts/MenuPopover.tsx';
@@ -14,6 +15,7 @@ import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, type ServerAi, type TalkAnswer, type TalkLine } from '../server/index.ts';
 import { calledHere } from '../words/model-names.ts';
+import { settingsPath } from '../words/settings-place.ts';
 import { again, load, pick, say, stop, thinks, useOpen, usePicked } from './talks.ts';
 
 /** As much as the hub takes. */
@@ -46,7 +48,7 @@ function useWith(talk: string | null, offers: readonly ServerAi[], last: string 
   const wanted = picked ?? last ?? null;
   const known = offers.find(({ model }) => model === wanted);
   const ai = known ?? (talk === null || wanted === null ? offers[0] : undefined);
-  const why = ai ? whyAway(ai) : t('This model is not there for you any longer.');
+  const why = ai ? whyAway(ai) : t('You can’t use this model any more.');
   return { ai, why, other: why === null ? undefined : offers.find(({ stands }) => stands === 'there') };
 }
 
@@ -86,7 +88,7 @@ export function Conversation({ talk, offers, last, onGo }: Props) {
           {writes && <Writes writes={writes} />}
           {isUnanswered && composer && (
             <div className="talk-failed" role="alert">
-              {trouble || <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>}
+              {trouble || <p>{failed === null ? t('No answer yet.') : errorSentence(failed)}</p>}
               {ai && ai.stands !== 'spent' && (
                 <button type="button" className="button button-small" onClick={() => void again(talk, ai.model)}>
                   <ReloadIcon size={12} />
@@ -109,7 +111,7 @@ function Trouble({ children, other, onGoOn }: { children: string; other: ServerA
       <p>{children}</p>
       {other && (
         <button type="button" className="button button-small" onClick={() => onGoOn(other)}>
-          {t('Go on with {model}', { model: calledHere(other) })}
+          {t('Continue with {model}', { model: calledHere(other) })}
         </button>
       )}
     </>
@@ -121,25 +123,37 @@ function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }
   const name = useAccount()?.user.name.split(' ')[0];
   return (
     <div className="talk-beginning">
-      <h2>{name ? t('Hello {name}, what is it about?', { name }) : t('What is it about?')}</h2>
+      <h2>{name ? t('What do you need, {name}?', { name }) : t('What do you need?')}</h2>
       {composer}
       <div className="talk-about">
-        <p>{t('This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.')}</p>
+        <p>
+          {hasBoards
+            ? t('This chat can only talk. It can’t see your board, change tiles or search the web.')
+            : t('This chat can only talk. It can’t search the web.')}
+        </p>
         <p>{whoReads(ai)}</p>
       </div>
     </div>
   );
 }
 
-const whyNot = (): string => t('This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.');
+const whyNot = (): string => t('Your account isn’t allowed to use this server’s AI. The person who runs the server can change that.');
 
 function NotForYou() {
+  // Whoever runs the server comes here first where the chat is all there is, and it has no AI yet.
+  const me = useAccount();
+  const setsUp = !hasBoards && me?.admin === true;
   return (
     <div className="talk-beginning">
-      <h2>{t('There is no AI for you here')}</h2>
+      <h2>{setsUp ? t('Which AI answers here?') : t('There is no AI for you here yet')}</h2>
       <div className="talk-about">
-        <p>{whyNot()}</p>
+        <p>{setsUp ? t('Connect a computer with a graphics card, or add a paid model. Then everyone here can chat with it.') : whyNot()}</p>
       </div>
+      {setsUp && (
+        <a className="button button-primary talk-sets-up" href={settingsPath('server-ai')}>
+          {t('Add a model')}
+        </a>
+      )}
     </div>
   );
 }
@@ -155,7 +169,7 @@ function Line({ line: { role, text, at, ended }, onAgain }: { line: TalkLine; on
   return (
     <div className="talk-line" data-role="answer" title={fullTime(at)}>
       {text && <Markdown text={text} />}
-      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer was too long and ends here.') : t('The answer broke off here.')}</p>}
+      {ended && <p className="talk-note">{ended === 'stopped' ? t('Stopped here.') : ended === 'too_long' ? t('The answer got too long and stops here.') : t('The answer was cut off here.')}</p>}
       <div className="talk-does">
         <Copy text={text} />
         {onAgain && (
@@ -184,10 +198,14 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function Writes({ writes: { state, text } }: { writes: TalkAnswer }) {
+function Writes({ writes: { state, text, before } }: { writes: TalkAnswer }) {
+  const says = () => {
+    if (before !== undefined) return whoIsBefore(before);
+    return state === 'thinks' ? t('Thinking…') : t('One moment…');
+  };
   return (
     <div className="talk-line" data-role="answer" data-writes="">
-      {text ? <Markdown text={text} writing /> : <p className="talk-waits">{state === 'thinks' ? t('Thinking…') : t('One moment…')}</p>}
+      {text ? <Markdown text={text} writing /> : <p className="talk-waits">{says()}</p>}
     </div>
   );
 }
@@ -257,7 +275,7 @@ function Composer({ talk, writes, ai, offers, onSent, onGo, children }: Composer
         />
         <div className="talk-tools">
           {offers.length > 1 && <Picker ai={ai} offers={offers} onPick={(model) => pick(talk, model)} />}
-          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks before it answers: better for hard questions, and slower.')} onClick={() => thinks.set(!isThinking)}>
+          <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks first. Better for hard questions, but slower.')} onClick={() => thinks.set(!isThinking)}>
             <ThinkIcon size={14} />
             {t('Think longer')}
           </button>

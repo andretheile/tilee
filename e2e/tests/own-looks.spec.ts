@@ -2,7 +2,7 @@
 // removed in the Look settings, and what a visitor of the public page sees of one.
 
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { ownLook } from '../looks/board.ts';
 import { adjustLook, openSetting, tapArea } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
@@ -47,7 +47,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await expect(dialog.getByRole('radiogroup', { name: 'Choose a look' }).getByRole('radio', { checked: true })).toHaveCount(0);
   // The file names the look and what it is laid over, and nothing of its colours.
   const chosen = await runner.waitForTrigger('board-edit', (t) => t.theme?.look === 'cookbook');
-  expect(chosen.theme).toEqual({ ...DEFAULT_THEME, look: 'cookbook', background: { kind: 'none' } });
+  expect(chosen.theme).toEqual({ ...themeBase('day'), mode: 'light', look: 'cookbook', background: { kind: 'none' } });
 
   // What a look leaves open is open here too; there are no other versions of it.
   const adjust = await adjustLook(dialog, 'Old cookbook');
@@ -72,24 +72,24 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   // Removing asks, and leaves everything when the answer is no.
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   const question = again.getByRole('group', { name: 'Remove Old cookbook' });
-  await expect(question).toContainText('Your board then has the look Calm. History can bring yours back.');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('Your board then gets the look Calm. You can get yours back in the history.');
+  await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
-  await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');
+  await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? You can get it back in the history.');
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   await question.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(names).toHaveText(['Kiosk']);
   await expect(again.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
   await expect.poll(() => variable(page, '--board-bg')).not.toBe(COOKBOOK.dark);
   expect(Object.keys(runner.draft).filter((path) => path.startsWith('looks/'))).toEqual(['looks/kiosk.json']);
-  expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...DEFAULT_THEME, mode: 'dark', background: { kind: 'none' } });
+  expect(JSON.parse(runner.draft['theme.json']!)).toEqual({ ...themeBase('day'), mode: 'dark', background: { kind: 'none' } });
 
   // Without any, the section says how to get one.
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await again.getByRole('group', { name: 'Remove Kiosk' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(again.getByRole('list', { name: 'Your looks' })).toHaveCount(0);
-  await expect(again.getByText('Say what your board should feel like, and the builder makes a look from it.')).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Make a look with the builder' })).toBeVisible();
 });
 
 test('on a phone the looks of the person\'s own fit, in German too, and text on a gradient of Tilee\'s gets a plate over one', async ({ world, server }) => {
@@ -111,7 +111,7 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
   const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
   expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
   await remove.tap();
-  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann den Look Ruhig.');
+  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board bekommt dann den Look Ruhig.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

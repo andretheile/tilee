@@ -295,14 +295,19 @@ impl Proposal {
         if self.became.is_some() {
             return Ok(self.became);
         }
+        Ok(self.is_there(own, around)?.then_some(Became::Set))
+    }
+
+    /// The settings are what it proposed.
+    fn is_there(&self, own: &Account<'_>, around: &Around) -> Answer<bool> {
         for change in &self.changes {
             let now = around.now(own, change.name, change.agent)?;
             let goes_with_mail = change.name == Name::Switch(Toggle::MailAssistant) && self.is_to_be(Name::Switch(Toggle::MailOn), "on");
             if now.is_err() && !goes_with_mail || now.is_ok_and(|now| now != change.value) {
-                return Ok(None);
+                return Ok(false);
             }
         }
-        Ok(Some(Became::Set))
+        Ok(true)
     }
 
     fn is_to_be(&self, name: Name, value: &str) -> bool {
@@ -345,8 +350,9 @@ async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
             }
             match (name, agent) {
                 (Name::Model(kind), Some(agent)) => {
-                    shown["default"] = json!(kind.default_of(agent).model);
-                    shown["choices"] = json!(Listed::of(own, agent)?.all_called());
+                    let models = Listed::of(own, agent)?;
+                    shown["default"] = json!(models.without_choice(agent, kind).as_deref().map(|model| models.called(model)));
+                    shown["choices"] = json!(models.all_called());
                 }
                 (Name::Thinking(_), Some(agent)) => shown["choices"] = json!(efforts(agent)),
                 (Name::Language, _) => shown["choices"] = json!(Language::ALL),
@@ -582,7 +588,7 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<AllShown>>
     look.await
 }
 
-/// What a person answers. Their page has changed the settings by the time that it says so.
+/// What a person answers. Their page has changed the settings by the time that it says so, also where it takes a yes back.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "AskedSettingsAnswer")]
@@ -596,10 +602,11 @@ async fn answer(State(chat): State<Chat>, caller: Caller, Path(run): Path<String
     let kit = Arc::clone(&chat.kit);
     let change = kit.change_as(&caller, move |own| {
         let mut proposal = own.get::<Proposal>(&run)?.ok_or_else(|| Refusal::missing("unknown_proposal", "there is no such proposal"))?;
-        let is_there = proposal.stands(own, &around)? == Some(Became::Set);
         match proposal.became {
+            // Taken back: the settings are as they were, or otherwise, and it was not changed.
+            Some(Became::Set) if !set && !proposal.is_there(own, &around)? => proposal.became = Some(Became::No),
             Some(_) => return Err(Refusal::conflict("already_answered", "this was answered already, or a newer proposal took its place")),
-            None if set && !is_there => return Err(Refusal::conflict("not_set", "the settings are not what was proposed")),
+            None if set && !proposal.is_there(own, &around)? => return Err(Refusal::conflict("not_set", "the settings are not what was proposed")),
             None => proposal.became = Some(if set { Became::Set } else { Became::No }),
         }
         own.put(&proposal)?;

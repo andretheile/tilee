@@ -260,15 +260,15 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         assert_eq!((&asked["label"], stand.scripts.is_busy()), (&json!("The code"), Some("a connection is in progress")));
         assert_eq!(start(&stand, "cn_2").await["ok"], true);
         let busy = stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await;
-        assert_eq!(busy["message"], "Another connection is still running; finish or cancel it first.");
+        assert_eq!(busy["message"], "Another connection is still running. Finish or cancel it first.");
 
         let again = paste(&stand, &asked["publicKey"], "two\nlines").await;
-        assert_eq!(again["message"], "The code could not be decrypted. Paste it again.");
+        assert_eq!(again["message"], "The code couldn’t be read. Paste it again.");
         let asked = stand.sent(STEPS, |sent| sent["step"] == "need-code" && *sent != asked).await;
         assert_eq!(paste(&stand, &asked["publicKey"], "4711").await, json!({ "ok": true, "message": "" }));
         assert_eq!(step(&stand, "done").await, json!({ "step": "done", "ok": true, "message": "Connected as [secret TOKEN]" }));
         assert_eq!((stand.secrets.values().first_in("token-of-4711").is_some(), stand.workspace.read("widgets/mail/rest")), (true, String::new()));
-        assert_eq!(paste(&stand, &asked["publicKey"], "4711").await["message"], "No such connection is waiting for a code.");
+        assert_eq!(paste(&stand, &asked["publicKey"], "4711").await["message"], "No connection is waiting for a code.");
         assert_eq!(stand.asks("connect-cancel", json!({ "connect": "cn_1" })).await["message"], "it had already ended");
         // Another one can begin at once.
         write(&stand.workspace, "mail", &json!({}), "");
@@ -280,7 +280,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
     async fn what_a_failed_one_wrote_does_not_count() {
         let stand = connecting(r#"echo "TOKEN=never-kept" > $BOARD_SECRETS_OUT; echo '{"step":"done","ok":true}'; exit 4"#).await;
         let done = step(&stand, "done").await;
-        assert_eq!((&done["ok"], &done["message"]), (&json!(false), &json!("The connect script said it was done, but exited with code 4; nothing was stored.")));
+        assert_eq!((&done["ok"], &done["message"]), (&json!(false), &json!("The connect script exited with code 4, so nothing was saved.")));
         assert_eq!(stand.secrets.values().first_in("never-kept"), None);
     }
 
@@ -296,7 +296,7 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         );
         assert_eq!(well, said(true, "Connected."));
         assert_eq!(not_well, said(false, "It said no"));
-        assert_eq!(not_https, said(false, "The connect script showed a link that is not an https address, so it is not shown."));
+        assert_eq!(not_https, said(false, "The connect script showed a link that isn’t an https address, so it isn’t shown."));
         assert_eq!(killed, said(false, "The connect script was stopped by SIGKILL before it was done."));
         assert_eq!(output, said(false, "The connect script exited with code 2 before it was done: two three four"));
     }
@@ -321,6 +321,6 @@ echo '{"step":"done","ok":true,"message":"Connected as token-of-4711"}'; echo '{
         stand.scripts.stop().await;
         assert_eq!(step(&stand, "done").await["message"], "The connection was stopped because your AI is restarting.");
         start(&stand, "cn_2").await;
-        assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "Your AI is restarting; try again in a moment.");
+        assert_eq!(stand.sent("/api/workspace/connects/cn_2/steps", |_| true).await["message"], "Your AI is restarting. Try again in a moment.");
     }
 }

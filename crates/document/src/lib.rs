@@ -129,8 +129,8 @@ fn headers(board_origin: &str, tiles_origin: &str, from: ScriptsFrom) -> Vec<(&'
 /// The page with a line at its foot that says why the preview may not work.
 fn with_notice(page: &str, language: Language) -> String {
     let notice = match language {
-        Language::En => "Some scripts of this tile are not fetched for previews at the moment, so this preview shows it without them.",
-        Language::De => "Einige Skripte dieser Kachel werden für Vorschauen gerade nicht geholt, darum fehlen sie in dieser Vorschau.",
+        Language::En => "Some scripts of this tile can’t be loaded right now and are missing in this preview.",
+        Language::De => "Einige Skripte dieser Kachel lassen sich gerade nicht laden und fehlen in der Vorschau.",
     };
     let notice = format!(
         "<div role=\"status\" data-tilee-preview-notice style=\"position:fixed;left:0;right:0;bottom:0;z-index:2147483647;margin:0;\
@@ -189,7 +189,7 @@ mod tests {
     fn a_preview_says_which_scripts_it_lacks() {
         let document = made(|tile| tile.lacks_scripts = true);
         assert!(document.contains("<p>Hallo</p><div role=\"status\" data-tilee-preview-notice"));
-        assert!(document.ends_with("darum fehlen sie in dieser Vorschau.</div></body>"));
+        assert!(document.ends_with("fehlen in der Vorschau.</div></body>"));
     }
 
     #[test]

@@ -377,7 +377,7 @@ describe('what an answer says its run changed', () => {
     const failed = await agents.chat('alice');
     await put(bearer(failed.token), items('Milk'));
     await world.api('POST', `/api/workspace/runs/${failed.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'It broke.' }, commit: null }] } });
-    expect(await answered()).toMatchObject({ text: 'I changed what is in a tile.', textSaid: { code: 'chat.contents_only' }, contents: [{ tile: 'todo' }] });
+    expect(await answered()).toMatchObject({ text: 'I changed something in a tile.', textSaid: { code: 'chat.contents_only' }, contents: [{ tile: 'todo' }] });
     const routine = await agents.routine('alice');
     await put(bearer(routine.token), items('Bread'));
     await agents.end('alice', routine);

@@ -8,28 +8,28 @@ import { openSettings, type WordsOf } from './words.ts';
 
 export const entryNotices: WordsOf<'terms' | 'address' | 'workspace-failed' | 'wake-failed' | 'workspace-offline'> = {
   terms: (notice, { opens }) => ({
-    title: notice.state === 'changed' ? t('The terms of use of this server have changed') : t('This server has terms of use'),
-    sentence: t('Read them, then accept them.'),
+    title: notice.state === 'changed' ? t('This server’s terms of use have changed') : t('This server has terms of use'),
+    sentence: t('Read and accept them.'),
     action: { label: t('Read the terms'), run: () => opens((close) => <TermsDialog onClose={close} />) },
   }),
   address: () => ({
     title: t('Add e-mail address'),
-    sentence: t('So that you can set a new password yourself if you forget yours.'),
+    sentence: t('So you can reset your password yourself if you forget it.'),
     action: { label: t('Add one'), run: () => openSettings('address') },
   }),
   'workspace-failed': (_, { making }) => ({
-    title: t('Your AI’s place on this server could not be set up'),
+    title: t('Couldn’t set up a place for your AI on this server'),
     sentence: making?.message ? saidText(making.message, making.messageSaid) : null,
     action: { label: t('Open First steps'), run: () => goToFirstSteps('ai') },
   }),
   'wake-failed': (notice) => ({
-    title: t('Your AI could not be woken'),
-    sentence: notice.reason === 'full' ? t('The server is full at the moment.') : null,
+    title: t('Your AI didn’t wake up'),
+    sentence: notice.reason === 'full' ? t('The server is full right now.') : null,
     action: { label: t('Try again'), stays: true, run: wake },
   }),
   'workspace-offline': (notice) => ({
     title: t('Your AI is offline'),
-    sentence: t('The board still works; scripts, answers and restores wait until it is back.'),
+    sentence: t('The board still works. Scripts, answers and restores wait until your AI is back.'),
     action: null,
     // A computer of the person's own that is switched off is normal; one the server made is not.
     isQuiet: notice.mode === 'byo',

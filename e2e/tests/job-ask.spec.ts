@@ -120,7 +120,7 @@ test('the tile\'s Start: a day in the browser\'s date field, within its span; th
   // No default: nothing starts until a day is picked.
   await expect(item.getByRole('button', { name: 'Start' })).toBeDisabled();
   await field.fill('2009-12-31');
-  await expect(item.getByText('The job does not take this day. Pick another one.')).toBeVisible();
+  await expect(item.getByText('This day isn’t possible. Pick another one.')).toBeVisible();
   await expect(item.getByRole('button', { name: 'Start' })).toBeDisabled();
   await field.fill('2024-03-15');
   await expect(item.getByRole('button', { name: 'Start' })).toBeEnabled();
@@ -169,7 +169,7 @@ test('the builder proposes an answer: shown picked under its answer, the person 
   await group.getByText('The last two years').click();
   await card.getByRole('button', { name: 'Start' }).click();
   expect(await runner.waitForTrigger('job-start')).toMatchObject({ job: 'import', input: '730' });
-  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('You started Import your history.');
+  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('Import your history is running.');
 });
 
 test('with the keyboard: the choices are one group the arrow keys move through, and Start follows', async ({ world }) => {

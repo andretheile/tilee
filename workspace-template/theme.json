@@ -1,9 +1,9 @@
 {
   "version": 1,
   "mode": "light",
-  "style": "day",
+  "style": "tilee",
   "fontSize": "medium",
   "density": "comfortable",
-  "background": { "kind": "gradient", "preset": "mist" },
+  "background": { "kind": "none" },
   "tileOpacity": 1
 }

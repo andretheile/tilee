@@ -7,7 +7,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import type { OwnLook } from '../server/index.ts';
-import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
+import { lookTones, pageParts, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
 import { prefersDark } from '../parts/hooks.ts';
 import { formatDate, language, t } from '../i18n/index.ts';
 import { drawnTheme } from '../parts/lite.ts';
@@ -29,19 +29,20 @@ interface LookText {
 type Look = Exclude<ThemeStyle, ThemeVariant>;
 
 const LOOK_TEXT: Record<Look, LookText> = {
+  tilee: { name: () => t('Coloured tiles'), text: () => t('Each tile in its own calm colour') },
   day: { name: () => t('Calm'), text: () => t('Your day first, quiet lines'), own: () => t('Calm') },
   glaze: {
     name: () => t('Glazed tiles'),
     text: () => t('Square tiles, a pattern from your board’s name'),
-    accent: { name: () => t('Colour of the glaze'), hint: () => t('It colours the day, the folders and the pattern.') },
+    accent: { name: () => t('Colour of the glaze'), hint: () => t('For the day, the folders and the pattern.') },
   },
   leaf: {
     name: () => t('Tear-off calendar'),
-    text: () => t('A calendar block, heavy rules, red for today'),
-    accent: { name: () => t('Second colour of the print'), hint: () => t('It marks what is about today, and the binding of the block.') },
+    text: () => t('A calendar block, bold lines, red for today'),
+    accent: { name: () => t('Second print colour'), hint: () => t('For everything about today and the block’s binding.') },
   },
-  lines: { name: () => t('One line each'), text: () => t('Two colours, a list, and what counts today open'), own: () => t('Pink and ink') },
-  terminal: { name: () => t('Terminal'), text: () => t('Line frames, block figures, Chat as a prompt'), own: () => t('Black and white') },
+  lines: { name: () => t('One line each'), text: () => t('Two colours, a list, what matters today opened'), own: () => t('Pink and ink') },
+  terminal: { name: () => t('Terminal'), text: () => t('Line frames, big figures, the chat as a prompt'), own: () => t('Black and white') },
   contrast: { name: () => t('Contrast'), text: () => t('Strongest for reading') },
 };
 
@@ -116,7 +117,8 @@ export function OwnLookCards({ looks, theme, asked, onPick, onShare, onRemove }:
               <StyleSample drawn={{ style: look.base, wears: look.wears }} theme={theme} />
             </StyleCard>
             <div className="own-look-actions">
-              {onShare && (
+              {onShare && look.wears.css && <span className="own-look-note">{t('Uses CSS, only for you')}</span>}
+              {onShare && !look.wears.css && (
                 <button type="button" className="link-button" aria-label={t('Share the look “{title}”…', { title })} aria-haspopup="dialog" onClick={() => onShare(look)}>
                   {t('Share…')}
                 </button>
@@ -192,14 +194,15 @@ function StyleCard({ name, text, selected, onPick, children }: { name: string; t
 /**
  * A few parts of a board in the style's own colours and font, light or dark as the board is: the day,
  * a tile with a figure, one with rows to tick. A look changes the drawing in its own stylesheet
- * (`.style-sample[data-sample='<key>']`).
+ * (`.style-sample[data-sample='<key>']`), and the parts of a look made of values are drawn as on the board.
  */
 export function StyleSample({ drawn: { style, variant, wears }, theme }: { drawn: Pick<ThemeFile, 'style' | 'variant' | 'wears'>; theme: ThemeFile }) {
-  const sample: ThemeFile = { ...theme, style, variant, wears, palette: undefined, accent: undefined, radius: undefined, font: undefined, background: { kind: 'none' }, tileOpacity: 1 };
+  const sample: ThemeFile = { ...theme, style, variant, wears, palette: undefined, accent: undefined, radius: undefined, font: undefined, parts: undefined, background: { kind: 'none' }, tileOpacity: 1 };
   const look = drawnTheme(sample, themeScheme(sample, prefersDark()) === 'dark');
+  const { variables, marks } = pageParts(look);
   useEffect(() => void lookFonts(style), [style]);
   return (
-    <span className="style-sample" data-sample={style} data-variant={variant} style={{ ...themeCssVariables(look), ...lookTones(look) } as React.CSSProperties} aria-hidden="true">
+    <span className="style-sample" data-sample={style} data-variant={variant} data-parts={marks || undefined} style={{ ...themeCssVariables(look), ...lookTones(look), ...variables } as React.CSSProperties} aria-hidden="true">
       <span className="style-day">{formatDate(Date.now(), { weekday: 'long' })}</span>
       <span className="style-tile">
         <span className="style-figure">{formatDate(Date.now(), { day: 'numeric' })}</span>
@@ -207,6 +210,7 @@ export function StyleSample({ drawn: { style, variant, wears }, theme }: { drawn
         <span className="style-line style-line-short" />
       </span>
       <span className="style-tile">
+        <span className="style-title" />
         <span className="style-row" />
         <span className="style-row" />
         <span className="style-chip" />

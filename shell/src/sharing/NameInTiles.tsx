@@ -13,7 +13,7 @@ import { widgetRef } from '../shared/index.ts';
 import { answerPeople } from '../tile/index.ts';
 import { askStops, unstopAsks } from './asks.ts';
 import { answers, clearOwnMarks } from './shares.ts';
-import { entryName, settingsPath } from '../words/settings-place.ts';
+import { entryName, peopleLead, settingsPath } from '../words/settings-place.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** Nothing where no tile asked yet and nobody was told not to ask again, unless the page's address asks for it. */
@@ -32,10 +32,7 @@ export function NameInTiles() {
   const title = entryName('people');
   return (
     <section ref={ref} className="sub-section people-settings" aria-labelledby={id}>
-      <WithHint
-        about={title}
-        hint={t('A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.')}
-      >
+      <WithHint about={title} hint={peopleLead()}>
         <h2 id={id} className="sub-heading">
           {title}
         </h2>
@@ -51,9 +48,9 @@ export function NameInTiles() {
       )}
       {stops.length > 0 && (
         <section className="settings-section" aria-labelledby={stopsId} data-testid="ask-stops">
-          <WithHint about={t('No more questions and wishes')} hint={t('People who share a tile with you can ask you something about it, and those you share one with can wish for a change. From whom you want no more of it stands here.')}>
+          <WithHint about={t('No more questions and requests')} hint={t('You no longer get questions and requests from these people.')}>
             <h3 className="settings-heading" id={stopsId}>
-              {t('No more questions and wishes')}
+              {t('No more questions and requests')}
             </h3>
           </WithHint>
           <ul className="secret-rows people-rows">
@@ -131,11 +128,11 @@ function AnswerRow({ row }: { row: MyAnswer }) {
       </div>
       <p className="secret-meta">{own ? t('Your own tile') : t('{name}’s (@{handle})', { name: row.owner.name, handle: row.owner.handle })}</p>
       <p className="secret-meta" title={fullTime(row.at)}>
-        {yes ? t('It shows your name.') : t('It does not show your name.')}
+        {yes ? t('It shows your name.') : t('It doesn’t show your name.')}
       </p>
       {row.marks.length > 0 && (
         <div className="people-marks" data-testid="own-marks">
-          <p className="secret-meta">{t('Your marks here: {n}|Your marks here: {n}', { n: row.marks.length })}</p>
+          <p className="secret-meta">{t('Your ticks here: {n}|Your ticks here: {n}', { n: row.marks.length })}</p>
           <ul className="people-mark-list">
             {row.marks.map((mark) => (
               <li key={mark.key} className="people-mark" data-key={mark.key}>
@@ -146,7 +143,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
                   type="button"
                   className="link-button"
                   disabled={busy !== null}
-                  aria-label={t('Clear your mark “{text}”', { text: valueText(mark.value) })}
+                  aria-label={t('Remove your tick “{text}”', { text: valueText(mark.value) })}
                   onClick={() => void run(() => clearOwnMarks(row.owner.handle, row.widget, [mark.key]), mark.key)}
                 >
                   {t('Clear')}
@@ -161,7 +158,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
               disabled={busy !== null}
               onClick={() => void run(() => clearOwnMarks(row.owner.handle, row.widget, row.marks.map((m) => m.key)), 'all')}
             >
-              {busy === 'all' ? <SpinnerIcon size={12} /> : null} {t('Clear all my marks here')}
+              {busy === 'all' ? <SpinnerIcon size={12} /> : null} {t('Remove all my ticks here')}
             </button>
           )}
         </div>

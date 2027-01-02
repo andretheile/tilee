@@ -142,7 +142,7 @@ struct Opened {
 impl Opened {
     fn new(installer: &Installer, target: &EventLoopWindowTarget<Said>, said: &EventLoopProxy<Said>, kept: Option<&PathBuf>) -> Result<Self> {
         let mut looks = WindowBuilder::new().with_title(NAME).with_min_inner_size(LogicalSize::new(380.0, 420.0));
-        let mut size: LogicalSize<f64> = LogicalSize::new(1000.0, 760.0);
+        let mut size: LogicalSize<f64> = LogicalSize::new(1180.0, 780.0);
         if let Some(screen) = target.primary_monitor() {
             // A small notebook has less room than that, and the system's own bar takes some of it.
             let room: LogicalSize<f64> = screen.size().to_logical(screen.scale_factor());

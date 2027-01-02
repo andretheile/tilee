@@ -33,7 +33,7 @@ export function FarConfirm({ proposal, onAgain, onDone, onBack }: { proposal: Sh
   return (
     <div className="far-confirm" role="group" aria-labelledby="far-confirm-title" data-testid="far-confirm">
       <h4 id="far-confirm-title" className="far-confirm-title" tabIndex={-1} ref={heading}>
-        {t('Share with somebody on another server?')}
+        {t('Share with someone on another server?')}
       </h4>
       {moved && (
         <p className="form-error" role="alert">
@@ -46,7 +46,7 @@ export function FarConfirm({ proposal, onAgain, onDone, onBack }: { proposal: Sh
         <dt>{t('With')}</dt>
         <dd className="far-address">@{proposal.person}</dd>
         <dt>{t('They may')}</dt>
-        <dd>{t('look, and change nothing')}</dd>
+        <dd>{t('look only')}</dd>
         <dt>{t('Their server')}</dt>
         <dd>
           <span className="far-address">{server}</span>{' '}
@@ -54,10 +54,10 @@ export function FarConfirm({ proposal, onAgain, onDone, onBack }: { proposal: Sh
         </dd>
       </dl>
       <p className="share-hint">
-        {t('Whoever runs {server} can read what is in this tile too. You can stop at any time, but what they saw until then they have seen.', { server })}
-        {standing === 'unproven' && ` ${t('This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.')}`}
+        {t('The person who runs {server} can read this tile too. You can stop sharing at any time.', { server })}
+        {standing === 'unproven' && ` ${t('Only share what they may know.')}`}
       </p>
-      <p className="share-hint">{t('This counts for this tile and this person only. You are only ever asked for it here, on your own server.')}</p>
+      <p className="share-hint">{t('This only applies to this tile and this person.')}</p>
       <div className="confirm-actions">
         <button type="button" className="button button-primary" aria-busy={busy !== null || undefined} onClick={() => busy === null && void run(confirm)}>
           {busy && <SpinnerIcon size={13} />}
@@ -123,5 +123,5 @@ export function FarRows({ shares, onStopped }: { shares: GivenAway[]; onStopped:
 
 function stands(share: GivenAway): string {
   if (share.state === 'accepted') return t('Can look');
-  return share.onItsWay ? t('Their server has yet to hear of it') : t('Has not answered yet');
+  return share.onItsWay ? t('Hasn’t reached their server yet') : t('Hasn’t answered yet');
 }

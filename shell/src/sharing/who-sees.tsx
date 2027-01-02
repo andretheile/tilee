@@ -23,7 +23,7 @@ export function audienceSentence({ audience, away }: Seers): string {
   if (audience.instance) parts.push(t('everyone on this server#shared with'));
   if (audience.page) parts.push(t('everyone who opens your page'));
   if (audience.public) parts.push(t('anyone with the public link'));
-  if (parts.length === 0) return t('Only you can see this tile.');
+  if (parts.length === 0) return t('Only you see this tile.');
   return t('Shared with {list}.', { list: joinAnd(parts) });
 }
 

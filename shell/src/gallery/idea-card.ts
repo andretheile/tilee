@@ -83,24 +83,24 @@ export function nextVersion(failure: unknown, name: string): NextVersion | null 
 export function proposalError(error: unknown): string {
   switch (error instanceof HubError ? error.code : '') {
     case 'invalid_credit':
-      return t('A name to be credited by is a name as you write it, at most 60 characters: no handle, no mail address, no address of a site.');
+      return t('A name of up to 60 characters, without a username, e-mail or web address.');
     case 'rate_limited':
-      return t('That was many tries in a short time. Wait a while, then try again.');
+      return t('Too many attempts. Wait a while.');
     case 'entry_removed':
-      return t('An administrator removed this entry from the gallery here, so it cannot be shared with everyone.');
+      return t('An admin removed this from the gallery, so you can’t share it with everyone.');
     case 'changed':
-      return t('You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.');
+      return t('You’ve offered a newer version since. Close this and open it again.');
     case 'proposal_sending':
-      return t('The proposal is being sent right now. Try again in a moment.');
+      return t('The suggestion is being sent right now.');
     case 'name_fixed':
     case 'version':
-      return t('The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.');
+      return t('The gallery has changed this idea since. Try again.');
     case 'too_many_proposals':
-      return t('Five of your proposals wait for the administrator already. Take one back, or wait until they are answered.');
+      return t('Five of your suggestions are waiting for the admin. Withdraw one or wait.');
     case 'proposals_full':
-      return t('Many proposals wait on this server already. Try again later.');
+      return t('Too many suggestions are waiting here right now. Try again later.');
     case 'consent_outdated':
-      return t('The consent text has changed. Close this and open it again to read the current one.');
+      return t('The text has changed. Close this and open it again.');
     default:
       return errorSentence(error);
   }

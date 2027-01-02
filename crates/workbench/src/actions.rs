@@ -24,17 +24,17 @@ use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Kit, Own, Refusal, Routes, Who};
 use tilee_rules::abilities::Ability;
-use tilee_rules::manifest::{self, Agreed};
+use tilee_rules::manifest::{self, ActionFailed, ActionFailure as Why, Agreed};
 use tilee_rules::names::TileName;
 use tilee_rules::projects::Hosts;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::triggers::ActionRun;
 use tilee_storage::{Record, Time};
-use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
+use tilee_workspaces::{self as workspaces, Trigger, Unanswered, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use crate::reply::{Failure as Failed, Reply};
+use crate::reply::{self, Reply};
 use crate::secrets::Secrets;
 
 /// What a tile may give an action.
@@ -251,7 +251,7 @@ enum Failure {
     Offline,
     NoAnswer,
     Unreadable,
-    Workspace(Failed),
+    Workspace(ActionFailed),
 }
 
 impl From<Failure> for Refusal {
@@ -265,15 +265,16 @@ impl From<Failure> for Refusal {
             Failure::Offline => return Self::workspace_offline(),
             Failure::NoAnswer => (S::GATEWAY_TIMEOUT, "no_answer", "the workspace did not answer in time; nobody knows whether it was done"),
             Failure::Unreadable => (S::BAD_GATEWAY, "bad_answer", "the workspace answered in a way the board does not take"),
-            Failure::Workspace(Failed { code, message }) => {
-                return match code.as_str() {
-                    "busy" => busy("the workspace is busy with other actions; try again"),
-                    "not_agreed" => not_allowed("this tile asks for more now than you agreed to; look at it again"),
-                    "too_slow" => Self::new(S::GATEWAY_TIMEOUT, "too_slow", message),
-                    "too_large" => Self::new(S::BAD_GATEWAY, "too_large", message),
-                    "bad_answer" => Self::new(S::BAD_GATEWAY, "bad_answer", message),
-                    _ => Self::new(S::BAD_GATEWAY, "action_failed", message),
+            Failure::Workspace(ActionFailed { code, message }) => {
+                let (status, code) = match code {
+                    Why::Busy => return busy("the workspace is busy with other actions; try again"),
+                    Why::NotAgreed => return not_allowed("this tile asks for more now than you agreed to; look at it again"),
+                    Why::TooSlow => (S::GATEWAY_TIMEOUT, "too_slow"),
+                    Why::TooLarge => (S::BAD_GATEWAY, "too_large"),
+                    Why::BadAnswer => (S::BAD_GATEWAY, "bad_answer"),
+                    Why::NotStartable | Why::Failed => (S::BAD_GATEWAY, "action_failed"),
                 };
+                return Self::new(status, code, message);
             }
         };
         Self::new(status, code, message)
@@ -392,7 +393,7 @@ impl Actions {
         let account = &tile.owner;
         if !self.workspaces.is_there(account) {
             // Its person is at the board, so it is wanted anyway.
-            if !self.workspaces.is_awake_for(account, Why::Query).await {
+            if !self.workspaces.is_awake_for(account, workspaces::Why::Query).await {
                 return Err(if self.workspaces.sleeps(account) { Failure::Wakes } else { Failure::Offline });
             }
         }
@@ -412,15 +413,16 @@ impl Actions {
 
     async fn asks_workspace(&self, tile: &TileId, asked: ActionRun) -> Result<Value, Failure> {
         let failed = format!("Action “{}” failed", asked.action);
-        let reply = self.workspaces.ask_for::<Reply<Ran, Failed>>(&tile.owner, Trigger::new(asked).within(self.waits)).await;
+        let reply = self.workspaces.ask_for::<Reply<Ran, ActionFailed>>(&tile.owner, Trigger::new(asked).within(self.waits)).await;
         match reply {
             Ok(Reply(Ok(Ran { answer }))) => {
                 self.boards.works_again(tile, View::Draft, &failed);
                 Ok(answer)
             }
-            Ok(Reply(Err(why))) => {
+            Ok(Reply(Err(mut why))) => {
+                why.message = reply::in_short(&why.message);
                 // Where whoever builds the tile finds it.
-                if !matches!(why.code.as_str(), "busy" | "not_agreed") {
+                if !matches!(why.code, Why::Busy | Why::NotAgreed) {
                     let _ = self.boards.fails(tile, View::Draft, &format!("{failed}: {}", why.message), "").await;
                 }
                 Err(Failure::Workspace(why))

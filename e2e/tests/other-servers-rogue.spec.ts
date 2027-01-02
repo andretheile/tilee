@@ -53,7 +53,7 @@ test('names and titles from a stranger’s server are text, and its page reaches
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'Prize' });
   await expect(notice).toContainText(`${name} offers you “<b>Prize</b>”`);
   // The address is what says who it is, and it stands beside the name.
-  await expect(notice).toContainText('From @eve@evil.test. evil.test cannot prove that it runs an unchanged Tilee.');
+  await expect(notice).toContainText('From @eve@evil.test. evil.test can’t prove that it runs the original Tilee.');
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await offers(mira.page).getByRole('button', { name: 'Take “<b>Prize</b>”' }).click();
   const tile = mira.page.locator('article.tile[data-widget="@eve@evil.test/prize"]');
@@ -76,11 +76,11 @@ test('nobody shares with a server that runs a changed Tilee, or that has another
   await (await tileMenuEntry(anna.page.locator(pinned('version')), 'Share')).click();
   const dialog = anna.page.getByRole('dialog', { name: 'Share “Version”' });
   const share = async (server: ServerByHand) => {
-    await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@eve@${server.name}`);
+    await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@eve@${server.name}`);
     await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   };
   await share(changed);
-  await expect(dialog.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those cannot share with others.');
+  await expect(dialog.getByRole('alert')).toHaveText('The other server runs a modified Tilee. You can’t share with it.');
   await expect(dialog.getByTestId('far-confirm')).toHaveCount(0);
 
   await share(rekeyed);
@@ -90,10 +90,10 @@ test('nobody shares with a server that runs a changed Tilee, or that has another
   rekeyed.key = makeKey();
   expect((await rekeyed.say('anna.test', { say: 'offer', share: randomId(), to: anna.handle, from: eve(), tile: { name: 'gift', title: 'Gift' }, may: 'look' })).status).toBe(401);
   await confirm.getByRole('button', { name: 'Yes, share it' }).click();
-  await expect(confirm.getByRole('alert')).toHaveText('That server shows another key than before. The administrator of this server has to look at it first.');
+  await expect(confirm.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await share(rekeyed);
-  await expect(dialog.getByRole('alert')).toHaveText('That server shows another key than before. The administrator of this server has to look at it first.');
+  await expect(dialog.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   // Neither heard anything of Anna or her tile.
   expect([...changed.heard, ...rekeyed.heard]).toEqual([]);
 });
@@ -115,12 +115,12 @@ test('more offers than anybody asked for do not fill the page, and a tile whose 
 
   // It takes the yes and never sends the tile.
   await offers(mira.page).getByRole('button', { name: 'Take “Gift 1”', exact: true }).click();
-  const away = mira.page.getByRole('region', { name: 'Not here at the moment' });
+  const away = mira.page.getByRole('region', { name: 'Not available right now' });
   await expect(away.getByRole('listitem')).toContainText('Gift 1');
   const ref = '@eve@flood.test/gift-1';
   await mira.runner.commit('With the tile of Eve', { ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Mira', pinned: [{ widget: ref, x: 0, y: 0, w: 4, h: 4 }] }) });
   await mira.page.goto('/');
   const tile: Locator = mira.page.locator(pinned(ref));
-  await expect(tile).toContainText('“Gift 1” from Eve is not here at the moment');
-  await expect(tile).toContainText('It is on another server, which has not sent it. It comes back by itself.');
+  await expect(tile).toContainText('“Gift 1” from Eve is unavailable right now');
+  await expect(tile).toContainText('It’s on another server, which isn’t sending it right now. It will come back by itself.');
 });

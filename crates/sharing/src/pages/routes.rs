@@ -96,8 +96,8 @@ struct Background {
 async fn page(State(this): State<Arc<Sharing>>, caller: Option<Caller>, Path(handle): Path<String>, Query(LooksAs { r#as }): Query<LooksAs>) -> Answer<Json<Seen>> {
     let Guest { owner, visitor, viewer } = this.comes(handle, caller.as_ref(), r#as).await?;
     let sight = this.sight(&owner, &visitor).await?.ok_or_else(no_page)?;
-    let frame_hosts = sight.frames();
-    let Sight { whose, page, theme, layout, tiles, picture } = sight;
+    let (frame_hosts, theme) = (sight.frames(), sight.theme());
+    let Sight { whose, page, layout, tiles, picture, .. } = sight;
     let widgets = tiles.into_iter().map(|(name, super::OnPage { manifest, look })| {
         let url = this.shows(&manifest, &look, Address::OnPage { tile: look.tile.clone(), visitor: visitor.clone() });
         let embed = manifest.embed.as_ref().map(Frame::of);
@@ -106,7 +106,7 @@ async fn page(State(this): State<Arc<Sharing>>, caller: Option<Caller>, Path(han
     Ok(Json(Seen {
         app_name: this.kit.settings.name.clone(),
         owner: Owner { handle: whose.handle, name: whose.name, about: page.about, kind: whose.kind },
-        theme: theme.for_visitors(),
+        theme,
         layout,
         widgets: widgets.collect(),
         background: picture.map(|picture| Background { url: picture.address }),

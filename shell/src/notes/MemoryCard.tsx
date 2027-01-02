@@ -80,7 +80,7 @@ function PutBack({ board, titleId }: { board: BoardResponse; titleId: string }) 
 /** The card as the gallery's list of own cards takes it. */
 export const memoryCard = {
   title: () => t('Memory'),
-  text: () => t('What your assistant knows, as pages that are linked with each other. You see it, and you can correct it. Only you.'),
+  text: () => t('What your assistant knows about you. Only you can see and correct it.'),
   shown: ({ board, onHub }: { board: BoardResponse; onHub: boolean }) => memoryTile(board) !== undefined && hasAssistantHere(board, onHub),
   Picture: () => (
     <div className="preview memory-example">

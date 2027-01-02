@@ -63,10 +63,10 @@ export function GalleryPage() {
         <h1 className="sub-title">{t('Gallery')}</h1>
         <p className="sub-lead">{t('All tiles here show example data.')}</p>
         {!acting && (
-          // The first step of First steps, on the board: two questions and tiles suggested from them. The gallery stays the full list.
+          // The first step of First steps, on the board: two sentences to complete and the tiles they come to. The gallery stays the full list.
           <p className="sub-lead">
             <button type="button" className="link-button gallery-arrive" onClick={() => goToFirstSteps('tiles')}>
-              {t('Not sure where to start? Answer two questions')}
+              {t('Not sure where to start? Complete two sentences')}
             </button>
           </p>
         )}
@@ -93,7 +93,7 @@ export function GalleryPage() {
             <Shelf
               heading={t('From people here')}
               alone={filter === 'people'}
-              empty={t('Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.')}
+              empty={t('Nobody here has offered a tile yet. You can offer yours under “Share”.')}
               count={people.length}
               id="gallery-people"
               hideEmpty={filter === 'all'}
@@ -163,8 +163,8 @@ function useListed(q: string) {
 
 /** The search's own sentences: a request too long, or too many searches. */
 function searchError(error: unknown): string {
-  if (error instanceof HubError && error.code === 'rate_limited') return t('That was many searches in a short time. Wait a minute, then search again.');
-  if (error instanceof HubError && error.code === 'invalid_query') return t('Search for 1 to 500 characters.');
+  if (error instanceof HubError && error.code === 'rate_limited') return t('That was a lot of searches. Try again in a minute.');
+  if (error instanceof HubError && error.code === 'invalid_query') return t('Enter 1 to 500 characters.');
   return errorSentence(error);
 }
 
@@ -225,7 +225,7 @@ function askBuilder(request: string): void {
 function AskBuilder({ q }: { q: string }) {
   return (
     <button type="button" className="button" onClick={() => askBuilder(t('Make me a tile for this: {q}', { q }))}>
-      {t('Ask the builder for it')}
+      {t('Ask the builder')}
     </button>
   );
 }

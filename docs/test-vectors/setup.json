@@ -1,5 +1,5 @@
 {
-  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of scripts/server with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
+  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of the ready server's program with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
   "events": [
     {"type":"say","text":"Tilee runs."},
     {"type":"stop","text":"Tilee needs Docker 26 or later."},
@@ -20,8 +20,12 @@
     {"type":"question","kind":"next","text":"On to Tailscale","default":""},
     {"type":"question","kind":"choose","text":"What next?","default":"1","answers":["Invite somebody","Update"]},
     {"type":"question","kind":"take","text":"backup-to-take"},
+    {"type":"question","kind":"open","text":"4400 4401"},
+    {"type":"question","kind":"bring","text":"board-hub:latest board-workspace:latest"},
+    {"type":"question","kind":"carry","text":"tilee board-hub-data"},
     {"type":"question","kind":"ai","text":"choose","version":"0.7.0"},
     {"type":"question","kind":"ai","text":"offer","version":"0.7.0"},
+    {"type":"question","kind":"ai","text":"offer","version":"0.7.0","of":"chat"},
     {"type":"question","kind":"ai","text":"connect","version":"0.7.0","model":"Glimmer-30B","code":"https://tilee.example.org/computer/s3cret"},
     {"type":"question","kind":"ai","text":"remove","version":"0.7.0","server":"https://tilee.example.org"}
   ],

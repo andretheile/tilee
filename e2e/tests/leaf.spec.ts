@@ -58,7 +58,7 @@ test('the day takes three columns at the top left; Arrange and the wall are with
 
   await chooseInMenu(page, 'Arrange');
   await expect(today(page)).toHaveCount(0);
-  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look the day stands at the top left.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('In this look, Today is the large tile at the top left.');
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();
   await expect(leaf(page)).toBeVisible();
   await page.goto('/?wall=1');
@@ -105,7 +105,7 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Tear-off calendar/ })).toBeChecked();
   const adjust = await adjustLook(dialog, 'Tear-off calendar');
-  await expect(adjust.getByRole('heading')).toHaveText(['Second colour of the print', 'Font']);
+  await expect(adjust.getByRole('heading')).toHaveText(['Second print colour', 'Font']);
   const second = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--red').trim());
   const inTile = () => frame(page, 'echo').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--t-second').trim());
   expect(await second()).toBe(resolveTheme(themeBase('leaf'), false).danger);
@@ -118,7 +118,7 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   await useLook(page, /^Calm:/);
   await runner.waitForTrigger('board-edit', (t) => t.theme?.style === 'day');
   await openSetting(page, 'Look');
-  await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: "The look's own accent" })).toBeChecked();
+  await expect((await adjustLook(dialog, 'Calm')).getByRole('radio', { name: 'The look’s own accent' })).toBeChecked();
   await expect(page.locator('.day-leaf')).toHaveCount(0);
   expect(await apiCall(page, server, 'GET', '/api/me')).toBe(200);
 });

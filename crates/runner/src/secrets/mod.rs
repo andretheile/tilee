@@ -237,7 +237,7 @@ pub mod tests {
         assert_eq!(set(&before, "OTHER", "another"), json!({ "ok": true, "message": "" }));
         assert_eq!(serde_json::to_value(before.delete(&"OTHER".try_into().unwrap())).unwrap(), json!({ "ok": true, "message": "" }));
         let deleted = serde_json::to_value(before.delete(&"OTHER".try_into().unwrap())).unwrap();
-        assert_eq!(deleted, json!({ "ok": true, "message": "OTHER was not set.", "messageSaid": { "code": "secret.not_set", "values": { "name": "OTHER" } } }));
+        assert_eq!(deleted, json!({ "ok": true, "message": "OTHER wasn’t set.", "messageSaid": { "code": "secret.not_set", "values": { "name": "OTHER" } } }));
         let after = secrets(folder.path());
         let kept = after.kept().clone();
         assert_eq!(kept.secrets.iter().map(|(name, secret)| (&**name, secret.value.as_str())).collect::<Vec<_>>(), [("API_KEY", "a value")]);
@@ -257,7 +257,7 @@ pub mod tests {
         for n in 0..MAX {
             assert_eq!(set(&secrets, &format!("KEY_{n}"), "value")["ok"], true);
         }
-        assert_eq!(set(&secrets, "ONE_MORE", "value")["message"], "You can keep at most 50 keys; delete one first. Nothing was stored.");
+        assert_eq!(set(&secrets, "ONE_MORE", "value")["message"], "You can keep at most 50 keys. Delete one first.");
         assert_eq!(set(&secrets, "KEY_1", "another")["ok"], true);
     }
 

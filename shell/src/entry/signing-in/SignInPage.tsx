@@ -2,6 +2,7 @@
 // shows this.
 
 import { useState } from 'react';
+import { hasBoards } from '../../parts/has-boards.ts';
 import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { toldText, type Told } from '../../i18n/said.ts';
@@ -16,7 +17,8 @@ import { ProviderButtons, signinFailureText, useSigninFailure } from './provider
 /**
  * `front` is what a stranger sees here first (FrontPage.tsx), in place of the form, where anyone may
  * register; the page that shows this one gives it where no task waits for the sign-in. `lost` says which changes of
- * tiles still waited for the hub when the session ended, and `lead` what somebody signs in to, unless it is their board.
+ * tiles still waited for the hub when the session ended, and `lead` what somebody signs in to, unless it is their board or,
+ * where nobody has one, the chat.
  */
 export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: string; front?: (options: SigninOptions) => React.ReactNode }) {
   const answer = useSigninAnswer();
@@ -30,7 +32,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
   const passkeys = options?.passkeys === true;
   const { busy, error, onSubmit } = useSubmit(
     () => signIn(handle, password, passkeys),
-    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t("That address or handle and that password don't match.") : messageFor(failure)),
+    (failure) => (addresses && failure instanceof HubError && failure.code === 'bad_credentials' ? t('That address or username and that password don’t match.') : messageFor(failure)),
   );
 
   // Right after this page deleted the account, the sign-in page says so, once.
@@ -45,7 +47,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
     if (options?.registration === 'open' && options.codes) return front(options);
   }
   return (
-    <AuthLayout title={t('Sign in')} lead={lead ?? t('to your board')} picture>
+    <AuthLayout title={t('Sign in')} lead={lead ?? (hasBoards ? t('to your board') : t('to your chat'))} picture>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
@@ -63,7 +65,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
       )}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <label className="field">
-          <span className="field-label">{addresses ? t('E-mail address or handle') : t('Handle')}</span>
+          <span className="field-label">{addresses ? t('E-mail address or username') : t('Username')}</span>
           <input
             className="input"
             name="handle"
@@ -109,7 +111,7 @@ export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: st
       )}
       {forgot && options && (
         <p className="auth-note" role="status">
-          {t('To set a new password, ask the person who runs {app} for a link.', { app: options.appName })}
+          {t('Ask the person who runs {app} for a link.', { app: options.appName })}
         </p>
       )}
       <Joining options={options} />
@@ -128,9 +130,8 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </p>
       ) : (
         <div className="auth-join">
-          <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
           <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
-            {t('Create a board')}
+            {hasBoards ? t('Create a board') : t('Create an account')}
           </a>
           {boardsLeft(options.accountsLeft) && (
             <p className="auth-note" data-testid="accounts-left">
@@ -140,10 +141,10 @@ const Joining = ({ options }: { options: SigninOptions | null }) => (
         </div>
       )
     ) : (
-      <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
+      <p className="auth-note">{t('You need an invitation to join. Ask the person who runs this server.')}</p>
     )}
     {/* Where anyone may register, the gallery shows a visitor what they can build. */}
-    {options?.registration === 'open' && (
+    {hasBoards && options?.registration === 'open' && (
       <p className="auth-note">
         <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
           {t('See what you can build')}

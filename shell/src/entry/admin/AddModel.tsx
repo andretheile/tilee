@@ -1,11 +1,12 @@
 // Settings, "Server AI": how an administrator adds a model. A computer, mostly one at home, is connected with one line for its
 // terminal; a paid model is picked from the provider's list, with a key and a limit.
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useAction } from '../../parts/action.ts';
 import { CopyField } from '../../parts/CopyField.tsx';
 import { PlugIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { Segmented } from '../../parts/Segmented.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Step } from '../../parts/Steps.tsx';
 import { fold, searchWords } from '../../rules/fold.ts';
@@ -92,8 +93,8 @@ function OnComputer({ all, onAdded, onClose }: Props) {
       ) : (
         <p className="field-hint">
           {hasOne
-            ? t('For a computer where Ollama, LM Studio, vLLM or llama.cpp runs already. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.')
-            : t('For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.')}
+            ? t('For a computer with Ollama, LM Studio, vLLM or llama.cpp. Whoever has the computer can read along.')
+            : t('For a PC with at least 8 GB of graphics memory, or a Mac with an M chip and 16 GB. Whoever has the computer can read along.')}
         </p>
       )}
       {error && (
@@ -137,18 +138,18 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
           <p>
             {system === 'windows'
               ? t('Press the Windows key, type “Terminal” and press Enter.')
-              : t('On a Mac, press Command and the space bar, type “Terminal” and press Enter.')}
+              : t('On a Mac, press Command and Space, type “Terminal” and press Enter.')}
           </p>
         </Step>
         <Step n={2} state="open" next={false} level={4} title={t('Paste this line and press Enter')}>
           <CopyField value={LINE[system](hasOne ? `${code} --mine` : code)} label={t('The line for that computer')} says={t('Copy line')} />
-          <p>{t('It works once, until {time}. It is only for you: whoever has it can put their own computer there.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
+          <p>{t('It works once, until {time}. Don’t share it.', { time: formatDate(until, { timeStyle: 'short' }) })}</p>
         </Step>
         <Step n={3} state="open" next={false} level={4} title={t('Let it work')}>
           <p>
             {hasOne
-              ? t('It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.')
-              : t('It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.')}
+              ? t('It finds your models, asks which one to use and connects. Keep the program running and the computer awake.')
+              : t('It picks a model that fits, downloads it (3 to 16 GB) and connects. Keep the program running and the computer awake.')}
           </p>
         </Step>
       </ol>
@@ -157,6 +158,7 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
 }
 
 const MOST = 1000;
+const USUAL_LIMIT = '5';
 
 /** Whole dollars as they were typed; null for what is no limit. */
 export function limitOf(text: string): number | null {
@@ -167,19 +169,23 @@ export function limitOf(text: string): number | null {
 interface LimitFieldProps {
   text: string;
   onChange: (text: string) => void;
-  /** The person is done with it for now. */
-  onDone?: () => void;
   note?: string | null;
+  /** The button that saves it, where it has one of its own. */
+  children?: ReactNode;
 }
 
 /** What each person can spend a month. */
-export function LimitField({ text, onChange, onDone, note }: LimitFieldProps) {
+export function LimitField({ text, onChange, note, children }: LimitFieldProps) {
+  const id = useId();
   return (
-    <label className="field">
-      <span className="field-label">{t('Limit for each person a month')}</span>
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {t('Monthly limit per person')}
+      </label>
       <span className="model-limit">
         <span aria-hidden="true">{'$'}</span>
         <input
+          id={id}
           className="input"
           type="number"
           inputMode="numeric"
@@ -189,18 +195,13 @@ export function LimitField({ text, onChange, onDone, note }: LimitFieldProps) {
           value={text}
           aria-invalid={limitOf(text) === null || undefined}
           onChange={(event) => onChange(event.target.value)}
-          onBlur={onDone}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || !onDone) return;
-            event.preventDefault();
-            onDone();
-          }}
         />
+        {children}
         <span className="field-hint" role="status">
           {limitOf(text) === null ? t('Whole dollars, from {least} to {most}.', { least: 1, most: MOST }) : note}
         </span>
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -212,7 +213,7 @@ export function KeyField({ value, onChange }: { value: string; onChange: (key: s
         <input className="input" type="password" autoComplete="off" spellCheck={false} maxLength={400} value={value} onChange={(event) => onChange(event.target.value)} />
       </label>
       <span className="field-hint">
-        {tx('You make one at {site}. The server keeps it encrypted, and nobody can see it here again.', {
+        {tx('Create one at {site}. Nobody can see it here afterwards.', {
           site: (
             <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">
               {/* i18n-ignore: an address */}
@@ -237,9 +238,10 @@ function Paid({ all, onAdded, onClose }: Props) {
   const [offers, setOffers] = useState<readonly PaidModel[] | null>(null);
   const [key, setKey] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
-  const [limit, setLimit] = useState('5');
+  const [limit, setLimit] = useState(USUAL_LIMIT);
   const looks = useAction();
   const adds = useAction();
+  useUnsaved(adds.busy === null && (key !== '' || picked !== null || limit !== USUAL_LIMIT));
   const load = () => looks.run(async () => setOffers(await ask('GET /api/admin/models/paid')));
   useEffect(() => {
     void load();
@@ -282,7 +284,7 @@ function Paid({ all, onAdded, onClose }: Props) {
       {!all.hasKey && <KeyField value={key} onChange={setKey} />}
       <PickModel offers={offers} picked={picked} onPick={setPicked} />
       <LimitField text={limit} onChange={setLimit} />
-      <p className="field-hint">{t('You pay for everyone who uses it. At the limit it stops for that person until the next month.')}</p>
+      <p className="field-hint">{t('You pay for everyone. Anyone who reaches the limit has to wait until next month.')}</p>
       {adds.error && (
         <p className="form-error" role="alert">
           {adds.error}

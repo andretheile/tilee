@@ -27,15 +27,15 @@ function answered({ ok, message, messageSaid, mailbox: held }: MailboxAnswer, re
  */
 export async function connectMailbox(server: string, user: string, password: string): Promise<Told | null> {
   const sealed = await encryptMailbox(server, user, password, await runnerKey(read));
-  return answered(await askOnce('PUT /api/mailbox', { body: { server, ...sealed } }), () => t('It was not accepted.'));
+  return answered(await askOnce('PUT /api/mailbox', { body: { server, ...sealed } }), () => t('It wasn’t accepted.'));
 }
 
 /** One try of the mailbox in the workspace; resolves to what the runner said. */
-export const testMailbox = async (): Promise<Told | null> => answered(await askOnce('POST /api/mailbox/test'), () => t('The reason is not known.'));
+export const testMailbox = async (): Promise<Told | null> => answered(await askOnce('POST /api/mailbox/test'), () => t('The reason isn’t known.'));
 
 /** The workspace forgets it. */
 export async function removeMailbox(): Promise<void> {
-  answered(await askOnce('DELETE /api/mailbox'), () => t('It could not be removed.'));
+  answered(await askOnce('DELETE /api/mailbox'), () => t('Couldn’t remove it.'));
 }
 
 /** What to tell the person when a mailbox's sign-in, its test or its removal did not work, or did not get to the runner. */
@@ -50,21 +50,21 @@ export function mailboxErrorText(error: unknown): string {
       case 'workspace_starting':
         return t('Your AI is starting. Try again in a moment.');
       case 'workspace_not_protected':
-        return t('This server needs an update before it can keep a mailbox. Nothing was sent.');
+        return t('This server needs an update before it can store a mailbox. Nothing was sent.');
       case 'no_workspace':
-        return t('Your board has no AI of its own yet, and only your own AI reads a mailbox.');
+        return t('A mailbox needs an AI of your own, and your board doesn’t have one yet.');
       case 'mailbox_not_for_page_account':
-        return t('A mailbox is for your own account only. Switch back to your own account first.');
+        return t('A mailbox belongs to your own account. Switch to it first.');
       case 'no_mailbox':
         return t('No mailbox is connected.');
       case 'invalid_server':
-        return t('The mail server is a host name, such as imap.example.org.');
+        return t('The mail server is a name like imap.example.org.');
       case 'mailbox_too_large':
-        return t('The user name and the password may have at most 4 KB together.');
+        return t('The user name and password are too long. The limit is 4 KB together.');
       default:
         return errorSentence(error);
     }
   }
   if (error instanceof Error) return error.message;
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }

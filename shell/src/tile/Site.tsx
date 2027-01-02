@@ -82,9 +82,9 @@ export function SiteBody({
       <span className="tile-notice-icon">
         <FrameIcon size={15} />
       </span>
-      <p className="tile-notice-heading">{owner ? t('The site is not here yet') : t('Not shown')}</p>
+      <p className="tile-notice-heading">{owner ? t('The site isn’t here yet') : t('Not shown')}</p>
       <p className="tile-notice-text">
-        {owner ? t('This tile shows the site in sites/{name}/. It appears once its files are here.', { name: site.name }) : t('This site is not shown here now.')}
+        {owner ? t('This tile shows the site in sites/{name}/. It will appear when its files are here.', { name: site.name }) : t('This site can’t be shown here right now.')}
       </p>
       {owner && problems.length > 0 && (
         <ul className="tile-error-list">

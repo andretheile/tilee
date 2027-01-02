@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
-import { AlertIcon, FlagIcon, LockIcon } from '../parts/icons.tsx';
+import { AlertIcon, FlagIcon } from '../parts/icons.tsx';
+import { MissingTile } from '../parts/MissingTile.tsx';
 import { initials } from '../parts/people.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { loadPage, useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
@@ -42,11 +43,20 @@ export function ExploreView() {
           {state.kind === 'loading' && <LoadingRows />}
           {state.kind !== 'loading' && (
             <>
-              <span className="public-status-icon" aria-hidden="true">
-                {state.kind === 'off' ? <LockIcon size={18} /> : <AlertIcon size={18} />}
-              </span>
-              <h1 className="status-title">{state.kind === 'off' ? t('Explore is not on here') : t("Can't load this page")}</h1>
-              <p className="status-text">{state.kind === 'off' ? t('This server does not list its pages.') : t('Try again in a moment.')}</p>
+              {state.kind === 'off' ? (
+                <MissingTile />
+              ) : (
+                <span className="public-status-icon" aria-hidden="true">
+                  <AlertIcon size={18} />
+                </span>
+              )}
+              <h1 className="status-title">{state.kind === 'off' ? t('Explore is switched off on this server') : t('Can’t load this page')}</h1>
+              <p className="status-text">{state.kind === 'off' ? t('This server doesn’t list its pages.') : t('Try again in a moment.')}</p>
+              {state.kind === 'off' && (
+                <a className="button" href="/">
+                  {t('To the front page')}
+                </a>
+              )}
             </>
           )}
         </main>
@@ -60,11 +70,11 @@ export function ExploreView() {
       <HelpMark corner />
       <header className="sub-intro">
         <h1 className="sub-title">{t('Explore')}</h1>
-        <p className="sub-lead">{t('Pages of this server whose owners chose to be listed here.')}</p>
+        <p className="sub-lead">{t('Pages of people on this server who want to be found.')}</p>
       </header>
       {state.pages.length === 0 ? (
         <div className="empty">
-          <p className="empty-title">{t('No pages listed yet')}</p>
+          <p className="empty-title">{t('No pages here yet')}</p>
         </div>
       ) : (
         <ul className="explore-list">

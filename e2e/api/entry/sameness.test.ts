@@ -55,7 +55,7 @@ describe('the same answers', () => {
     expect(unknown.map(({ subject }) => subject)).toEqual(Array(2).fill(expect.stringMatching(/^\d{4} \d{4} is your Example code$/)));
     // Nothing of the account is in it, neither handle nor name.
     expect(known[0]!.text).toBe(
-      'Someone used a Example invitation to register with this address, which already belongs to a board. If that was you, sign in with this address and your password, or choose "Forgot your password?" on the sign-in page. If it wasn\'t you, you can ignore this e-mail.\n\nThis address doesn\'t receive replies. Questions? Ask the person who invited you to Example.\n',
+      'Someone used a Example invitation with this address, but it already has an account. If that was you, sign in with your password. You can also choose "Forgot your password?" on the sign-in page. If it wasn\'t you, ignore this e-mail.\n\nThis address doesn\'t receive replies. Questions? Ask the person who invited you to Example.\n',
     );
   });
 
@@ -63,8 +63,8 @@ describe('the same answers', () => {
     expect(await journey('reset', KNOWN)).toEqual(await journey('reset', UNKNOWN));
     const known = await world.mailsTo(KNOWN);
     expect(known.map(({ subject }) => subject)).toEqual(Array(2).fill(expect.stringMatching(/^\d{4} \d{4} is your Example code$/)));
-    expect(known[0]!.text).toContain('here is the code to set a new password for your Example board:');
-    expect(known[0]!.text).toContain("If you didn't ask for it, you can ignore this e-mail. Your password stays as it is.");
+    expect(known[0]!.text).toContain('Here is your code to set a new password:');
+    expect(known[0]!.text).toContain("If you didn't ask for it, ignore this e-mail. Your password stays the same.");
     expect(await world.mailsTo(UNKNOWN)).toEqual([]);
   });
 

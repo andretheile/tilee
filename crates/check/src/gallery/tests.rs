@@ -203,14 +203,11 @@ fn only_the_very_files_that_are_listed_are_judged() {
     });
     assert_eq!(
         told(Idea::judge(&listed, changed, None)),
-        [
-            "index.html hash: This file is not the one the gallery's index names: its hash or its size differs.",
-            "example.json missing: The gallery's index names this file, and it could not be read.",
-        ]
+        ["index.html hash: This file doesn’t match the gallery’s index: its hash or size differs.", "example.json missing: This file from the gallery’s index couldn’t be read.",]
     );
     let (listed, _) = Project::of_folder("films", &project(|_| ())).unwrap();
     let changed = project(|files| files.get_mut(Project::LOCK).unwrap().push(b'\n'));
-    assert_eq!(told(Project::judge(&listed, changed)), ["lock.txt hash: This file is not the one the gallery's index names: its hash or its size differs."]);
+    assert_eq!(told(Project::judge(&listed, changed)), ["lock.txt hash: This file doesn’t match the gallery’s index: its hash or size differs."]);
 }
 
 #[test]
@@ -280,13 +277,13 @@ fn a_card_is_written_as_it_is_read() {
 fn an_idea_is_a_tile_that_others_may_get() {
     let of = |name: &str, content: &str| idea_told(&idea(|files| _ = files.insert(name.into(), content.into())));
     assert_eq!(of("index.html", "<script>fetch('/x')</script>").len(), 1);
-    assert_eq!(of("example.json", "{ \"mail\": \"ann@example.org\" }"), ["example.json email: An email address is in this line."]);
+    assert_eq!(of("example.json", "{ \"mail\": \"ann@example.org\" }"), ["example.json email: This line contains an e-mail address."]);
     assert_eq!(of("widget.json", r#"{ "version": 1, "title": "Water", "size": { "w": 5, "h": 3 } }"#), ["\"size\" is 4 by 3, and widget.json gives the tile 5 by 3"]);
     let from = r#"{ "version": 1, "title": "Water", "size": { "w": 4, "h": 3 }, "from": { "source": "ci", "version": "1" } }"#;
     assert_eq!(of("widget.json", from), ["widget.json from: widget.json says where it was taken from (\"from\"); an idea leaves that out, and a take writes it."]);
     let mut mailed = card();
     mailed["en"]["description"] = json!("Write to ann@example.org");
-    assert_eq!(of(Card::FILE, &text(&mailed)), ["idea.json email: An email address is in this line."]);
+    assert_eq!(of(Card::FILE, &text(&mailed)), ["idea.json email: This line contains an e-mail address."]);
     assert_eq!(
         told(Idea::of_folder("water", &idea(|_| ()), Some("MIT"))),
         ["idea.json licence: The product's gallery takes ideas under Apache-2.0 only; idea.json says Apache-2.0."]
@@ -317,7 +314,7 @@ fn a_folder_holds_its_files_and_nothing_else() {
         [
             ". name: Water is not an idea's name: lowercase letters, digits and hyphens, at most 40 characters.",
             "style.css not_allowed: Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.",
-            "index.html not_text: This file is not text.",
+            "index.html not_text: This file isn’t text.",
             "idea.json missing: idea.json is missing: it holds the card's texts, the version and the licence.",
         ]
     );
@@ -374,7 +371,7 @@ fn a_project_says_what_it_is_for_and_which_package_it_runs() {
         assert_eq!(project_told(&with_about(field, value)), [problem], "{field}");
     }
     let mailed = json!({ "en": "Write to ann@example.org" });
-    assert_eq!(project_told(&with_about("purpose", mailed)), ["project.json email: An email address is in this line."]);
+    assert_eq!(project_told(&with_about("purpose", mailed)), ["project.json email: This line contains an e-mail address."]);
     let no_lock = project(|files| _ = files.insert(Project::LOCK.into(), b"yt-dlp\n".to_vec()));
     assert_eq!(project_told(&no_lock).len(), 1);
     assert!(project_told(&no_lock)[0].starts_with("lock.txt lock: lock.txt is not a lock that is accepted here: line 1 of the lock is not "));

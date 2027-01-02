@@ -42,10 +42,10 @@ async function openShare(page: Page, title = 'To-do'): Promise<Locator> {
 async function offer(page: Page, address: string): Promise<Locator> {
   await page.goto('/');
   const dialog = await openShare(page);
-  await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-  await expect(dialog.locator('.share-told')).toHaveText(`Offered to @${address}. They see it once they take it.`);
+  await expect(dialog.locator('.share-told')).toHaveText(`@${address} still has to accept the tile.`);
   return dialog;
 }
 
@@ -57,19 +57,19 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   const { anna, mira, address, ref } = await twoPeople(here, there, 'os1');
   await anna.page.goto('/');
   const dialog = await openShare(anna.page);
-  await dialog.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: 'Name or username' }).fill(`@${address}`);
   // Ticking is for people on this server; the window says so before anything is asked.
   await expect(dialog.getByRole('radio', { name: 'Can tick and add' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
 
   // The second look: what, with whom, how, and where. "No" shares nothing.
   const confirm = dialog.getByTestId('far-confirm');
-  await expect(confirm.getByRole('heading', { name: 'Share with somebody on another server?' })).toBeFocused();
-  await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look, and change nothing', /^mira\.test unproven/]);
-  await expect(confirm).toContainText('Whoever runs mira.test can read what is in this tile too.');
+  await expect(confirm.getByRole('heading', { name: 'Share with someone on another server?' })).toBeFocused();
+  await expect(confirm.locator('dd')).toHaveText(['To-do', `@${address}`, 'look only', /^mira\.test unproven/]);
+  await expect(confirm).toContainText('The person who runs mira.test can read this tile too.');
   await confirm.getByRole('button', { name: 'No' }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(dialog.getByRole('textbox', { name: 'Name or handle' })).toBeFocused();
+  await expect(dialog.getByRole('textbox', { name: 'Name or username' })).toBeFocused();
   await expect(row(dialog, address)).toHaveCount(0);
 
   await anna.page.keyboard.type(`@${address}`);
@@ -82,7 +82,7 @@ test('a tile goes to somebody on another server: looked at twice, taken there, l
   await mira.page.goto('/');
   const notice = (await openNotices(mira.page)).locator('.notice', { hasText: 'To-do' });
   await expect(notice).toContainText('Anna Example offers you “To-do”', COMES);
-  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test cannot prove that it runs an unchanged Tilee.`);
+  await expect(notice).toContainText(`From @${anna.handle}@anna.test. anna.test can’t prove that it runs the original Tilee.`);
   await notice.getByRole('button', { name: 'Look at it' }).click();
   await expect(mira.page.locator(`article.tile[data-widget="${ref}"]`)).toHaveCount(0);
   await offers(mira.page).getByRole('button', { name: 'Take “To-do”' }).click();
@@ -153,10 +153,10 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   const { anna, mira, address } = await twoPeople(here, there, 'os3');
   await anna.page.goto('/');
   const dialog = await openShare(anna.page);
-  const field = dialog.getByRole('textbox', { name: 'Name or handle' });
+  const field = dialog.getByRole('textbox', { name: 'Name or username' });
   await field.fill('@mira@nobody.test');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('That server did not answer as a Tilee that shares with others.');
+  await expect(dialog.getByRole('alert')).toContainText('There’s no Tilee at this address that can share.');
 
   await field.fill(`@${address}`);
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
@@ -164,11 +164,11 @@ test('a server that is away hears of an offer when it is back; a wrong address i
   internet.plug('mira', false);
   try {
     await dialog.getByRole('button', { name: 'Yes, share it' }).click();
-    await expect(row(dialog, address)).toContainText('Their server has yet to hear of it');
+    await expect(row(dialog, address)).toContainText('Hasn’t reached their server yet');
   } finally {
     internet.plug('mira', true);
   }
-  await expect(row(dialog, address)).toContainText('Has not answered yet', { timeout: 40_000 });
+  await expect(row(dialog, address)).toContainText('Hasn’t answered yet', { timeout: 40_000 });
   await mira.page.goto('/shared');
   await expect(offers(mira.page).getByRole('listitem')).toContainText(['To-do']);
 });
@@ -182,10 +182,10 @@ test('at a phone’s width and in German everything of it can be read and presse
   await anna.page.goto('/');
   await (await tileMenuEntry(anna.page.locator(pinned('todo')), G('Share'))).click();
   const dialog = anna.page.getByRole('dialog', { name: '„Aufgaben“ teilen' });
-  await dialog.getByRole('textbox', { name: G('Name or handle') }).fill(`@${address}`);
+  await dialog.getByRole('textbox', { name: G('Name or username') }).fill(`@${address}`);
   await dialog.getByRole('button', { name: G('Share'), exact: true }).click();
   const confirm = dialog.getByTestId('far-confirm');
-  await expect(confirm.locator('dd')).toHaveText(['Aufgaben', `@${address}`, G('look, and change nothing'), /^mira\.test nicht nachgewiesen/]);
+  await expect(confirm.locator('dd')).toHaveText(['Aufgaben', `@${address}`, G('look only'), /^mira\.test nicht nachgewiesen/]);
   await fits(anna.page, confirm);
   await confirm.getByRole('button', { name: G('Yes, share it') }).click();
   await expect(row(dialog, address)).toBeVisible();

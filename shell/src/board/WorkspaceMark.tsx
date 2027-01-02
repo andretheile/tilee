@@ -22,7 +22,7 @@ interface WorkspaceMarkProps {
 export function WorkspaceMark({ workspace, missing, making, makingSaid, onConnectAi }: WorkspaceMarkProps) {
   if (missing) {
     return (
-      <button type="button" className="ws-offline" data-missing="" aria-label={t('No AI yet')} title={t('Connect your AI to have tiles made just for you.')} onClick={onConnectAi}>
+      <button type="button" className="ws-offline" data-missing="" aria-label={t('No AI yet')} title={t('Connect your AI, and it builds tiles just for you.')} onClick={onConnectAi}>
         <PlugIcon size={13} />
         <span className="ws-offline-label">{t('No AI yet')}</span>
       </button>
@@ -37,7 +37,7 @@ export function WorkspaceMark({ workspace, missing, making, makingSaid, onConnec
         className="ws-offline"
         data-making=""
         aria-label={t('Setting up a place for your AI')}
-        title={t('The private place on the server where your AI builds your board. This usually takes less than a minute.')}
+        title={t('A private space on the server where your AI works. This usually takes less than a minute.')}
         onClick={onConnectAi}
       >
         <SpinnerIcon size={13} />
@@ -49,7 +49,7 @@ export function WorkspaceMark({ workspace, missing, making, makingSaid, onConnec
   // Its words stay on narrow screens too: they are all the page says while it wakes, and only for a
   // few seconds.
   return (
-    <span className="ws-offline" data-sleep="waking" role="status" title={t('Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.')}>
+    <span className="ws-offline" data-sleep="waking" role="status" title={t('Your AI is waking up. You can already use the board. Anything that needs your AI will work in a moment.')}>
       <SpinnerIcon size={13} />
       <span className="ws-waking-label">{t('Waking your AI…')}</span>
     </span>

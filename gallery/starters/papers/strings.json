@@ -2,8 +2,8 @@
   "en": {
     "papers": "Papers",
     "add": "Add a paper",
-    "emptyTitle": "No papers yet",
-    "emptyText": "Add your passport, ID card or car inspection to see when to renew.",
+    "emptyTitle": "When does your passport run out?",
+    "emptyText": "Add it, and your ID card and the car inspection too. You’ll see when to start on a new one.",
     "emptyReadOnly": "Nothing here yet.",
     "stateFine": "Valid",
     "stateRenew": "Renew",
@@ -53,8 +53,8 @@
   "de": {
     "papers": "Papiere",
     "add": "Dokument eintragen",
-    "emptyTitle": "Noch keine Papiere",
-    "emptyText": "Trag Ausweis, Reisepass oder TÜV ein, dann siehst du, wann du verlängern musst.",
+    "emptyTitle": "Wann läuft dein Reisepass ab?",
+    "emptyText": "Trag ihn ein, dazu Ausweis und TÜV. Dann siehst du, wann du dich um neue kümmern musst.",
     "emptyReadOnly": "Hier steht noch nichts.",
     "stateFine": "Gültig",
     "stateRenew": "Verlängern",

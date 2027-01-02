@@ -43,15 +43,15 @@ function ofBoardFile(problem: FileProblem, around: Around): PageProblem {
   if (problem.file === 'board.json') {
     return {
       key,
-      title: t('Your board could not be read'),
-      sentence: t('It shows no tiles until it is fixed.'),
-      action: fix(around, t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+      title: t('Your board won’t open'),
+      sentence: t('It can’t show any tiles until this is fixed.'),
+      action: fix(around, t('My board won’t open: board.json is missing or broken. Fix it so my tiles show again.')),
     };
   }
   return {
     key,
-    title: t('Your board’s look could not be read'),
-    sentence: t('It shows the standard look until you choose one in {place}.', { place: settingsPlace('look') }),
+    title: t('Your board’s look won’t load'),
+    sentence: t('You’ll see the standard look until you choose another one in {place}.', { place: settingsPlace('look') }),
     action: { label: t('Choose a look'), run: () => openSettings('look') },
   };
 }
@@ -60,9 +60,9 @@ function ofBoardFile(problem: FileProblem, around: Around): PageProblem {
 function ofBrokenTile(name: string, problems: readonly FileProblem[], around: Around): PageProblem {
   return {
     key: keyOf(problems.map(occurrenceOf).join('\n')),
-    title: t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(around.board, name, name) }),
-    sentence: t('A file of it is broken.'),
-    action: fix(around, t('The tile {name} cannot be shown: one of its files is broken. Fix it so that the tile shows again.', { name })),
+    title: t('“{tile}” can’t be shown', { tile: tileNameOutside(around.board, name, name) }),
+    sentence: t('One of its files is broken.'),
+    action: fix(around, t('The tile {name} can’t be shown because one of its files is broken. Fix it so the tile shows again.', { name })),
   };
 }
 
@@ -72,7 +72,7 @@ function ofEndedShare(key: string, ref: string, { board }: Around): PageProblem 
   const isOnBoard = (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, ref);
   return {
     key,
-    title: ended ? endedSentence(ended) : t('A tile on your board is not shared with you'),
+    title: ended ? endedSentence(ended) : t('A tile on your board isn’t shared with you'),
     sentence: null,
     action: isOnBoard ? { label: t('Take it off my board'), run: () => void takeOffBoard(ref).catch(() => {}) } : null,
   };
@@ -90,7 +90,7 @@ function ofFile(problem: FileProblem, around: Around): PageProblem {
   const widget = tileOfFile(file);
   return {
     key,
-    title: widget ? t('Something is wrong in “{tile}”', { tile: tileTitle(board, { widget, title: null }) }) : t('Something is wrong in {file}', { file }),
+    title: widget ? t('Something’s wrong in “{tile}”', { tile: tileTitle(board, { widget, title: null }) }) : t('Something’s wrong in {file}', { file }),
     // The hub's or the runner's sentence in the page's language.
     sentence: saidText(message, messageSaid),
     action: widget === null ? null : show(around, widget),
@@ -123,7 +123,7 @@ function ofRunningTiles(around: Around): PageProblem[] {
     const tile = tileTitle(around.board, { widget, title: null });
     return {
       key: `page:${stopped ? 'stopped' : 'error'}:${markOf(`${widget}\n${message}`)}`,
-      title: stopped ? t('{tile} stopped', { tile }) : t('{tile} ran into an error', { tile }),
+      title: stopped ? t('{tile} stopped', { tile }) : t('{tile} ran into a problem', { tile }),
       sentence: message,
       action: show(around, widget),
     };
@@ -135,7 +135,7 @@ function ofRefreshes(around: Around): PageProblem[] {
     if (type !== 'refresh' || status !== 'failed' || !widget || parseWidgetRef(widget)) return [];
     return {
       key: `page:refresh:${id}`,
-      title: t('The refresh of {tile} did not run', { tile: tileTitle(around.board, { widget, title: null }) }),
+      title: t('The refresh of {tile} didn’t run', { tile: tileTitle(around.board, { widget, title: null }) }),
       // Why it did not run: the runner's sentence in the page's language.
       sentence: message ? saidText(message, messageSaid) : null,
       action: show(around, widget),

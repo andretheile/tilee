@@ -11,20 +11,20 @@ export const parts = {
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   unproven: 'nicht nachgewiesen',
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
-  'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
-  '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
+  'Can’t reach the server right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
+  '{app} was updated. Reload the page to continue.': '{app} wurde aktualisiert. Lade die Seite neu, um weiterzumachen.',
   Connecting: 'Verbindet',
   Live: 'Live',
   Reconnecting: 'Verbindet neu',
   Offline: 'Offline',
   'Connecting to the server': 'Verbindung zum Server wird hergestellt',
-  'Connected: changes appear as they happen': 'Verbunden: Änderungen erscheinen sofort',
-  'Lost the connection to the server; trying again': 'Verbindung zum Server verloren; neuer Versuch läuft',
-  'Not connected to the server; retrying shortly': 'Nicht mit dem Server verbunden; gleich ein neuer Versuch',
+  'Connected. Changes show up right away': 'Verbunden: Änderungen erscheinen sofort',
+  'No connection to the server. Trying again': 'Keine Verbindung zum Server, neuer Versuch läuft',
+  'No connection to the server. Trying again soon': 'Keine Verbindung zum Server, gleich ein neuer Versuch',
   // --- Jobs on a tile and in the chat (Jobs) -------------------------------------------------------
   'Waiting for your AI…': 'Warte auf deine KI …',
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
-  'More…': 'Mehr…',
+  'More…': 'Mehr …',
   'Published by {source}, {version}': 'Veröffentlicht von {source}, {version}',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'An invisible character, or one that changes the direction of text': 'Ein unsichtbares Zeichen oder eins, das die Richtung des Textes ändert',
@@ -49,30 +49,32 @@ export const parts = {
   'Not possible yet': 'Noch nicht möglich',
   // --- Language ------------------------------------------------------------------------------------
   // Shown on a page that is in English, when the German texts did not come; it needs its German for the catalog to be complete.
-  'The German texts could not be loaded. Check your connection and try again, or reload the page.': 'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und versuch es nochmal oder lade die Seite neu.',
+  'Couldn’t load the German texts. Check your connection and reload the page.':
+    'Die deutschen Texte konnten nicht geladen werden. Prüf deine Verbindung und lade die Seite neu.',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'The server is restarting. Your change is not saved yet; it is sent when the server is back.':
-    'Der Server startet neu. Deine Änderung ist noch nicht gespeichert; sie wird gesendet, sobald er wieder da ist.',
-  'It could not be written.': 'Es ließ sich nicht schreiben.',
+  'The server is restarting. Your change will be saved when it’s back.':
+    'Der Server startet neu. Deine Änderung wird gespeichert, sobald er wieder da ist.',
+  'It couldn’t be written.': 'Es ließ sich nicht schreiben.',
   // --- Open registration & Workspace settings ---
   '1 to {max} characters.': '1 bis {max} Zeichen.',
-  'At most {max} characters. Left empty, the folder has its cover tile’s name.': 'Höchstens {max} Zeichen. Leer gelassen heißt der Ordner wie seine Vorderseiten-Kachel.',
+  'Up to {max} characters. Without a name, the folder is named after its cover tile.':
+    'Höchstens {max} Zeichen. Ohne Namen heißt der Ordner wie die Kachel auf seiner Vorderseite.',
   // --- Projects: repositories and packages from PyPI ---
-  'It may reach, over https only: {hosts}': 'Es darf erreichen, nur über https: {hosts}',
-  'It may reach no host.': 'Es darf keinen Host erreichen.',
+  'Sites it can reach, over https only: {hosts}': 'Es darf erreichen, nur über https: {hosts}',
+  'It can’t reach any site.': 'Es darf keinen Host erreichen.',
   'New hosts: {hosts}': 'Neue Hosts: {hosts}',
-  'Hosts it may no longer reach: {hosts}': 'Hosts, die es nicht mehr erreichen darf: {hosts}',
-  '{host} means every address that ends in .{domain}, whoever runs it: what the code sends there, anyone with a site under that name can receive.':
-    '{host} heißt jede Adresse, die auf .{domain} endet, wer immer sie betreibt: Was der Code dorthin schickt, kann jeder empfangen, der unter diesem Namen eine Seite hat.',
-  'Once it runs, this code will be able to read and change your tiles’ tables (and those of your other projects) and your files, and the assistant runs its commands for you. It runs as a user of its own and cannot read your keys and passwords, your sign-ins or other projects’ folders.':
-    'Sobald er läuft, kann dieser Code die Tabellen deiner Kacheln (und die deiner anderen Projekte) und deine Dateien lesen und ändern, und der Assistent führt seine Befehle für dich aus. Er läuft als eigener Benutzer und kann deine Schlüssel und Passwörter, deine Anmeldungen und die Ordner anderer Projekte nicht lesen.',
-  'Every package the lock names (in all: {n})': 'Jedes Paket, das das Lock nennt (insgesamt: {n})',
+  'Sites it can no longer reach: {hosts}': 'Hosts, die es nicht mehr erreichen darf: {hosts}',
+  '{host} means every address that ends in .{domain}, no matter who owns it. Anyone with a site under that name can receive what the code sends there.':
+    '{host} heißt jede Adresse, die auf .{domain} endet, egal, wem sie gehört. Was der Code dorthin schickt, kann jeder empfangen, der unter diesem Namen eine Seite hat.',
+  'Once it runs, this code can read and change your files and the tables of your tiles and projects, and the assistant runs its commands for you. It can’t read your keys, passwords and sign-ins, or the folders of other projects.':
+    'Sobald er läuft, kann dieser Code deine Dateien und die Tabellen deiner Kacheln und Projekte lesen und ändern, und der Assistent führt seine Befehle für dich aus. Deine Schlüssel, Passwörter und Anmeldungen und die Ordner anderer Projekte kann er nicht lesen.',
+  'All packages it names ({n})': 'Jedes Paket, das das Lock nennt (insgesamt: {n})',
   'Package: {name} {version}': 'Paket: {name} {version}',
   'its page on PyPI': 'seine Seite auf PyPI',
-  'It comes from PyPI as a ready-made package, checked against its hash before it is installed; nothing of it is built or run while it is installed.':
-    'Es kommt als fertiges Paket von PyPI und wird vor der Installation mit seinem Hash geprüft; beim Installieren wird nichts davon gebaut oder ausgeführt.',
-  'It and {n} other package come from PyPI as ready-made packages, each checked against its hash before it is installed; nothing of them is built or run while they are installed.|It and {n} other packages come from PyPI as ready-made packages, each checked against its hash before it is installed; nothing of them is built or run while they are installed.':
-    'Es und {n} weiteres Paket kommen als fertige Pakete von PyPI, jedes vor der Installation mit seinem Hash geprüft; beim Installieren wird nichts davon gebaut oder ausgeführt.|Es und {n} weitere Pakete kommen als fertige Pakete von PyPI, jedes vor der Installation mit seinem Hash geprüft; beim Installieren wird nichts davon gebaut oder ausgeführt.',
+  'It comes ready-made from PyPI and is checked before it’s installed (by its hash). None of it runs during installation.':
+    'Es kommt fertig von PyPI und wird vor der Installation auf Echtheit geprüft (Hash). Beim Installieren wird nichts davon ausgeführt.',
+  'It and {n} other package come ready-made from PyPI and are checked before they’re installed (by their hash). None of it runs during installation.|It and {n} other packages come ready-made from PyPI and are checked before they’re installed (by their hash). None of it runs during installation.':
+    'Es und {n} weiteres Paket kommen fertig von PyPI und werden vor der Installation auf Echtheit geprüft (Hash). Beim Installieren wird nichts davon ausgeführt.|Es und {n} weitere Pakete kommen fertig von PyPI und werden vor der Installation auf Echtheit geprüft (Hash). Beim Installieren wird nichts davon ausgeführt.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, chat/AskedSettings.tsx, page/notices/chat.tsx).
   'Model of the builder': 'Modell des Builders',
@@ -86,6 +88,6 @@ export const parts = {
   'Mail from your board': 'Mail von deinem Board',
   'Mail when the assistant wants to tell you something': 'Mail, wenn der Assistent dir etwas sagen will',
   'A notification when the assistant wants to tell you something': 'Eine Mitteilung, wenn der Assistent dir etwas sagen will',
-  'A notification when something waits for you': 'Eine Mitteilung, wenn etwas auf dich wartet',
+  'A notification when there’s something for you to do': 'Eine Mitteilung, wenn etwas auf dich wartet',
   'A notification for questions from people you share tiles with': 'Eine Mitteilung für Fragen von Leuten, mit denen du Kacheln teilst',
 } as const satisfies Record<string, string>;

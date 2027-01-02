@@ -6,6 +6,7 @@ import { useSigninOptions } from '../forms.tsx';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';
 import { AuthLayout } from './AuthLayout.tsx';
 import { AddressForm, BackToSignIn, CodeStepPage, useCodeFlow } from './code-flow.tsx';
+import { createYours } from './fields.tsx';
 import { IdentityAbove, useSignupIdentity, type SignupIdentity } from './identity.tsx';
 import { ProviderButtons } from './providers.tsx';
 import { SignupDetails } from './SignupDetails.tsx';
@@ -30,15 +31,15 @@ export function InviteWithAddress({ code, fixed, identity: waiting, over }: { co
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
     return (
-      <AuthLayout picture title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
+      <AuthLayout picture title={t('You’re invited')}>
         {above}
-        <AddressForm start={start} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
+        <AddressForm start={start} app={app} options={options} hint={t('We’ll send you a code to confirm it.')} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons providers={options?.providers} invite={code} />}
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx('We sent a code to {address}.', { address: <strong>{step.address}</strong> })} />;
   }
   return <SignupDetails address={step.address} fixed={step.handle ?? fixed} app={app} options={options} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }
@@ -58,14 +59,14 @@ export function SignupPage() {
   const back = <BackToSignIn />;
   const above = <IdentityAbove waiting={waiting} />;
 
-  if (step.kind === 'loading' || !options || waiting.kind === 'loading') return <AuthLayout title={t('Create your board')}>{null}</AuthLayout>;
+  if (step.kind === 'loading' || !options || waiting.kind === 'loading') return <AuthLayout title={createYours()}>{null}</AuthLayout>;
   // The address the service proved needs no code.
   if (identity && !identity.code && identity.address) {
     return <SignupDetails address={identity.address} fixed={null} app={app} options={options} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message })} />;
   }
   if (options.registration !== 'open' || !options.codes) {
     return (
-      <AuthLayout title={t('Create your board')} lead={t('Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
+      <AuthLayout title={createYours()} lead={t('You need an invitation here. Ask the person who runs {app}.', { app })}>
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
@@ -74,25 +75,24 @@ export function SignupPage() {
     // With none left, no field for an address, also for this page opened directly.
     if (options.accountsLeft === 0) {
       return (
-        <AuthLayout title={t('Create your board')} lead={<span data-testid="accounts-left">{noBoardLeft()}</span>}>
+        <AuthLayout title={createYours()} lead={<span data-testid="accounts-left">{noBoardLeft()}</span>}>
           <div className="auth-links">{back}</div>
         </AuthLayout>
       );
     }
-    const lead = app ? t('Start with your e-mail address to create your board on {app}.', { app }) : null;
     const few = boardsLeft(options.accountsLeft);
     const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
-      <AuthLayout picture title={t('Create your board')} lead={lead && left ? <>{lead} {left}</> : (lead ?? left)}>
+      <AuthLayout picture title={createYours()} lead={left}>
         {above}
-        <AddressForm start={start} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
+        <AddressForm start={start} app={app} options={options} hint={t('We’ll send you a code to confirm it.')} initial={step.address} message={step.message} />
         {!identity && <ProviderButtons providers={options.providers} />}
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx('We sent a code to {address}.', { address: <strong>{step.address}</strong> })} />;
   }
   return <SignupDetails address={step.address} fixed={step.handle} app={app} options={options} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }

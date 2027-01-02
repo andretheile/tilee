@@ -3,7 +3,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import './as-page.ts';
-import { chosenTheme, keepLook, previewTheme, removeLook, saveTheme, themeSeen, triedLook, tryLook } from '../src/look/theme.ts';
+import { chosenTheme, keepLook, previewTheme, removeLook, saveTheme, shownTheme, themeSeen, triedLook, tryLook } from '../src/look/theme.ts';
+import { store } from '../src/parts/store.ts';
 import { sendsBy, signedOut, type BoardResponse, type OwnLook } from '../src/server/index.ts';
 import { DEFAULT_THEME, type ThemeFile } from '../src/shared/index.ts';
 
@@ -58,6 +59,17 @@ describe('the look that is tried', () => {
     await kept;
   });
 
+  it('can be CSS, which is over the look that the board has and is no longer tried once the board has it', async () => {
+    const css = { page: 'p { rotate: 1deg }' };
+    tryLook({ css });
+    const shown = shownTheme(store(boardOf(large))).get();
+    expect(shown).toEqual({ ...large, css });
+    themeSeen(boardOf(large));
+    expect(triedLook.get()).toEqual({ css });
+    themeSeen(boardOf({ ...large, css }));
+    expect(triedLook.get()).toBeNull();
+  });
+
   it('is taken where it is one of the gallery, and goes on showing when it did not come', async () => {
     let comes = false;
     const taken: ThemeFile[] = [];
@@ -75,7 +87,7 @@ describe('a look of the person’s own', () => {
   it('that was not removed says why', async () => {
     const removed = removeLook('cookbook');
     sent[0]!.answer({ trigger: '1', outcome: { id: '1', type: 'board-edit', ok: false, message: '' } });
-    await expect(removed).rejects.toThrow('It could not be removed.');
+    await expect(removed).rejects.toThrow('Couldn’t remove it.');
     expect(sent[0]!.route).toBe('DELETE /api/looks/cookbook');
   });
 });

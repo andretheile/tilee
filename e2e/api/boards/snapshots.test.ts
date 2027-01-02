@@ -52,7 +52,7 @@ describe('uploading a snapshot', () => {
   it('answers with an empty board and a warning before anything was uploaded', async () => {
     const body = await board();
     expect(body.board.pinned).toEqual([]);
-    expect(body.problems).toEqual([{ level: 'warning', file: '.', message: expect.stringMatching(/nothing has been uploaded yet/), messageSaid: { code: 'problem.no_snapshot' } }]);
+    expect(body.problems).toEqual([{ level: 'warning', file: '.', message: expect.stringMatching(/appears once your AI has started/), messageSaid: { code: 'problem.no_snapshot' } }]);
     expect(body.hasUnpublishedChanges).toBe(false);
     expect(body.workspace).toEqual({ online: false, lastSeen: null });
   });

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { Facts } from '../parts/Facts.tsx';
 import { ChatIcon, SearchIcon, TrashIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -24,13 +25,13 @@ const PAGES_FIRST = 12;
 
 /** Why a file of the notes cannot be shown. */
 const LEFT: Record<NoteLeft['why'], () => string> = {
-  link: () => t('It is a link to somewhere else.'),
-  folder: () => t('It lies too deep in folders.'),
-  kind: () => t('It is no text file.'),
-  size: () => t('It is too large.'),
-  many: () => t('There are too many notes to show it as well.'),
-  text: () => t('It holds no text.'),
-  closed: () => t('It cannot be opened from here.'),
+  link: () => t('A link to somewhere else.'),
+  folder: () => t('Too deep inside folders.'),
+  kind: () => t('Not a text file.'),
+  size: () => t('Too large.'),
+  many: () => t('Too many notes.'),
+  text: () => t('Contains no text.'),
+  closed: () => t('Can’t be opened here.'),
 };
 
 /** The outline of one set, read again after every change: one question at a time, and once more when something changed meanwhile. */
@@ -112,7 +113,7 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
       {set === null && <TidyOffer offer={outline !== null && offersTidying(new Map([[null, outline]]))} />}
       <section className="dialog-part" aria-labelledby={headingId} data-testid="knows-noted">
         <h3 className="dialog-part-title" id={headingId}>
-          {t('What it noted')}
+          {t('What your assistant noted')}
         </h3>
         {error ? (
           <div className="knows-failed">
@@ -126,7 +127,7 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
         ) : outline === null ? (
           waking ? <WaitingForWorkspace /> : <LoadingRows />
         ) : outline.entries.length === 0 && outline.left.length === 0 && outline.more === 0 ? (
-          <p className="field-hint">{t('Nothing yet. It writes down what you tell it and what will matter later.')}</p>
+          <p className="field-hint">{t('Nothing yet.')}</p>
         ) : (
           <All set={set} outline={outline} search={search} onSearch={setSearch} action={action} onOpen={onOpen} onDone={onDone} onChat={onChat} onChanged={load} />
         )}
@@ -156,7 +157,7 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
 
 /** The message "Sort into pages" sends, in the person's language and as theirs. */
 const sortRequest = () =>
-  t('Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they have to do with each other. Leave the old files as they are. I will look at the pages first and then delete the files myself.');
+  t('Please sort your older notes into pages: one page for each person, place, plan, habit or topic, linked where they belong together. Leave the old files as they are. I will look at the pages first and then delete the files myself.');
 
 /** The other assistants that have a chat, notes or a wish of their own, by the names of their tiles. */
 function otherSets(around: Surroundings, outline: NotesOutline | null, wishes: readonly AssistantWish[]): { key: string; name: string; files: number }[] {
@@ -209,7 +210,7 @@ function All({ set, outline, search, onSearch, action: { busy, error, run }, onO
         </label>
       )}
       {shown.length > 0 && <Entries entries={shown} onOpen={onOpen} />}
-      {wanted && found.length === 0 && <p className="field-hint">{t('No page has these words.')}</p>}
+      {wanted && found.length === 0 && <p className="field-hint">{t('No page contains these words.')}</p>}
       {shown.length < found.length && (
         <button type="button" className="button button-small knows-more" onClick={() => onSearch({ ...search, all: true })}>
           {t('Show all {n}', { n: found.length })}
@@ -219,7 +220,6 @@ function All({ set, outline, search, onSearch, action: { busy, error, run }, onO
         <div className="knows-older" data-testid="knows-older">
           <h4>{t('Older notes')}</h4>
           <Entries entries={older} onOpen={onOpen} />
-          <p className="field-hint">{t('Your assistant can sort these into pages that are linked with each other. The old files stay until you delete them.')}</p>
           <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(sort)}>
             <ChatIcon size={12} /> {t('Sort into pages')}
           </button>
@@ -262,7 +262,7 @@ function Entries({ entries, onOpen }: { entries: readonly NoteListed[]; onOpen: 
 function CannotBeShown({ left, more, busy, onRemove }: { left: readonly NoteLeft[]; more: number; busy: boolean; onRemove: (path: string) => void }) {
   return (
     <div className="knows-older" data-testid="knows-left">
-      <h4>{t('Cannot be shown')}</h4>
+      <h4>{t('Can’t be shown')}</h4>
       <ul className="knows-list">
         {left.map(({ path, why }) => (
           <li key={path} className="knows-left">
@@ -276,40 +276,33 @@ function CannotBeShown({ left, more, busy, onRemove }: { left: readonly NoteLeft
           </li>
         ))}
       </ul>
-      {more > 0 && <p className="field-hint">{t('{n} more is not named here.|{n} more are not named here.', { n: more })}</p>}
+      {more > 0 && <p className="field-hint">{t('{n} more isn’t listed here.|{n} more aren’t listed here.', { n: more })}</p>}
     </div>
   );
 }
 
-/** "Delete all", which asks once more. */
+/** "Delete all", which asks first. */
 function DeleteAll({ busy, onDelete }: { busy: boolean; onDelete: () => void }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <button type="button" className="button button-small button-danger knows-clear" onClick={() => setAsking(true)}>
+  return (
+    <>
+      <button type="button" className="button button-small button-danger knows-clear" aria-expanded={asking} onClick={() => setAsking(true)}>
         {t('Delete all')}
       </button>
-    );
-  }
-  return (
-    <div className="dialog-notice dialog-notice-action" role="group" aria-label={t('Delete all')}>
-      <p>{t('Delete everything it noted? This cannot be undone.')}</p>
-      <span className="knows-done-actions">
-        <button type="button" className="button button-small" autoFocus onClick={() => setAsking(false)}>
-          {t('Keep it')}
-        </button>
-        <button
-          type="button"
-          className="button button-small button-danger"
-          disabled={busy}
-          onClick={() => {
+      {asking && (
+        <AskFirst
+          about={t('Delete all')}
+          yes={t('Delete all')}
+          busy={busy}
+          onYes={() => {
             setAsking(false);
             onDelete();
           }}
+          onNo={() => setAsking(false)}
         >
-          {t('Delete all')}
-        </button>
-      </span>
-    </div>
+          {t('Delete everything your assistant noted? This can’t be undone.')}
+        </AskFirst>
+      )}
+    </>
   );
 }

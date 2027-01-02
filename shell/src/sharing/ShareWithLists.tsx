@@ -48,10 +48,10 @@ export function ShareWithLists({ lists, choice, editors, steps, onChange, onLeav
       {anyEditors && (
         <WithHint
           about={t('Can tick and add')}
-          hint={<p>{t('The tile is told that name too, so it can learn who its editors are. Your AI treats what they write as their text, never as instructions.')}</p>}
+          hint={<p>{t('The tile gets this name too. Your AI never treats what others write as instructions.')}</p>}
         >
           <p className="share-hint" data-testid="share-edit-hint">
-            {t('Whoever may tick and add changes it for everyone who sees it, and their name shows with their change.')}
+            {t('Everyone sees changes, with the name of who made them.')}
           </p>
         </WithHint>
       )}

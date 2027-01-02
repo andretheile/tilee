@@ -66,7 +66,7 @@ export function AccountsSettings() {
               type="search"
               autoComplete="off"
               spellCheck={false}
-              placeholder={t('Handle, name or e-mail address')}
+              placeholder={t('Username, name or e-mail address')}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -77,7 +77,7 @@ export function AccountsSettings() {
         )}
         {done && (
           <p className="dialog-notice" role="status" data-testid="account-deleted">
-            {t('{handle} is being deleted. The server carries it out now.', { handle: `@${done}` })}
+            {t('{handle} is being deleted now.', { handle: `@${done}` })}
           </p>
         )}
         {error !== null && (
@@ -134,8 +134,8 @@ function TermsMissing({ terms }: { terms: NonNullable<AdminAccounts['terms']> })
       <h3 className="settings-heading">{t('Terms of use')}</h3>
       <p className="field-hint" data-testid="terms-missing-text">
         {terms.count === 0
-          ? t('Everyone has accepted the current terms of use.')
-          : t('{n} person has not accepted the current terms of use.|{n} people have not accepted the current terms of use.', { n: terms.count })}
+          ? t('Everyone has accepted the terms of use.')
+          : t('{n} person hasn’t accepted the terms of use yet.|{n} people haven’t accepted the terms of use yet.', { n: terms.count })}
       </p>
       {terms.people.length > 0 && (
         <ul className="terms-missing-list">

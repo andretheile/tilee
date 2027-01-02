@@ -58,7 +58,7 @@ export function useOffer(tile: string, { changed, replace, reload }: ShownCopy):
 
 function offerErrorText(failure: unknown): string {
   const code = failure instanceof HubError ? failure.code : '';
-  if (code === 'too_many_entries') return t('You have 50 entries in the gallery, the most an account may have. Withdraw one first.');
-  if (code === 'too_many_offers') return t('You made 10 offers in the last hour, the most there may be. Try again later.');
+  if (code === 'too_many_entries') return t('You can’t have more than 50 entries. Withdraw one first.');
+  if (code === 'too_many_offers') return t('You can’t make more than 10 offers an hour. Try again later.');
   return judgedErrorText(failure);
 }

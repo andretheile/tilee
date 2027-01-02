@@ -54,7 +54,7 @@ export async function declineRequested(request: string): Promise<void> {
 
 /** Why no job can start now, or null. `reachable`: the workspace takes a start now, also by waking for it (canReach). */
 export function jobsBlocked({ available, over }: Jobs, reachable: boolean): string | null {
-  if (!available) return t('Jobs need an update of this server first. Ask your administrator.');
+  if (!available) return t('This server needs an update before it can run jobs. Ask your admin.');
   if (!reachable) return t('Your AI is offline.');
   if (over) return t('Your space for files and the database is full.');
   return null;
@@ -63,7 +63,7 @@ export function jobsBlocked({ available, over }: Jobs, reachable: boolean): stri
 /** Why a start or a stop did not go, in the page's words. */
 export function jobErrorText(error: unknown): string {
   // The start waited for a wake that failed.
-  if (notWoken(error)) return t('Your AI could not be woken, so the job did not start. Try again in a moment.');
+  if (notWoken(error)) return t('Your AI couldn’t be woken. Try again in a moment.');
   if (error instanceof HubError) {
     switch (error.code) {
       case 'job_running':
@@ -71,20 +71,20 @@ export function jobErrorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'not_protected':
-        return t('Jobs need an update of this server first. Ask your administrator.');
+        return t('This server needs an update before it can run jobs. Ask your admin.');
       case 'over_allowance':
-        return t('Your space for files and the database is full. Make room first.');
+        return t('Your space is full. Delete something first.');
       case 'unknown_job':
-        return t('This job is not in the tile any more.');
+        return t('This job no longer exists.');
       case 'job_changed':
-        return t('This job was changed after it was shown. Look at what it runs now, then start it again.');
+        return t('This job has changed. Look at what it runs now, then start it again.');
       case 'request_expired':
-        return t('This request waited more than 24 hours and has ended. Ask the builder again if you still want it.');
+        return t('This request expired after 24 hours. Ask the builder again.');
       case 'invalid_input':
-        return t('This answer is not one the job takes. Pick another, then start it.');
+        return t('The job doesn’t accept this answer. Pick another one, then start it.');
       default:
         return errorSentence(error);
     }
   }
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }

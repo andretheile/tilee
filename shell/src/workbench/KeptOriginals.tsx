@@ -12,10 +12,10 @@ import { useWorkspace } from '../workspace/index.ts';
 import { databaseError, KEPT_PAGE, loadKept, removeKept, useLookedUp, useTablesAndKeptStamp, verifyKept, type KeptPage } from './database.ts';
 
 const KEPT_REASONS: Record<NoKeptFiles, () => string> = {
-  workspace_offline: () => t('Your AI is offline. The kept originals show once it is back.'),
-  not_protected: () => t('This server does not keep originals yet: it needs an update first.'),
-  no_file_space: () => t('There is no space for files here, so no originals are kept.'),
-  unavailable: () => t('There was no answer just now. Try again in a moment.'),
+  workspace_offline: () => t('Your AI is offline. You’ll see the originals when it’s back.'),
+  not_protected: () => t('This server needs an update before it can keep originals.'),
+  no_file_space: () => t('There’s no space for files here, so no originals are kept.'),
+  unavailable: () => t('There was no answer. Try again in a moment.'),
 };
 
 function statusText(file: KeptFileInfo): string {
@@ -104,13 +104,13 @@ function Originals({ page, offset, onOffset, busy: loading, error, onAgain }: Or
     const stayed = await removeKept([...chosen]);
     setChosen(new Set());
     setConfirming(false);
-    if (stayed > 0) throw new RefusedError(t('{n} could not be removed.|{n} could not be removed.', { n: stayed }));
+    if (stayed > 0) throw new RefusedError(t('{n} couldn’t be removed.|{n} couldn’t be removed.', { n: stayed }));
   };
   const said = act.error ?? error;
   return (
     <section className="database-section" data-testid="kept" aria-label={t('Kept originals')}>
       <div className="database-summary">
-        <WithHint about={t('Kept originals')} hint={t('Scripts and jobs keep originals here with bin/board file keep; neither they nor your AI can change or remove them. Only you remove them, here.')}>
+        <WithHint about={t('Kept originals')} hint={t('Scripts and jobs keep originals here, with bin/board file keep. Only you can remove them.')}>
           <strong>{t('Kept originals')}</strong>
         </WithHint>
         <button type="button" className="button button-small" disabled={busy || page.verifying} onClick={() => void act.run(verifyKept, 'verify').then(onAgain)}>
@@ -120,10 +120,10 @@ function Originals({ page, offset, onOffset, busy: loading, error, onAgain }: Or
       {page.lastCheck && (page.lastCheck.changed > 0 || page.lastCheck.missing > 0) && (
         <p className="database-kept-warning" role="alert">
           <WarningIcon size={13} />
-          <span>{t('The last check found {n} original changed or missing.|The last check found {n} originals changed or missing.', { n: page.lastCheck.changed + page.lastCheck.missing })}</span>
+          <span>{t('{n} original has changed or is missing.|{n} originals have changed or are missing.', { n: page.lastCheck.changed + page.lastCheck.missing })}</span>
         </p>
       )}
-      {page.unrecorded > 0 && <p className="field-hint">{t('{n} file in the folder is not in its ledger (put there by hand, as by a restore).|{n} files in the folder are not in its ledger (put there by hand, as by a restore).', { n: page.unrecorded })}</p>}
+      {page.unrecorded > 0 && <p className="field-hint">{t('{n} file in the folder isn’t in the list because someone put it there by hand.|{n} files in the folder aren’t in the list because someone put them there by hand.', { n: page.unrecorded })}</p>}
       {said && (
         <p className="form-error" role="alert">
           {said}

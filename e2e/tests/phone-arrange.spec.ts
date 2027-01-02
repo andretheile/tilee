@@ -1,7 +1,7 @@
 // Arranging on a phone held upright (390 pixels wide, a touch screen): Arrange is in the account menu
-// and a tile's menu; each entry of the column moves up and down with buttons. A tile goes off the board
-// in its own menu, and "Taken off the board" under + puts it back at the end of the column. The order is the phone's own,
-// kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
+// and a tile's menu; each entry of the column is dragged to its place, or moves up and down with its
+// arrows. A tile goes off the board in its own menu, and "Taken off the board" under + puts it back at
+// the end of the column. The order is the phone's own, kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
 // as they were. A folder's tiles have a column of their own. Nothing scrolls sideways, in German too.
 // While arranging every entry is its bar (its title and the buttons, nothing peeks out between them), so
 // fourteen entries fit on about two screens; no frame loads again, and after Done every tile is as it was.
@@ -64,9 +64,9 @@ test('on a phone: Arrange moves tiles up and down in the column; one taken off i
   await page.keyboard.press('Escape');
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
-  expect(await readHint(bar, 'Arranging the board')).toContain('Hold a tile and drag it, or move it up and down with its arrows.');
+  expect(await readHint(bar, 'Arranging the board')).toContain('Press and hold a tile and drag it, or use its arrows.');
   // No day's order stood: nothing about it.
-  await expect(bar).not.toContainText('today’s order');
+  await expect(bar).not.toContainText('Today’s order');
   // Nothing of the wide grid: no layer to drag, no corner to resize.
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
   // And only the order: nothing goes off the board here.
@@ -207,7 +207,7 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await page.goto('/');
   await chooseInMenu(page, 'Anordnen');
   const bar = page.getByRole('region', { name: 'Board anordnen' });
-  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel und zieh sie, oder schieb sie mit ihren Pfeilen nach oben und unten.');
+  expect(await readHint(bar, 'Board anordnen', G)).toContain('Halte eine Kachel gedrückt und zieh sie, oder tipp auf ihre Pfeile.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
   await button(page, 'Echo nach unten schieben').click();
@@ -418,9 +418,11 @@ test('on a phone: pressing on at one place moves the same tile on, to the end an
     return y;
   };
   // The page goes along with the tile: its arrow is still where the finger is.
-  const y = await press('Move Echo down', 3);
-  expect((await column(page)).indexOf('echo')).toBe(7);
+  const y = await press('Move Echo down', 2);
+  expect((await column(page)).indexOf('echo')).toBe(6);
   expect(Math.abs((await button(page, 'Move Echo down').boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+  await press('Move Echo down', 1);
+  expect((await column(page)).indexOf('echo')).toBe(7);
   // At the top the page cannot go along; the presses still mean the same tile, and one too many means none.
   await page.evaluate(() => window.scrollTo(0, 0));
   await press('Move Charlie up', 4);

@@ -2,7 +2,7 @@
   "folders": [
     {"id":"home","name":"Household","icon":"🏡"},
     {"id":"trip","name":"Lake holiday","icon":"⛵"},
-    {"id":"food","name":"Recipes","icon":"🥞"}
+    {"id":"food","name":"Recipes","icon":"🍳"}
   ],
   "notes": [
     {"id":"h1","folder":"home","title":"Heating","text":"The engineer was here and changed the pump.\n\n- Pressure should stay between **1.5 and 2 bar**\n- Top it up at the tap behind the boiler\n\n- [x] Pay the bill\n- [ ] Book the next service","edited":"@hour-70h"},

@@ -36,8 +36,8 @@ export function ArrangeBar({ here }: ArrangeBarProps) {
     />
   );
   const follow = ofPage && followBoard && (
-    <button type="button" className="button" onClick={followBoard} title={t("The page shows your board's order again")}>
-      {t("Use the board's order")}
+    <button type="button" className="button" onClick={followBoard} title={t('The page is back in your board’s order')}>
+      {t('Use the board’s order')}
     </button>
   );
   return (
@@ -51,7 +51,7 @@ export function ArrangeBar({ here }: ArrangeBarProps) {
         </div>
         {!inColumn && follow}
         {/* It keeps the focus when there is nothing more to undo. */}
-        <button type="button" className="button arrange-undo" aria-disabled={undo === undefined} aria-label={t('Undo')} title={undo ? t('Undo the last change') : t('There is no change to undo')} onClick={undo}>
+        <button type="button" className="button arrange-undo" aria-disabled={undo === undefined} aria-label={t('Undo')} title={undo ? t('Undo the last change') : t('Nothing to undo')} onClick={undo}>
           <UndoIcon size={14} />
           <span className="arrange-undo-word">{t('Undo')}</span>
         </button>
@@ -64,13 +64,13 @@ export function ArrangeBar({ here }: ArrangeBarProps) {
       {inColumn && (choice || follow || dayOrderEnds) && (
         <div className="arrange-how">
           {choice}
-          {dayOrderEnds && <p>{t('You are changing your own order; today’s order ends.')}</p>}
+          {dayOrderEnds && <p>{t('You’re now changing your own order. Today’s order no longer applies.')}</p>}
           {follow}
         </div>
       )}
       {!online && (
         <p className="arrange-offline" role="status">
-          {t('Your AI is offline: changes wait here and are not saved until it is back.')}
+          {t('Your AI is offline. Your changes will be saved when it’s back.')}
         </p>
       )}
       {online && arrangement.waits && <WaitingForWorkspace />}
@@ -105,19 +105,19 @@ function useHeightInView(narrow: boolean) {
 
 /** How the tiles are arranged here, in the bar's hint. */
 function howTo({ look, listed, inColumn, folder, arrangement }: ArrangeBarProps['here']): ReactNode {
-  if (arrangement.ofPage) return t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.");
-  if (listed) return t('Hold a tile and drag it, or move it up and down with its arrows. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
-  if (inColumn) return t('Hold a tile and drag it, or move it up and down with its arrows. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.');
-  if (folder) return t('Drag a tile to move it, its corner to resize it.');
+  if (arrangement.ofPage) return t('Visitors see only the tiles they’re allowed to see, in this order and without gaps. To choose who sees a tile, open its share window.');
+  if (listed) return t('Press and hold a tile and drag it, or use its arrows. This order is for the list and for narrow screens like your phone. Other looks keep their own places on a wide screen.');
+  if (inColumn) return t('Press and hold a tile and drag it, or use its arrows. This order is only for narrow screens like your phone.');
+  if (folder) return t('Drag a tile to move it, or its corner to resize it.');
   return (
     <>
       <span className="arrange-hint-pointer">
-        {t('Drag a tile to move it, its corner to resize it. Two of the same size change places; otherwise the others make room and close up again. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
+        {t('Drag a tile to move it, or its corner to resize it. Tiles of the same size swap places; otherwise the others move aside. On a keyboard, use the arrow keys to move a tile, and Shift with the arrow keys to resize it.')}
       </span>
       {/* On a touch screen (board.css): a swipe scrolls, so a tile is held first. */}
-      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it. Two of the same size change places; otherwise the others make room and close up again.')}</span>
+      <span className="arrange-hint-touch">{t('Press and hold a tile, then drag it. Drag its corner to resize it. Tiles of the same size swap places; otherwise the others move aside.')}</span>
       {/* A look may have the day over the first tiles; arranging shows them where they are. */}
-      {look.dayColumns !== undefined && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
+      {look.dayColumns !== undefined && <> {t('In this look, Today is the large tile at the top left. The tiles under it move down.')}</>}
     </>
   );
 }
@@ -134,7 +134,7 @@ function PageTray({ here: { board, titleOf, arrangement } }: ArrangeBarProps) {
     <div className="arrange-tray" aria-label={t('Tiles not on the page')}>
       <span className="arrange-tray-label">{t('Not on the page')}</span>
       {off.length === 0 ? (
-        <span className="arrange-tray-empty">{shared.length === 0 ? t('None of your tiles is shared yet.') : t('Every shared tile is on the page.')}</span>
+        <span className="arrange-tray-empty">{shared.length === 0 ? t('You aren’t sharing any tiles yet.') : t('All shared tiles are on the page.')}</span>
       ) : (
         <ul className="arrange-tray-list">
           {off.map(([name, info]) => (

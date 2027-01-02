@@ -3,6 +3,9 @@
 //! The browser is told with it what the page may load, and that is different for each: beside the tiles' own address it is
 //! exactly the hosts that the tiles on it embed. The page finds them in the document too (`board-frame-hosts`), so it knows
 //! when it needs another one, and loads itself again.
+//!
+//! On a server without boards every document but somebody's page or link is the plain chat's, the settings and the sign-in
+//! too, and says so (`boards`).
 
 mod search_engines;
 
@@ -28,6 +31,8 @@ use tilee_web::{Build, Document};
 use search_engines::{Leave, SITEMAP};
 
 const ROBOTS: HeaderName = HeaderName::from_static("x-robots-tag");
+/// Where the plain chat begins.
+const CHAT: &str = "/chat";
 
 pub(crate) struct Page {
     build: Build,
@@ -66,7 +71,7 @@ impl<'a> Shows<'a> {
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
         let mut build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
-        build = build.and("/chat.webmanifest", "application/manifest+json", chat_manifest(&settings.name));
+        build = build.and("/chat.webmanifest", "application/manifest+json", chat_manifest(settings));
         let leave = Leave::read(env, settings)?;
         if let Some(leave) = &leave {
             build = build.and("/robots.txt", "text/plain; charset=utf-8", leave.robots()).and(SITEMAP, "application/xml", leave.sitemap());
@@ -178,7 +183,14 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
     if name.rfind('.').is_some_and(|at| at > 0) {
         return Ok((StatusCode::NOT_FOUND, page.headers(&BTreeSet::new()), kept_by_nobody, "Not found").into_response());
     }
-    let shows = Shows::at(uri.path());
+    // With a question in it somebody comes back from another service, and the page has to read that.
+    if !page.settings.boards && uri.path() == "/" && uri.query().is_none_or(str::is_empty) {
+        return Ok((StatusCode::SEE_OTHER, page.headers(&BTreeSet::new()), kept_by_nobody, [(header::LOCATION, CHAT)]).into_response());
+    }
+    let shows = match Shows::at(uri.path()) {
+        Shows::App if !page.settings.boards => Shows::Chat,
+        shows => shows,
+    };
     if matches!(shows, Shows::Page(_)) {
         kit.count_stranger(client)?;
     }
@@ -196,7 +208,7 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
     if is_findable {
         headers.remove(ROBOTS);
     }
-    let mut html = fill(&document, &page.settings.name, shows, &frames, is_findable);
+    let mut html = fill(&document, &page.settings, shows, &frames, is_findable);
     if let Some(own) = own {
         html = own.written_into(&html);
     }
@@ -204,9 +216,13 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
 }
 
 /// The document as `shell/index.html` has it, with what only the hub knows.
-fn fill(Document { html, build }: &Document, name: &str, shows: Shows<'_>, frames: &BTreeSet<String>, is_findable: bool) -> String {
+fn fill(Document { html, build }: &Document, settings: &Settings, shows: Shows<'_>, frames: &BTreeSet<String>, is_findable: bool) -> String {
+    let name = &settings.name;
     let frames: Vec<&str> = frames.iter().map(String::as_str).collect();
-    let metas = format!("<head>\n    <meta name=\"board-frame-hosts\" content=\"{}\" />\n    <meta name=\"page-build\" content=\"{build}\" />", frames.join(" "));
+    let mut metas = format!("<head>\n    <meta name=\"board-frame-hosts\" content=\"{}\" />\n    <meta name=\"page-build\" content=\"{build}\" />", frames.join(" "));
+    if !settings.boards {
+        metas.push_str("\n    <meta name=\"boards\" content=\"off\" />");
+    }
     let html = html.replacen("<head>", &metas, 1);
     let html = if is_findable { change_tag(&html, r#"<meta name="robots" "#, r#"<meta name="robots" content="all" />"#) } else { html };
     let title = r#"<meta name="apple-mobile-web-app-title" "#;
@@ -217,7 +233,7 @@ fn fill(Document { html, build }: &Document, name: &str, shows: Shows<'_>, frame
         Shows::App => change_tag(&html, title, &called(name)),
         // It is an app of its own on a phone's home screen.
         Shows::Chat => [
-            (title, &called(&chat_name(name))[..]),
+            (title, &called(&chat_name(settings))[..]),
             (manifest, r#"<link rel="manifest" href="/chat.webmanifest" />"#),
             (r#"<link rel="icon" "#, r#"<link rel="icon" type="image/svg+xml" href="/chat.svg" />"#),
             (r#"<link rel="apple-touch-icon" "#, r#"<link rel="apple-touch-icon" href="/chat-touch-icon.png" />"#),
@@ -247,34 +263,35 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// What the plain chat is called beside the board, on a home screen that has both.
-fn chat_name(name: &str) -> String {
-    format!("{name} Chat")
+/// What the plain chat is called on a home screen, which may have the board too.
+fn chat_name(Settings { name, boards, .. }: &Settings) -> String {
+    if *boards { format!("{name} Chat") } else { name.clone() }
 }
 
 /// What a phone or a browser needs to install the page as an app, the same for everybody. It begins at the board and not
 /// where it was installed, which may be a link that works once.
 fn manifest(name: &str) -> String {
-    app(name, "/", "/icon")
+    app(name, "/", "/", "/icon")
 }
 
-/// The same for the plain chat. Whatever is not a conversation is outside of it, such as the board.
-fn chat_manifest(name: &str) -> String {
-    app(&chat_name(name), "/chat", "/chat-icon")
+/// The same for the plain chat. Whatever is not a conversation is outside of it, such as the board. Without boards there is
+/// nothing beside it, and its settings are its own.
+fn chat_manifest(settings: &Settings) -> String {
+    app(&chat_name(settings), CHAT, if settings.boards { CHAT } else { "/" }, "/chat-icon")
 }
 
-/// An app that begins at `at`, with its icons in the two sizes.
-fn app(name: &str, at: &str, icons: &str) -> String {
+/// An app that begins at `at` and has all that is below `scope`, with its icons in the two sizes.
+fn app(name: &str, at: &str, scope: &str, icons: &str) -> String {
     let icon = |size: u32, purpose: &str| json!({ "src": format!("{icons}-{size}.png"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose });
     // The light ground of the page, as in shell/index.html.
-    let ground = "#f4f5f7";
+    let ground = "#e4e8eb";
     json!({
         "name": name,
         "short_name": name,
         // Which app it is, whatever its first address may be one day: a device's notifications hang on it.
         "id": at,
         "start_url": at,
-        "scope": at,
+        "scope": scope,
         "display": "standalone",
         "background_color": ground,
         "theme_color": ground,
@@ -286,6 +303,10 @@ fn app(name: &str, at: &str, icons: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn settings(name: &str) -> Settings {
+        Settings::read(&[("APP_NAME", name)].into_iter().collect()).unwrap()
+    }
 
     #[test]
     fn a_page_and_a_link_are_somebodys_and_the_rest_is_the_app() {
@@ -309,7 +330,7 @@ mod tests {
         let document = Document { html: html.into(), build: "aB1".into() };
         let frames = ["a.example", "b.example:8443"].map(str::to_owned).into();
         assert_eq!(
-            fill(&document, "Ann's \"<board>\"", Shows::App, &frames, false),
+            fill(&document, &settings("Ann's \"<board>\""), Shows::App, &frames, false),
             concat!(
                 "<html>\n  <head>\n    <meta name=\"board-frame-hosts\" content=\"a.example b.example:8443\" />\n    <meta name=\"page-build\" content=\"aB1\" />\n",
                 "    <meta charset=\"utf-8\" />\n    <meta name=\"robots\" content=\"noindex, nofollow\" />\n    <link rel=\"manifest\" href=\"/manifest.webmanifest\" />\n",
@@ -317,7 +338,7 @@ mod tests {
             )
         );
         assert_eq!(
-            fill(&document, "Tilee", Shows::Page("ann"), &BTreeSet::new(), true),
+            fill(&document, &settings("Tilee"), Shows::Page("ann"), &BTreeSet::new(), true),
             concat!(
                 "<html>\n  <head>\n    <meta name=\"board-frame-hosts\" content=\"\" />\n    <meta name=\"page-build\" content=\"aB1\" />\n",
                 "    <meta charset=\"utf-8\" />\n    <meta name=\"robots\" content=\"all\" />\n    <title>Tilee</title>\n  </head>\n"
@@ -329,15 +350,33 @@ mod tests {
     fn the_page_itself_has_what_is_filled() {
         let html = include_str!("../../../shell/index.html");
         let document = Document { html: html.into(), build: "aB1".into() };
-        let (app, one) = (fill(&document, "Boards", Shows::App, &BTreeSet::new(), false), fill(&document, "Boards", Shows::Link("a"), &BTreeSet::new(), true));
+        let boards = settings("Boards");
+        let (app, one) = (fill(&document, &boards, Shows::App, &BTreeSet::new(), false), fill(&document, &boards, Shows::Link("a"), &BTreeSet::new(), true));
         assert!(app.contains(r#"<meta name="apple-mobile-web-app-title" content="Boards" />"#) && app.contains(r#"rel="manifest""#));
         assert!(!one.contains("apple-mobile-web-app-title\" content") && !one.contains(r#"rel="manifest""#));
         assert!(app.contains(r#"<meta name="robots" content="noindex, nofollow" />"#) && one.contains(r#"<meta name="robots" content="all" />"#));
         assert!(app.contains(r#"name="page-build" content="aB1""#));
-        let chat = fill(&document, "Boards", Shows::Chat, &BTreeSet::new(), false);
+        let chat = fill(&document, &boards, Shows::Chat, &BTreeSet::new(), false);
         for has in [r#"title" content="Boards Chat""#, r#"rel="manifest" href="/chat.webmanifest""#, r#"href="/chat.svg""#, r#"href="/chat-touch-icon.png""#] {
             assert!(chat.contains(has), "{has}");
         }
         assert!(!chat.contains("/favicon.svg") && !chat.contains("/manifest.webmanifest") && !chat.contains("/apple-touch-icon.png"));
+        assert!(!chat.contains(r#"name="boards""#));
+        // Without boards it is all there is, and has the server's own name.
+        let alone = Settings { boards: false, ..boards };
+        let chat = fill(&document, &alone, Shows::Chat, &BTreeSet::new(), false);
+        assert!(chat.contains(r#"title" content="Boards""#) && chat.contains(r#"<meta name="boards" content="off" />"#));
+    }
+
+    #[test]
+    fn the_chat_is_an_app_of_its_own() {
+        let of = |settings: &Settings| {
+            let app: serde_json::Value = serde_json::from_str(&chat_manifest(settings)).unwrap();
+            ["name", "id", "start_url", "scope"].map(|field| app[field].as_str().unwrap().to_owned())
+        };
+        let both = settings("Ours");
+        assert_eq!(of(&both), ["Ours Chat", "/chat", "/chat", "/chat"]);
+        // It stays the same app for a device that has it when the boards come.
+        assert_eq!(of(&Settings { boards: false, ..both }), ["Ours", "/chat", "/chat", "/"]);
     }
 }

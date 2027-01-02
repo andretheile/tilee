@@ -6,6 +6,7 @@ import { useAction } from '../parts/action.ts';
 import { models } from '../agents/index.ts';
 import { ChangeCard } from '../parts/ChangeCard.tsx';
 import { CheckIcon, GlobeIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../parts/icons.tsx';
+import { useWithoutOwnCss } from '../parts/own-css.ts';
 import { t, tx } from '../i18n/index.ts';
 import { levelText, ROUTINE_WANTS } from '../words/internet.ts';
 import { useKept, type Routine } from '../server/index.ts';
@@ -23,7 +24,7 @@ export function RoutineChangeCard({ routine }: { routine: Routine }) {
   if (!does) return null;
   return (
     <ChangeCard
-      name={t('Proposed change of the routine “{title}”', { title: routine.title })}
+      name={t('Suggested change to the routine “{title}”', { title: routine.title })}
       head={tx('The routine {title} would change:', { title: <strong>{routine.title}</strong> })}
       rows={differences(routine, does, (name) => name).map(({ field, label, before, after }) => ({ key: field, label, before, after, long: field === 'prompt' }))}
       onChange={() => takeChange(routine.id, does)}
@@ -58,14 +59,15 @@ export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
   }, []);
   const internet = routineInternet(runner, routine);
   const act = (which: 'allow' | 'discard') => run(() => (which === 'allow' ? updateRoutine(routine.id, { approved: true }) : deleteRoutine(routine.id)), which);
+  useWithoutOwnCss(!routine.approved);
   if (routine.approved) return <Allowed routine={routine} />;
   return (
-    <div className="routine-proposal" data-state="waiting" data-routine={routine.id} role="group" aria-label={t('Routine “{title}”: waiting for you', { title: routine.title })}>
+    <div className="routine-proposal" data-state="waiting" data-routine={routine.id} role="group" aria-label={t('Routine “{title}”: needs your answer', { title: routine.title })}>
       <p className="routine-proposal-head">
         <WarningIcon size={13} />
         <span>
           {proposedText(routine, place)}{' '}
-          {t('It does not run until you allow it. Its runs can read what your assistant reads, such as mail and web pages.')}
+          {t('It won’t run until you allow it. It can read what your assistant reads, such as mail and web pages.')}
         </span>
       </p>
       {routine.internet !== null && routine.internet !== 'off' && (
@@ -80,7 +82,7 @@ export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
         <p className="routine-proposal-internet routine-internet-fit" data-testid="routine-internet-fit" data-fit={internet.fit.kind}>
           {internet.fit.kind === 'refuses' ? <WarningIcon size={13} /> : <GlobeIcon size={13} />}
           <span>
-            {internet.fit.kind === 'refuses' ? <strong>{t('As it is, it will not start.')} </strong> : null}
+            {internet.fit.kind === 'refuses' ? <strong>{t('It can’t start like this.')} </strong> : null}
             {internet.text} {internet.fit.kind === 'refuses' ? whereToChange(internet.own) : ''}
           </span>
         </p>
@@ -122,11 +124,11 @@ function Allowed({ routine }: { routine: Routine }) {
 function proposedText({ title, lastAllowed, proposedRun }: Routine, place: ProposalProps['place']): ReactNode {
   if (place === 'chat') {
     const said = { title: <strong>{title}</strong> };
-    return lastAllowed ? tx('This run changed the routine {title} after you allowed it.', said) : tx('This run proposed the routine {title}, or changed it.', said);
+    return lastAllowed ? tx('This run changed the routine {title} after you had allowed it.', said) : tx('This run suggested or changed the routine {title}.', said);
   }
-  if (lastAllowed) return t('Your AI changed this routine after you allowed it.');
-  if (proposedRun === APP_PROPOSED) return t('An app you connected proposed this routine.');
-  return proposedRun ? t('Your AI proposed this routine, or changed it.') : t('Your AI may have made this routine, or it was made before routines needed your consent.');
+  if (lastAllowed) return t('Your AI changed this routine after you had allowed it.');
+  if (proposedRun === APP_PROPOSED) return t('An app you connected suggested this routine.');
+  return proposedRun ? t('Your AI suggested or changed this routine.') : t('You’ve never allowed this routine. Your AI may have created it.');
 }
 
 /** What it would do, in full, and before it what is another than the person allowed. */
@@ -162,13 +164,13 @@ function ProposalWhat({ routine, titleOf }: Pick<ProposalProps, 'routine' | 'tit
         {routine.wantsWrites.length > 0 && (
           <>
             <dt>{t('Asks to write')}</dt>
-            <dd>{t('{widgets} (you answer that separately)', { widgets: routine.wantsWrites.map(titleOf).join(', ') })}</dd>
+            <dd>{t('{widgets} (asked separately)', { widgets: routine.wantsWrites.map(titleOf).join(', ') })}</dd>
           </>
         )}
         {routine.widget && (routine.wantsOnEvent || routine.onEvent) && (
           <>
-            <dt>{t('When its tile asks')}</dt>
-            <dd>{routine.onEvent ? t('Runs then too') : t('Asks to run then too (you answer that separately)')}</dd>
+            <dt>{t('When its tile starts it')}</dt>
+            <dd>{routine.onEvent ? t('Also runs then') : t('Also wants to run then (asked separately)')}</dd>
           </>
         )}
         <dt>{changes.some((c) => c.field === 'prompt') ? t('What the assistant does now') : t('What the assistant does')}</dt>

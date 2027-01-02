@@ -317,7 +317,7 @@ async fn it_is_settled_after_so_many_yes_or_once_everybody_has_answered() {
         assert_eq!(ending(id).await, then);
     }
     // Its asker is told once of each.
-    let told = ["Enough: 2 said yes, 1 has not answered. “…”", "Everyone has answered: 1 said yes, 1 said no. “…”", "Nobody yet: 2 said no. “…”"];
+    let told = ["Enough: 2 said yes, 1 hasn’t answered. “…”", "Everyone has answered: 1 said yes, 1 said no. “…”", "Nobody yet: 2 said no. “…”"];
     assert_eq!(hub.phones(), told.map(|said| format!("anna: Tile \"Rides\": {}", said.replace('…', "Who can drive on Thursday?"))));
     assert_eq!(refused(&hub, "anna", &["ben"], json!({ "need": 2 })).await, "400 ask_need");
 }
@@ -335,7 +335,7 @@ async fn it_ends_with_its_time() {
     hub.later(DAY * 2);
     // An answer that comes after its time does not count, also before the round.
     assert_eq!(answers(&hub, "carl", &timed, 0).await, "409 ask_ended");
-    assert_eq!(hub.phones(), ["anna: Tile \"Rides\": Nobody yet: 1 said no, 1 has not answered. “Who can drive on Thursday?”"]);
+    assert_eq!(hub.phones(), ["anna: Tile \"Rides\": Nobody yet: 1 said no, 1 hasn’t answered. “Who can drive on Thursday?”"]);
     hub.looks().await;
     assert_eq!(hub.phones().iter().filter(|line| line.starts_with("anna")).count(), 0, "it is told once");
 
@@ -407,8 +407,8 @@ async fn the_first_yes_is_entered_as_the_askers_own_change() {
 #[tokio::test]
 async fn nothing_is_entered_where_the_place_is_another_by_then() {
     for (meanwhile, entered, said) in [
-        (json!({ "days": [{ "id": "thu", "name": "Thursday", "who": "Ben" }] }), "changed", "Not entered: the place in the tile was changed meanwhile."),
-        (json!({ "days": [] }), "gone", "Not entered: the place in the tile is gone."),
+        (json!({ "days": [{ "id": "thu", "name": "Thursday", "who": "Ben" }] }), "changed", "Not entered: someone has changed that place since."),
+        (json!({ "days": [] }), "gone", "Not entered: that place no longer exists."),
         (json!({ "days": [{ "id": "thu", "name": "Thursday" }], "other": 2 }), "made", "Entered in the tile."),
     ] {
         let hub = with_rides().await;
@@ -433,7 +433,7 @@ async fn it_is_entered_with_the_right_that_the_asker_has_then() {
     answers(&hub, "anna", &id, 0).await;
     assert_eq!(seen(&hub, "ben", &id).await["entered"], "no_right");
     assert_eq!(holds(&hub).await, rides());
-    let said = "ben: Tile \"Rides\" of Anna: Anna said yes: Who can drive on Thursday? Not entered: you may no longer change the tile.";
+    let said = "ben: Tile \"Rides\" of Anna: Anna said yes: Who can drive on Thursday? Not entered: you can’t change this tile any more.";
     assert_eq!(hub.phones(), [said]);
     assert_eq!(refused(&hub, "ben", &["anna"], json!({})).await, "403 may_not_ask");
 }
@@ -512,7 +512,7 @@ async fn whoever_loses_the_tile_is_taken_off_with_their_answer() {
     // With the last of them there is nobody to wait for.
     hub.does("anna", "DELETE", &format!("/api/lists/{family}/members/carl"), NOTHING).await;
     assert_eq!(of(&seen(&hub, "anna", &id).await, &["asked", "gone", "ending"]), json!({ "asked": 0, "gone": 2, "ending": "short" }));
-    assert_eq!(hub.phones(), ["anna: Tile \"Rides\": Time is up: 2 cannot be asked. “Who can drive on Thursday?”"]);
+    assert_eq!(hub.phones(), ["anna: Tile \"Rides\": Time is up: 2 can’t be asked. “Who can drive on Thursday?”"]);
 }
 
 #[tokio::test]

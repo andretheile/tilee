@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { lookText, OwnLookCards, ownLookTitle } from './StylePicker.tsx';
-import { SpinnerIcon, WrenchIcon } from '../parts/icons.tsx';
+import { WrenchIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import type { OwnLook } from '../server/index.ts';
@@ -35,31 +36,20 @@ export function OwnLooks({ looks, theme, onPick, onRemove, shares, onBuilder }: 
   return (
     <section className="settings-section">
       <h3 className="settings-heading">{t('Your looks')}</h3>
-      {looks.length > 0 ? (
+      {looks.length > 0 && (
         <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onShare={shares ? ({ name }) => setShared(name) : undefined} onRemove={({ name }) => ask(name)} />
-      ) : (
-        <p className="field-hint">{t('Say what your board should feel like, and the builder makes a look from it.')}</p>
       )}
       {look && title !== undefined && (
-        <div key={look.name} className="secret-confirm" role="group" aria-label={t('Remove {title}', { title })}>
-          <p>
-            {theme.look === look.name
-              ? t('Remove “{title}”? Your board then has the look {look}. History can bring yours back.', { title, look: lookText(theme).name() })
-              : t('Remove “{title}”? History can bring it back.', { title })}
-          </p>
-          <button type="button" className="button button-small button-danger" autoFocus disabled={busy !== null} onClick={() => void run(() => onRemove(look))}>
-            {busy ? <SpinnerIcon size={12} /> : null}
-            {t('Remove')}
-          </button>
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => ask(null)}>
-            {t('Cancel')}
-          </button>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
+        <AskFirst key={look.name} about={t('Remove {title}', { title })} yes={t('Remove')} busy={busy !== null} onYes={() => void run(() => onRemove(look))} onNo={() => ask(null)}>
+          {theme.look === look.name
+            ? t('Remove “{title}”? Your board then gets the look {look}. You can get yours back in the history.', { title, look: lookText(theme).name() })
+            : t('Remove “{title}”? You can get it back in the history.', { title })}
+        </AskFirst>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
       )}
       {onBuilder && (
         <button type="button" className="button button-small" onClick={onBuilder}>

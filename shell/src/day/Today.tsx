@@ -11,6 +11,7 @@ import { useWide } from '../parts/beside-chat.ts';
 import { dayOf } from '../parts/calendar.ts';
 import { CalendarLeaf } from '../parts/CalendarLeaf.tsx';
 import { CloseIcon } from '../parts/icons.tsx';
+import { paintMark } from '../parts/paint.ts';
 import { cameByKey, focusByPage } from '../parts/focus.ts';
 import { dayText, useNarrow, useNowUntil, useToday } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -188,7 +189,7 @@ export function TodayPart({ today, place }: { today: Today; place: TodayPlace })
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
           {note && <TodayNote text={note.text} onDismiss={() => today.hide({ kind: 'note', at: note.at })} />}
           {byTile(shown).map(({ key, lines }) => (
-            <li key={key} className="today-tile">
+            <li key={key} className="today-tile" {...paintMark(tokens, lines[0]!.widget)}>
               {lines.map((line) => (
                 <TodayLineItem key={line.key} line={line} name={nameOf(place, line.widget)} today={today} onOpen={() => openFromToday(board.board.pinned, line.widget)} />
               ))}
@@ -260,7 +261,7 @@ function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void })
         <span className="today-line-text">{text}</span>
       </div>
       <span className="today-line-away">
-        <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
+        <button type="button" className="today-line-dismiss" aria-label={t('Hide the assistant’s note')} title={t('Hide')} onClick={onDismiss}>
           <CloseIcon size={12} />
         </button>
       </span>
@@ -276,7 +277,7 @@ function TodayUndo({ today, onUndo }: { today: Today; onUndo: () => void }) {
       {!hidden && error !== null && <span>{errorSentence(error)}</span>}
       {hidden && (
         <>
-          <span>{hidden.kind === 'later' ? t('Back tomorrow. Nothing changes in the tile.') : t('Hidden from Today.')}</span>
+          <span>{hidden.kind === 'later' ? t('Back tomorrow.') : t('Hidden from Today.')}</span>
           <button type="button" className="link-button" onClick={onUndo} onPointerEnter={() => today.hold(true)} onPointerLeave={() => today.hold(false)}>
             {t('Undo')}
           </button>

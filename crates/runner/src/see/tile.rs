@@ -30,6 +30,8 @@ pub struct Tile {
     tokens: Tokens,
     /// The same as the tile is told them: `light` and `dark`.
     sides: Value,
+    /// CSS of the person's own for their tiles.
+    own_css: String,
 }
 
 /// The board on which the tile is, as whoever looks at it has it.
@@ -108,9 +110,9 @@ impl Tile {
         let theme = files.get(&Path::Theme).map(|text| Theme::read(text, &looks, &mut problems)).unwrap_or_default();
         let board = files.get(&Path::Board).map(|text| Places::read(text, |_| true, &mut problems)).unwrap_or_default();
         let place = board.tiles().find(|tile| *tile.name == **name).map(|tile| Size { w: tile.place.w, h: tile.place.h });
-        let tokens = theme.tokens();
+        let tokens = theme.tokens_of(name);
         let sides = serde_json::to_value(&tokens).unwrap_or_default();
-        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, tokens, sides })
+        Ok(Self { name: name.clone(), size: place.unwrap_or(manifest.size), manifest, page, own_css: theme.css_for_own_tiles().to_owned(), tokens, sides })
     }
 
     /// Its person's own first, which is light where it follows the device. Then it is dark, and then it is in the other
@@ -119,7 +121,7 @@ impl Tile {
         let [light, dark] = [&self.sides["light"], &self.sides["dark"]];
         let mut boards = vec![Board { language, theme: light, differs: "" }];
         // One that is always dark has the same on both sides.
-        if light["mode"] != dark["mode"] {
+        if light != dark {
             boards.push(Board { language, theme: dark, differs: "in the dark" });
         }
         if self.manifest.en.is_some() && self.manifest.de.is_some() {
@@ -143,14 +145,19 @@ impl Tile {
         self.sides["light"][name].as_str().unwrap_or_default()
     }
 
-    pub fn css(&self) -> String {
-        self.tokens.tile_css()
+    /// On one of its boards, with what the person wrote for their own tiles.
+    pub fn css(&self, board: &Board<'_>) -> String {
+        self.with_own(self.tokens.tile_css_in(board.theme["mode"] == "dark"))
+    }
+
+    fn with_own(&self, css: String) -> String {
+        if self.own_css.is_empty() { css } else { css + "\n" + &self.own_css }
     }
 
     /// The document of its frame and the headers that go with it, as the hub makes them. `pictures`: where each that was
     /// given to the tile is found.
     pub fn document(&self, language: Language, pictures: &BTreeMap<String, String>) -> (Vec<(String, String)>, String) {
-        let look = self.css();
+        let look = self.with_own(self.tokens.tile_css());
         let tile = tilee_document::Tile { name: &self.name, page: &self.page, language: Some(language), theme: &self.tokens, look: &look, pictures, lacks_scripts: false };
         let headers = DOCUMENTS.headers().iter().map(|(name, value)| ((*name).to_owned(), value.clone()));
         let document = DOCUMENTS.answer("", None, &tile, |_| false).document;
@@ -172,7 +179,7 @@ impl Tile {
         let mut theme = board.theme.clone();
         theme["surface"] = theme["bg"].clone();
         theme["gap"] = 0.into();
-        json!({ "type": "board:theme", "theme": theme, "look": self.css() })
+        json!({ "type": "board:theme", "theme": theme, "look": self.css(board) })
     }
 }
 
@@ -204,14 +211,16 @@ mod tests {
         // Without a board of its own it stands on the first one, at its own size.
         workspace.write("widgets/seen/index.html", "<p>Hi</p>");
         let tile = read("seen").await.unwrap();
-        assert_eq!((tile.title(Language::En), tile.title(Language::De), tile.fonts()), ("Seen", "Gesehen", None));
+        assert_eq!((tile.title(Language::En), tile.title(Language::De)), ("Seen", "Gesehen"));
+        assert!(tile.fonts().is_some(), "those of the look a board has that chose none");
         let views = |tile: &Tile| tile.views(&tile.boards(Language::En)[0]);
         let frames = |tile: &Tile| views(tile).iter().filter(|view| view.is_pictured).map(|view| (view.width, view.height)).collect::<Vec<_>>();
         let before = frames(&tile);
         assert_eq!((before.len(), views(&tile).len()), (4, 5), "and in one line, for a folder's cover");
         // Light and dark, where the device of its person says which, and in one language, as it has the words of one.
-        workspace.write("theme.json", &json!({ "version": 1, "mode": "auto" }).to_string());
+        workspace.write("theme.json", &json!({ "version": 1, "mode": "auto", "style": "day" }).to_string());
         let tile = read("seen").await.unwrap();
+        assert_eq!(tile.fonts(), None);
         let boards = |tile: &Tile| tile.boards(Language::De).iter().map(|board| (board.language, board.is_dark(), board.differs)).collect::<Vec<_>>();
         assert_eq!(boards(&tile), [(Language::De, false, ""), (Language::De, true, "in the dark")]);
         let (headers, document) = tile.document(Language::De, &BTreeMap::new());

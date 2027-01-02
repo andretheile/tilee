@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { useAction, type Action } from '../../parts/action.ts';
 import { littleLeft, WithHint } from '../../parts/Hint.tsx';
 import { SpinnerIcon } from '../../parts/icons.tsx';
+import { hasBoards } from '../../parts/has-boards.ts';
 import { useUnsaved } from '../../parts/settings-foot.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { SwitchRow } from '../../parts/SwitchRow.tsx';
@@ -26,7 +27,7 @@ function BuilderSwitch({ on }: { on: boolean }) {
     <section className="settings-section" data-testid="new-builder">
       <SwitchRow
         label={t('New accounts get the builder')}
-        hint={t('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.')}
+        hint={t('Off: new accounts only get the assistant. Existing ones don’t change.')}
         checked={on}
         busy={busy !== null}
         onChange={(builder) => void run(async () => newAccounts.put(await ask('PUT /api/admin/new-accounts', { body: { builder } })))}
@@ -41,7 +42,8 @@ function BuilderSwitch({ on }: { on: boolean }) {
 }
 
 interface FormProps {
-  places: Places;
+  /** Null where nobody needs one: on a server without boards. */
+  places: Places | null;
   registration: Registration;
   busy: string | null;
   run: Action['run'];
@@ -54,7 +56,7 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
   const [note, setNote] = useState('');
   const noteId = useId();
   useUnsaved(!busy && note !== '');
-  const full = places.left < 1;
+  const full = places !== null && places.left < 1;
   const make = () =>
     run(async () => {
       const answer = await askOnce('POST /api/admin/invitations', { body: { note } });
@@ -69,8 +71,8 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
         hint={
           <>
             <p>{registrationText(registration)}</p>
-            <p data-testid="places-text">{placesText(places)}</p>
-            <p>{t('Only you see this note. It helps you remember whom you sent the link to.')}</p>
+            {places && <p data-testid="places-text">{placesText(places)}</p>}
+            <p>{t('Only you see this note.')}</p>
           </>
         }
       >
@@ -101,10 +103,10 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
             {t('Create invitation')}
           </button>
         </div>
-        {!full && littleLeft(places.total - places.left, places.total) && <p className="field-hint">{t('{left} of {total} left', { left: places.left, total: places.total })}</p>}
+        {places && !full && littleLeft(places.total - places.left, places.total) && <p className="field-hint">{t('{left} of {total} left', { left: places.left, total: places.total })}</p>}
         {full && (
           <p className="dialog-notice" role="status" data-testid="invitations-full">
-            {t('All {total} places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.', { total: places.total })}
+            {t('All {total} places are taken. Withdraw a waiting invitation or delete an account.', { total: places.total })}
           </p>
         )}
       </form>
@@ -138,7 +140,7 @@ export function NewAccountsSettings() {
         </p>
       )}
 
-      <BuilderSwitch on={data.builder} />
+      {hasBoards && <BuilderSwitch on={data.builder} />}
 
       {!closed && (
         <NewInvitationForm places={places} registration={registration} busy={busy} run={run} made={made} onMade={setMade} />

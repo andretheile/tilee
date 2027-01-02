@@ -18,21 +18,21 @@ const rightsText = (rights: readonly string[]) => rights.map((r) => RIGHTS[r]?.(
 
 /** Why something the person allowed does not hold in the workspace. */
 const NOT_HELD: Record<string, () => string> = {
-  gone: () => t('The table is no longer there.'),
-  changed: () => t('The table is another one now than the one you allowed; the builder asks again.'),
-  not_a_table: () => t('It is not a plain table, so it cannot be opened.'),
-  has_rule: () => t('It has a rule, whose action would run with more rights, so it cannot be opened.'),
-  has_children: () => t('Tables are below it, which would be written through it, so it cannot be opened.'),
-  cascade: () => t('Another table changes with it; allow that table for the same too, or neither is opened.'),
-  no_database: () => t('There is no database yet; it holds once there is one.'),
-  database_starting: () => t('The database is starting; it holds once it is ready.'),
-  over_allowance: () => t('Your space is full; the assistant writes nothing until there is room again.'),
-  failed: () => t('The change could not be applied.'),
-  invalid: () => t('The change could not be applied.'),
+  gone: () => t('This table no longer exists.'),
+  changed: () => t('This table has changed since you allowed it. The builder will ask again.'),
+  not_a_table: () => t('This isn’t a plain table, so it can’t be opened.'),
+  has_rule: () => t('A rule of this table has more rights than the assistant, so it can’t be opened.'),
+  has_children: () => t('Other tables below this one would change too, so it can’t be opened.'),
+  cascade: () => t('Another table changes with it. Allow that one too, or neither is opened.'),
+  no_database: () => t('There’s no database yet. Your permission applies once there is one.'),
+  database_starting: () => t('The database is starting. Your permission applies once it’s ready.'),
+  over_allowance: () => t('Your space is full. The assistant can’t write until there’s room.'),
+  failed: () => t('The change couldn’t be applied.'),
+  invalid: () => t('The change couldn’t be applied.'),
 };
 
 const answerError = (error: unknown): string =>
-  error instanceof HubError && error.code === 'question_changed' ? t('The question changed while it was shown. Look at it again before you answer.') : databaseError(error);
+  error instanceof HubError && error.code === 'question_changed' ? t('The question has just changed. Look at it again.') : databaseError(error);
 
 export function AssistantTables() {
   const stamp = useTablesAndKeptStamp();
@@ -48,7 +48,7 @@ export function AssistantTables() {
       <h3 className="settings-heading">{t('Tables the assistant may write')}</h3>
       {unconfirmed && (
         <p className="field-hint" role="status" data-unconfirmed="">
-          {t('Your AI has not confirmed the last change yet; it takes effect once it is back.')}
+          {t('Your last change applies when your AI is back.')}
         </p>
       )}
       {error && (
@@ -105,7 +105,7 @@ function Question({ grant, busy, act }: GrantProps) {
   const { table, facts, previousFacts } = grant;
   return (
     <div className="database-grant-question" role="group" aria-label={t('Question about {table}', { table })}>
-      <p>{t('The builder asks that the assistant may {rights} in this table.', { rights: rightsText(grant.wants ?? []) })}</p>
+      <p>{t('The builder asks if the assistant may {rights} in this table.', { rights: rightsText(grant.wants ?? []) })}</p>
       {previousFacts && <Changed before={previousFacts.columns ?? []} now={facts?.columns ?? []} />}
       {facts?.columns && facts.columns.length > 0 && (
         <ul className="database-columns" aria-label={t('Columns of {table}', { table })}>
@@ -122,15 +122,15 @@ function Question({ grant, busy, act }: GrantProps) {
           <WarningIcon size={13} />
           <span>
             {k.on === 'delete'
-              ? t('Deleting a row here changes rows of {other} too; allow {other} for the same, or neither is opened.', { other: k.from })
-              : t('Changing a row here changes rows of {other} too; allow {other} for the same, or neither is opened.', { other: k.from })}
+              ? t('Deleting a row here also changes rows in {other}. Allow {other} too, or neither is opened.', { other: k.from })
+              : t('Changing a row here also changes rows in {other}. Allow {other} too, or neither is opened.', { other: k.from })}
           </span>
         </p>
       ))}
       {facts && ((facts.rules ?? 0) > 0 || (facts.children?.length ?? 0) > 0 || (facts.kind && facts.kind !== 'table')) && (
         <p className="database-kept-warning">
           <WarningIcon size={13} />
-          <span>{t('This table has a rule, tables below it, or is not a plain table: it would not be opened.')}</span>
+          <span>{t('This table isn’t simple enough. It wouldn’t be opened.')}</span>
         </p>
       )}
       <div className="database-grant-actions">
@@ -164,7 +164,7 @@ function Changed({ before, now }: Record<'before' | 'now', NonNullable<TableFact
     <div className="database-kept-warning" role="status">
       <WarningIcon size={13} />
       <span>
-        {t('The table changed since you allowed it, so you are asked again:')} {lines.join('; ') || t('its columns are in another order')}
+        {t('The table has changed since you allowed it:')} {lines.join('; ') || t('its columns are in another order')}
       </span>
     </div>
   );

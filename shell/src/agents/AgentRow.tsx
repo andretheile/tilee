@@ -84,7 +84,7 @@ export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow
         )}
         {signOut && signOut !== 'going' && !signOut.ok && (
           <p className="agent-detail agent-error" role="alert">
-            {signOut.message ? saidText(signOut.message, signOut.messageSaid) : t('The sign-out did not work.')}
+            {signOut.message ? saidText(signOut.message, signOut.messageSaid) : t('The sign-out didn’t work.')}
           </p>
         )}
         {signedOutNow && hasSignIn(name) && agent.signedIn === false && (
@@ -135,7 +135,7 @@ export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow
           }}
           onNo={() => setAsked(false)}
         >
-          {t('Sign {agent} out here? Nothing that needs {agent} runs until you sign in again.', { agent: AGENT_SERVICES[name] })}
+          {t('Sign out {agent}? Nothing runs with it until you sign in again.', { agent: AGENT_SERVICES[name] })}
         </AskFirst>
       )}
     </li>

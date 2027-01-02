@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../parts/action.ts';
+import { AskFirst } from '../parts/AskFirst.tsx';
 import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { waitingWord } from '../parts/Waking.tsx';
 import { goToFirstSteps, session, useAccount } from '../entry/index.ts';
@@ -92,7 +93,7 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
         <CardFace {...shown} titleId={titleId} />
         {chosen && (
           <p className="gallery-chosen" role="status">
-            {t('You chose this tile before you signed up. Add it to your board when you like.')}
+            {t('You chose this tile earlier.')}
           </p>
         )}
         {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} titleId={titleId} onUpdated={onGone} />}
@@ -185,7 +186,7 @@ function TakeStanding({ take, title }: { take: Take; title: string }) {
   return (
     take.busy && (
       <span className="sr-only" role="status">
-        {take.busy === 'add' ? t('Adding “{title}” to your board…', { title }) : t('Taking “{title}”…', { title })}
+        {take.busy === 'add' ? t('Adding “{title}” to your board…', { title }) : t('Adding “{title}”…', { title })}
       </span>
     )
   );
@@ -208,27 +209,18 @@ function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: st
   return (
     <>
       <div className="gallery-actions">
-        {confirming ? (
-          <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Withdraw “{title}”?', { title: entry.title })}>
-            <p>{t('Withdraw “{title}” from the gallery? Copies others took stay with them.', { title: entry.title })}</p>
-            <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void withdraw()}>
-              {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
-            </button>
-            <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirming(false)}>
-              {t('Keep it')}
-            </button>
-          </div>
-        ) : (
-          <>
-            <button type="button" className="button" aria-describedby={titleId} onClick={() => setConfirming(true)}>
-              {t('Withdraw')}
-            </button>
-            {canShareWithEveryone(entry) && leadsToCopies && (
-              <button type="button" className="button" aria-describedby={titleId} onClick={() => showCopies(entry.widget)}>
-                {t('Copies for others')}
-              </button>
-            )}
-          </>
+        <button type="button" className="button" aria-describedby={titleId} aria-expanded={confirming} onClick={() => setConfirming(true)}>
+          {t('Withdraw')}
+        </button>
+        {canShareWithEveryone(entry) && leadsToCopies && (
+          <button type="button" className="button" aria-describedby={titleId} onClick={() => showCopies(entry.widget)}>
+            {t('Copies for others')}
+          </button>
+        )}
+        {confirming && (
+          <AskFirst about={t('Withdraw “{title}”?', { title: entry.title })} yes={t('Withdraw')} busy={busy !== null} onYes={() => void withdraw()} onNo={() => setConfirming(false)}>
+            {t('Withdraw “{title}” from the gallery? Others keep their copies.', { title: entry.title })}
+          </AskFirst>
         )}
       </div>
       {entry.proposal && (

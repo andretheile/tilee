@@ -55,12 +55,12 @@ export function endedTitle(ended: EndedShare): string {
 /** "Mira Example stopped sharing “To-do”": what is said of a tile whose share ended, or of one that its server has not sent. */
 export function endedSentence(ended: EndedShare): string {
   const values = { name: ended.owner.name, title: endedTitle(ended) };
-  return ended.waits ? t('“{title}” from {name} is not here at the moment', values) : t('{name} stopped sharing “{title}”', values);
+  return ended.waits ? t('“{title}” from {name} is unavailable right now', values) : t('{name} stopped sharing “{title}”', values);
 }
 
 /** What follows from it for the person who had it on their board. */
 export function endedText(ended: EndedShare): string {
-  return ended.waits ? t('It is on another server, which has not sent it. It comes back by itself.') : t('It shows nothing any more. If they share it again, it comes back.');
+  return ended.waits ? t('It’s on another server, which isn’t sending it right now. It will come back by itself.') : t('It’s empty now. If they share it again, it will come back.');
 }
 
 /**
@@ -70,7 +70,7 @@ export function endedText(ended: EndedShare): string {
 export function nameWithout(board: BoardResponse, name: string): string {
   if (!parseWidgetRef(name)) return name;
   const ended = board.ended?.[name];
-  return ended ? endedTitle(ended) : t('A tile that is not shared with you');
+  return ended ? endedTitle(ended) : t('A tile that isn’t shared with you');
 }
 
 /** A board's title as the page shows it: a board that names none is "My board" in the page's language. */

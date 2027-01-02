@@ -63,7 +63,7 @@ describe('answering', () => {
     await asking.answer('carol', all, 1);
     expect((await asking.seen('alice', all))!.ending).toBe('settled');
     expect(await asking.phone()).toEqual([
-      'Tile "Rides": Enough: 2 said yes, 1 has not answered. “Who can drive on Thursday?”',
+      'Tile "Rides": Enough: 2 said yes, 1 hasn’t answered. “Who can drive on Thursday?”',
       'Tile "Rides": Everyone has answered: 1 said yes, 1 said no. “Who can drive on Thursday?”',
     ]);
   });
@@ -94,7 +94,7 @@ describe('the end', () => {
     // An answer that comes after its time does not count, also before the server looked.
     expect(codeOf(await asking.tryAnswer('carol', timed, 0))).toBe('ask_ended');
     await look();
-    told.push('Tile "Rides": Nobody yet: 2 said no, 1 has not answered. “Who can drive on Thursday?”');
+    told.push('Tile "Rides": Nobody yet: 2 said no, 1 hasn’t answered. “Who can drive on Thursday?”');
     expect(await asking.phone()).toEqual(told);
     expect((await asking.bell('alice', 'ask-ended')).map(({ group, key }) => [group, key])).toEqual([timed, no, yes].map((id) => ['new', `ask-ended:${id}`]));
     expect(await asking.bell('carol')).toEqual([]);
@@ -113,7 +113,7 @@ describe('the end', () => {
     await look();
     await world.session('alice');
     expect((await asking.seen('alice', id))!.ending).toBe('time');
-    expect(await asking.phone()).toEqual(['Tile "Rides": Nobody yet: 1 has not answered. “Who can drive on Thursday?”']);
+    expect(await asking.phone()).toEqual(['Tile "Rides": Nobody yet: 1 hasn’t answered. “Who can drive on Thursday?”']);
 
     // It is kept for 30 days after its end, then it is gone with its answers.
     await world.pass(30 * DAY_MS - 2000);
@@ -166,7 +166,7 @@ describe('the first yes entered in the tile', () => {
     await asking.write('bob', 'alice/rides', { ...RIDES, other: 2, days: [{ ...RIDES.days[0], who: 'Bob' }, RIDES.days[1]] });
     expect(await yes(id)).toBe('changed');
     expect((await asking.inRides()).data).toMatchObject({ days: [{ who: 'Bob' }, {}] });
-    expect(await asking.phone()).toEqual(['Tile "Rides": Carol said yes: Who can drive on Thursday? Not entered: the place in the tile was changed meanwhile.']);
+    expect(await asking.phone()).toEqual(['Tile "Rides": Carol said yes: Who can drive on Thursday? Not entered: someone has changed that place since.']);
 
     await asking.put('alice', RIDES, 'rides');
     const again = await asking.ask('alice', ['carol'], { change: DRIVES });
@@ -180,7 +180,7 @@ describe('the first yes entered in the tile', () => {
     await asking.give('alice', 'bob', 'view', 'rides');
     await asking.pair('bob');
     expect(await yes(id, 'alice')).toBe('no_right');
-    expect(await asking.phone('bob')).toEqual(['Tile "Rides" of Alice: Alice said yes: Who can drive on Thursday? Not entered: you may no longer change the tile.']);
+    expect(await asking.phone('bob')).toEqual(['Tile "Rides" of Alice: Alice said yes: Who can drive on Thursday? Not entered: you can’t change this tile any more.']);
     expect((await asking.inRides()).data).toEqual(RIDES);
   });
 
@@ -238,7 +238,7 @@ describe('a right that was taken away', () => {
     // The last one who has not answered goes too: there is nobody left to wait for.
     await asking.rides('dave');
     await asking.tryTakeOff('alice', family, 'carol');
-    expect(await asking.phone()).toEqual(['Tile "Rides": Time is up: 2 cannot be asked. “Who can drive on Thursday?”']);
+    expect(await asking.phone()).toEqual(['Tile "Rides": Time is up: 2 can’t be asked. “Who can drive on Thursday?”']);
     expect(await asking.seen('alice', id)).toMatchObject({ ending: 'short', asked: 0, gone: 2 });
   });
 

@@ -98,7 +98,7 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await about.click();
   await page.getByRole('menuitem', { name: 'Remove this tile chat' }).click();
   const question = panel.getByRole('group', { name: 'Remove this tile chat?' });
-  await expect(question).toContainText('Remove the chat of Weather? Its messages here and its waiting and running answers end, and your AI forgets it. What it noted about you stays, and a new chat of this tile finds it.');
+  await expect(question).toContainText('Remove the chat of Weather? Its messages here are deleted, its answers stop, and your AI forgets it. It keeps what it noted about you. A new chat of this tile will know it too.');
   await expect(question.getByRole('button', { name: 'Keep' })).toBeFocused();
   await question.getByRole('button', { name: 'Keep' }).click();
   await expect(question).toHaveCount(0);
@@ -172,7 +172,7 @@ test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own, sta
   await page.goto('/widget/echo');
   await dock.getByRole('button', { name: 'Chat' }).click();
   await expect(chatAbout(panel)).toHaveText('Whole board');
-  await expect(panel).toContainText('You have as many tile chats as you can have. Remove one to start another.');
+  await expect(panel).toContainText('You can’t have more tile chats. Remove one first.');
 });
 
 for (const size of [

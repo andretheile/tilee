@@ -15,8 +15,8 @@ export function Removals({ removals }: { removals: readonly WorkspaceRemoval[] }
     <section className="settings-section" data-testid="workspace-removals">
       <h3 className="settings-heading">{t('Workspaces to remove')}</h3>
       <p className="field-hint">
-        {t('These accounts were deleted, but no provisioner removed their workspaces. Remove each on the server with its command, then choose Removed.')}{' '}
-        {t('Choose Removed only once its volumes are gone too: an account made later with the same handle would get them.')}
+        {t('These accounts are deleted, but their workspaces aren’t. Remove each one on the server with its command, then choose Removed.')}{' '}
+        {t('Choose Removed only once its volumes are gone too. Otherwise a new account with the same username would get them.')}
       </p>
       {error && (
         <p className="form-error" role="alert">
@@ -34,9 +34,9 @@ export function Removals({ removals }: { removals: readonly WorkspaceRemoval[] }
 
 /** Why no provisioner removed the workspace of a deleted account. */
 function removalReason(reason: string): string {
-  if (reason === 'invalid_job') return t("The provisioner's removals are off (PROVISION_REMOVE).");
+  if (reason === 'invalid_job') return t('The provisioner doesn’t remove anything here (PROVISION_REMOVE).');
   if (reason === 'no_provisioner') return t('No provisioner removed it.');
-  return t('The provisioner could not remove it ({code}).', { code: reason });
+  return t('The provisioner couldn’t remove it ({code}).', { code: reason });
 }
 
 /** A workspace of a deleted account that waits for the administrator: its command, and "Removed". */
@@ -57,7 +57,7 @@ function RemovalRow({ removal, busy, onRemoved }: { removal: WorkspaceRemoval; b
           <span className="inv-handle">@{removal.handle}</span>
         </span>
         <span className="inv-sub">
-          {t('Deleted on {date}. {reason} Its person was told it is removed by {until}.', { date: shortDay(removal.deletedAt), reason: removalReason(removal.reason), until: shortDay(removal.until) })}
+          {t('Deleted on {date}. {reason} The person was told it’s removed by {until}.', { date: shortDay(removal.deletedAt), reason: removalReason(removal.reason), until: shortDay(removal.until) })}
         </span>
         <span className="newlink-row">
           <input className="input newlink-link" readOnly value={removal.command} aria-label={t('The command that removes the workspace of {handle}', { handle: `@${removal.handle}` })} onFocus={(event) => event.target.select()} />
@@ -77,7 +77,7 @@ function RemovalRow({ removal, busy, onRemoved }: { removal: WorkspaceRemoval; b
         </span>
         {asking && (
           <span className="inv-confirm" role="alertdialog" aria-label={t('The workspace of {handle} is removed', { handle: `@${removal.handle}` })}>
-            <span className="inv-confirm-text">{t('Is the workspace of {handle} removed on the server? The entry goes for good.', { handle: `@${removal.handle}` })}</span>
+            <span className="inv-confirm-text">{t('Is the workspace of {handle} really removed? The entry disappears for good.', { handle: `@${removal.handle}` })}</span>
             <span className="inv-confirm-actions">
               <button type="button" className="button button-small" onClick={() => setAsking(false)}>
                 {t('Not yet')}

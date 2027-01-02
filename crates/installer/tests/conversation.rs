@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_installer::computer::Computer;
+use tilee_installer::computer::{Computer, System};
+use tilee_installer::own_linux::Makings;
 use tilee_installer::page::{Installer, router};
-use tilee_setup::{Event, State};
+use tilee_setup::{Event, Runs, State};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -21,7 +22,7 @@ const NEWEST: &str = "ghcr.io/andretheile/tilee-server@sha256:0a1b0a1b0a1b0a1b0a
 
 /// Docker's program: `args` beside it says what the server's program was started with.
 const DOCKER: &str = r#"#!/bin/sh
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit
 # The newest image's version, and its signature.
 case "$*" in
   *org.opencontainers.image.version*) if [ -e version ]; then cat version; else echo 0.6.16; fi; exit ;;
@@ -75,9 +76,12 @@ impl Page {
         };
         let docker = place("docker", docker);
         let ai = ai.map(|program| place("tilee-ai", program));
+        Self::of(Computer::this(folder.path().to_owned(), Some(docker), ai), folder).await
+    }
+
+    async fn of(computer: Computer, folder: TempDir) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let computer = Computer::this(folder.path().to_owned(), Some(docker), ai);
         let installer: Arc<Installer> = Installer::new(computer, folder.path().to_owned(), address, TOKEN.to_owned());
         assert_eq!(installer.address(), format!("http://{address}/#{TOKEN}"));
         tokio::spawn(async move { axum::serve(listener, router(installer)).await });
@@ -140,7 +144,7 @@ async fn a_whole_conversation() {
     let page = Page::open().await;
     assert_eq!(page.call("begin", json!({ "german": true })).await.0, 204);
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[..2], [json!({ "type": "step", "text": "Hole die neueste Einrichtung" }), json!({ "type": "done" })]);
+    assert_eq!(events[..2], [json!({ "type": "step", "text": "Hole die neueste Version der Einrichtung" }), json!({ "type": "done" })]);
     assert_eq!(events[2..4], [json!({ "type": "say", "text": "Hello" }), json!({ "type": "output", "text": "a word of Docker" })]);
     let args = std::fs::read_to_string(page.there().join("args")).unwrap();
     assert!(args.starts_with("run --rm --interactive "), "{args}");
@@ -201,7 +205,7 @@ const LOOKED_AFTER: &str = r#"
 async fn with_a_tilee(files: &[&str]) -> Page {
     let docker = speaking(LOOKED_AFTER).replace("echo sha256:5", "if [ -e pulled ]; then echo sha256:6; else echo sha256:5; fi");
     let page = Page::with(&docker, None).await;
-    let state = State { runs: "yes".to_owned(), logs: vec!["board-hub".to_owned(), "server.log".to_owned()], ..State::default() };
+    let state = State { runs: Runs::Yes, logs: vec!["board-hub".to_owned(), "server.log".to_owned()], ..State::default() };
     std::fs::write(page.there().join("state"), format!("{}\n", json!(Event::State { state: Box::new(state) }))).unwrap();
     for file in files.iter().chain([&"tilee"]) {
         std::fs::write(page.there().join(file), "").unwrap();
@@ -271,6 +275,24 @@ async fn it_does_what_the_tabs_offer_and_nothing_else() {
     let events = page.until(|event| event["type"] == "end").await;
     assert_eq!(events.last().unwrap()["left"], true);
     assert_eq!(page.begin("stop", &[]).await, 204);
+}
+
+/// Only Docker Desktop has a window to keep closed; what else there is starts as it did, and is left alone.
+#[tokio::test]
+async fn docker_goes_to_the_background_where_it_is_docker_desktop() {
+    let page = Page::open().await;
+    let (_, state) = page.call("state", json!({ "seen": 0 })).await;
+    let state: Value = serde_json::from_str(&state).unwrap();
+    assert_eq!((&state["desktop"], &state["dockerStarts"]), (&Value::Null, &json!(cfg!(target_os = "linux"))));
+    assert_eq!(page.begin("docker", &["background"]).await, 204);
+    let events = page.until(|event| event["type"] == "failed" || event["type"] == "done").await;
+    assert_eq!(events[0], json!({ "type": "step", "text": "Setting Docker to start in the background" }));
+    if cfg!(target_os = "macos") {
+        let (_, state) = page.call("state", json!({ "seen": 0 })).await;
+        assert_eq!(serde_json::from_str::<Value>(&state).unwrap()["desktop"], json!({ "byItself": true, "withWindow": false }));
+    } else {
+        assert_eq!(events[1]["type"], "failed", "{events:?}");
+    }
 }
 
 /// The setup that is here is of a release that could not say how the server is, and there is no newer one to be had.
@@ -347,7 +369,7 @@ const SETS_UP: &str = r#"
 "#;
 
 const AI: &str = r#"#!/bin/sh
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit
 echo "$*" >> ai-args
 case "$1" in
   looks) echo '{"card":"NVIDIA GeForce RTX 4090","slow":false,"serves":null,"models":[{"name":"Glimmer-30B","bytes":16312345678},{"name":"Qwen-4B","bytes":2712345678}]}' ;;
@@ -378,7 +400,7 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     let arguments = std::fs::read_to_string(page.there().join("ai-args")).unwrap();
     assert_eq!(arguments, "looks\nhttps://tilee.example.org/computer/s3cret --model Qwen-4B --in-background\n");
     let said = json!(events).to_string();
-    assert!(said.contains("It fetches the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
+    assert!(said.contains("It downloads the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
 }
 
 /// While the server is set up one question is enough: the model that fits best, or everybody an AI of their own.
@@ -391,7 +413,7 @@ async fn it_offers_the_best_model_or_none_at_all() {
     page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     let question = events.last().unwrap();
-    assert_eq!((&question["text"], &question["back"]), (&json!("Which AI do people use here?"), &json!(true)));
+    assert_eq!((&question["text"], &question["back"]), (&json!("Which AI should people use here?"), &json!(true)));
     let answers: Vec<_> = question["answers"].as_array().unwrap().iter().map(|answer| answer.as_str().unwrap()).collect();
     assert_eq!(answers.len(), 3);
     assert!(answers[0].starts_with("This computer's own (recommended): the open model Glimmer-30B on NVIDIA GeForce RTX 4090, 16.3 GB to download."), "{answers:?}");
@@ -416,6 +438,16 @@ async fn it_offers_the_best_model_or_none_at_all() {
     page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "yes").await;
     assert!(events.iter().all(|event| event["kind"] != "choose"));
+
+    // In the plain chat alone nobody can have an AI of their own, so the other answer is another one for everybody.
+    let chat = offers.replace(r#""text":"offer""#, r#""text":"offer","of":"chat""#);
+    let page = Page::with(&chat, Some(AI)).await;
+    page.call("begin", json!({ "german": false })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "choose").await;
+    let other = events.last().unwrap()["answers"][1].as_str().unwrap();
+    assert!(other.starts_with("Another one: you choose it later on the page"), "{other}");
 }
 
 /// Somebody closed the page and opens the program once more: there is one that goes on, and its page is the one that opens.
@@ -501,7 +533,7 @@ async fn an_older_setup_does_not_go_on() {
     std::fs::write(page.there().join("tilee"), "").unwrap();
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[2], json!({ "type": "say", "text": "It cannot be fetched now. The one that is here goes on." }));
+    assert_eq!(events[2], json!({ "type": "say", "text": "It can't be downloaded right now. The version that is already here is used." }));
     assert_eq!(pulled(), "");
 
     std::fs::remove_file(page.there().join("offline")).unwrap();
@@ -528,7 +560,7 @@ async fn a_setup_without_a_good_signature_is_not_started() {
         files.iter().for_each(|(file, _)| std::fs::remove_file(page.there().join(file)).unwrap());
         events
     };
-    let refused = json!({ "type": "stop", "text": "The signature of the setup is not good, or could not be checked. So it was not started." });
+    let refused = json!({ "type": "stop", "text": "The signature of the setup is wrong or couldn't be checked, so it wasn't started." });
     for (file, text, why) in [
         ("unsigned", "", "no good signature: no matching attestations"),
         ("version", "sha-0a1b0a1b0a1b", "does not name its version"),
@@ -541,7 +573,7 @@ async fn a_setup_without_a_good_signature_is_not_started() {
     }
     // The one from before looks after a Tilee that is here.
     let events = says(&[("unsigned", ""), ("tilee", "")]).await;
-    assert_eq!(events[2], json!({ "type": "say", "text": "Its signature is not good, or could not be checked. The one that is here goes on." }));
+    assert_eq!(events[2], json!({ "type": "say", "text": "Its signature is wrong or couldn't be checked. The version that is already here is used." }));
     assert!(has("args") && !has("named"));
 
     std::fs::remove_file(page.there().join("checked")).unwrap();
@@ -613,7 +645,7 @@ fn speaking(says: &str) -> String {
 #[tokio::test]
 async fn a_tilee_that_is_deleted_leaves_nothing() {
     let ai = r#"#!/bin/sh
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit
 echo "$*" >> ai-args
 if [ "$1" = serves ]; then echo https://tilee.example.org; fi
 "#;
@@ -638,5 +670,206 @@ if [ "$1" = serves ]; then echo https://tilee.example.org; fi
         assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), answer);
         assert_eq!(std::fs::read_to_string(page.there().join("ai-args")).unwrap(), arguments);
         assert_eq!(std::fs::read_to_string(page.there().join("deleted")).unwrap(), "tilee-server:checked\nghcr.io/andretheile/tilee-server:latest\nboard-server:latest\n");
+    }
+}
+
+// ---- On Windows, where a small Linux of Tilee's own takes the place of Docker Desktop
+
+/// The Docker of either: what is in it lies in the folder `has` beside it, and `calls` has each call.
+const ONE_OF_TWO: &str = r#"#!/bin/sh
+cd "$(dirname "$0")" || exit
+echo "$*" >> calls
+says() { echo "{\"type\":\"$1\",\"kind\":\"$2\",\"text\":\"$3\"}"; read -r answer || exit 1; echo "$2 $answer" >> calls; }
+case "$1 $2" in
+  version*) if [ -e rests ]; then exit 1; fi; echo 29.10.2; exit ;;
+  context*) echo unix:///var/run/docker.sock; exit ;;
+  "image inspect") case "$*" in *image.version*) echo 99.0.0 ;; *) [ -e has/image ] && echo sha256:5 ;; esac; exit ;;
+  pull*) touch has/image; echo "Digest: sha256:0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b0a1b"; exit ;;
+  "image rm") rm -f has/image; exit ;;
+  tag*) exit ;;
+  "image save") printf 'the programs'; exit ;;
+  "image load") cat > has/image; exit ;;
+  "container ls") if [ -e has/tilee ]; then echo 7f3a; fi; exit ;;
+  "volume ls") if [ -e has/tilee ]; then echo tilee; fi; exit ;;
+  "volume inspect") echo board.workspace=ann; echo board.provisioned=main; echo; exit ;;
+  "volume create") exit ;;
+esac
+case "$*" in
+  *cosign*) ;;
+  *"--entrypoint tar"*" -c "*) printf 'what is in %s' "$(echo "$*" | sed 's/.*source=\([a-z-]*\).*/\1/')" ;;
+  *"--entrypoint tar"*" -x "*) cat > "has/$(echo "$*" | sed 's/.*source=\([a-z-]*\).*/\1/')" ;;
+  *" watch") echo "{\"type\":\"state\",\"state\":{\"runs\":\"yes\",\"url\":\"$(basename "$PWD")\"}}"; while read -r again; do :; done ;;
+  *" move") says question bring "board-hub:latest"; says question carry "board-ws-ann-db tilee"; [ "$answer" = y ] ;;
+  *" arrive") if [ -e fails ]; then echo '{"type":"stop","text":"It does not start."}'; exit 1; fi; says question open "$(cat ports)" ;;
+  *" left") rm has/tilee ;;
+  *" remove") rm has/tilee; echo '{"type":"gone"}' ;;
+  *TILEE_OWN_LINUX=1*) says question open "$(cat ports)"; if [ "$answer" = y ]; then : > has/tilee; fi ;;
+esac
+"#;
+
+/// Of `wsl.exe`: the small Linux is a folder, with that Docker in it.
+const WSL: &str = r#"#!/bin/sh
+cd "$(dirname "$0")" || exit
+echo "$*" >> calls
+case "$1" in
+  --list) if [ -e linux ]; then echo Tilee; fi ;;
+  --import) mkdir -p linux/has; cp docker linux/docker; touch linux/rests "$3/ext4.vhdx"; cp ports linux/ports; if [ -e fails ]; then touch linux/fails; fi ;;
+  --unregister) rm -r linux ;;
+  -d)
+    shift 5
+    case "$*" in
+      /usr/bin/docker*) shift; exec linux/docker "$@" ;;
+      *tilee-docker" now") rm linux/rests ;;
+      /bin/sh*) cat > /dev/null ;;
+    esac ;;
+esac
+"#;
+
+/// A computer with Windows, and in Docker Desktop what these files say.
+async fn on_windows(files: &[&str]) -> Page {
+    let folder = tempfile::tempdir().unwrap();
+    let place = |name: &str, program: &str| {
+        let file = folder.path().join(name);
+        std::fs::write(&file, program).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        file
+    };
+    std::fs::create_dir(folder.path().join("has")).unwrap();
+    for file in files {
+        std::fs::write(folder.path().join(file), "").unwrap();
+    }
+    // Some that nobody has.
+    let free: Vec<_> = (0..2).map(|_| std::net::TcpListener::bind("0.0.0.0:0").unwrap()).collect();
+    std::fs::write(folder.path().join("ports"), free.iter().map(|one| one.local_addr().unwrap().port().to_string()).collect::<Vec<_>>().join(" ")).unwrap();
+    let mut computer = Computer::this(folder.path().to_owned(), Some(place("docker", ONE_OF_TWO)), None);
+    let administrator = "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit\necho \"administrator $*\" >> calls\n[ ! -e refused ] && touch task\n";
+    computer.makings = Some(Makings {
+        wsl: place("wsl", WSL),
+        tasks: place("tasks", "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit\necho \"task $*\" >> calls\ncase $1 in /query) [ -e task ] ;; /delete) rm task ;; *) exit 1 ;; esac\n"),
+        registry: place("registry", "#!/bin/sh\n"),
+        powershell: place("powershell", administrator),
+        root: Some(place("root", "a small Linux")),
+    });
+    Page::of(computer, folder).await
+}
+
+impl Page {
+    /// The round's words once it has ended, with the first answer to each question.
+    async fn ends(&self) -> (Value, Vec<String>) {
+        let mut answered = 0;
+        loop {
+            let events = self.until(|event| event["type"] == "end" || event["type"] == "question").await;
+            if let Some(end) = events.iter().find(|event| event["type"] == "end") {
+                return (end["code"].clone(), events.iter().filter_map(|event| event["text"].as_str().map(str::to_owned)).collect());
+            }
+            let open = events.iter().rposition(|event| event["type"] == "question").unwrap();
+            if open >= answered {
+                let round: Value = serde_json::from_str(&self.call("news", json!({ "round": 0, "seen": 0 })).await.1).unwrap();
+                self.call("answer", json!({ "round": round["round"], "to": open, "text": "1" })).await;
+                answered = open + 1;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
+    async fn about(&self) -> Value {
+        serde_json::from_str(&self.call("state", json!({ "seen": 0 })).await.1).unwrap()
+    }
+
+    fn calls(&self, of: &str) -> String {
+        std::fs::read_to_string(self.there().join(of).join("calls")).unwrap_or_default()
+    }
+
+    /// What is in the small Linux under this name.
+    fn arrived(&self, name: &str) -> String {
+        std::fs::read_to_string(self.there().join("linux/has").join(name)).unwrap_or_default()
+    }
+}
+
+#[tokio::test]
+async fn a_new_one_gets_a_small_linux_beside_docker_desktop() {
+    let page = on_windows(&[]).await;
+    assert_eq!((&page.about().await["canLeaveDesktop"], &page.about().await["hasLeftOne"]), (&json!(true), &json!(false)));
+    assert_eq!(page.begin("", &[]).await, 204);
+    let (code, words) = page.ends().await;
+    assert_eq!(code, 0, "{words:?}");
+    assert!(words[0].starts_with("Tilee gets its own small Linux on this computer"), "{words:?}");
+    let steps = ["Downloading the small Linux and Docker", "Starting Docker", "Downloading the newest version of the setup"];
+    assert_eq!(words.iter().filter(|word| steps.contains(&&***word)).count(), 3, "{words:?}");
+    // Nothing was done in Docker Desktop, and the program knows where its Docker is.
+    assert!(!page.calls("").contains("\nrun "), "{}", page.calls(""));
+    assert!(page.calls("linux").contains(" --env TILEE_OWN_LINUX=1 "), "{}", page.calls("linux"));
+    // An administrator was asked for the task, and for the ports that the server wants to have open.
+    let ports = std::fs::read_to_string(page.there().join("ports")).unwrap().replace(' ', ",");
+    let asked: Vec<_> = page.calls("").lines().filter(|call| call.starts_with("administrator")).map(str::to_owned).collect();
+    assert!(asked.len() == 2 && asked[0].contains("/usr/local/bin/tilee-docker") && asked[1].contains(&format!("'\"ports:\"','\"ports:{ports}\"','\"yes\"'")), "{asked:?}");
+    page.knows(|known| known["state"]["runs"] == "yes").await;
+    let about = page.about().await;
+    assert_eq!((&about["canLeaveDesktop"], &about["dockerStarts"], &about["desktop"]), (&json!(false), &json!(true), &Value::Null));
+
+    // The same ports once more need nobody's leave; and with the Tilee its Linux goes, the task and the ports.
+    assert_eq!(page.begin("setup", &[]).await, 204);
+    assert_eq!(page.ends().await.0, 0);
+    assert_eq!(page.calls("").matches("administrator").count(), 2);
+    assert_eq!(page.begin("remove", &[]).await, 204);
+    page.ends().await;
+    assert!(!page.there().join("linux").exists() && !page.there().join("task").exists());
+    assert!(page.calls("").contains(&format!("'\"ports:{ports}\"','\"ports:\"'")), "{}", page.calls(""));
+    assert_eq!(page.about().await["canLeaveDesktop"], true);
+}
+
+/// Whoever does not try the small Linux is offered Docker Desktop, as on a Mac.
+#[tokio::test]
+async fn without_a_small_linux_windows_has_docker_desktop_installed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut computer = Computer::this(folder.path().to_owned(), None, None);
+    (computer.system, computer.makings) = (System::Windows, None);
+    let page = Page::of(computer, folder).await;
+    assert_eq!(page.about().await["canLeaveDesktop"], false);
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["type"] == "question").await;
+    assert_eq!(events.last().unwrap()["answers"], json!(["Install Docker", "I install it myself"]));
+}
+
+#[tokio::test]
+async fn one_in_docker_desktop_stays_there_until_somebody_moves_it() {
+    let page = on_windows(&["has/tilee", "has/image"]).await;
+    assert_eq!(page.begin("", &[]).await, 204);
+    assert_eq!(page.ends().await.0, 0);
+    assert!(!page.there().join("linux").exists());
+    assert!(page.calls("").contains(" --env TILEE_OWN_LINUX= "), "{}", page.calls(""));
+
+    assert_eq!(page.begin("move", &[]).await, 204);
+    let (code, words) = page.ends().await;
+    assert_eq!(code, 0, "{words:?}");
+    assert_eq!(page.arrived("image"), "the programs");
+    assert_eq!((page.arrived("board-ws-ann-db"), page.arrived("tilee")), ("what is in board-ws-ann-db".to_owned(), "what is in tilee".to_owned()));
+    let calls = page.calls("linux");
+    assert!(calls.contains("volume create --label board.workspace=ann --label board.provisioned=main board-ws-ann-db\n"), "{calls}");
+    // What is checked already is not fetched anew, and the server of before does not start again.
+    assert!(!calls.contains("\npull") && calls.contains(" arrive\n"), "{calls}");
+    assert!(page.calls("").contains("\nbring y\n") && page.calls("").contains("\ncarry y\n"), "{}", page.calls(""));
+    let about = page.about().await;
+    assert_eq!((&about["canLeaveDesktop"], &about["hasLeftOne"]), (&json!(false), &json!(true)));
+    page.knows(|known| known["state"]["url"] == "linux").await;
+
+    assert_eq!(page.begin("left", &[]).await, 204);
+    let (code, words) = page.ends().await;
+    assert_eq!(code, 0, "{words:?}");
+    assert!(!page.there().join("has/tilee").exists() && page.there().join("linux/has/tilee").exists());
+    assert_eq!(page.about().await["hasLeftOne"], false);
+}
+
+#[tokio::test]
+async fn one_that_does_not_arrive_leaves_nothing_behind() {
+    for fault in ["fails", "refused"] {
+        let page = on_windows(&["has/tilee", "has/image", fault]).await;
+        assert_eq!(page.begin("move", &[]).await, 204);
+        let (code, words) = page.ends().await;
+        assert_eq!(code, 1, "{fault}: {words:?}");
+        assert!(!page.there().join("linux").exists() && page.there().join("has/tilee").exists(), "{fault}");
+        assert_eq!((&page.about().await["canLeaveDesktop"], &page.about().await["hasLeftOne"]), (&json!(true), &json!(false)), "{fault}");
+        // Its server hears that it did not get there, and starts again.
+        assert_eq!(page.calls("").contains("carry \n"), fault == "fails", "{fault}: {}", page.calls(""));
     }
 }

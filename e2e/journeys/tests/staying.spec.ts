@@ -84,7 +84,7 @@ test('a server is lost: a new one gets back everyone, what they had and what tha
   await (await tileMenuEntry(mira.tile('todo'), 'History')).click();
   const contents = mira.page.getByRole('dialog', { name: 'History of “Todo”' }).getByRole('region', { name: 'Contents' });
   await expect(contents.locator('[data-current]')).toContainText(theo.name);
-  await contents.getByRole('button', { name: /^Put this back: / }).first().click();
+  await contents.getByRole('button', { name: /^Bring this back: / }).first().click();
   await mira.page.keyboard.press('Escape');
   await expect(milk).toBeVisible();
   await expect(theirMilk).toBeVisible();

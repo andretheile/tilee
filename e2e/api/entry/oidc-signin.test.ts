@@ -72,8 +72,8 @@ describe('a further way into an account', () => {
     await world.adds(anna, 'subject-of-anna');
     const [{ id }] = await identities(anna);
     const [added] = await world.mailsTo('anna@example.org');
-    expect(added!.subject).toBe('Sign-in with Example ID was added to your Example board');
-    expect(added!.text).toContain('Sign-in with Example ID was added to the Example board @anna just now.');
+    expect(added!.subject).toBe('Sign-in with Example ID was added to your Example account');
+    expect(added!.text).toContain('Sign-in with Example ID was just added to your Example account @anna.');
     // As one who never had a password, for whom an empty one opens nothing.
     const { password } = world.db.prepare("SELECT password FROM users WHERE handle = 'anna'").get() as { password: string };
     const keep = (value: string) => world.db.prepare("UPDATE users SET password = ? WHERE handle = 'anna'").run(value);
@@ -83,7 +83,7 @@ describe('a further way into an account', () => {
     keep(password);
     expect((await anna.api('DELETE', `/api/me/identities/${id}`)).status).toBe(200);
     expect((await anna.api('DELETE', `/api/me/identities/${id}`)).status).toBe(404);
-    expect((await world.mailsTo('anna@example.org')).at(-1)!.subject).toBe('Sign-in with Example ID was removed from your Example board');
+    expect((await world.mailsTo('anna@example.org')).at(-1)!.subject).toBe('Sign-in with Example ID was removed from your Example account');
     expect((await world.signsIn('subject-of-anna')).location).toBe(failed('oidc_unknown'));
   });
 
@@ -93,8 +93,8 @@ describe('a further way into an account', () => {
     const link = await world.admin('reset-password', 'anna');
     const code = /\/([A-Za-z0-9_-]{43})\b/.exec(link)![1];
     expect((await world.browser().api('POST', `/api/password-resets/${code}`, { password: 'a new password for anna' })).status).toBe(200);
-    const mail = await world.mailTo('anna@example.org', 'Your Example password was set anew');
-    expect(mail.text).toContain('Its sign-ins with other services were removed with it');
+    const mail = await world.mailTo('anna@example.org', 'Your Example password was changed');
+    expect(mail.text).toContain('Your sign-ins with other services were removed too');
     expect((await world.signsIn('subject-of-anna')).location).toBe(failed('oidc_unknown'));
   });
 });

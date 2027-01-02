@@ -115,7 +115,7 @@ function SendAgain({ at, onSend }: { at: string | null; onSend: () => void }) {
   const wait = useSecondsUntil(at);
   return (
     <button type="button" className="link-button" disabled={wait > 0} onClick={onSend}>
-      {wait > 0 ? t('Send the code again in {n} second|Send the code again in {n} seconds', { n: wait }) : t('Send the code again')}
+      {wait > 0 ? t('Send again in {n} second|Send again in {n} seconds', { n: wait }) : t('Send the code again')}
     </button>
   );
 }
@@ -126,8 +126,8 @@ function NoMailYet({ purpose }: { purpose: Exclude<CodePurpose, 'address'> }) {
   return (
     <p className="auth-note" data-testid="code-hint">
       {purpose === 'signup'
-        ? t('No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already has a board, sign in instead.')
-        : t('No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to a board here.')}
+        ? t('No e-mail yet? Check your spam folder and the address. If you already have an account, sign in instead.')
+        : t('No e-mail yet? Check your spam folder. Codes only go to addresses that belong to an account.')}
     </p>
   );
 }
@@ -163,12 +163,9 @@ export function CodeForm(props: CodeFormProps) {
           value={code}
           onChange={(e) => type(e.target.value)}
         />
-        <span className="field-hint">{purpose === 'address' ? tx('We sent it to {address}. It works for 10 minutes.', { address: <strong>{address}</strong> }) : t('8 digits. It works for 10 minutes, and only on this page.')}</span>
+        {purpose === 'address' && <span className="field-hint">{tx('We sent it to {address}. It works for 10 minutes.', { address: <strong>{address}</strong> })}</span>}
       </label>
       {/* A code's mail may land in the spam folder: the page says to look there. */}
-      <p className="auth-note" data-testid="code-mail-hint">
-        {t('The mail can take a minute. If it is not there, look in your spam folder.')}
-      </p>
       <FormError message={failed ? mailMessage(failed, 'code', app) : null} />
       {notice && !failed && (
         <p className="form-note" role="status">

@@ -13,7 +13,7 @@ type Kind = 'share' | 'shares' | 'ask' | 'ask-prepared' | 'ask-ended' | 'wish' |
 export const sharingNotices: WordsOf<Kind> = {
   share: (notice, { board }) => ({
     // The shared tile's own title: the viewer's folders say nothing of someone else's tile.
-    title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? shownTitle(board.widgets[notice.ref]?.manifest) ?? notice.tile.widget }),
+    title: t('{name} is sharing “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? shownTitle(board.widgets[notice.ref]?.manifest) ?? notice.tile.widget }),
     sentence: null,
     action: { label: t('Show'), run: () => goTo('/shared', `article.tile[data-widget="${CSS.escape(notice.ref)}"]`) },
   }),
@@ -35,8 +35,8 @@ export const sharingNotices: WordsOf<Kind> = {
   'ask-prepared': ({ prepared }, { opens }) => {
     const names = prepared.people.filter((person) => !person.not).map((person) => person.name);
     return {
-      title: t('“{routine}” prepared a question: {text}', { routine: prepared.routine ?? '', text: prepared.text }),
-      sentence: names.length > 0 ? `${t('It goes to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('None of them can be asked now.'),
+      title: t('“{routine}” has prepared a question: {text}', { routine: prepared.routine ?? '', text: prepared.text }),
+      sentence: names.length > 0 ? `${t('It will go to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('You can’t ask any of them right now.'),
       action: { label: t('Look at it'), run: () => opens((close) => <PreparedAskWindow prepared={prepared} onClose={close} />) },
       also: { label: t('No'), stays: true, run: () => dropPrepared(prepared.id) },
     };
@@ -47,20 +47,20 @@ export const sharingNotices: WordsOf<Kind> = {
     action: { label: t('See the answers'), run: () => opens((close) => <AsksDialog dataKey={ask.ref} title={tileTitle(board, tile)} onClose={close} />) },
   }),
   wish: ({ wish, tile }, { board, session }) => ({
-    title: t('{name} wishes: {text}', { name: wish.with.name, text: wish.text }),
-    sentence: canBuild(session) ? `${onTheTile(board, tile)} ${t('You see the new version first. The others get it when you say so.')}` : onTheTile(board, tile),
+    title: t('{name} has a request: {text}', { name: wish.with.name, text: wish.text }),
+    sentence: canBuild(session) ? `${onTheTile(board, tile)} ${t('You see the new version first. The others get it when you release it.')}` : onTheTile(board, tile),
     action: canBuild(session)
       ? { label: t('Have it built'), stays: true, run: () => buildWish(wish) }
-      : { label: t('It is in the tile'), stays: true, run: () => settleWish(wish.id, 'in') },
+      : { label: t('It’s in the tile'), stays: true, run: () => settleWish(wish.id, 'in') },
     also: { label: t('Not now'), stays: true, run: () => settleWish(wish.id, 'declined') },
   }),
   built: ({ tile }, { board }) => ({
-    title: t('The new version of {tile} waits for your yes', { tile: tileTitle(board, tile) }),
-    sentence: t('Only you have it. The others still have the one before.'),
+    title: t('Give the others the new version of {tile}?', { tile: tileTitle(board, tile) }),
+    sentence: t('Only you have it so far.'),
     action: { label: t('Look at it'), run: () => showTile(board, tile.widget) },
   }),
   'wish-in': ({ wish, tile }, { board }) => ({
-    title: t('What you wished for is in {tile}: {text}', { tile: tileTitle(board, tile), text: wish.text }),
+    title: t('Your request is now in {tile}: {text}', { tile: tileTitle(board, tile), text: wish.text }),
     sentence: null,
     action: {
       label: t('Show'),
@@ -69,7 +69,7 @@ export const sharingNotices: WordsOf<Kind> = {
   }),
   'shown-notes': ({ owner, pages }, { opens }) => ({
     title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: pages }),
-    sentence: t('From what their assistant knows. You can only look, and stop any time.'),
+    sentence: t('From what their assistant knows. You can only read it, and you can stop any time.'),
     action: {
       label: t('Look#notes'),
       stays: true,
@@ -85,7 +85,7 @@ export const sharingNotices: WordsOf<Kind> = {
     const from = t('From @{address}.', { address: offer.owner.handle });
     return {
       title: t('{name} offers you “{title}”', { name: offer.owner.name, title: sharedTitle(offer.title) }),
-      sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} cannot prove that it runs an unchanged Tilee.', { server: offer.server.name })}` : from,
+      sentence: offer.server.standing === 'unproven' ? `${from} ${t('{server} can’t prove that it runs the original Tilee.', { server: offer.server.name })}` : from,
       action: { label: t('Look at it'), run: () => goTo('/shared', `[data-offer="${CSS.escape(offer.ref)}"]`) },
     };
   },

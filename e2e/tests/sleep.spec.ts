@@ -223,7 +223,7 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await expect(page.getByRole('heading', { name: 'Sleepy board' })).toBeVisible();
   const waking = page.locator('.ws-offline[data-sleep="waking"]');
   await expect(waking).toHaveText('Waking your AI…');
-  await expect(waking).toHaveAttribute('title', 'Your AI was asleep and is waking now. The board works meanwhile; what needs your AI waits for it.');
+  await expect(waking).toHaveAttribute('title', 'Your AI is waking up. You can already use the board. Anything that needs your AI will work in a moment.');
   await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
   const start = await nextStart(ada.handle, from);
   expect(listed(ada.handle)).toMatch(/^\S+\s+waking\s.*woke for page/);
@@ -233,7 +233,7 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await page.reload();
   await expect(page.locator(pinned('echo'))).toBeVisible();
   await expect(waking).toHaveText('Deine KI wird geweckt …');
-  await expect(waking).toHaveAttribute('title', 'Deine KI hat geschlafen und wird gerade geweckt. Das Board funktioniert inzwischen weiter; was deine KI braucht, wartet auf sie.');
+  await expect(waking).toHaveAttribute('title', 'Deine KI wacht gerade auf. Das Board kannst du schon benutzen. Alles, wofür du die KI brauchst, geht gleich.');
   expect(env.stand.jobs.slice(from).filter((j) => j.type === 'start')).toHaveLength(1);
 
   // The provisioner starts it and its runner connects: the words go.
@@ -290,11 +290,11 @@ test('a message and a job started while the workspace wakes say beside themselve
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const input = page.getByLabel('Message to the assistant');
   await expect(input).toBeEnabled();
-  await expect(panel.getByText('Your AI is offline. You can send messages once it is back.')).toHaveCount(0);
+  await expect(panel.getByText('Your AI is offline. You can write to it when it’s back.')).toHaveCount(0);
   await input.fill('What is on my list?');
   await input.press('Enter');
   const waiting = panel.getByTestId('chat-waiting-wake');
-  await expect(waiting).toHaveText('Waiting for your AI… Your message goes as soon as it is awake.');
+  await expect(waiting).toHaveText('Your AI is waking up… Then your message will be sent.');
   await expect(input).toHaveValue('What is on my list?');
   await expect(panel.locator('.chat-composer')).toHaveAttribute('data-waiting', '');
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
@@ -309,7 +309,7 @@ test('a message and a job started while the workspace wakes say beside themselve
   await expect(month).toHaveText('Waiting for your AI…');
   await expect(month).toHaveAttribute('data-waiting', '');
   await expect(month).toBeDisabled();
-  await expect(list.getByTestId('job-waiting-wake')).toHaveText('Started: it runs as soon as your AI is awake.');
+  await expect(list.getByTestId('job-waiting-wake')).toHaveText('The job starts as soon as your AI is awake.');
   // Both are held by the hub: nothing has reached the workspace yet.
   expect(ada.runner.received.filter((t) => t.type === 'agent-run' || t.type === 'job-start')).toEqual([]);
 
@@ -353,14 +353,14 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   const input = page.getByLabel('Nachricht an den Assistenten');
   await input.fill('Was steht heute an?');
   await input.press('Enter');
-  await expect(panel.getByTestId('chat-waiting-wake')).toHaveText('Warte auf deine KI … Deine Nachricht geht los, sobald sie wach ist.');
+  await expect(panel.getByTestId('chat-waiting-wake')).toHaveText('Deine KI wacht auf … Danach wird deine Nachricht gesendet.');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 
   // The provisioner cannot start it: the server's memory is full, and no other workspace can sleep.
   // The message did not go: its text stays in the input, with why.
   expect((await env.stand.step(first.id, 'accepted')).status).toBe(200);
   expect((await env.stand.done(first.id, false, 'memory_budget', 'the running workspaces fill the memory budget')).status).toBe(200);
-  await expect(panel.locator('.chat-error')).toHaveText('Deine KI konnte nicht geweckt werden, deshalb wurde deine Nachricht nicht gesendet. Versuch es gleich nochmal.');
+  await expect(panel.locator('.chat-error')).toHaveText('Deine KI ließ sich nicht wecken, deshalb wurde nichts gesendet. Versuch es gleich noch einmal.');
   await expect(input).toHaveValue('Was steht heute an?');
   await expect(panel.getByTestId('chat-waiting-wake')).toHaveCount(0);
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
@@ -372,8 +372,8 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   await expect(waking).toHaveCount(0);
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'wake-failed');
-  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI could not be woken'));
-  await expect(notice.locator('.notice-sentence')).toHaveText(G('The server is full at the moment.'));
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI didn’t wake up'));
+  await expect(notice.locator('.notice-sentence')).toHaveText(G('The server is full right now.'));
   // The provisioner's words never reach the page.
   expect(await page.content()).not.toContain('memory budget');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
@@ -391,7 +391,7 @@ test('a wake that fails is a problem in the notices, in one sentence with "Try a
   // This one the provisioner could not start at all.
   expect((await env.stand.step(second.id, 'accepted')).status).toBe(200);
   expect((await env.stand.done(second.id, false, 'start_failed', 'docker start answered 1')).status).toBe(200);
-  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI could not be woken'), { timeout: 10_000 });
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your AI didn’t wake up'), { timeout: 10_000 });
   await expect(notice.locator('.notice-sentence')).toHaveCount(0);
   expect(await page.content()).not.toContain('docker start');
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
@@ -434,7 +434,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const toggle = choice.getByRole('switch', { name: 'Let your AI sleep' });
   await expect(toggle).toBeChecked();
   expect(await readHint(choice, 'Let your AI sleep')).toBe(
-    'Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.',
+    'Your AI sleeps when nobody needs it. It wakes within seconds when you open your board or a routine is due.',
   );
 
   // Switched off with the keyboard.
@@ -457,7 +457,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const german = settings.getByTestId('sleep-choice');
   const schalter = german.getByRole('switch', { name: 'KI schlafen lassen' });
   await expect(schalter).not.toBeChecked();
-  expect(await readHint(german, 'KI schlafen lassen', G)).toMatch(/^Deine KI schläft, solange niemand sie nutzt/);
+  expect(await readHint(german, 'KI schlafen lassen', G)).toMatch(/^Deine KI schläft, wenn niemand sie braucht/);
   // On again.
   await schalter.check();
   await expect(schalter).toBeChecked();
@@ -501,7 +501,7 @@ test('a restore, a secret and a connection started while the workspace wakes say
   await openMenu(page, 'Account: Ada Example', 'Keys and passwords');
   const settings = page.locator('dialog.settings-dialog');
   await expect(settings.getByTestId('secrets-notice')).toHaveText(
-    'Your AI is waking. The list may be a moment old; what you set or delete now waits until it is awake.',
+    'Your AI is waking up. Changes apply once it’s awake.',
   );
   await settings.getByRole('button', { name: 'Add key' }).click();
   await settings.getByLabel('Name', { exact: true }).fill('STRAVA_CLIENT_ID');
@@ -566,7 +566,7 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
   // The sign-in: the Agents view says that the workspace wakes, and the sign-in's dialog that it waits.
   await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   const agents = page.getByRole('dialog', { name: 'Deine KI' });
-  await expect(agents.getByText('Deine KI wird geweckt. Was du hier startest, wartet einen Moment auf sie.')).toBeVisible();
+  await expect(agents.getByText('Deine KI wacht auf. Gleich geht es los.')).toBeVisible();
   await agents.locator('[data-agent="codex"]').getByRole('button', { name: 'Verbinden' }).click();
   const signin = page.getByRole('dialog', { name: 'ChatGPT verbinden' });
   await signin.getByRole('button', { name: 'Anmeldung starten' }).click();
@@ -599,7 +599,7 @@ test('a sleeping workspace that the provisioner no longer starts is a problem in
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 80_000 });
   await expect(waking).toHaveCount(0);
   const notice = noticeOf(await openNotices(page), 'wake-failed');
-  await expect(notice.locator('.notice-title')).toHaveText('Your AI could not be woken');
+  await expect(notice.locator('.notice-title')).toHaveText('Your AI didn’t wake up');
   expect(env.stand.jobs.slice(from).filter((j) => j.type === 'start')).toEqual([]);
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
 
@@ -636,11 +636,11 @@ test('sharing a widget that asks the database says, in English and German, that 
     return dialog;
   };
   let dialog = await share('numbers', 'Share “Numbers”');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your database, so people who see it can roughly tell when your AI was last awake.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('People who see this tile can roughly tell when your AI was last awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('lookup', 'Share “Lookup”');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your database with values that people who see it can choose, so they can tell when your AI is awake.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('People who see this tile can tell when your AI is awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('echo', 'Share “Echo”');
@@ -651,11 +651,11 @@ test('sharing a widget that asks the database says, in English and German, that 
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt deine Datenbank ab, darum können alle, die sie sehen, ungefähr erkennen, wann deine KI zuletzt wach war.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel ungefähr erkennen, wann deine KI zuletzt wach war.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('lookup', '„Lookup“ teilen', 'Teilen');
-  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt deine Datenbank mit Werten ab, die alle wählen können, die sie sehen, darum können sie erkennen, wann deine KI wach ist.');
+  await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Andere können an dieser Kachel erkennen, wann deine KI wach ist.');
   await page.keyboard.press('Escape');
 
   // A workspace the provisioner does not start and stop: its answers say nothing of it, and the dialog neither.

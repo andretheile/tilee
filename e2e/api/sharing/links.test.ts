@@ -48,7 +48,7 @@ it('there is one for a tile, which can be copied again, replaced and revoked', a
   for (let i = 0; i < 2; i++) expect((await world.api('DELETE', '/api/shares/todo/public-link', { as: 'alice' })).status).toBe(200);
   expect((await at(token(second.body.url))).status).toBe(404);
   expect(await sharing.audiences('alice')).toEqual({});
-  expect((await sharing.log('alice')).map(({ change }) => change)).toEqual(['Revoked the public link', 'Replaced the public link with a new one; the old link stopped working', 'Created a public link']);
+  expect((await sharing.log('alice')).map(({ change }) => change)).toEqual(['Removed the public link', 'Created a new public link. The old one no longer works', 'Created a public link']);
 });
 
 describe('whoever has the link', () => {

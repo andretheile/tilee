@@ -13,11 +13,11 @@ export const settingName = ({ label, env }: Pick<DeclaredSetting, 'label' | 'env
 /** A value that does not fit its setting, in the page's words; null where the rules find no fault. */
 export function problemOf(setting: DeclaredSetting, value: string): string | null {
   if (!('problem' in checkValue(setting, value))) return null;
-  if (value === '' && settingRequired(setting)) return setting.type === 'choices' ? t('Choose at least one: the package needs it.') : t('Needs a value: the package needs it.');
+  if (value === '' && settingRequired(setting)) return setting.type === 'choices' ? t('Choose at least one.') : t('Enter something here.');
   switch (setting.type) {
     case 'text': {
       const most = setting.max_length;
-      return [...value].length > most ? t('At most {n} characters.', { n: String(most) }) : t('One line of plain text, without control or direction characters.');
+      return [...value].length > most ? t('At most {n} characters.', { n: String(most) }) : t('One line of plain text only.');
     }
     case 'number': {
       if (!/^-?(?:0|[1-9][0-9]{0,8})$/.test(value.trim())) return t('A whole number, such as 10.');
@@ -27,13 +27,13 @@ export function problemOf(setting: DeclaredSetting, value: string): string | nul
       return t('A whole number, such as 10.');
     }
     default:
-      return t('This value does not fit this setting.');
+      return t('This value doesn’t work here.');
   }
 }
 
 /** The line about a setting's last change, or where its value comes from. */
 export function changeLine({ from, change }: ProjectSetting): string | null {
-  if (from === null) return t('Not set yet: the project’s programs do not start until it is.');
+  if (from === null) return t('Not set yet. The project’s programs won’t start before that.');
   if (!change) return null;
   const date = formatDate(change.at, { day: 'numeric', month: 'short' });
   switch (change.how) {
@@ -44,7 +44,7 @@ export function changeLine({ from, change }: ProjectSetting): string | null {
     case 'proposal:builder':
       return t('Suggested by the builder, set by you, {date}.', { date });
     case 'reset':
-      return change.package ? t('Back to the default: {package} changed this setting.', { package: change.package }) : t('Back to the default: an update of the package changed this setting.');
+      return change.package ? t('Back to the default because {package} changed this setting.', { package: change.package }) : t('Back to the default because an update changed it.');
   }
 }
 
@@ -68,14 +68,14 @@ export function proposedValue(setting: DeclaredSetting, value: string, cut: bool
 export function nothingToSet({ state, problem, settings }: ProjectSettings): string | null {
   switch (state) {
     case 'not_read':
-      return t('This project’s settings show once it is installed.');
+      return t('You’ll see the settings once the project is installed.');
     case 'none':
-      return t('This project has no settings.');
+      return t('No settings.');
     case 'repository':
-      return t('Settings are read only for a project of packages, not for a repository.');
+      return t('Only projects made of packages have settings here.');
     case 'refused':
-      return problem ? t('The package declares its settings in a way that is not accepted here, so none of them count: {why}', { why: problem }) : t('The package declares its settings in a way that is not accepted here, so none of them count.');
+      return problem ? t('The package’s settings can’t be read: {why}', { why: problem }) : t('The package’s settings can’t be read.');
     case 'declared':
-      return settings.length === 0 ? t('This project has no settings.') : null;
+      return settings.length === 0 ? t('No settings.') : null;
   }
 }

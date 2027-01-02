@@ -33,7 +33,7 @@ const labels = ({ buttons }: SentMessage) => buttons.map((row) => row.map(({ tex
 /** A press, once it was answered: what is said on the screen. */
 const pressed = (chat: number, at: Pick<SentMessage, 'message_id' | 'buttons'>, label: string, data?: string) => telegram.saidAfter(telegram.press(chat, at, label, data));
 const counts = async (id: string) => (await asking.seen('alice', id))!.counts;
-const GONE = 'This question is no longer there.';
+const GONE = 'This question no longer exists.';
 
 describe('a question to somebody whose chat is paired', () => {
   it('comes there with a button for each answer; a press counts, is said, and can be changed until it is settled', async () => {
@@ -99,7 +99,7 @@ describe('a question to somebody whose chat is paired', () => {
   it('is in the language of the one who is asked, and says when the first yes is entered in the tile', async () => {
     await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } });
     await asking.ask('alice', ['bob', 'carol'], { answers: ['Ja', 'Nein'], change: DRIVES });
-    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Ist deins das erste Ja, wird dein Name in die Kachel eingetragen.');
+    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.');
   });
 });
 
@@ -253,7 +253,7 @@ describe('a prepared question in the chat of the person for whom it was prepared
   it('stands after the answer with everything that it would send, and goes by that person’s press alone', async () => {
     const { id, got } = await preparedThere({ until: '2027-01-06T18:00', change: DRIVES });
     expect(got.text).toBe(
-      'Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Bob, Carol.\nAnswers: Yes, No.\nSettled when: One says yes. Ends Wed 6 Jan, 18:00.\nThe first yes is entered: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board.',
+      'Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Bob, Carol.\nAnswers: Yes, No.\nWhen is it decided? As soon as one person says yes. Ends Wed 6 Jan, 18:00.\nThe first “yes” goes into the tile: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board.',
     );
     expect(got.buttons).toEqual([[{ text: 'Ask 2 people', callback_data: `ask:${id}:1` }, { text: 'No', callback_data: `ask:${id}:0` }]]);
     expect(await asking.phone('bob')).toEqual([]);
@@ -284,7 +284,7 @@ describe('a prepared question in the chat of the person for whom it was prepared
   it('that cannot go any more says why, and keeps its buttons', async () => {
     const { got } = await preparedThere({ until: '2027-01-04T18:00' });
     await world.pass(8 * HOUR);
-    expect(await pressed(CHATS.alice, got, 'Ask 2 people')).toBe('Its time is over. Change it on your board.');
+    expect(await pressed(CHATS.alice, got, 'Ask 2 people')).toBe('It has ended. Change it on your board.');
     expect(labels(got)).toEqual([['Ask 2 people', 'No']]);
     expect((await asking.all('bob')).asks).toEqual([]);
   });

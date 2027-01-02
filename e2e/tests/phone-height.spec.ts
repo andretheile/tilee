@@ -15,8 +15,10 @@ import { expect, test, type World } from '../support/server.ts';
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
-/** The body of a tile of 3 rows on a touch screen: 3 rows and 2 gaps, less its bar of 44 and two borders. */
-const FULL_3 = 3 * 88 + 2 * 16 - 46;
+/** Between two tiles of the standard look, in pixels. */
+const GAP = 6;
+/** The body of a tile of 3 rows on a touch screen: 3 rows and 2 gaps, less its bar of 44. */
+const FULL_3 = 3 * 88 + 2 * GAP - 44;
 
 const STYLE = '<style>html,body{margin:0;height:100%}body{box-sizing:border-box;padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 const page = (body: string, css = '', bodyClass = '') =>
@@ -166,8 +168,8 @@ test('on a phone each tile is as high as what it draws, between 40 pixels and it
 
   // A wide screen: every tile at its grid height, no More.
   await p.setViewportSize(WIDE);
-  await expect.poll(() => heightOf(cellOf(p, 'short'))).toBe(3 * 88 + 2 * 16);
-  await expect.poll(() => heightOf(cellOf(p, 'blank'))).toBe(2 * 88 + 16);
+  await expect.poll(() => heightOf(cellOf(p, 'short'))).toBe(3 * 88 + 2 * GAP);
+  await expect.poll(() => heightOf(cellOf(p, 'blank'))).toBe(2 * 88 + GAP);
   await expect(p.locator('.tile-more-button:visible')).toHaveCount(0);
 });
 
@@ -184,7 +186,7 @@ test('on a phone a strip adds to its tile, a card is as high as it is, a folder 
   const parts = bar + strip + (await heightOf(bodyOf(p, 'strip')));
   const cell = await heightOf(cellOf(p, 'strip'));
   expect(cell).toBeGreaterThanOrEqual(parts);
-  expect(cell).toBeLessThanOrEqual(parts + 16);
+  expect(cell).toBeLessThanOrEqual(parts + GAP);
 
   // A broken tile's card: as high as its sentences, at most the wide height.
   const broken = await heightOf(bodyOf(p, 'broken'));

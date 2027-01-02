@@ -55,17 +55,17 @@ test('the password changes with the one there is: a wrong one is said, every oth
     const part = settingsWindow(page).getByRole('region', { name: 'Password', exact: true });
     await part.getByRole('button', { name: 'Change password' }).click();
     // What it does is said before it is done.
-    await expect(part).toContainText('You are signed out everywhere else');
+    await expect(part).toContainText('You’ll be signed out everywhere else');
     const change = part.getByRole('button', { name: 'Change password' });
     await expect(change).toBeDisabled();
     await part.getByLabel('Current password').fill('not the password at all');
     await part.getByLabel('New password').fill(NEW_PASSWORD);
     await change.click();
-    await expect(part.getByRole('alert')).toHaveText("That password isn't right.");
+    await expect(part.getByRole('alert')).toHaveText('That password isn’t right.');
     await part.getByLabel('Current password').fill(PASSWORD);
     const comeBack = [page, beside].map((one) => one.waitForResponse((answer) => answer.url().endsWith('/api/events') && answer.status() === 200));
     await change.click();
-    await expect(part.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+    await expect(part.getByRole('status')).toHaveText('Your new password is set. You’re signed out everywhere else.');
 
     // The copy is worth nothing now. Both pages here have the new cookie and go on with it.
     expect((await copied.request.get('/api/me')).status()).toBe(401);

@@ -27,7 +27,7 @@ test('a list for somebody on another server: taken, seen live and while a server
   await mira.closeChat();
   await mira.offer('todo', 'Todo', theo);
   await theo.takeOffered('todo', 'Todo', mira);
-  await expect(theo.inside('todo', mira).getByText('No tasks yet')).toBeVisible();
+  await expect(theo.inside('todo', mira).getByText('Nothing to do')).toBeVisible();
 
   await mira.ask('assistant', 'We are out of milk', 'adds-milk.sh');
   await mira.closeChat();
@@ -67,13 +67,13 @@ test('somebody else at a server’s old name gets nothing before an operator has
   const south = await journey.anotherTilee('south', SHARING);
   const eve = await journey.arrives('Eve', { at: south });
   const window = await mira.shareWith(eve.fullAddress, 'todo', 'Todo');
-  await expect(window.getByRole('alert')).toHaveText('That server shows another key than before. The administrator of this server has to look at it first.');
+  await expect(window.getByRole('alert')).toHaveText('The other server has a new key. An admin has to check it first.');
   await window.getByRole('button', { name: 'Close', exact: true }).click();
   // Nor does anything of theirs come through.
   await eve.ask('builder', 'I need a list for shopping', 'builds-a-list.sh');
   await eve.closeChat();
   await eve.offer('todo', 'Todo', mira);
-  await expect((await eve.sharing('todo', 'Todo')).locator('.share-person-row')).toContainText('Their server has yet to hear of it');
+  await expect((await eve.sharing('todo', 'Todo')).locator('.share-person-row')).toContainText('Hasn’t reached their server yet');
   await mira.page.goto(`${north.url}/shared`);
   await expect(mira.page.getByRole('heading', { name: 'Shared with me' })).toBeVisible();
   await expect(mira.page.getByRole('region', { name: 'Offered from other servers' })).toHaveCount(0);
@@ -103,7 +103,7 @@ test('a changed Tilee works for its own people and shares with nobody else’s',
   await noah.takeShared('todo', 'Todo', theo);
 
   const here = await theo.shareWith(mira.fullAddress, 'todo', 'Todo');
-  await expect(here.getByRole('alert')).toHaveText('This server runs a changed Tilee, and those cannot share with others.');
+  await expect(here.getByRole('alert')).toHaveText('This server runs a modified Tilee. It can’t share with other servers.');
   const there = await mira.shareWith(theo.fullAddress, 'todo', 'Todo');
-  await expect(there.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those cannot share with others.');
+  await expect(there.getByRole('alert')).toHaveText('The other server runs a modified Tilee. You can’t share with it.');
 });

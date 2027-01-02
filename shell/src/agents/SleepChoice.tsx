@@ -31,7 +31,7 @@ export function SleepChoice({ sleep, onChange }: { sleep: WorkspaceStatus['sleep
       {/* Not disabled while it saves, which would take the focus from a keyboard; a change meanwhile waits for the answer. */}
       <SwitchRow
         label={t('Let your AI sleep')}
-        hint={t('Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')}
+        hint={t('Your AI sleeps when nobody needs it. It wakes within seconds when you open your board or a routine is due.')}
         checked={on}
         busy={saving !== null}
         onChange={(next) => {
@@ -40,7 +40,7 @@ export function SleepChoice({ sleep, onChange }: { sleep: WorkspaceStatus['sleep
       />
       {failed && (
         <p className="field-hint" role="alert">
-          {t('Your choice could not be saved. Try again in a moment.')}
+          {t('Your choice couldn’t be saved. Try again in a moment.')}
         </p>
       )}
     </section>

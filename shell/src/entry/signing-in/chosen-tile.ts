@@ -1,4 +1,4 @@
-// The tile a visitor chose in the gallery before they had an account ("Sign up to take it"): kept in
+// The tile a visitor chose in the gallery before they had an account ("Sign up to use it"): kept in
 // this browser's session only, never sent to the hub, and taken once the person's own gallery has
 // shown them that card. Nothing is taken for them: the take keeps its own steps.
 

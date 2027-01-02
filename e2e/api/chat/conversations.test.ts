@@ -180,7 +180,7 @@ describe('two conversations', () => {
       role: 'notice',
       notice: 'reverted',
       run: run.id,
-      text: 'The assistant changed files it may not change, so they were put back: board.json, widgets/todo/index.html.',
+      text: 'The assistant changed files it isn’t allowed to change. They were restored: board.json, widgets/todo/index.html.',
     });
     expect((await end(run.id)).status).toBe(409);
   });
@@ -192,7 +192,7 @@ describe('two conversations', () => {
     expect((await end(first.id, 'Done.', { reverted: ['notes.md', 'board.json'], stray: `.board/stray-${first.id}` })).status).toBe(200);
     expect((await chat()).messages.at(-1)).toMatchObject({
       notice: 'reverted',
-      text: `The assistant changed files it may not change, so they were put back: notes.md, board.json. The new ones among them were moved to .board/stray-${first.id}/, where nothing is deleted; the builder can look at them there.`,
+      text: `The assistant changed files it isn’t allowed to change. They were restored: notes.md, board.json. New files were moved to .board/stray-${first.id}/. The builder can look at them there.`,
     });
   });
 });

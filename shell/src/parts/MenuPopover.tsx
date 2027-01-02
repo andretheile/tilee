@@ -9,7 +9,8 @@ export interface MenuEntry {
   label: string;
   /** A line of its own under the label. */
   about?: string;
-  icon: ReactNode;
+  /** Only where it says something the words don't: a state, a way out of the page. */
+  icon?: ReactNode;
   /** A link's address; otherwise `onSelect` runs. */
   href?: string;
   /** The link leads out of the page, into a new tab. */

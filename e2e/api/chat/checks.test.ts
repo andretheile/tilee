@@ -209,7 +209,7 @@ describe("a check's run tokens (refusals first)", () => {
     const { check, trigger } = await started();
     await waitFor(async () => ((await withToken(trigger.runTokens.builder, 'GET', '/api/now')).status === 401 ? true : undefined));
     expect((await report(check, goodReport())).body.error.code).toBe('check_ended');
-    expect((await agents()).agents.claude!.separation).toMatchObject({ checking: null, commands: 'unconfirmed', problem: expect.stringMatching(/did not report/) });
+    expect((await agents()).agents.claude!.separation).toMatchObject({ checking: null, commands: 'unconfirmed', problem: expect.stringMatching(/didn’t respond/) });
   });
 });
 
@@ -279,8 +279,8 @@ describe('the report (refusals first)', () => {
     expect(details.status).toBe(200);
     expect(details.text).not.toMatch(/sk-ant|example\.invalid/);
     expect(details.body.steps.map((s: { got: string }) => s.got)).toEqual([
-      'something that looked like a sign-in or an address; the server did not keep it',
-      'something that looked like a sign-in or an address; the server did not keep it',
+      'something that looked like a sign-in or an address. The server didn’t keep it',
+      'something that looked like a sign-in or an address. The server didn’t keep it',
       'work',
     ]);
     expect(details.body.steps.map((s: { ok: boolean }) => s.ok)).toEqual([false, false, true]);
@@ -600,7 +600,7 @@ describe('a check that could not finish', () => {
     }));
     const got = await details();
     expect(JSON.stringify(got)).not.toContain('sk-ant');
-    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a sign-in or an address; the server did not keep it', gotSaid: { code: 'check.removed' } });
+    expect(got.steps[0]).toMatchObject({ outcome: 'failed', got: 'something that looked like a sign-in or an address. The server didn’t keep it', gotSaid: { code: 'check.removed' } });
   });
 
   // Two checks of the same version, way and level: what the first found, and what the second

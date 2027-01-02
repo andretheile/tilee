@@ -64,7 +64,7 @@ export async function takeFiles(tile: string, chat: { key: string; title: string
   }
   const { tab } = shown.get();
   const about = tileChatsNow().find((one) => one.conversation === tab)?.widget;
-  input.giveFiles(tab, files, about === tile ? t('Take this into the tile.') : t('Take this into the tile {name}.', { name: tile }));
+  input.giveFiles(tab, files, about === tile ? t('Put this in the tile.') : t('Put this in the tile {name}.', { name: tile }));
 }
 
 /** Those of before, to tell a new one. */

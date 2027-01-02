@@ -9,7 +9,7 @@ use crate::hub::{Hub, page};
 use crate::phones::labels;
 
 const NOTHING: Value = Value::Null;
-const GONE: &str = "This question is no longer there.";
+const GONE: &str = "This question no longer exists.";
 
 /// Anna's `rides`, shared with Ben, Carl and Dora. Her clock is Berlin's.
 async fn shared() -> Hub {
@@ -347,8 +347,8 @@ async fn a_prepared_question_says_all_that_it_would_send() {
     let got = hub.message("anna");
     assert_eq!(
         got.text,
-        "Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Ben, Carl.\nAnswers: Yes, No.\nSettled when: One says yes. Ends Wed 6 Jan, 18:00.\n\
-         The first yes is entered: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board."
+        "Ready to send. Nobody has been asked yet.\n\n“Who can drive on Thursday?”\n\nTo: Ben, Carl.\nAnswers: Yes, No.\nWhen is it decided? As soon as one person says yes. Ends Wed 6 Jan, 18:00.\n\
+         The first “yes” goes into the tile: Thursday, who = their name.\nTile “Rides”.\n\nTo change it, open your board."
     );
     assert_eq!(labels(&got), one_row(["Ask 2 people", "No"]));
     let (yes, no) = (got.buttons[0][0].1.clone(), got.buttons[0][1].1.clone());
@@ -397,8 +397,8 @@ async fn one_that_cannot_go_says_why_and_stays() {
     for tile in 0..10 {
         asked(&hub, "anna", &[["ben", "carl", "dora"][tile % 3]], json!({})).await;
     }
-    assert_eq!(hub.press("anna", &send).await, ("It could not be sent from here. Look at it on your board.".into(), before.text.clone(), labels(&before)));
+    assert_eq!(hub.press("anna", &send).await, ("It couldn’t be sent from here. Open it on your board.".into(), before.text.clone(), labels(&before)));
     hub.later(DAY / 3);
-    assert_eq!(hub.press("anna", &send).await.0, "Its time is over. Change it on your board.");
+    assert_eq!(hub.press("anna", &send).await.0, "It has ended. Change it on your board.");
     assert_eq!(all(&hub).await.len(), 1);
 }

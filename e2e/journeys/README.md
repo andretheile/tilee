@@ -36,7 +36,7 @@ test('a person gets a list from their AI and finds it on their phone', async ({ 
   const mira = await journey.arrives('Mira');
   await mira.ask('builder', 'I need a list for shopping', 'builds-a-list.sh');
   const phone = await journey.alsoOn(mira, devices['Pixel 7']);
-  await expect(phone.inside('todo').getByText('No tasks yet')).toBeVisible();
+  await expect(phone.inside('todo').getByText('What must not be forgotten?')).toBeVisible();
 });
 ```
 

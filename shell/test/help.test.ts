@@ -88,13 +88,13 @@ function write(language: 'en' | 'de', writer: HelpWriter, facts: HelpFacts): Hel
 afterEach(() => setLanguage('en'));
 
 describe('the parts', () => {
-  it('copies for others: in the tile’s Share dialog; a server with the gallery’s App proposes after its administrator looked, one without goes no further than its own gallery, in both languages', () => {
+  it('copies for others: in the tile’s Share dialog; a server with the gallery’s App proposes after its admin looked, one without goes no further than its own gallery, in both languages', () => {
     const base = servers()[0]!;
     const withApp = helpFacts({ ...base, galleryProposals: true });
     const without = helpFacts({ ...base, galleryProposals: undefined });
-    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Share\*\*.*\*\*Copies for others\*\*.*\*\*Propose it for everyone\*\*.*administrator.*handle/s);
+    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Share\*\*.*\*\*Copies for others\*\*.*\*\*Suggest it for everyone\*\*.*admin.*username/s);
     expect(write('en', helpEn, without).parts.gallery.body).toMatch(/no further than this server’s gallery/);
-    expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Teilen\*\*.*\*\*Kopien für andere\*\*.*\*\*Für alle vorschlagen\*\*.*Admin.*Benutzernamen/s);
+    expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Teilen\*\*.*\*\*Kopien für andere\*\*.*\*\*Für alle vorschlagen\*\*.*Admin.*Benutzername/s);
     expect(write('de', helpDe, without).parts.gallery.body).toMatch(/nicht weiter als bis in die Galerie dieses Servers/);
     // Nothing names the tile menu's entry that went.
     expect(write('en', helpEn, withApp).parts.tiles.body).not.toMatch(/Offer to the gallery/);

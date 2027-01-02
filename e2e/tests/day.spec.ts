@@ -64,7 +64,7 @@ test('the assistant\'s sentence is the headline with the date in the bar; withou
   expect(await sizeOf(page, '[data-now-note] .today-line-text')).toBeLessThan(headline);
   // Put away, the date takes its place.
   await today(page).locator('[data-now-note]').hover();
-  await today(page).getByRole('button', { name: "Hide the assistant's note" }).click();
+  await today(page).getByRole('button', { name: 'Hide the assistant’s note' }).click();
   await expect(date).toBeVisible();
 });
 

@@ -33,7 +33,7 @@ export function SiteList({ sites, used }: { sites: string[]; used: boolean }) {
         about={t('Your sites')}
         hint={
           <>
-            {tx('For “{level}”. A name such as {host} is that host only; {wildcard} is the host and its subdomains. At most {max}.', {
+            {tx('For “{level}”. {host} only covers that address, {wildcard} also covers its subdomains. At most {max}.', {
               level: levelName('sites'),
               host: <code>{'example.org'}</code>,
               wildcard: <code>{'*.example.org'}</code>,
@@ -44,8 +44,8 @@ export function SiteList({ sites, used }: { sites: string[]; used: boolean }) {
       >
         <h4 className="settings-heading">{t('Your sites')}</h4>
       </WithHint>
-      {used && sites.length === 0 && <p className="field-hint">{t('The list is empty: until you add a site, a run at this level can only search.')}</p>}
-      {!used && <p className="field-hint">{t('No level uses the list now.')}</p>}
+      {used && sites.length === 0 && <p className="field-hint">{t('Empty so far. Without websites it can only search.')}</p>}
+      {!used && <p className="field-hint">{t('No level uses this list right now.')}</p>}
       {sites.length > 0 && (
         <ul className="internet-site-list" aria-label={t('Your sites')}>
           {sites.map((site) => (

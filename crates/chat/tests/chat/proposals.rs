@@ -84,6 +84,10 @@ async fn a_proposal_changes_nothing_until_the_person_did() {
     // It stays done, whatever the person changes after it.
     hub.sets("UPDATE users SET language = 'en' WHERE id = 'anna'").await;
     assert_eq!((&hub.proposed().await[0]["became"], hub.rings().await.len()), (&json!("set"), 0));
+    // Once it is otherwise again, they can take their yes back.
+    let (status, back) = hub.asks("POST", &path, json!({ "set": false })).await;
+    assert_eq!((status, &back["became"], hub.rings().await.len()), (200, &json!("no"), 0));
+    assert_eq!(hub.refused("POST", &path, json!({ "set": false })).await, (409, "already_answered".into()));
 }
 
 #[tokio::test]

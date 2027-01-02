@@ -2002,7 +2002,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* Two sentences: its two buttons stand together under them. */
-.chat-tile-confirm p {
+.chat-scope-choice .secret-confirm p {
   flex-basis: 100%;
 }
 
@@ -2037,139 +2037,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* ---------------------------------------------------------------- an assistant, offered */
-
-.first-steps .first-steps-list:has(.first-step-beside) {
-  max-width: none;
-}
-
-.first-step-beside > :not(.first-step-words) {
-  display: none;
-}
-
-.first-step-words {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-  max-width: 68ch;
-}
-
-@container first-steps (min-width: 860px) {
-  .first-step-beside {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 32px;
-  }
-
-  .first-step-beside > :not(.first-step-words) {
-    display: grid;
-  }
-}
-
-.first-step-words > p {
-  color: var(--board-muted);
-}
-
-/*
- * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
- * same outlined pills that stay pressed. Then the suggestions, one ticked row each, with one sentence about it.
- */
-.arrive-question {
-  display: grid;
-  gap: 6px;
-}
-
-.first-step-words > p.arrive-ask,
-.arrive-question > p.arrive-ask {
-  color: var(--board-fg);
-  font-weight: var(--fw-strong);
-}
-
-.arrive-topics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.arrive-topic {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 5px 11px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
-  font: inherit;
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
-}
-
-.arrive-topic:hover {
-  color: var(--board-fg);
-}
-
-.arrive-topic:is([aria-pressed='true'], :has(input:checked)) {
-  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
-}
-
-.arrive-topic:is(:focus-visible, :has(input:focus-visible)) {
-  outline: 2px solid var(--board-accent);
-  outline-offset: 1px;
-}
-
-@media (pointer: coarse) {
-  .arrive-topic {
-    min-height: 44px;
-    padding: 5px 14px;
-  }
-}
-
-.arrive-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.arrive-list li + li {
-  border-top: 1px solid var(--board-border);
-}
-
-.arrive-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  padding: 8px 0;
-  cursor: pointer;
-}
-
-.arrive-row input {
-  margin: 2px 0 0;
-  accent-color: var(--board-accent);
-}
-
-.arrive-row-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.arrive-title {
-  font-weight: var(--fw-strong);
-}
-
-.arrive-desc {
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-}
 
 /* The offer after the steps (AiOffer.tsx): as wide as a step's words; the list of AIs no wider than its lines need. */
 .ai-offer,

@@ -39,7 +39,7 @@ export function Mark({ page }: { page: Pick<KnownPage, 'kind' | 'title' | 'note'
 /** A mark grows a little with every page it is linked with, up to seven. */
 export const markSize = (page: KnownPage, least: number): number => least + 2 * Math.min(7, page.links.length);
 export const place = (at: Spot, unit: '%' | 'px', size?: number) => ({ left: `${at.x}${unit}`, top: `${at.y}${unit}`, ...(size ? { '--mark': `${size}px` } : {}) }) as CSSProperties;
-export const called = (page: KnownPage): string => [page.title, pageKind(page.kind), page.note && page.kind !== 'note' && t('Your note'), page.of && t('Notes of {name}', { name: page.of.name })].filter(Boolean).join(', ');
+export const called = (page: KnownPage): string => [page.title, pageKind(page.kind), page.note && page.kind !== 'note' && t('Your note'), page.of && t('Notes from {name}', { name: page.of.name })].filter(Boolean).join(', ');
 
 /** A line between two places. */
 export const Line = ({ from, to, className }: { from: Spot; to: Spot; className?: string }) => <line className={className} x1={`${from.x}%`} y1={`${from.y}%`} x2={`${to.x}%`} y2={`${to.y}%`} />;

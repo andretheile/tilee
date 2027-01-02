@@ -251,7 +251,7 @@ describe('a request', () => {
     await world.pass(7 * DAY - 31 * MINUTE);
     expect(await shown(second)).toMatchObject({ status: 'pending' });
     await world.pass(MINUTE);
-    expect(await shown(second)).toMatchObject({ status: 'expired', message: 'Nobody answered it within a week.' });
+    expect(await shown(second)).toMatchObject({ status: 'expired', message: 'Nobody answered for a week.' });
     expect(refusal(await alice.answers(second, 'approve'))).toEqual([409, 'already_answered']);
   });
 

@@ -140,16 +140,16 @@ for (const lang of ['en', 'de'] as const) {
 
     const dialog = page.getByTestId('tile-update');
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(say(lang, 'Update “{title}”', { title: 'Tally' }));
-    await expect(dialog.getByTestId('update-versions')).toHaveText(say(lang, 'From version {from} to version {to} of “{source}”.', { from: 1, to: 2, source: 'Tally' }));
+    await expect(dialog.getByTestId('update-versions')).toHaveText(say(lang, '“{source}”, from version {from} to version {to}.', { from: 1, to: 2, source: 'Tally' }));
     await expect(dialog.getByTestId('update-source')).toContainText('Counts what you tap, and fetches the count of the day');
     await expect(dialog.getByTestId('update-changes').locator('li')).toHaveText([
-      say(lang, 'It gets a refresh script: {file}', { file: 'refresh.mjs' }),
-      say(lang, 'It newly asks for {names}.', { names: 'TALLY_TOKEN' }),
-      say(lang, 'Its scripts newly contact {hosts}.', { hosts: 'api.example.org' }),
-      say(lang, 'It keeps its name, its place on the board, its data, its keys and who it is shared with.'),
+      say(lang, 'New refresh script: {file}', { file: 'refresh.mjs' }),
+      say(lang, 'New keys: {names}.', { names: 'TALLY_TOKEN' }),
+      say(lang, 'New addresses: {hosts}.', { hosts: 'api.example.org' }),
+      say(lang, 'Name, place, data, keys and sharing stay.'),
     ]);
     await expect(dialog.getByTestId('update-edited')).toHaveCount(0);
-    await expect(dialog.getByTestId('script-sentence')).toContainText(say(lang, 'This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
+    await expect(dialog.getByTestId('script-sentence')).toContainText(say(lang, 'This tile contains a script by {name}. It runs for you and connects to {hosts}.', { name: 'Ottilie Owner', hosts: 'api.example.org' }));
     await expect(dialog.locator('pre.code-file-text')).toHaveText(SCRIPT);
     await shots(page, `dialog-script-${lang}`);
     // Nothing is updated before the yes.
@@ -182,7 +182,7 @@ test('a tile changed on the board is said so; changed again after the dialog, it
   await card(page, tally).getByRole('button', { name: 'Update to version 2…' }).click();
   const dialog = page.getByTestId('tile-update');
   await expect(dialog.getByTestId('update-changes').locator('li').first()).toHaveText('Its page changes.');
-  await expect(dialog.getByTestId('update-edited')).toHaveText('This tile was changed on your board since you took it. The update replaces those changes; the tile’s history keeps them.');
+  await expect(dialog.getByTestId('update-edited')).toHaveText('The update replaces your changes to this tile. They stay in its history.');
   // One's own changes are not another's script: nothing to read.
   await expect(dialog.getByTestId('script-sentence')).toHaveCount(0);
   await shots(page, 'dialog-edited-en');
@@ -226,18 +226,18 @@ for (const lang of ['en', 'de'] as const) {
     await card(page, tally).getByRole('button', { name: say(lang, 'Update to version {n}…', { n: 2 }) }).click();
     const dialog = page.getByTestId('tile-update');
     const own = dialog.getByTestId('update-own');
-    await expect(own).toContainText(say(lang, 'You changed this tile, and your changes stay. This is how it looks with the new version.'));
+    await expect(own).toContainText(say(lang, 'This is the new version with your changes.'));
     // Somebody else's page, which is not on the board yet, does not get what the tile holds.
     const shown = own.frameLocator('iframe');
     await expect(shown.locator('body')).toContainText('my own line');
     await expect(shown.locator('body')).toContainText('version 2');
     await expect(shown.locator('#v')).toHaveText('count 7');
-    await expect(own).toContainText(say(lang, 'It shows made-up data here. Nothing you press in it here is kept.'));
+    await expect(own).toContainText(say(lang, 'Made-up data. Nothing is saved here.'));
     await expect(dialog.getByTestId('update-edited')).toHaveCount(0);
     await shots(page, `dialog-both-${lang}`);
 
     // The new version alone is there as well, and says what it takes away.
-    await own.getByRole('button', { name: say(lang, 'Take the new version without my changes') }).click();
+    await own.getByRole('button', { name: say(lang, 'Use the new version without my changes') }).click();
     await expect(dialog.getByTestId('update-edited')).toBeVisible();
     await expect(own.locator('iframe')).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: say(lang, 'Update without my changes') })).toBeEnabled();
@@ -246,7 +246,7 @@ for (const lang of ['en', 'de'] as const) {
 
     await dialog.getByRole('button', { name: say(lang, 'Update'), exact: true }).click();
     await expect(dialog.getByTestId('update-done')).toHaveText(say(lang, 'Updated to version {n}.', { n: 2 }));
-    await expect(dialog.getByTestId('update-way-back')).toContainText(say(lang, 'Your changes are still in it. The tile’s history has it as it was before, if you want it back.'));
+    await expect(dialog.getByTestId('update-way-back')).toContainText(say(lang, 'With your changes. The old version is in the history.'));
     await shots(page, `dialog-both-done-${lang}`);
     expect(runner.updates).toEqual([{ widget: 'tally', version: 2 }]);
     expect(runner.head?.files['widgets/tally/index.html']).toBe(both![0]!.content);
@@ -265,7 +265,7 @@ test('where the changes and the new version do not go together, the builder comb
   await page.getByRole('menuitem', { name: 'Update to version 2…' }).click();
   const dialog = page.getByTestId('tile-update');
   const own = dialog.getByTestId('update-own');
-  await expect(own).toContainText('Your changes to this tile and the new version do not go together by themselves. Your builder can combine them.');
+  await expect(own).toContainText('Your changes don’t simply fit the new version. Your builder can combine them.');
   // There is nothing to say yes to yet.
   await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId('update-changes')).toHaveCount(0);
@@ -286,10 +286,10 @@ test('where the changes and the new version do not go together, the builder comb
   await page.getByRole('button', { name: 'Chat' }).click();
   await page.getByRole('tab', { name: 'Builder' }).click();
   const hint = page.getByRole('complementary', { name: 'Chat' }).getByTestId('merged-hint');
-  await expect(hint).toContainText('“Tally” has your changes and the new version in it now. It goes on your board when you say so.');
+  await expect(hint).toContainText('“Tally” is ready, with your changes. Put the new version on your board when you like.');
   await shots(page, 'chat-combined-en');
   await hint.getByRole('button', { name: 'Look at it' }).click();
-  await expect(own).toContainText('Your builder combined your changes with the new version. This is how it looks.');
+  await expect(own).toContainText('Your builder carried over your changes. This is the new version.');
   await expect(own.frameLocator('iframe').locator('body')).toContainText('my own line');
   await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(dialog.getByTestId('update-done')).toHaveText('Updated to version 2.');

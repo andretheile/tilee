@@ -6,15 +6,17 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
 import { type Connection, ConnectionIndicator } from '../parts/Connection.tsx';
-import { BoardMark, LockIcon } from '../parts/icons.tsx';
+import { BoardMark } from '../parts/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, askQuery, type BehindLink, type QueryAnswer, type QueryParam } from '../server/index.ts';
+import { usePaint } from '../parts/paint.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
 import type { Found } from './follow.ts';
 import { foundNothing, type Refusal, refusalOf, Stopped, useFollowed, VisitorStatus } from './Visitor.tsx';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';
+import { MissingTile } from '../parts/MissingTile.tsx';
 
 /** The widget's data, as the page last heard it. */
 class PublicData implements DataSource {
@@ -102,11 +104,9 @@ export function PublicPage({ token }: { token: string }) {
       <VisitorStatus loading={state.kind === 'loading'} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={again} foot={<PageFoot language />}>
         {state.kind === 'gone' && (
           <>
-            <span className="public-status-icon" aria-hidden="true">
-              <LockIcon size={18} />
-            </span>
-            <h1 className="status-title">{t("This link doesn't work")}</h1>
-            <p className="status-text">{t('Its owner may have stopped sharing it. Ask them for a new link.')}</p>
+            <MissingTile />
+            <h1 className="status-title">{t('This link doesn’t work')}</h1>
+            <p className="status-text">{t('It may no longer be shared. Ask for a new link.')}</p>
           </>
         )}
       </VisitorStatus>
@@ -121,7 +121,7 @@ export function PublicPage({ token }: { token: string }) {
         </span>
         <div className="public-heading">
           <h1 className="public-title">{shownTitle(info.manifest)}</h1>
-          <p className="public-by">{tx('Shared by {name}, a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
+          <p className="public-by">{tx('Shared by {name} on {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />
@@ -136,12 +136,14 @@ export function PublicPage({ token }: { token: string }) {
   );
 }
 
-function LinkedTile({ info, title, tokens, source }: { info: BehindLink; title: string; tokens: ThemeTokens; source: DataSource }) {
+function LinkedTile({ info, title, tokens: board, source }: { info: BehindLink; title: string; tokens: ThemeTokens; source: DataSource }) {
   const [fault, setFault] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** The frame that said how high what it draws is (its key), and that height; its full height until then. */
   const [drawn, setDrawn] = useState<{ frame: string; height: number | null } | null>(null);
   const embed = info.manifest.kind === 'embed';
+  // The answer names no tile: its colour has the empty name.
+  const { paint, tokens } = usePaint(board, '');
   const frame = `${info.revision}:${attempt}`;
   const height = !embed && !fault && drawn?.frame === frame ? drawn.height : null;
   const onExtent = (extent: FrameExtent) => setDrawn({ frame, height: extent.more ? null : extent.bottom });
@@ -150,7 +152,7 @@ function LinkedTile({ info, title, tokens, source }: { info: BehindLink; title: 
       className="tile tile-public"
       data-state={fault ? 'error' : 'ok'}
       data-fit={height === null ? undefined : ''}
-      style={height === null ? undefined : ({ '--drawn-h': `${height}px` } as CSSProperties)}
+      style={height === null ? paint : ({ ...paint, '--drawn-h': `${height}px` } as CSSProperties)}
       aria-label={title}
     >
       <div className="tile-body">

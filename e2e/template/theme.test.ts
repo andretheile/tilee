@@ -30,18 +30,24 @@ describe('bin/board check and the server agree on a theme', () => {
     for (const palette of ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay']) expect(await check({ style: 'clean', palette })).toEqual([]);
     // A look adjusted: one of its variants, Today on a card, the chat floating. Without a style it is the standard look's.
     expect(await check({ version: 1, style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual([]);
-    expect(await check({ version: 1, variant: 'neon', today: 'headline', chat: 'bar' })).toEqual([]);
+    expect(await check({ version: 1, today: 'headline', chat: 'bar' })).toEqual([]);
+    // The colours of the tiles, a mix of the person's own and which of them a tile has.
+    expect(await check({ version: 1, style: 'tilee', paints: { mix: ['#a9b79a', '#ffffff', '#3d5244', '#b4c3cc', '#dfcfa8', '#e6dece', '#6b3f4f'], of: { todo: 3, '@sam/chores': 1, 'folder:trip': 5 } } })).toEqual([]);
     expect(await check({ version: 1, style: 'terminal', variant: 'amber' })).toEqual([]);
+    // What goes further: single parts drawn in another way, and CSS of the person's own.
+    expect(await check({ version: 1, style: 'day', font: 'plain', parts: { tile: { corners: 0, edge: [{ width: 2, colour: 'fg' }] }, gap: 8 }, css: { page: '.board-bar { rotate: 1deg }' } })).toEqual([]);
     for (const pattern of ['arches', 'leaves', 'diamonds', 'checks', 'none']) expect(await check({ style: 'glaze', pattern })).toEqual([]);
   });
 
   it('where a value is wrong, which is an error, or a field does nothing, which is a warning', async () => {
     const cases: [Record<string, unknown>, string][] = [
-      [{ style: '#c44628' }, 'error    theme.json  "style" must be one of "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
+      [{ style: '#c44628' }, 'error    theme.json  "style" must be one of "tilee", "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
       // A variant is one of its own look's.
       [{ style: 'lines', variant: 'paper' }, 'error    theme.json  "variant" of the style "lines" must be one of "mint", "butter", "sky", "stone"'],
       [{ style: 'glaze', variant: 'paper' }, 'error    theme.json  "variant" does not go with the style "glaze", which has none'],
-      [{ variant: 'constructor' }, '"variant" of the style "day" must be one of "calm", "atelier", "clean", "paper", "soft", "neon"'],
+      [{ style: 'day', variant: 'constructor' }, '"variant" of the style "day" must be one of "calm", "atelier", "clean", "paper", "soft", "neon"'],
+      [{ style: 'tilee', paints: { mix: ['#fff'] } }, '"paints.mix" must be seven hex colours'],
+      [{ style: 'tilee', paints: { of: { todo: 8 } } }, '"paints.of" must give the names of tiles numbers from 1 to 7'],
       [{ today: 'left' }, '"today" must be one of "headline", "card"'],
       [{ chat: true }, '"chat" must be one of "bar", "float"'],
       [{ style: 'glaze', pattern: 'stripes' }, 'error    theme.json  "pattern" must be one of "arches", "leaves", "diamonds", "checks", "none"'],
@@ -49,7 +55,7 @@ describe('bin/board check and the server agree on a theme', () => {
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: 'constructor' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
-      [{ font: 'comic' }, '"font" must be one of "atelier", "system", "serif", "mono", "rounded"'],
+      [{ font: 'comic' }, '"font" must be one of "atelier", "system", "serif", "mono", "rounded", "plain"'],
       [{ fontSize: 'huge' }, '"fontSize" must be one of "small", "medium", "large", "xlarge"'],
       [{ tileOpacity: 0.5 }, '"tileOpacity" must be a number from 0.6 to 1'],
       [{ background: 'aurora' }, '"background" must be { "kind": "none" }'],

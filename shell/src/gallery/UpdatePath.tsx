@@ -82,13 +82,13 @@ export function UpdatePath({ tile, title, shown, prepared, entry, full, loading,
           <CopyView offer={prepared} title={title} changed={shown.changed > 0} working={working} folded={inChat} onFix={onFix} changes={prepared.changes ?? undefined} />
         </Stage>
         <Stage n={2} stage="server" state="open" title={t('Version {version} in this server’s gallery', { version })}>
-          <p className="share-hint">{t('Copies people took keep their version until they say yes to this one.')}</p>
+          <p className="share-hint">{t('Others keep their version until they update.')}</p>
           <ServerConsent offer={server} blocked={problems} problems={problems} />
         </Stage>
         {last && (
           <Stage n={3} stage="everyone" state="open" title={t('Version {version} in the gallery for everyone', { version: last.card.version })}>
             <LastCard card={last.card} text={text} onChange={setText} />
-            {last.proposal.state !== 'merged' && <p className="share-hint">{t('It takes the place of your proposal that has not ended yet.')}</p>}
+            {last.proposal.state !== 'merged' && <p className="share-hint">{t('Replaces your open suggestion.')}</p>}
             {text && <IdeaCardFields value={text} onChange={setText} nameFixed={last.card.nameFixed} />}
             <EveryoneConsent project={prepared.project} agreed={everyone} setAgreed={setEveryone} blocked={problems} />
           </Stage>
@@ -102,7 +102,7 @@ export function UpdatePath({ tile, title, shown, prepared, entry, full, loading,
         )}
         <button type="button" className="button button-primary copy-commit" disabled={!server.agreed || problems || loading || (last !== null && !everyone) || busy} onClick={() => void go()}>
           {busy && <SpinnerIcon size={13} />}
-          {last ? t('Offer version {version} and propose it', { version }) : t('Offer version {version}', { version })}
+          {last ? t('Offer version {version} and suggest it', { version }) : t('Offer version {version}', { version })}
         </button>
       </div>
       <Failed>{server.error}</Failed>
@@ -115,8 +115,8 @@ function LastCard({ card, text, onChange }: { card: ProposalCard; text: CardText
   return (
     <p className="share-hint" data-testid="last-card">
       {card.credit
-        ? t('With last time’s card: “{title}”, credited to {name}.', { title: card.en.title, name: card.credit })
-        : t('With last time’s card: “{title}”, credited to nobody.', { title: card.en.title })}{' '}
+        ? t('Same card as last time: “{title}”, credited to {name}.', { title: card.en.title, name: card.credit })
+        : t('Same card as last time: “{title}”, without a name.', { title: card.en.title })}{' '}
       {!text && (
         <button type="button" className="link-button" onClick={() => onChange(cardText(card))}>
           {t('Change the card')}

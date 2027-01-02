@@ -62,8 +62,8 @@ export function TileUpdateDialog({ widget, title, onClose, onUpdated }: Props) {
             {shown && (
               <p className="dialog-lead" data-testid="update-versions">
                 {shown.from !== null && shown.to !== null
-                  ? t('From version {from} to version {to} of “{source}”.', { from: formatNumber(shown.from), to: formatNumber(shown.to), source: shown.source.title })
-                  : t('To the starter “{source}” as it is now.', { source: shown.source.title })}
+                  ? t('“{source}”, from version {from} to version {to}.', { from: formatNumber(shown.from), to: formatNumber(shown.to), source: shown.source.title })
+                  : t('To the current version of “{source}”.', { source: shown.source.title })}
               </p>
             )}
           </div>
@@ -76,7 +76,7 @@ export function TileUpdateDialog({ widget, title, onClose, onUpdated }: Props) {
         {shown?.playbook && ahead && !open && <UpdateInstructions playbook={shown.playbook} version={shown.to} follow={follow} onFollow={setFollow} />}
         {state.phase === 'updating' && state.installing && (
           <p className="field-hint" role="status" data-testid="update-installing">
-            {t('Installing the packages of its project. This can take some minutes; the tile follows.')}
+            {t('Installing packages. This can take a few minutes.')}
           </p>
         )}
         {state.phase === 'done' && (
@@ -87,7 +87,7 @@ export function TileUpdateDialog({ widget, title, onClose, onUpdated }: Props) {
             </p>
             {state.update.edited && (
               <p className="field-hint" data-testid="update-way-back">
-                {keeps && merge ? t('Your changes are still in it. The tile’s history has it as it was before, if you want it back.') : t('The tile’s history has it as it was before, if you want it back.')}
+                {keeps && merge ? t('With your changes. The old version is in the history.') : t('The old version is in the history.')}
               </p>
             )}
           </>
@@ -127,7 +127,7 @@ function Standing({ state }: { state: Phase }) {
   if (state.phase === 'loading') {
     return (
       <p className="field-hint" role="status">
-        <SpinnerIcon size={13} /> {t('Looking at what the tile is now…')}
+        <SpinnerIcon size={13} /> {t('Checking the tile…')}
       </p>
     );
   }
@@ -142,7 +142,7 @@ function Standing({ state }: { state: Phase }) {
   return (
     <p className="panel-notice" data-tone="danger" role="alert" data-testid="update-again">
       <AlertIcon size={14} />
-      <span>{t('This changed since you looked at it, and nothing was updated. This is the update as it is now: read it again.')}</span>
+      <span>{t('The update has just changed. Read it again.')}</span>
     </p>
   );
 }
@@ -154,14 +154,14 @@ function changesOf(update: TileUpdate, changes: OfFiles): string[] {
   const lines: string[] = [];
   if (changes.page) lines.push(t('Its page changes.'));
   for (const script of changes.scripts) lines.push(scriptLine(script));
-  if (changes.secretsAdded.length > 0) lines.push(t('It newly asks for {names}.', { names: joinAnd(changes.secretsAdded) }));
-  if (changes.secretsRemoved.length > 0) lines.push(t('It no longer asks for {names}.', { names: joinAnd(changes.secretsRemoved) }));
-  if (changes.hostsAdded.length > 0) lines.push(t('Its scripts newly contact {hosts}.', { hosts: joinAnd(changes.hostsAdded) }));
-  if (update.playbook?.change === 'added') lines.push(t('It brings instructions for your assistant.'));
-  if (update.playbook?.change === 'changed') lines.push(t('Its instructions for your assistant change.'));
-  if (update.playbook?.change === 'removed') lines.push(t('It no longer brings instructions for your assistant.'));
+  if (changes.secretsAdded.length > 0) lines.push(t('New keys: {names}.', { names: joinAnd(changes.secretsAdded) }));
+  if (changes.secretsRemoved.length > 0) lines.push(t('Keys no longer needed: {names}.', { names: joinAnd(changes.secretsRemoved) }));
+  if (changes.hostsAdded.length > 0) lines.push(t('New addresses: {hosts}.', { hosts: joinAnd(changes.hostsAdded) }));
+  if (update.playbook?.change === 'added') lines.push(t('Comes with instructions for your assistant.'));
+  if (update.playbook?.change === 'changed') lines.push(t('The instructions for your assistant change.'));
+  if (update.playbook?.change === 'removed') lines.push(t('The instructions for your assistant are removed.'));
   if (update.project) lines.push(update.project.change === 'added' ? t('It sets up the project {name}.', { name: update.project.view.name }) : t('It changes the project {name}.', { name: update.project.view.name }));
-  if (lines.length === 0) lines.push(t('Its page and its scripts stay as they are; only its settings change.'));
+  if (lines.length === 0) lines.push(t('Only the settings change.'));
   return lines;
 }
 
@@ -206,10 +206,10 @@ function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
           ))}
           {dataVersion && (
             <li data-testid="update-data-version">
-              {t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', { version: formatNumber(dataVersion.to), now: formatNumber(dataVersion.from) })}
+              {t('This version already stored its data differently (version {version}, now {now}). It may not show your current data correctly.', { version: formatNumber(dataVersion.to), now: formatNumber(dataVersion.from) })}
             </li>
           )}
-          <li>{t('It keeps its name, its place on the board, its data, its keys and who it is shared with.')}</li>
+          <li>{t('Name, place, data, keys and sharing stay.')}</li>
         </ul>
       </section>
       {update.edited && !update.merge && <ChangesGo />}
@@ -220,7 +220,7 @@ function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
             {whoseSentence(source)} {scriptSentence(source)}
           </p>
           <ScriptNotes of={source} gets={gets} />
-          <ScriptFiles files={scripts} hint={keeps ? t('Read it before you update the tile: this is the code that will run, with what you changed in it.') : t('Read it before you update the tile: this is the code that will run.')} />
+          <ScriptFiles files={scripts} hint={keeps ? t('This code runs after the update, with your changes.') : t('This code runs after the update.')} />
         </>
       )}
     </>

@@ -67,9 +67,9 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   const list = await takenOff(page);
   await expect(list.getByRole('button', { name: /^Put back: / })).toBeVisible();
   await list.getByRole('button', { name: /^Remove / }).click();
-  await expect(list.getByText(/for good\? Its data is kept for 7 days/)).toBeVisible();
+  await expect(list.getByText(/but its data only for 7 days/)).toBeVisible();
   await list.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(list.getByText('Every tile is on the board.')).toBeVisible();
+  await expect(list.getByText('All your tiles are on the board.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
 
@@ -77,13 +77,13 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   const panel = await boardHistory(page);
   // Newest first: the removal; the empty first board last, before the take (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
-  await expect(panel.locator('.commit-message').last()).toHaveText('Initial board');
-  await expect(panel.getByText(/You can restore once it is back/)).toHaveCount(0);
+  await expect(panel.locator('.commit-message').last()).toHaveText('First version');
+  await expect(panel.getByText(/You can restore when it’s back/)).toHaveCount(0);
   const row = panel.locator('.removed-widget[data-widget="todo"]');
   await expect(row.getByRole('button', { name: /^Bring back/ })).toBeEnabled();
   await row.getByRole('button', { name: /^Bring back/ }).click();
   await expect(panel.getByText(/is back on your board\./)).toBeVisible();
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“.+” back to the version from \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
   await context.close();
 });
@@ -120,7 +120,7 @@ test('a tile that needs a workspace says so on a board on the hub, and the Works
   expect((await post('DELETE', '/api/me/workspace/token', { password: PASSWORD })).status()).toBe(200);
   await page.goto('/');
   const tile = page.locator('.tile[data-widget="weather"]');
-  await expect(tile.getByRole('note')).toHaveText('This tile needs an AI of your own to stay current. It shows what it last had.');
+  await expect(tile.getByRole('note')).toHaveText('This tile only stays up to date with an AI of your own. It shows what it last had.');
   await expect(page.locator('.tile[data-widget="todo"] .tile-needs-workspace')).toHaveCount(0);
   await context.close();
 });
@@ -150,12 +150,12 @@ test('the Workspace tab says why a hand-over waits, and what the workspace did n
   const waits = page.getByTestId('workspace-handover-waits');
   await expect(waits).toContainText('widgets/todo/index.html');
   await expect(waits).toContainText('it is missing on your computer');
-  await expect(waits).toContainText('after 2 more tries');
+  await expect(waits).toContainText('If 2 more tries fail');
   // The same, saying why: the hand-over ends, and what was not taken is kept, with its download.
   expect((await upload(without, [{ path: 'widgets/todo/index.html', reason: 'the workspace cannot publish it: a test' }])).status()).toBe(200);
   await expect(page.getByTestId('workspace-handover')).toHaveCount(0);
   const left = page.getByTestId('workspace-handover-left');
-  await expect(left).toContainText('did not take these files');
+  await expect(left).toContainText('Your computer didn’t take over these files');
   await expect(left).toContainText('widgets/todo/index.html: the workspace cannot publish it: a test');
   const href = await page.getByTestId('workspace-handover-left-download').getAttribute('href');
   const kept = (await (await context.request.get(`${url}${href}`)).json()) as { files: { path: string; text: string }[] };
@@ -180,7 +180,7 @@ test('on a board on the hub, a gallery card with a script says it needs a worksp
     await weather.getByRole('button', { name: 'Connect your AI first' }).click();
     await expect(page).toHaveURL(/\/settings\/workspace$/);
     const settings = page.getByRole('dialog', { name: 'Your AI' });
-    await expect(settings.getByText('Your board and its ready-made tiles work without an AI. To use one, choose where it runs.')).toBeVisible();
+    await expect(settings.getByText('Your board also works without an AI. If you want one, choose where it runs.')).toBeVisible();
   } finally {
     await context.close();
   }

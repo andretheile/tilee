@@ -17,24 +17,24 @@ export function messageFor(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'bad_credentials':
-        return t("That handle and password don't match.");
+        return t('That username and password don’t match.');
       case 'too_many_attempts':
         // Two limits: per address, and per handle and address.
-        return t('Too many attempts from here. Wait 15 minutes, then try again.');
+        return t('Too many attempts. Wait 15 minutes.');
       case 'busy':
         // At most two passwords are checked at once; a moment later there is room again.
-        return t('The server is busy checking other sign-ins. Try again in a moment.');
+        return t('The server is busy. Try again in a moment.');
       case 'handle_taken':
-        return t('That handle is taken. Pick another one.');
+        return t('That username is taken. Try another one.');
       case 'handle_mismatch':
-        return t('This invite is for a different handle.');
+        return t('This invitation is for a different username.');
       // The server takes no new accounts, or has no room for one.
       case 'registration_closed':
-        return t("New boards can't be made on this server right now. Ask the person who sent you the link.");
+        return t('This server isn’t taking new accounts right now. Ask the person who sent you the link.');
       case 'no_places_left':
-        return t("There's no room for a new board on this server right now. Ask the person who sent you the link.");
+        return t('This server has no room for a new account right now. Ask the person who sent you the link.');
       case PASSWORD_TOO_SHORT:
-        return t('The password must have at least {n} characters.', { n: PASSWORD_MIN });
+        return t('Your password needs at least {n} characters.', { n: PASSWORD_MIN });
     }
   }
   // The page's sentence for any other code, else the hub's message.

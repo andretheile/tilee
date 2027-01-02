@@ -374,4 +374,6 @@ async fn a_server_is_open_only_with_what_that_needs() {
         let refused = world.refuses(&[&OPEN[..], &settings].concat()).await;
         assert!(refused.starts_with(why), "{refused}");
     }
+    // Where there are no boards, nobody gets a workspace whatever is set.
+    world.again(&[&OPEN[..], &[("WORKSPACE_MODE", ""), ("BOARDS", "off")]].concat()).await;
 }

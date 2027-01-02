@@ -14,7 +14,7 @@ import { t } from '../i18n/index.ts';
 /** The hub did not answer: the server is restarting, or the network is gone. */
 export class UnreachableError extends Error {
   constructor() {
-    super(t('The server is restarting. Nothing was changed yet; it is tried again when it is back.'));
+    super(t('The server is restarting. Your change will be tried again when it’s back.'));
     this.name = 'UnreachableError';
   }
 }

@@ -189,8 +189,8 @@ describe('"Who can do this?" at a to-do for anyone', () => {
 describe('the who-does-what starter fresh and emptied', () => {
   it('fresh it invites on its cover and stays open; used and emptied it says "Nothing to do" and is empty (both languages)', async (t) => {
     for (const [lang, locale, words] of [
-      ['en', 'en-GB', { cover: 'No to-dos yet Open it to add the first one, for someone or for anyone.', opened: 'No to-dos yet Add a to-do below.', emptied: 'Nothing to do', add: 'New to-do', del: 'Delete Milk' }],
-      ['de', 'de-DE', { cover: 'Noch keine Aufgaben Öffne sie, um die erste einzutragen, für jemanden oder für alle.', opened: 'Noch keine Aufgaben Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun', add: 'Neue Aufgabe', del: 'Milk löschen' }],
+      ['en', 'en-GB', { cover: 'What needs doing, and who does it? Add a to-do', opened: 'What needs doing, and who does it? Add a to-do below.', emptied: 'Nothing to do Add a to-do', add: 'New to-do', del: 'Delete Milk' }],
+      ['de', 'de-DE', { cover: 'Was ist zu tun, und wer macht’s? Aufgabe eintragen', opened: 'Was ist zu tun, und wer macht’s? Trag unten eine Aufgabe ein.', emptied: 'Nichts zu tun Aufgabe eintragen', add: 'Neue Aufgabe', del: 'Milk löschen' }],
     ]) {
       const html = starterPage('who-does-what', lang);
       const board = await openBoard({
@@ -200,7 +200,7 @@ describe('the who-does-what starter fresh and emptied', () => {
       }, { locale });
       if (!board) return t.skip('no Chromium');
       try {
-        const shown = (name) => board.frame(name).evaluate(() => document.getElementById('empty').innerText.replace(/\s+/g, ' ').trim());
+        const shown = (name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#empty > :not(.t-blank)')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join(' ').replace(/\s+/g, ' ').trim());
         const empty = async (name) => (await board.log()).empty.filter((e) => e.frame === name).at(-1)?.empty;
         await until(async () => (await empty('emptied')) === true, { message: 'the emptied tile says it is empty' });
         assert.equal(await empty('fresh'), false, 'a fresh tile is not empty: it invites');

@@ -64,7 +64,7 @@ function useRest(active: boolean) {
         ? null
         : onlyOlder(known)
           ? t('Your assistant has older notes. Open the tile to see them.')
-          : t('It fills as you talk with your assistant.')
+          : t('Empty so far. It fills up as you talk to your assistant.')
       : workspace?.online
         ? (known.error ?? t('Loading…'))
         : isWaking(workspace)

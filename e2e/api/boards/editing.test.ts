@@ -220,8 +220,8 @@ describe('what an editor may do', () => {
       expect((await share('alice', 'todo', { lists: [{ id: family, access: level }], instance: false })).status).toBe(200);
     }
     const log = (await world.api<{ change: string }[]>('GET', '/api/shares/log', { as: 'alice' })).body.map((e) => e.change);
-    expect(log.slice(0, 3)).toEqual(['The list Family can now only view', 'The list Family can now tick and add', 'Shared with the list Family']);
-    expect(log).toContain('Everyone on this server can now tick and add');
+    expect(log.slice(0, 3)).toEqual(['The list Family can now only look', 'The list Family can now add ticks and entries', 'Shared with the list Family']);
+    expect(log).toContain('Everyone on this server can now add ticks and entries');
   });
 
   it('an editor writes through the shared data path, and access shows wherever the widget does', async () => {

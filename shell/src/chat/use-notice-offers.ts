@@ -45,7 +45,7 @@ function useSendAgain({ conversation, asking, composing, field, follow }: Of): {
     if (attachments?.length) {
       // The hub hands a file over once: the text comes back, the files are the person's to attach again.
       composing.change(text);
-      asking.say(t('The files went with the first try. Attach them again, then send.'));
+      asking.say(t('Attach the files again before you send. They only went with the first try.'));
     } else follow.atEnd.current = true;
     // The button that was pressed goes with the failure it stood under.
     field.focus();

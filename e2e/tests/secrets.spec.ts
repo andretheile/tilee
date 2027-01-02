@@ -51,7 +51,7 @@ test.describe('secrets', () => {
     const traffic = await recordTraffic(page);
     await page.goto('/');
     const dialog = await openSecrets(page);
-    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/The value is encrypted on this page\. The server passes it on and cannot read it/);
+    expect(await readHint(dialog, 'Keys and passwords')).toMatch(/This is encrypted in your browser\. Even the server can’t read it/);
     const wanted = dialog.locator('[data-state="wanted"][data-name="WEATHER_API_KEY"]');
     await expect(wanted).toContainText('Needed by Weather');
     await expect(dialog.locator('[data-state="wanted"][data-name="STRAVA_CLIENT_ID"]')).toContainText('Needed by Strava');
@@ -68,7 +68,7 @@ test.describe('secrets', () => {
     // A stored value is never shown again: replacing it starts from an empty field.
     await set.getByRole('button', { name: 'Replace' }).click();
     await expect(set.getByLabel('Value of WEATHER_API_KEY')).toHaveValue('');
-    await set.getByRole('button', { name: 'Keep the stored one' }).click();
+    await set.getByRole('button', { name: 'Keep the saved one' }).click();
 
     // One request carried anything of it, encrypted; no request, answer or event carried the value.
     const carrying = traffic.requests.filter((r) => r.body.includes('ciphertext'));
@@ -91,7 +91,7 @@ test.describe('secrets', () => {
 
   test('adds, refuses with the workspace’s reason, and deletes; a name that could change how a tool runs is refused here', async ({ world }) => {
     const { runner, page } = await ready(world, 'add', {
-      onSecret: async (name) => (name === 'HUGE_TOKEN' ? { ok: false, message: 'The value of HUGE_TOKEN was not stored: the value is larger than 8 KB.' } : undefined),
+      onSecret: async (name) => (name === 'HUGE_TOKEN' ? { ok: false, message: 'The value of HUGE_TOKEN wasn’t saved: the value is larger than 8 KB.' } : undefined),
     });
     await page.goto('/');
     const dialog = await openSecrets(page);
@@ -102,19 +102,19 @@ test.describe('secrets', () => {
     await expect(dialog.getByLabel('Name')).toHaveValue('NODE_OPTIONS');
     await dialog.getByLabel('Value', { exact: true }).fill('--require /tmp/x.js');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toHaveText(/may not start with NODE_/);
+    await expect(dialog.getByRole('alert')).toHaveText(/can’t start with NODE_/);
     expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
 
     await dialog.getByLabel('Name').fill('HUGE_TOKEN');
     await dialog.getByLabel('Value', { exact: true }).fill('pretend-this-is-large');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('Not stored: The value of HUGE_TOKEN was not stored: the value is larger than 8 KB.');
+    await expect(dialog.getByRole('alert')).toHaveText('Not saved: The value of HUGE_TOKEN wasn’t saved: the value is larger than 8 KB.');
     expect(runner.secrets.has('HUGE_TOKEN')).toBe(false);
 
     await dialog.getByLabel('Name').fill('CALENDAR_URL');
     await dialog.getByLabel('Value', { exact: true }).fill('https://calendar.example/private-made-up.ics');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(dialog.getByRole('status').filter({ hasText: 'CALENDAR_URL is stored.' })).toBeVisible();
+    await expect(dialog.getByRole('status').filter({ hasText: 'CALENDAR_URL is saved.' })).toBeVisible();
     const row = dialog.locator('[data-state="set"][data-name="CALENDAR_URL"]');
     await expect(row).toContainText('Used by no tile');
     await expect(dialog.getByText('1 of 50')).toHaveCount(0);
@@ -129,7 +129,7 @@ test.describe('secrets', () => {
     const { runner, page } = await ready(world, 'old', { secretsProtected: false });
     await page.goto('/');
     const dialog = await openSecrets(page);
-    await expect(dialog.getByTestId('secrets-notice')).toHaveText(/needs an update before it can keep keys/);
+    await expect(dialog.getByTestId('secrets-notice')).toHaveText(/needs an update/);
     await expect(dialog.locator('[data-name="WEATHER_API_KEY"]')).toContainText('Needed by Weather');
     await expect(dialog.locator('.settings-content input')).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Add key' })).toHaveCount(0);
@@ -140,7 +140,7 @@ test.describe('secrets', () => {
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const connect = page.getByRole('dialog', { name: 'Connect Strava' });
-    await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect a service');
+    await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect to a service');
     expect(runner.received.filter((t) => t.type === 'connect-start')).toEqual([]);
   });
 
@@ -152,7 +152,7 @@ test.describe('secrets', () => {
     const dialog = await openSecrets(page);
     await expect(dialog.locator('[data-state="set"][data-name="WEATHER_API_KEY"]').getByRole('button', { name: 'Replace' })).toBeVisible();
     await runner.disconnect();
-    await expect(dialog.getByTestId('secrets-notice')).toHaveText('Your AI is offline. The list may be old; you can set or delete a key once it is back.');
+    await expect(dialog.getByTestId('secrets-notice')).toHaveText('Your AI is offline. You can change keys when it’s back.');
     await expect(dialog.locator('[data-state="set"][data-name="WEATHER_API_KEY"]')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Replace' })).toHaveCount(0);
     await expect(dialog.locator('.settings-content input')).toHaveCount(0);
@@ -181,12 +181,12 @@ test.describe('secrets', () => {
     await tile.hover();
     await tile.getByRole('button', { name: 'Collapse Weather' }).click();
     await expect(tile.locator('.tile-mark')).toBeVisible();
-    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather can’t load: a key is missing');
     await page.keyboard.press('Escape');
     await tile.getByRole('button', { name: 'Expand Weather' }).click();
     await expect(tile.locator('.tile-mark')).toHaveCount(0);
     await page.goto('/gallery');
-    await expect((await notice()).locator('.notice-title')).toHaveText('Weather cannot load: a key is missing');
+    await expect((await notice()).locator('.notice-title')).toHaveText('Weather can’t load: a key is missing');
     await page.goto('/');
     await tile.getByRole('button', { name: 'Enter key' }).click();
     await expect(page.locator('dialog.settings-dialog [data-state="wanted"][data-name="WEATHER_API_KEY"]')).toBeVisible();
@@ -274,7 +274,7 @@ test.describe('connecting a service', () => {
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByTestId('connect-host')).toHaveText('www.strava.com');
     await expect(dialog.getByTestId('connect-host')).toHaveCSS('font-size', '22px');
-    await expect(dialog.locator('.connect-origin')).toHaveText(/This link comes from your own tile “Strava”, not from the board\./);
+    await expect(dialog.locator('.connect-origin')).toHaveText(/This link comes from the tile “Strava”\./);
     await expect(dialog.locator('.connect-note')).toHaveText('The script says: Sign in and allow access, then copy the address of the page you land on.');
     const link = dialog.getByRole('link', { name: 'Open www.strava.com' });
     await expect(link).toHaveAttribute('target', '_blank');
@@ -337,8 +337,8 @@ test.describe('connecting a service', () => {
     await page.goto('/');
     await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
-    await expect(dialog.getByText('The connection did not finish')).toBeVisible();
-    await expect(dialog).toContainText('not a plain https address');
+    await expect(dialog.getByText('The connection didn’t finish')).toBeVisible();
+    await expect(dialog).toContainText('isn’t a plain https address');
     await expect(dialog.getByRole('link')).toHaveCount(0);
     expect(status).toBe(403);
   });
@@ -410,6 +410,6 @@ test.describe('push addresses', () => {
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Create address' }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('“Fresh” is not finished yet. You can make a push address when the builder has finished the tile.');
+    await expect(dialog.getByRole('alert')).toHaveText('“Fresh” isn’t finished yet. You can create a push address when the builder is done.');
   });
 });

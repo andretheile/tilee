@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { adjustLook, openSetting } from '../support/menu.ts';
+import { themeBase } from '../../shell/src/shared/theme.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -55,7 +56,7 @@ const WATCH_LOOK = () => {
 };
 
 for (const [name, theme, scheme, look] of [
-  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'day:dark:'],
+  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'tilee:dark:'],
   ['a board with the first version of Calm, the standard before', { version: 1, mode: 'light', style: 'calm', background: { kind: 'gradient', preset: 'mist' }, accent: '#57534e' }, 'light', 'calm:light:'],
   ['a dark atelier board on a dark system', { version: 1, mode: 'dark', style: 'atelier' }, 'dark', 'atelier:dark:'],
   ['a board that names clean', { version: 1, mode: 'light', style: 'clean' }, 'light', 'clean:light:'],
@@ -88,7 +89,7 @@ test('the reveal plays for a change the person makes in the Look settings, and f
   await page.evaluate(WATCH_LOOK);
   const reveals = () => page.evaluate(() => (window as unknown as { __reveals: number }).__reveals);
   // From the hub: the builder changes theme.json; the board shows it at once.
-  await runner.edit({ ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, mode: 'dark' }) });
+  await runner.edit({ ...boardFiles(1), 'theme.json': JSON.stringify({ ...themeBase('day'), mode: 'dark' }) });
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   await page.waitForTimeout(500);
   expect(await reveals()).toBe(0);
@@ -272,7 +273,7 @@ test('the dock never lies over "Press to use" on another account\'s tile, wherev
   await page.goto('/');
   const tile = page.locator(pinned(ref));
   await expect(tile.locator('iframe')).toHaveCount(1);
-  const cover = tile.getByRole('button', { name: /^Press to use: / });
+  const cover = tile.getByRole('button', { name: /^Press to use / });
   const label = cover.locator('span');
   const dock = page.getByRole('navigation', { name: 'Board controls' });
   const box = (await tile.boundingBox())!;
@@ -348,7 +349,7 @@ test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the 
   await expect(tile.locator('iframe')).toHaveCount(1);
   const dock = page.getByRole('navigation', { name: 'Board controls' });
   const chat = page.getByRole('button', { name: 'Chat', exact: true });
-  const cover = tile.getByRole('button', { name: /^Press to use: / });
+  const cover = tile.getByRole('button', { name: /^Press to use / });
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const box = (await tile.boundingBox())!;
   const dockHeight = (await dock.boundingBox())!.height;
@@ -501,7 +502,7 @@ async function inFolder(world: World) {
 async function dockAgainst(page: Page, tile: Locator) {
   const dock = page.getByRole('navigation', { name: 'Board controls' });
   const chat = page.getByRole('button', { name: 'Chat', exact: true });
-  const cover = tile.getByRole('button', { name: /^Press to use: / });
+  const cover = tile.getByRole('button', { name: /^Press to use / });
   const label = cover.locator('span');
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const box = (await tile.boundingBox())!;
@@ -535,7 +536,7 @@ test('in an open folder, the dock lies neither over its head nor over "Press to 
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   const tile = page.locator('.zone-pinned .tile').first();
-  await expect(tile.getByRole('button', { name: /^Press to use: / })).toBeVisible();
+  await expect(tile.getByRole('button', { name: /^Press to use / })).toBeVisible();
   await dockAgainst(page, tile);
 });
 

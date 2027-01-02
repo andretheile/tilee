@@ -139,9 +139,9 @@ async function encryptForRunner(
   runnerKey: LoginPublicJwk,
   options: EncryptOptions = {},
 ): Promise<EncryptedLoginCode> {
-  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in cannot go on: what came back cannot be used here. Try again.'));
+  if (!isLoginPublicJwk(runnerKey)) throw new EncryptionError(t('The sign-in didn’t work. Try again.'));
   const subtle = options.subtle ?? globalThis.crypto?.subtle;
-  if (!subtle) throw new EncryptionError(t('This browser cannot encrypt here: the page must be opened over https.'));
+  if (!subtle) throw new EncryptionError(t('This browser can’t encrypt here. Open the page over https.'));
   const encoder = new TextEncoder();
 
   const runner = await subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: runnerKey.x, y: runnerKey.y }, ECDH, false, []);
@@ -158,6 +158,6 @@ async function encryptForRunner(
   const iv = options.iv ?? globalThis.crypto.getRandomValues(new Uint8Array(12));
   const sealed = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(additionalData), tagLength: 128 }, aes, encoder.encode(text));
   const { x, y } = await subtle.exportKey('jwk', page.publicKey);
-  if (typeof x !== 'string' || typeof y !== 'string') throw new EncryptionError(t('This browser could not export the encryption key.'));
+  if (typeof x !== 'string' || typeof y !== 'string') throw new EncryptionError(t('This browser couldn’t export the encryption key.'));
   return { ephemeralKey: { kty: 'EC', crv: 'P-256', x, y }, iv: base64url(iv), ciphertext: base64url(new Uint8Array(sealed)) };
 }

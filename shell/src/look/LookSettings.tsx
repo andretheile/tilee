@@ -8,14 +8,17 @@ import { prefersDark } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import { Segmented } from '../parts/Segmented.tsx';
-import { DEFAULT_THEME, presetOf, themeScheme, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
+import { DEFAULT_THEME, presetOf, STYLE_LOOKS, themeScheme, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { Adjustments } from './Adjustments.tsx';
+import { AdvancedLooks } from './AdvancedLooks.tsx';
 import { Background } from './Background.tsx';
+import type { PaintedPlace } from './mix.ts';
 import { OwnLooks } from './OwnLooks.tsx';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
-import { leavesOpen, lookStyle, withLook, withStyle } from './theme-file.ts';
-import { useThemeOnItsWay, type HasLook } from './theme.ts';
+import { TileColours } from './TileColours.tsx';
+import { leavesOpen, withLook, withStyle } from './theme-file.ts';
+import { useThemeOnItsWay, wears, type HasLook } from './theme.ts';
 import { useDraftLook, type ChangeLook } from './use-draft.ts';
 
 /** `shown`: the size of the letter that stands for the choice, a step of the page's type scale. */
@@ -31,6 +34,8 @@ interface LookSettingsProps {
   board: HasLook;
   /** What the person sees the board called, for the name of a look they save as a file. */
   boardName: string;
+  /** The tiles and folders on the board, in the order it is read. */
+  places: readonly PaintedPlace[];
   /** The person's own looks can be given to others: the board is on a server. */
   shares: boolean;
   /** A change reaches the board: it wakes a sleeping workspace, or is made on the hub. */
@@ -39,7 +44,7 @@ interface LookSettingsProps {
   onBuilder?: (text: string) => void;
 }
 
-export function LookSettings({ board, boardName, shares, online, onBuilder }: LookSettingsProps) {
+export function LookSettings({ board, boardName, places, shares, online, onBuilder }: LookSettingsProps) {
   const { draft, change, tryOut, remove } = useDraftLook(board);
   const looks = board.looks ?? [];
   const worn = looks.find(({ name }) => name === draft.look);
@@ -50,16 +55,17 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
 
       <section className="settings-section">
         <h3 className="settings-heading">{t('Choose a look')}</h3>
-        <p className="field-hint">{t('You see it on your board first, and choose there whether to keep it.')}</p>
         {/* The one that the board has goes back to how it came. */}
-        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (!draft.look && lookStyle(draft) === style ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
+        <LookCards theme={draft} label={t('Choose a look')} onPick={(style) => (wears(draft, { style }) ? change((now) => withStyle(now, style)) : tryOut({ style }))} />
       </section>
+
+      {STYLE_LOOKS[draft.style].paints && <TileColours theme={draft} places={places} change={change} />}
 
       {(looks.length > 0 || onBuilder) && (
         <OwnLooks
           looks={looks}
           theme={draft}
-          onPick={(look) => (draft.look === look.name ? change((now) => withLook(now, look)) : tryOut(look.name))}
+          onPick={(look) => (wears(draft, look) ? change((now) => withLook(now, look)) : tryOut(look.name))}
           onRemove={remove}
           shares={shares}
           onBuilder={onBuilder && (() => onBuilder(t('Make me a look for my board: ')))}
@@ -69,6 +75,7 @@ export function LookSettings({ board, boardName, shares, online, onBuilder }: Lo
       {leavesOpen(draft, 'background') && <Background theme={draft} scheme={themeScheme(draft, prefersDark())} onChange={(patch) => change((now) => ({ ...now, ...patch }))} />}
       <SizeAndSpacing theme={draft} change={change} />
       <Adjustments theme={draft} title={worn ? ownLookTitle(worn) : lookText(draft).name()} boardName={boardName} change={change} />
+      <AdvancedLooks theme={draft} change={change} onTryCss={(css) => tryOut({ css })} />
 
       <footer className="settings-reset">
         <button type="button" className="button" onClick={() => change(() => ({ ...DEFAULT_THEME }))}>
@@ -85,7 +92,7 @@ function Reaches({ online }: { online: boolean }) {
   if (online) return waits && <WaitingForWorkspace />;
   return (
     <p className="dialog-notice" role="status">
-      <PlugIcon size={13} /> {t('Your AI is offline, so the look cannot be changed now. Try again once it is back.')}
+      <PlugIcon size={13} /> {t('Your AI is offline. You can change the look when it’s back.')}
     </p>
   );
 }
@@ -98,7 +105,7 @@ interface PartProps {
 function LightOrDark({ theme, change }: PartProps) {
   return (
     <section className="settings-section">
-      <WithHint about={t('Light or dark')} hint={theme.mode === 'auto' && presetOf(theme).darkFirst && t('Neon is made for the dark, so Automatic shows it dark.')}>
+      <WithHint about={t('Light or dark')} hint={theme.mode === 'auto' && presetOf(theme).darkFirst && t('Neon is always dark with Automatic.')}>
         <h3 className="settings-heading">{t('Light or dark')}</h3>
       </WithHint>
       <Segmented

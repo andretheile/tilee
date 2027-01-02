@@ -35,7 +35,7 @@ export function Part<T>({ of, waiting, children }: { of: Chunk<T>; waiting: (fai
 export function PartFailed() {
   return (
     <>
-      <p className="status-title">{t("Can't load this page")}</p>
+      <p className="status-title">{t('Can’t load this page')}</p>
       <p className="status-text">{t('Try again in a moment.')}</p>
       <button type="button" className="button" onClick={() => window.location.reload()}>
         {t('Try again')}
@@ -71,7 +71,7 @@ function Stopped() {
     <div className="page">
       <div className="status-screen" role="alert">
         <p className="status-title">{t('Something went wrong')}</p>
-        <p className="status-text">{t('This page had to stop. Whatever was saved is still there.')}</p>
+        <p className="status-text">{t('This page had to stop. Everything you saved is still there.')}</p>
         <button type="button" className="button" onClick={() => window.location.reload()}>
           {t('Reload')}
         </button>

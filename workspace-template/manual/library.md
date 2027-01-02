@@ -36,7 +36,7 @@ bin/board offer --entry <id> --say "<one sentence>" [--entry <id> --say "<one se
 - One sentence each, at most 300 characters: how well it fits the request, and for an entry with a script what the script does and which sites it contacts. Plain words; it is shown as text.
 - Then end the run with a short answer that says what you found. Do not build in the same run.
 
-The user sees each entry as a card under your answer, with a live preview, your sentence, "Take it as it is" and "Start from this", and below them "Build something new anyway". "Take it as it is" adds the widget to their board without you. The other two send you a new message:
+The user sees each entry as a card under your answer, with a live preview, your sentence, "Add it as it is" and "Start from this", and below them "Build something new anyway". "Add it as it is" adds the widget to their board without you. The other two send you a new message:
 
 - A message that starts with `Start from widgets/<name>/, which the user just took from the library: change that widget for this request instead of building a new one.` means the entry is already in `widgets/<name>/`, taken and committed. Change that widget for the request that follows the blank line; do not build another one and do not search again.
 - A message that starts with `Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.` means: build what the request after the blank line asks for, without searching.

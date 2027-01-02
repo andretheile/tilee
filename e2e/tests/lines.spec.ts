@@ -147,7 +147,7 @@ test('arranging orders the list on a desk too, and leaves the places of the othe
   await mark(page, 'things');
   const before = JSON.parse(runner.head!.files['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
   await chooseInMenu(page, 'Arrange');
-  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.');
+  expect(await readHint(page.locator('.arrange-bar'), 'Arranging the board')).toContain('This order is for the list and for narrow screens like your phone. Other looks keep their own places on a wide screen.');
   await page.getByRole('button', { name: 'Move Things up' }).click();
   await page.getByRole('button', { name: 'Move Things up' }).click();
   await page.locator('.arrange-bar').getByRole('button', { name: 'Done' }).click();

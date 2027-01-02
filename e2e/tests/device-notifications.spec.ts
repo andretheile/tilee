@@ -77,7 +77,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   const part = block(page);
   await expect(part).toHaveAttribute('data-state', 'none');
   await expect(part.getByRole('heading', { name: 'Notifications on this device' })).toBeVisible();
-  expect(await readHint(part, 'Notifications on this device')).toContain('passes the push service of your phone’s or browser’s maker in encrypted form');
+  expect(await readHint(part, 'Notifications on this device')).toContain('passes encrypted through the maker of your device or browser');
   // Nothing was asked of the browser, and no worker registered, before the press.
   expect(await record(page)).toMatchObject({ asked: 0, registered: 0, subscribed: 0 });
   // The worker is served from the board's own origin, without a fetch handler.
@@ -96,7 +96,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   await expect(device).toContainText('This device');
   await expect(part.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
   // When something waits: on from the first device, and the person's to switch off and on.
-  const waits = part.getByRole('switch', { name: 'When something waits for me' });
+  const waits = part.getByRole('switch', { name: 'When I need to answer something' });
   await expect(waits).toBeChecked();
   // A switch the hub answers: it turns once the hub said so.
   await waits.click();
@@ -163,7 +163,7 @@ test('a changed password ends the notifications on every other device, and the o
   await part.getByLabel('Current password').fill(PASSWORD);
   await part.getByLabel('New password').fill('another horse battery staple');
   await part.getByRole('button', { name: 'Change password' }).click();
-  await expect(part.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+  await expect(part.getByRole('status')).toHaveText('Your new password is set. You’re signed out everywhere else.');
 
   await page.goto('/settings/messages');
   await expect(block(page)).toHaveAttribute('data-state', 'here');
@@ -184,7 +184,7 @@ test('the bell shows the number of what waits, and the page sets it on the icon'
   // A sign-in of the agent that ends within three days waits for the person.
   await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * DAY).toISOString() });
   await expect(page.getByTestId('notices-count')).toHaveText('1', { timeout: 10_000 });
-  await expect(bell).toHaveAccessibleName('Notifications: 1 thing waits for you');
+  await expect(bell).toHaveAccessibleName('Notifications: 1 thing needs your answer');
   await expect(page.getByTestId('notices-dot')).toHaveCount(0);
   await expect.poll(async () => (await record(page)).badges.at(-1)).toBe(1);
 });
@@ -201,16 +201,16 @@ test('in German, in German', async ({ world, server }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const part = block(page);
   await expect(part.getByRole('heading', { name: G('Notifications on this device') })).toBeVisible();
-  expect(await readHint(part, G('Notifications on this device'), G)).toContain('verschlüsselt über den Push-Dienst des Herstellers');
+  expect(await readHint(part, G('Notifications on this device'), G)).toContain('verschlüsselt über den Hersteller deines Geräts');
   await part.getByRole('button', { name: G('Turn on') }).click();
   await expect(part.getByTestId('device')).toContainText(G('This device'));
-  const waits = part.getByRole('switch', { name: G('When something waits for me') });
+  const waits = part.getByRole('switch', { name: G('When I need to answer something') });
   await expect(waits).toBeChecked();
   await waits.click();
   await expect(waits).not.toBeChecked();
   await waits.click();
   await expect(waits).toBeChecked();
-  await expect(page.getByTestId('notices-button')).toHaveAccessibleName(G('Notifications: {n} thing waits for you|Notifications: {n} things wait for you', { n: 1 }));
+  await expect(page.getByTestId('notices-button')).toHaveAccessibleName(G('Notifications: {n} thing needs your answer|Notifications: {n} things need your answer', { n: 1 }));
 });
 
 test.describe('switched off', () => {

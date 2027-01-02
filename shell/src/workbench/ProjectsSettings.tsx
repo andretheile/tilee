@@ -15,7 +15,7 @@ import { SettingProposals } from './SettingProposals.tsx';
 const STATE: Record<Project['state'], () => string> = {
   ready: () => t('ready'),
   fetching: () => t('being fetched'),
-  building: () => t('its environment is being built'),
+  building: () => t('getting ready'),
   failed: () => t('not working'),
   missing: () => t('not there yet'),
 };
@@ -63,7 +63,7 @@ export function ProjectsSettings({ project }: { project: string | null }) {
         <h3 className="settings-heading">{t('Projects')}</h3>
         {!value || value.projects.length === 0 ? (
           <p className="field-hint">
-            {noBuilder ? t('No project yet. The builder adds projects, and it is switched off for your account.') : t('No project yet. Ask the builder in the chat, naming the repository’s address or the package’s page on PyPI.')}
+            {noBuilder ? t('No projects yet. They come from the builder, which is switched off for your account.') : t('No projects yet. Ask the builder for one. Give it the repository’s address or the page on PyPI.')}
           </p>
         ) : (
           <ul className="project-list">
@@ -97,7 +97,7 @@ function ProjectItem({ project, busy, onRemove }: { project: Project; busy: bool
       {project.source === 'packages' ? (
         <>
           <MainPackage p={project} />
-          <p className="field-hint">{t('Packages from PyPI, each checked against its hash: {n} in all', { n: String(project.packages.length) })}</p>
+          <p className="field-hint">{t('Packages from PyPI, each one checked (by its hash): {n} in total', { n: String(project.packages.length) })}</p>
           {project.message && <p className="form-error">{project.message}</p>}
           <PackagesList packages={project.packages} />
         </>
@@ -124,7 +124,7 @@ function ProjectItem({ project, busy, onRemove }: { project: Project; busy: bool
           type="button"
           className="button button-small"
           disabled={busy}
-          onClick={() => window.confirm(t('Remove the project {name}? Its folder is emptied; its tiles stop working until it is added again.', { name })) && onRemove()}
+          onClick={() => window.confirm(t('Remove the project {name}? Its folder will be emptied. Its tiles will stop working.', { name })) && onRemove()}
         >
           {t('Remove')}
         </button>

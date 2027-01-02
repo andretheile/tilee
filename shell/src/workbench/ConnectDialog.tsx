@@ -58,7 +58,7 @@ export function ConnectDialog({ connect, onClose }: { connect: Connecting; onClo
         <header className="dialog-head">
           <div>
             <h2 id="connect-title">{shownConnect(manifest) ?? t('Connect {widget}', { widget: title })}</h2>
-            <p className="dialog-lead">{t('Your tile “{title}” brings a script that connects it to a service. It runs for you alone, and what it stores is never shown here.', { title })}</p>
+            <p className="dialog-lead">{t('“{title}” has its own script that connects it to a service. It runs only for you. What it stores is never shown here.', { title })}</p>
           </div>
           <CloseButton label={ended ? undefined : t('Cancel connection')} onClick={close} />
         </header>
@@ -66,7 +66,7 @@ export function ConnectDialog({ connect, onClose }: { connect: Connecting; onClo
           <Outcome connect={connect} title={title} />
         ) : url === null && !asks ? (
           <p className="signin-waiting" role="status" data-waiting={waking ? '' : undefined}>
-            <SpinnerIcon size={13} /> {waking ? waitingWord() : t('Starting the connect script of “{title}”…', { title })}
+            <SpinnerIcon size={13} /> {waking ? waitingWord() : t('Connecting “{title}”…', { title })}
           </p>
         ) : (
           <>
@@ -94,7 +94,7 @@ export function ConnectDialog({ connect, onClose }: { connect: Connecting; onClo
             </>
           ) : (
             <>
-              <span className="dialog-link">{t('The connection stops by itself after 10 minutes.')}</span>
+              <span className="dialog-link">{t('The connection is cancelled after 10 minutes.')}</span>
               <button type="button" className="button" onClick={close}>
                 {t('Cancel')}
               </button>
@@ -122,7 +122,7 @@ function LinkStep({ url, host, note, title }: { url: string; host: string | null
         1
       </span>
       <div className="signin-step-body">
-        <p className="signin-step-title">{t('Open the page of the service')}</p>
+        <p className="signin-step-title">{t('Open the service’s page')}</p>
         {host ? (
           <>
             <div className="connect-link">
@@ -131,7 +131,7 @@ function LinkStep({ url, host, note, title }: { url: string; host: string | null
               </p>
               <p className="connect-origin">
                 <AlertIcon size={12} />{' '}
-                {t('This link comes from your own tile “{title}”, not from the board. Open it only if {host} is the service you want to connect.', { title, host })}
+                {t('This link comes from the tile “{title}”. Only open it if you want to connect {host}.', { title, host })}
               </p>
               <code className="signin-url" title={url}>
                 {url}
@@ -149,7 +149,7 @@ function LinkStep({ url, host, note, title }: { url: string; host: string | null
           </>
         ) : (
           <p className="form-error" role="alert">
-            {t('The script showed a link that is not an https address, so it is not shown.')}
+            {t('The script’s link isn’t an https address, so it isn’t shown.')}
           </p>
         )}
       </div>
@@ -196,7 +196,7 @@ function PasteStep({ n, connect: { phase, label, codeError } }: { n: number; con
           </form>
         ) : (
           <p className="form-error" role="alert">
-            {t('This page cannot encrypt here: open the board over https to paste it.')}
+            {t('This page can’t encrypt here. Open your board over https.')}
           </p>
         )}
         {codeError && (
@@ -205,7 +205,7 @@ function PasteStep({ n, connect: { phase, label, codeError } }: { n: number; con
           </p>
         )}
         <p className="signin-note signin-where">
-          <LockIcon size={11} /> {t('What you paste is encrypted here in your browser; the server passes it on unread, and the script gets it once.')}
+          <LockIcon size={11} /> {t('Only the script can read what you paste. It’s encrypted in your browser.')}
         </p>
       </div>
     </li>
@@ -217,10 +217,10 @@ function Outcome({ connect: { ok, message, messageSaid }, title }: { connect: Co
     <div className="signin-outcome" data-ok={ok ? '' : undefined} role={ok ? 'status' : 'alert'}>
       <span className="signin-outcome-icon">{ok ? <CheckIcon size={16} /> : <AlertIcon size={16} />}</span>
       <div>
-        <p className="signin-outcome-title">{ok ? t('“{title}” is connected', { title }) : t('The connection did not finish')}</p>
+        <p className="signin-outcome-title">{ok ? t('“{title}” is connected', { title }) : t('The connection didn’t finish')}</p>
         {/* The script's own words as they are; the runner's sentence in the page's language. */}
         {message && <p className="signin-outcome-text">{saidText(message, messageSaid)}</p>}
-        {ok && <p className="signin-outcome-text">{t('What the script stored is listed in {place}.', { place: settingsPlace('secrets') })}</p>}
+        {ok && <p className="signin-outcome-text">{t('You’ll find what the script stored in {place}.', { place: settingsPlace('secrets') })}</p>}
       </div>
     </div>
   );

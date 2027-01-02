@@ -91,7 +91,7 @@ async fn somebody_elses_tile_looks_like_the_board_it_is_on_until_the_share_ends(
     // What is published, in the light or dark of the one who looks, and with nothing of theirs that others do not have.
     assert!(shown.text().ends_with("<p>plan</p>"));
     let theme = &shown.settings()["theme"];
-    assert_eq!((&theme["mode"], &theme["dark"]["accent"], &theme["dark"]["radius"]), (&json!("light"), &json!("#26303d"), &json!(16.0)));
+    assert_eq!((&theme["mode"], &theme["dark"]["accent"], &theme["dark"]["radius"]), (&json!("light"), &json!("#171d26"), &json!(8.0)));
     // The address alone is no right.
     assert_eq!(hub.gets(&shared("someone"), &[]).await.refused(), 404);
     hub.sql("DELETE FROM person_shares").await;
@@ -126,13 +126,32 @@ async fn a_tile_on_another_server_is_shown_as_the_page_that_came_from_there() {
     assert!(first.text().ends_with("<p>first</p>"));
     // As with everybody else's tile, it learns light or dark and nothing that is the viewer's own.
     let theme = &first.settings()["theme"];
-    assert_eq!((&theme["mode"], &theme["dark"]["accent"]), (&json!("light"), &json!("#26303d")));
+    assert_eq!((&theme["mode"], &theme["dark"]["accent"]), (&json!("light"), &json!("#171d26")));
     assert_eq!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.status, 304);
     *page.lock().unwrap() = Some(("<p>second</p>", "2"));
     assert!(hub.gets(&from_dora("ben"), &[("if-none-match", first.header("etag"))]).await.text().ends_with("<p>second</p>"));
     assert_eq!(hub.gets(&from_dora("anna"), &[]).await.refused(), 404);
     *page.lock().unwrap() = None;
     assert_eq!(hub.gets(&from_dora("ben"), &[]).await.refused(), 404);
+}
+
+#[tokio::test]
+async fn a_persons_own_css_is_in_their_own_tiles_and_in_nobody_elses() {
+    let hub = hub().await;
+    let css = ".t-button { rotate: 2deg }";
+    let theme = json!({ "style": "day", "css": { "page": ".board-bar { rotate: 3deg }", "tiles": css } }).to_string();
+    for view in [View::Draft, View::Published] {
+        hub.has("anna", view, &theme, &[("todo", "<p>todo</p>"), ("plan", "<p>plan</p>")]);
+    }
+    hub.has("ben", View::Draft, &theme, &[]);
+    let shows = async |address: Address| hub.gets(&hub.frame(address), &[]).await.text();
+    let anna = shows(own("anna", "todo", View::Draft)).await;
+    assert!(anna.contains(css) && !anna.contains("rotate: 3deg"), "{anna}");
+    let to_ben = Address::Shared { tile: tile("anna", "plan"), viewer: "ben".into() };
+    for address in [to_ben, on_page("todo"), Address::Linked { link: LINK.into() }] {
+        let shown = shows(address).await;
+        assert!(shown.contains("<p>") && !shown.contains("rotate: 2deg") && !shown.contains("rotate: 3deg"), "{shown}");
+    }
 }
 
 #[tokio::test]

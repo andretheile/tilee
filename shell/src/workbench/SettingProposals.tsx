@@ -11,8 +11,8 @@ import { proposedValue, settingName } from './setting-words.ts';
 
 /** The page's sentence for a refused Set or Not now. */
 function proposalError(failure: unknown): string {
-  if (failure instanceof HubError && failure.code === 'proposal_gone') return t('This suggestion waits no longer: it was set, put away or replaced.');
-  if (failure instanceof HubError && failure.code === 'proposal_unfit') return t('This suggestion no longer fits the setting, as the package declares it now: nothing was set.');
+  if (failure instanceof HubError && failure.code === 'proposal_gone') return t('This suggestion is already settled.');
+  if (failure instanceof HubError && failure.code === 'proposal_unfit') return t('This suggestion no longer fits the setting. Nothing was changed.');
   return errorSentence(failure);
 }
 

@@ -34,15 +34,15 @@ export function ConsentChoice({ which, agreed, setAgreed, blocked = false, hint,
 }
 
 /** That the server has a newer text than the page, which then shows that one. */
-export const NewerConsent = () => <p className="dialog-notice">{t('The text of the consent changed on the server. Read it again before you offer:')}</p>;
+export const NewerConsent = () => <p className="dialog-notice">{t('The consent text has changed. Read it again:')}</p>;
 
 /** Which text goes with it, by its version. */
 export const consentHint = (which: ChoiceProps['which'], version: string): string =>
-  which === 'server' ? t('Consent text, version {version}. It is kept with your offer.', { version }) : t('Consent text, version {version}. It is kept with the proposal.', { version });
+  which === 'server' ? t('Consent text, version {version}. It’s saved with your offer.', { version }) : t('Consent text, version {version}. It’s saved with the suggestion.', { version });
 
 /** To this server's gallery. `problems`: something of the copy has to change first; `blocked`: it cannot be offered now, for that or another reason. */
 export function ServerConsent({ offer: { consent, agreed, setAgreed }, blocked, problems }: { offer: Offer; blocked: boolean; problems: boolean }) {
-  const hint = problems ? t('It can be offered once nothing has to change any more.') : consentHint('server', consent?.version ?? LIBRARY_CONSENT_VERSION);
+  const hint = problems ? t('You can offer it once everything above is fixed.') : consentHint('server', consent?.version ?? LIBRARY_CONSENT_VERSION);
   return (
     <>
       {consent && <NewerConsent />}

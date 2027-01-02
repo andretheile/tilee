@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use super::colour::{BLACK, Colour};
 use super::looks::{Both, Look, Palette, Preset, Setting};
+use super::parts::{Inks, Parts};
 use super::tokens::{self, Text};
 use super::{Font, OPACITY_MIN, RADIUS_MAX, Scheme, Style};
 use crate::checked::words;
@@ -41,6 +42,8 @@ pub struct Values {
     radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shadow: Option<Shadow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parts: Option<Parts>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -94,7 +97,7 @@ impl Values {
         // An accent that nobody chose is the ink.
         let accent = self.accent.clone().unwrap_or(Both { light: palette.light.fg, dark: palette.dark.fg });
         let (radius, font) = (self.radius.unwrap_or(look.preset.radius), self.font.unwrap_or(look.preset.font));
-        Preset { palette, accent, radius, font, contrast: Some(CONTRAST), glows: false }
+        Preset { palette, accent, radius, font, contrast: Some(CONTRAST), glows: false, parts: self.parts.clone() }
     }
 
     /// Its fields as they are in a file.
@@ -119,9 +122,15 @@ impl Values {
             let moved = |field: String, from: Colour, to: Colour| (from != to).then_some(Moved { field, from, to });
             // An accent that is the ink is said with the ink.
             let accent = if accent == palette.fg { None } else { moved(format!("accent.{name}"), accent, text.accent) };
-            [moved(format!("{name}.fg"), palette.fg, text.fg), moved(format!("{name}.muted"), palette.muted, text.muted), accent]
+            let fills = self
+                .parts
+                .as_ref()
+                .map(|parts| parts.moved(&Inks { bg: palette.bg, surface: palette.surface, fg: text.fg, muted: text.muted, border: palette.border, accent: text.accent }, scheme));
+            let fills = fills.into_iter().flatten().filter_map(move |(part, from, to)| moved(format!("parts.{part}.fill.{name}"), from, to));
+            let texts = [moved(format!("{name}.fg"), palette.fg, text.fg), moved(format!("{name}.muted"), palette.muted, text.muted), accent];
+            texts.into_iter().flatten().chain(fills).collect::<Vec<_>>()
         };
-        [Scheme::Light, Scheme::Dark].into_iter().flat_map(of).flatten().collect()
+        [Scheme::Light, Scheme::Dark].into_iter().flat_map(of).collect()
     }
 
     /// The lowest contrast that any text has as it is shown, in light and in dark, on solid tiles and on the page.
@@ -206,12 +215,13 @@ impl Fields<'_> {
         let font = plain.then(|| self.choice("font", |value| word(&Font::ALL, value))).flatten();
         let radius = plain.then(|| self.choice("radius", radius)).flatten();
         let shadow = plain.then(|| self.choice("shadow", |value| word(&Shadow::ALL, value))).flatten();
-        self.no_others(&[("accent", has_accent), ("font", plain), ("radius", plain), ("shadow", plain)], base, is_other);
+        let parts = plain.then(|| self.choice("parts", Parts::read)).flatten();
+        self.no_others(&[("accent", has_accent), ("font", plain), ("radius", plain), ("shadow", plain), ("parts", plain)], base, is_other);
         let accent = match accent {
             Some(accent) => accent.map(|[light, dark]| Some(Both { light, dark }))?,
             None => None,
         };
-        Some(Values { base: base?, light: light?, dark: dark?, accent, font, radius, shadow })
+        Some(Values { base: base?, light: light?, dark: dark?, accent, font, radius, shadow, parts })
     }
 
     /// A field that has to be there.

@@ -118,7 +118,7 @@ describe('the person sets', () => {
       400,
       {
         code: 'invalid_settings',
-        message: 'Nothing was saved: a value does not fit its setting.',
+        message: 'Not saved. One value doesn’t fit its setting.',
         fields: {
           COACH_HOME: 'Must be at most 120 characters.',
           COACH_PER_PASS: 'Must be at most 50.',

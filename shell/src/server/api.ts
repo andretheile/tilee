@@ -569,7 +569,7 @@ export type AskedSettings = {
   run: string;
 };
 
-/** What a person answers. Their page has changed the settings by the time that it says so. */
+/** What a person answers. Their page has changed the settings by the time that it says so, also where it takes a yes back. */
 export type AskedSettingsAnswer = {
   set: boolean;
 };
@@ -1164,11 +1164,12 @@ export type ComputerDoes =
   is: 'starting';
   model: ServedName;
 }
-/** It answers. `context` is how many tokens a conversation and its next answer have together. */
+/** It answers. `context` is how many tokens a conversation and its next answer have together. `beside` is how many short questions it answers at the same time as a long one: none in what an older program says. */
 | {
   is: 'serving';
   model: ServedName;
   context: number;
+  beside?: number;
 }
 | {
   is: 'failing';
@@ -1430,6 +1431,8 @@ export type CurrentRun = {
   activity: Array<string>;
   /** Their codes, null where a line has none. */
   activitySaid: Array<Said | null>;
+  /** While it waits for the server's AI: how many other people come before, or none where something else of its account does. */
+  before?: number;
 };
 
 export type DataChanges = {
@@ -2754,12 +2757,90 @@ export type LookAfter = {
   credit?: string;
 };
 
+export type LookCss = {
+  /** For the board's page. */
+  page?: string;
+  /** For the inside of the person's own tiles. */
+  tiles?: string;
+};
+
+export type LookFill =
+| LookPaint
+| {
+  /** Two or three. */
+  gradient: Array<LookPaint>;
+  /** Degrees; 180 is from the top down. */
+  angle?: number;
+}
+/** A small picture that is repeated, drawn dot by dot. */
+| {
+  /** Rows of digits: which of the colours a dot has. The first colour is also behind them all. */
+  pixels: Array<string>;
+  colours: Array<LookPaint>;
+  /** Pixels of one dot. */
+  size?: number;
+};
+
+/** A part that holds others, each with a colour of its own. */
+export type LookFrame = {
+  /** From outside to inside. */
+  edge?: Array<LookRing>;
+  corners?: number | Array<number>;
+  shadow?: Array<LookShadow>;
+  /** Per cent: how solid a tile is over the page's own fill. */
+  opacity?: number;
+};
+
 /** A look on the reader's board that was taken from the gallery. */
 export type LookOnBoard = {
   name: TileName;
   version: number;
   /** Whether the reader changed it since. */
   changed: boolean;
+};
+
+/** A colour that the look has anyway, a shade of one, or any other. Once for light and once for dark, if it is not the same. */
+export type LookPaint =
+| string
+/** Something there is once for light and once for dark. */
+| {
+  /** `#c0c0c0`, `accent`, or `bg-12`: twelve hundredths of the way to black; with a plus it is to white. */
+  light: string;
+  /** `#c0c0c0`, `accent`, or `bg-12`: twelve hundredths of the way to black; with a plus it is to white. */
+  dark: string;
+};
+
+export type LookParts = {
+  page?: {
+    fill?: LookFill;
+  };
+  tile?: LookFrame;
+  /** The bar over a tile. */
+  title?: LookTitle;
+  /** The small buttons in that bar. */
+  titleButtons?: LookShape;
+  button?: LookShape;
+  /** The one button of a place that stands out. Left out, it is as the others are. */
+  main?: LookShape;
+  field?: LookShape;
+  /** What is ticked. Left out, it is as a field is. */
+  tick?: LookShape;
+  meter?: LookShape;
+  /** A window over the board, a menu, the chat. Left out, it is as a tile is. */
+  window?: LookFrame;
+  /** The bar over the board. */
+  top?: LookShape;
+  /** A tile that fills the screen. */
+  full?: {
+    /** A whole number. */
+    corners?: number;
+    /** Pixels of the page that show around it. */
+    margin?: number;
+    /** It keeps the edge that a window has. */
+    edge?: boolean;
+  };
+  /** Pixels between two tiles. */
+  gap?: number;
 };
 
 /** A proposal, as its person is told of it. */
@@ -2776,13 +2857,67 @@ export type LookProposalRequest = {
   credit?: string;
 };
 
+/** A line in one colour; or a bevel, which is lit from the upper left. */
+export type LookRing = {
+  /** A whole number. */
+  width: number;
+  colour?: LookPaint;
+  lit?: LookPaint;
+  shade?: LookPaint;
+};
+
+export type LookShadow = {
+  /** A whole number. */
+  x?: number;
+  /** A whole number. */
+  y?: number;
+  /** A whole number. */
+  blur?: number;
+  /** A whole number. */
+  spread?: number;
+  colour: LookPaint;
+  /** Per cent. */
+  strength?: number;
+};
+
+/** A part with one text on it. */
+export type LookShape = {
+  fill?: LookFill;
+  text?: LookPaint;
+  /** From outside to inside. */
+  edge?: Array<LookRing>;
+  corners?: number | Array<number>;
+  shadow?: Array<LookShadow>;
+};
+
 /** Where a look was taken from. */
 export type LookTaken = {
   /** Its id in the gallery. */
   entry: string;
   version: number;
-  /** Whether it has other values by now than it was taken with. */
+  /** Whether it has other values by now than it was taken with, or CSS, which no look is taken with. */
   changed: boolean;
+};
+
+export type LookTitle = {
+  fill?: LookFill;
+  text?: LookPaint;
+  /** Between the bar and the tile's page. */
+  line?: {
+    /** A whole number. */
+    width: number;
+    colour: LookPaint;
+  };
+  align?: 'left' | 'center';
+  /** A whole number. */
+  weight?: number;
+  caps?: boolean;
+  /** Pixels. Under a finger it is never lower than a finger needs. */
+  height?: number;
+  /** On which side the tile's menu is. */
+  menu?: 'left' | 'right';
+  /** What is drawn on the buttons. */
+  signs?: 'lines' | 'triangles';
 };
 
 /** What stands behind the `?` of a request. */
@@ -3158,7 +3293,8 @@ export type NewAccount = {
 
 /** What administrators see of the accounts that are still to come. */
 export type NewAccounts = {
-  places: Places;
+  /** Null on a server without boards, where nobody needs one. */
+  places: Places | null;
   registration: Registration;
   /** The open ones, and those that ended lately. */
   invitations: Array<Invitation>;
@@ -4027,7 +4163,6 @@ export type OwnLook = {
   };
   /** Which of Tilee's looks it is laid over. */
   base: ThemeStyle;
-  /** What it is drawn from. */
   wears: OwnLookValues;
   from?: LookTaken;
 };
@@ -4042,12 +4177,11 @@ export type OwnLook2 = {
   };
   /** Which of Tilee's looks it is laid over. */
   base: ThemeStyle;
-  /** What it is drawn from. */
   wears: OwnLookValues;
   from?: LookTaken;
 };
 
-/** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
+/** What a look of a person's own is drawn from. */
 export type OwnLookValues = {
   light: Palette;
   dark: Palette;
@@ -4061,6 +4195,10 @@ export type OwnLookValues = {
   /** Pixels. */
   radius: number;
   font: ThemeFont;
+  /** How its parts are drawn. None of Tilee's own looks says it here: those have CSS. */
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
 };
 
 export type OwnMark = {
@@ -5511,7 +5649,7 @@ export type ServerModels = {
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
-export type ServerWorkspaceMode = 'provisioned' | 'byo' | 'hybrid';
+export type ServerWorkspaceMode = 'provisioned' | 'byo' | 'hybrid' | 'none';
 
 export type SetsMark = {
   /** The key that a tile chose for what is marked, such as the id of a to-do. */
@@ -5983,6 +6121,8 @@ export type Talk = {
 export type TalkAnswer = {
   state: TalkState;
   text: string;
+  /** While it waits for its turn: how many other people come before, or none where something else of its person does. */
+  before?: number;
 };
 
 export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
@@ -6101,8 +6241,13 @@ export type Theme = {
   palette?: ThemePalette;
   /** A colour, written `#4f7cff`. */
   accent?: string;
+  /** The colours of the tiles, in a look that gives each tile one of its own. */
+  paints?: ThemePaints;
   radius?: number;
   font?: ThemeFont;
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
   /** A look of the person's own, which takes the place of a variant. Its name goes to nobody but them. */
   look?: TileName;
 };
@@ -6149,18 +6294,31 @@ export type ThemeFile = {
   palette?: ThemePalette;
   /** A colour, written `#4f7cff`. */
   accent?: string;
+  /** The colours of the tiles, in a look that gives each tile one of its own. */
+  paints?: ThemePaints;
   radius?: number;
   font?: ThemeFont;
+  parts?: LookParts;
+  /** For its owner alone. */
+  css?: LookCss;
   /** A look of the person's own, which takes the place of a variant. Its name goes to nobody but them. */
   look?: TileName;
   wears?: OwnLookValues;
 };
 
-export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
+export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded' | 'plain';
 
 export type ThemeFontSize = 'small' | 'medium' | 'large' | 'xlarge';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
+
+/** What a theme.json says of the colours of the tiles. */
+export type ThemePaints = {
+  /** Another mix than the look's. */
+  mix?: Array<string>;
+  /** Which colour of it a tile (`todo`, `@sam/chores`) or a folder (`folder:trip`) has, from 1, where the person chose it. */
+  of?: Record<string, number>;
+};
 
 /** Colours in the place of the style's: some of a fixed list, never free ones. */
 export type ThemePalette = 'travertine' | 'alabaster' | 'linen' | 'sage' | 'slate' | 'clay';
@@ -6168,7 +6326,7 @@ export type ThemePalette = 'travertine' | 'alabaster' | 'linen' | 'sage' | 'slat
 /** What the free places show in a look with a pattern. */
 export type ThemePattern = 'arches' | 'leaves' | 'diamonds' | 'checks' | 'none';
 
-export type ThemeStyle = 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
+export type ThemeStyle = 'tilee' | 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
 
 /** Where the day stands on the board. */
 export type ThemeToday = 'headline' | 'card';

@@ -21,6 +21,9 @@ pub(crate) struct Underway(Mutex<HashMap<Name, Arc<Shared>>>);
 pub(crate) struct SoFar {
     pub state: State,
     pub text: String,
+    /// While it waits for its turn: how many other people come before, or none where something else of its person does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -56,7 +59,7 @@ impl Underway {
         if all.contains_key(&name) {
             return None;
         }
-        let answer = Mutex::new(SoFar { state: State::Waits, text: String::new() });
+        let answer = Mutex::new(SoFar { state: State::Waits, text: String::new(), before: None });
         let shared = Arc::new(Shared { answer, stop: Notify::new(), is_void: AtomicBool::new(false) });
         all.insert(name, Arc::clone(&shared));
         Some(Place { all: Arc::clone(self), person: Arc::clone(person), talk: Arc::clone(talk), shared })
@@ -108,8 +111,13 @@ impl Place {
 
     pub fn says(&self, text: &str) {
         let mut answer = self.shared.answer();
-        answer.state = State::Writes;
+        (answer.state, answer.before) = (State::Writes, None);
         answer.text += text;
+    }
+
+    /// So many people come before, or none any more: it is its turn.
+    pub fn waits(&self, before: Option<usize>) {
+        self.shared.answer().before = before;
     }
 
     /// The model thinks, which is news as long as it said nothing.
@@ -117,7 +125,7 @@ impl Place {
         let mut answer = self.shared.answer();
         let is_news = answer.state == State::Waits;
         if is_news {
-            answer.state = State::Thinks;
+            (answer.state, answer.before) = (State::Thinks, None);
         }
         is_news
     }

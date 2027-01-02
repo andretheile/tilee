@@ -31,7 +31,7 @@ const THERE: &str = r#"
       ('g494e1cf282', 'sleep', 'fetch', 3, '', 5, '{}', '{"version":3,"size":{"w":3,"h":2},"tags":[],"credit":"Cleo","licence":"MIT","en":{"title":"Sleep","description":""}}',
        '[]', 1, '[]', '[]', 'sync', 1, 1, '2026-01-04T00:00:00.000Z');
     INSERT INTO gallery_refusals (gallery, name, source, version, digest, judged_by, title, problems, judged_at) VALUES
-      ('g494e1cf282', 'sleep', 'fetch', 4, '', 5, 'Sleep', '[{"file":".","line":null,"message":"It is too large."},{"file":"index.html","line":7,"message":"It asks\nothers."}]',
+      ('g494e1cf282', 'sleep', 'fetch', 4, '', 5, 'Sleep', '[{"file":".","line":null,"message":"Too large."},{"file":"index.html","line":7,"message":"It asks\nothers."}]',
        '2026-01-05T00:00:00.000Z');
     INSERT INTO gallery_project_refusals (gallery, name, source, version, digest, judged_by, problems, judged_at) VALUES
       ('g494e1cf282', 'sync', 'fetch', 0, '', 5, '[{"file":"lock.txt","line":1,"message":"It has no hash."}]', '2026-01-05T00:00:00.000Z');
@@ -195,7 +195,7 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
 
 1 idea was not taken:
   gi_g494e1cf282_sleep (fetch, v4), judged 2026-01-05 00:00:00Z; an earlier version stays listed:
-    sleep: It is too large.
+    sleep: Too large.
     sleep/index.html:7: It asks\nothers.
 
 1 project was not taken:

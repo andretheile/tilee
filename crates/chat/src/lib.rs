@@ -64,7 +64,7 @@ use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
-use tilee_model::{Models, OfferChanged};
+use tilee_model::{Models, OfferChanged, RunWaits};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -246,6 +246,13 @@ impl Chat {
         });
         let offers = chat.clone();
         kit.on(move |OfferChanged { accounts }: &OfferChanged| offers.hears_of_offers(accounts.clone()));
+        let waits = chat.clone();
+        kit.on(move |RunWaits { account, run, before }: &RunWaits| {
+            if let Some(conversation) = waits.going.waits(run, *before) {
+                let event = json!({ "conversation": conversation, "run": run, "event": { "type": "waits", "before": before } });
+                waits.kit.live.tell(&Topic::Account(Arc::clone(account)), &Event::new("chat", &event));
+            }
+        });
         chat.says_what_happens();
         chat.hears_of_tiles();
         let needs = chat.clone();
@@ -415,7 +422,7 @@ impl Chat {
     /// that they could ask it for.
     pub fn welcomes(&self, own: &Own<'_>, agent: Agent) -> Answer<()> {
         let mut greeting = Message::notice(Conversation::Builder, Notice::Welcome, say!("welcome.greeting", agent = agent.label()), own.now());
-        greeting.suggests([say!("welcome.weather"), say!("welcome.todo"), say!("welcome.colours")]);
+        greeting.suggests([say!("welcome.freezer"), say!("welcome.cake"), say!("welcome.colours")]);
         self.say(own, None, &[greeting])
     }
 
@@ -479,7 +486,12 @@ impl Chat {
                 let look = self.kit.look(&Arc::clone(&account), move |own| {
                     for kept in Underway::of(own)?.going() {
                         let its = Its { account: Arc::clone(&account), run: kept.run.id.as_str().into(), kind: kept.kind() };
-                        going.went_on(its, Secrets { token: kept.token.unwrap_or_default(), model_key: kept.model_key.map(|key| (key, kept.setting.model)) }, own.now());
+                        going.went_on(
+                            its,
+                            kept.run.conversation,
+                            Secrets { token: kept.token.unwrap_or_default(), model_key: kept.model_key.map(|key| (key, kept.setting.model)) },
+                            own.now(),
+                        );
                     }
                     Ok(())
                 });

@@ -11,8 +11,10 @@ import {
   DEFAULT_THEME,
   effectiveTileOpacity,
   FONT_STACKS,
+  lookForTile,
   presetOf,
   resolveTheme,
+  STANDARD_MIX,
   STYLE_LOOKS,
   STYLE_PRESETS,
   STYLE_VARIANTS,
@@ -29,7 +31,7 @@ import {
   themeTokenSet,
   type ThemeVariant,
   TILE_BACKDROP,
-  tileLook,
+  tileTokens,
   tokensForAnotherAccount,
   variantsOf,
   worstTileColour,
@@ -186,41 +188,30 @@ describe('a board that names no style shows the standard look; a named style is 
   const atelierStack = FONT_STACKS.atelier;
   const systemStack = FONT_STACKS.system;
 
-  it('is day in light on the mist gradient, wherever no theme was chosen', () => {
-    expect(DEFAULT_THEME).toEqual({
-      version: 1,
-      mode: 'light',
-      style: 'day',
-      fontSize: 'medium',
-      density: 'comfortable',
-      background: { kind: 'gradient', preset: 'mist' },
-      tileOpacity: 1,
-    });
-    const standard = {
-      mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#26303d', accentFg: '#ffffff',
-      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 16, font: systemStack, gap: 16, density: 'comfortable',
-      fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
-    };
+  // The mix goes along for the page, which has the colours of the tiles from it; a tile is not told (lookForTile).
+  const standard = {
+    light: {
+      mode: 'light', style: 'tilee', bg: '#e4e8eb', surface: '#ffffff', fg: '#171d26', muted: '#2f3743', accent: '#344d68', accentFg: '#ffffff',
+      danger: '#8f1028', warning: '#5e3c00', success: '#0c5233', border: '#c8cfd4', radius: 8, font: STYLE_LOOKS.tilee.font, gap: 16, density: 'comfortable',
+      fontSize: 'medium', zoom: 1, shadow: 'none', glow: 'none', tileOpacity: 1, paints: { mix: STANDARD_MIX },
+    },
+    dark: {
+      mode: 'dark', style: 'tilee', bg: '#0f1418', surface: '#1f2429', fg: '#ffffff', muted: '#d5dae1', accent: '#dbe4ed', accentFg: '#0b0b10',
+      danger: '#ffb9b0', warning: '#f3cf62', success: '#a5e3bf', border: '#3c434a', radius: 8, font: STYLE_LOOKS.tilee.font, gap: 16, density: 'comfortable',
+      fontSize: 'medium', zoom: 1, shadow: 'none', glow: 'none', tileOpacity: 1, paints: { mix: STANDARD_MIX },
+    },
+  };
+
+  it('is the coloured tiles in light on a plain ground, wherever no theme was chosen', () => {
+    expect(DEFAULT_THEME).toEqual({ version: 1, mode: 'light', style: 'tilee', fontSize: 'medium', density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 });
     // Light on every system, and before a board.
-    for (const dark of [false, true]) expect(resolveTheme(DEFAULT_THEME, dark)).toEqual(standard);
-    expect(themeTokenSet(DEFAULT_THEME)).toEqual({ mode: 'light', light: standard, dark: standard });
+    for (const dark of [false, true]) expect(resolveTheme(DEFAULT_THEME, dark)).toEqual(standard.light);
+    expect(themeTokenSet(DEFAULT_THEME)).toEqual({ mode: 'light', light: standard.light, dark: standard.light });
     expect(themeBase(undefined)).toEqual(DEFAULT_THEME);
   });
 
-  it('lays the fields of a file that names no style over the standard look', () => {
-    expect(themeTokenSet({ ...DEFAULT_THEME, ...unstyled })).toEqual({
-      mode: 'auto',
-      light: {
-        mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#2445c5', accentFg: '#ffffff',
-        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
-      },
-      dark: {
-        mode: 'dark', style: 'day', bg: '#0c0d10', surface: '#17191d', fg: '#ffffff', muted: '#b9bdc4', accent: '#7ba1ff', accentFg: '#0b0b10',
-        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#2c3037', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.dark.shadow, glow: 'none', tileOpacity: 1,
-      },
-    });
+  it('lays the fields of a file that names no style over the standard look, but for what that look brings itself', () => {
+    expect(themeTokenSet({ ...DEFAULT_THEME, ...unstyled })).toEqual({ mode: 'auto', light: { ...standard.light, font: systemStack }, dark: { ...standard.dark, font: systemStack } });
   });
 
   // Files that name a style, as workspaces hold them, and the tokens they resolve to: these never move.
@@ -395,8 +386,15 @@ describe('styles, colour plates, fonts and sizes', () => {
         }
         // The page gives the frame the same, in the scheme in effect, from the person's own tokens.
         for (const dark of [false, true]) {
-          const shown = resolveTheme(own, dark);
-          expect(tokensForAnotherAccount(shown)).toEqual(shown.mode === 'dark' ? given.dark : given.light);
+          const shown = resolveTheme({ ...own, paints: { mix: [...STANDARD_MIX.slice(0, 5), '#c9d6b8', '#2f4a3a'], of: { '@sam/chores': 6 } } }, dark);
+          const told = tokensForAnotherAccount(shown, '@sam/chores');
+          if (!STYLE_LOOKS[style].paints) expect(told).toEqual(shown.mode === 'dark' ? given.dark : given.light);
+          else {
+            // The page paints it, and it lets that through: it learns neither which colour it has nor that the person made a mix.
+            expect(told).toEqual(tokensForAnotherAccount(resolveTheme(plain, dark), '@sam/chores'));
+            expect(told.tileOpacity).toBe(0);
+            expect(lookForTile(told).theme).not.toHaveProperty('paints');
+          }
         }
       }
     }
@@ -420,13 +418,13 @@ describe('styles, colour plates, fonts and sizes', () => {
     const fields = ['mode', 'style', 'bg', 'surface', 'fg', 'muted', 'border', 'accent', 'accentFg', 'danger', 'warning', 'success', 'radius', 'font', 'gap', 'density', 'fontSize', 'zoom', 'shadow', 'glow', 'tileOpacity'];
     for (const palette of [undefined, ...THEME_PALETTES]) {
       const file: ThemeFile = { ...DEFAULT_THEME, ...(palette ? { palette } : {}) };
-      for (const dark of [false, true]) expect(Object.keys(resolveTheme(file, dark)).sort()).toEqual([...fields].sort());
+      for (const dark of [false, true]) expect(Object.keys(lookForTile(resolveTheme(file, dark)).theme).sort()).toEqual([...fields].sort());
       const set = themeTokenSet(file);
       expect(JSON.stringify(set)).not.toContain('palette');
       if (palette) expect(JSON.stringify(set)).not.toContain(`"${palette}"`);
     }
     // The name of a variant is one more, where the board has one; where Today and the chat are is none, nor is the pattern.
-    const adjusted: ThemeFile = { ...DEFAULT_THEME, variant: 'paper', today: 'card', chat: 'float', pattern: 'none' };
+    const adjusted: ThemeFile = { ...themeBase('day'), variant: 'paper', today: 'card', chat: 'float', pattern: 'none' };
     expect(Object.keys(resolveTheme(adjusted, false)).sort()).toEqual([...fields, 'variant'].sort());
   });
 
@@ -518,12 +516,21 @@ describe('the variants of a look', () => {
 
 describe('what a tile is given', () => {
   const { tokens: cases } = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/theme.json', import.meta.url), 'utf8')) as {
-    tokens: { file: unknown; theme: ThemeFile; tokens: unknown; css: string }[];
+    tokens: { file: unknown; theme: ThemeFile; tokens: unknown; css: string; cssDark?: string; tiles?: Record<string, { own: unknown; anothers: unknown }> }[];
   };
 
-  it.each(cases)('is what the hub gives it, of $file', ({ theme: file, tokens, css }) => {
-    const given = themeTokenSet(file);
-    expect(given).toEqual(tokens);
-    expect(createHash('sha256').update(tileLook(given.light)).digest('hex')).toBe(css);
+  it.each(cases)('is what the hub gives it, of $file', ({ theme: file, tokens, css, cssDark = css, tiles = {} }) => {
+    // The person's own CSS is for their own tiles alone, and stands in no case.
+    const given = themeTokenSet({ ...file, css: {} });
+    const [light, dark] = [lookForTile(given.light), lookForTile(given.dark)];
+    expect({ ...given, light: light.theme, dark: dark.theme }).toEqual(tokens);
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+    expect([sha256(light.look), sha256(dark.look)]).toEqual([css, cssDark]);
+    // In a look whose tiles have colours of their own, each by its name.
+    const told = (of: (tokens: ThemeTokens) => ThemeTokens) => ({ ...given, light: lookForTile(of(given.light)).theme, dark: lookForTile(of(given.dark)).theme });
+    for (const [ref, { own, anothers }] of Object.entries(tiles)) {
+      expect(told((tokens) => tileTokens(tokens, ref)), ref).toEqual(own);
+      expect(told((tokens) => tokensForAnotherAccount(tokens, ref)), ref).toEqual(anothers);
+    }
   });
 });

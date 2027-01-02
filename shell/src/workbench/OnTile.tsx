@@ -62,7 +62,7 @@ export function useOnTile({ name, title, board, info, onProjects }: OwnTile): Ti
     setup?.open && { key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: setup.showCard },
     manifest.kind === 'script' && own && !onHub && !noBuilder && { key: 'script', label: t('Change the script…'), icon: <PencilIcon size={14} />, dialog: true, ...offline, run: withFocus(() => setOpen('script')) },
     startable?.jobs && its.length > 0 && { key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, rare: true, run: (button) => setOpen({ jobsUnder: button }) },
-    stand === 'allowed' && { key: 'buttons', label: t('Its buttons work'), icon: <SwitchIcon size={14} />, checked: true, title: t('Switched off, the buttons of this tile do nothing outside of Tilee'), run: () => void switchActionsOff(name).catch(() => setOpen('actions')) },
+    stand === 'allowed' && { key: 'buttons', label: t('Its buttons are on'), icon: <SwitchIcon size={14} />, checked: true, title: t('The buttons of this tile are off'), run: () => void switchActionsOff(name).catch(() => setOpen('actions')) },
     stand && { key: 'actions', label: t('What its buttons may do…'), icon: <KeyIcon size={14} />, dialog: true, rare: stand === 'allowed', run: withFocus(() => setOpen('actions')) },
     startable?.connect && { key: 'connect', label: shownConnect(manifest) ?? startable.connect.title, icon: <PlugIcon size={14} />, dialog: true, rare: true, ...offline, run: withFocus(() => void startConnect(name)) },
     // Its project's settings, where the package declares some: their card under Settings, Projects.
@@ -79,7 +79,7 @@ export function useOnTile({ name, title, board, info, onProjects }: OwnTile): Ti
         )}
         {needsWorkspace && (
           <p className="tile-needs-workspace" role="note">
-            {t('This tile needs an AI of your own to stay current. It shows what it last had.')}
+            {t('This tile only stays up to date with an AI of your own. It shows what it last had.')}
           </p>
         )}
         {stand === 'allowed' && why !== null && (
@@ -114,7 +114,7 @@ function ActionsWait({ more, onOpen }: { more: boolean; onOpen: (() => void) | u
   return (
     <div className="tile-refresh-error tile-retrying" role="note" data-testid="tile-actions-wait">
       <SwitchIcon size={12} />
-      <p>{more ? t('This tile asks for more than you allowed. Its buttons wait for your yes.') : t('The buttons of this tile wait for your yes.')}</p>
+      <p>{more ? t('This tile wants more than you allowed. Its buttons work again once you agree.') : t('The buttons work once you allow them.')}</p>
       {onOpen && (
         <button type="button" className="button button-small" aria-haspopup="dialog" onClick={onOpen}>
           {t('Look and allow')}

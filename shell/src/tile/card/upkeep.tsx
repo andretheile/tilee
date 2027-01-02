@@ -52,7 +52,7 @@ export function useUpkeep(name: string, board: BoardResponse, info: TileInfo): U
       return {
         label: t('Run the routine “{name}” now', { name: title }),
         disabled: kept.running || kept.waiting || !reachable,
-        title: kept.waiting ? t('Allow the routine in the routines panel first') : reachable ? undefined : t('Your AI is offline'),
+        title: kept.waiting ? t('Allow the routine first, under Routines') : reachable ? undefined : t('Your AI is offline'),
         run: () => void routine.run(id),
       };
     }
@@ -62,7 +62,7 @@ export function useUpkeep(name: string, board: BoardResponse, info: TileInfo): U
     return {
       label: t('Run the refresh script now'),
       disabled: refreshed.busy || !runs,
-      title: runs ? undefined : runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : t('Your AI is offline'),
+      title: runs ? undefined : runsAt ? t('It runs at your connector “{name}”, which doesn’t run it now', { name: runsAt.connector }) : t('Your AI is offline'),
       run: () => void script.run(),
     };
   };

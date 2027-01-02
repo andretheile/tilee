@@ -102,15 +102,15 @@ export function ShareDialog({ name, title, copies, onClose, onPageSettings, page
         {tellsAwake && (
           <p className="share-hint" data-testid="share-awake-hint" data-awake={tellsAwake}>
             {tellsAwake === 'plainly'
-              ? t('This tile asks your database with values that people who see it can choose, so they can tell when your AI is awake.')
-              : t('This tile asks your database, so people who see it can roughly tell when your AI was last awake.')}
+              ? t('People who see this tile can tell when your AI is awake.')
+              : t('People who see this tile can roughly tell when your AI was last awake.')}
           </p>
         )}
 
         {site ? (
           onYourPage || (
             <p className="dialog-notice" role="status">
-              {t('This server has no pages, so a site cannot be shown to others here.')}
+              {t('This server doesn’t have pages, so you can’t show sites to others.')}
             </p>
           )
         ) : (
@@ -153,8 +153,8 @@ function Heading({ title, site, onClose }: { title: string; site: boolean; onClo
           hint={
             <p>
               {site
-                ? t('A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as the builder last finished it.')
-                : t('They see this tile live, and nothing else of your board. If you let them edit, they can change what is in it, not how it works.')}
+                ? t('You can only show a site on your page. It gets its own address there, which anyone can open.')
+                : t('They only see this tile. People who can edit change its content, but not the tile itself.')}
             </p>
           }
         >

@@ -7,9 +7,9 @@ import { confirmationFor } from '../password-again.tsx';
 import { APP_SCOPES } from './scopes.ts';
 
 const SCOPE_TEXT: Record<AppScope, () => string> = {
-  'board:read': () => t('Read your tiles and their data, the tiles shared with you, Today and your routines'),
-  'board:write': () => t('Change the data of your tiles and Today, and propose routines'),
-  'board:assistant': () => t('Send messages to your assistant and read its answers'),
+  'board:read': () => t('Read your tiles, tiles shared with you, Today and your routines'),
+  'board:write': () => t('Change tile data and Today, suggest routines'),
+  'board:assistant': () => t('Write to your assistant and read its answers'),
 };
 
 const isScope = (value: unknown): value is AppScope => typeof value === 'string' && (APP_SCOPES as readonly string[]).includes(value);
@@ -61,8 +61,8 @@ export function RightsField({ rights: { offered, ticked, tick }, warning, disabl
           />
           <span>
             {SCOPE_TEXT[scope]()}
-            {scope === 'board:read' && <span className="authorize-right-note">{t('Always, for every app')}</span>}
-            {scope === 'board:assistant' && <span className="authorize-right-note">{t('Your assistant takes a message from the app as yours, and can do more than the app itself.')}</span>}
+            {scope === 'board:read' && <span className="authorize-right-note">{t('Always included')}</span>}
+            {scope === 'board:assistant' && <span className="authorize-right-note">{t('Your assistant can do more than the app itself.')}</span>}
           </span>
         </label>
       ))}

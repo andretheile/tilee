@@ -2,7 +2,7 @@
 // needs before anybody opens the settings does not belong here.
 
 import { AgentsPanel, InternetHint, InternetSettings, ModelSettings, ModelsHint } from '../agents/index.ts';
-import { board as ownBoard, BoardHistory, shownBoard, WallChoice } from '../board/index.ts';
+import { board as ownBoard, BoardHistory, shownBoard, useTitleOf, WallChoice } from '../board/index.ts';
 import { ArrangeMorning, ChannelsPanel, FitsPanel, PlaybooksPanel, RoutinesPanel, thisDevice } from '../day/index.ts';
 import {
   AccountsSettings,
@@ -27,8 +27,10 @@ import {
 import { ProposalsSettings, ShareLook } from '../gallery/index.ts';
 import { navigate, usePath } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { entryKey, folderName, isFolder, phoneOrder } from '../shared/index.ts';
 import { settingsOfPath } from '../words/settings-place.ts';
-import { DrawingChoice, LookSettings } from '../look/index.ts';
+import { DrawingChoice, LookSettings, type PaintedPlace } from '../look/index.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
@@ -46,6 +48,16 @@ function askBuilder(text: string): void {
   navigate('/');
 }
 
+function BoardLook({ board, online, onBuilder }: { board: BoardResponse; online: boolean; onBuilder?: (text: string) => void }) {
+  const titleOf = useTitleOf(board);
+  const places = phoneOrder(board.board.pinned).flatMap((entry): PaintedPlace[] => {
+    if (!isFolder(entry)) return [{ ...entry, ref: entry.widget, title: titleOf(entry.widget) }];
+    const within = entryKey(entry);
+    return [{ ...entry, ref: within, title: folderName(entry, titleOf) }, ...phoneOrder(entry.subTiles).map((tile) => ({ ...tile, ref: tile.widget, title: titleOf(tile.widget), within }))];
+  });
+  return <LookSettings board={board} boardName={boardTitle(board.board.title)} places={places} shares={board.mode === 'server'} online={online} onBuilder={onBuilder} />;
+}
+
 /** The board's own look, and below it what belongs to this browser and works while the board cannot be changed: how much it draws, and the wall mode. */
 function Look() {
   // As the hub has it: a look that the person only tries is no choice of theirs yet.
@@ -54,7 +66,7 @@ function Look() {
   const online = canReach(useWorkspace()) || onHub;
   return (
     <div className="settings-body">
-      {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} shares={board.mode === 'server'} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
+      {board && <BoardLook board={board} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
       <DrawingChoice />
       <WallChoice />
     </div>

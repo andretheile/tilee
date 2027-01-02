@@ -48,5 +48,5 @@ test('a public link shows one tile, live, to anybody who has it, until it is rev
 
   await mira.closeChat();
   await (await mira.sharing('todo', 'Todo')).getByRole('button', { name: 'Revoke' }).click();
-  await expect(stranger.page.getByRole('heading', { name: 'This link doesn\'t work' })).toBeVisible();
+  await expect(stranger.page.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
 });

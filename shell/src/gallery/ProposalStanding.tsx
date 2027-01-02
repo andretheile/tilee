@@ -18,14 +18,14 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
       </p>
       {proposal.galleryHas !== null && (
         <p className="gallery-proposal-reason" data-testid="gallery-has">
-          {t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}
+          {t('The gallery already has version {version}. Suggest the next one.', { version: proposal.galleryHas })}
         </p>
       )}
-      {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
+      {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The admin wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && <ProblemList problems={proposal.problems.slice(0, 5)} />}
       {proposal.link && (
         <a className="gallery-proposal-link" href={proposal.link} target="_blank" rel="noopener noreferrer">
-          {t('Open the proposal at the gallery')}
+          {t('Open the suggestion in the gallery')}
         </a>
       )}
       {children}
@@ -34,7 +34,7 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
 }
 
 const takeBackError = (failure: unknown): string =>
-  failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure);
+  failure instanceof HubError && failure.code === 'not_waiting' ? t('It’s already on its way, so you can’t withdraw it.') : errorSentence(failure);
 
 /** The button that takes a proposal back while it waits, and why it could not be. */
 export function TakeBack({ takeBack, waits, describedBy }: { takeBack: () => Promise<unknown>; waits: boolean; describedBy?: string }) {

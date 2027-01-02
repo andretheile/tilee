@@ -56,7 +56,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
 
   await dialog.getByRole('button', { name: 'New source' }).click();
   await dialog.getByLabel('Name').fill('budget-repo');
-  await dialog.getByLabel('Tiles it may publish').fill('balance');
+  await dialog.getByLabel('Tiles').fill('balance');
   await dialog.getByRole('button', { name: 'Create source' }).click();
   const shown = dialog.getByTestId('source-token');
   const token = await shown.locator('input').inputValue();
@@ -65,7 +65,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   await expect(row).toContainText('Tiles: balance');
   await expect(row.getByTestId('source-last')).toHaveText('Nothing published yet.');
   // Shown once: gone once kept, never in the list, the browser's storage or a reload.
-  await shown.getByRole('button', { name: 'I have kept it' }).click();
+  await shown.getByRole('button', { name: 'I’ve saved it' }).click();
   await expect(dialog.getByTestId('source-token')).toHaveCount(0);
   expect(await page.content()).not.toContain(token.slice(3));
   const stored = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
@@ -77,7 +77,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   const published = await publishWidget(server.url, token, { files: { 'index.html': PAGE, 'widget.json': MANIFEST }, data: { balance: 1234 }, version: 'abc1234' });
   expect(published.status).toBe(200);
   expect(await published.json()).toMatchObject({ widget: 'balance', commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
-  await expect(row.getByTestId('source-last')).toContainText('the tile balance, abc1234. It is on your board now.');
+  await expect(row.getByTestId('source-last')).toContainText('the tile balance, abc1234. It’s on your board now.');
   expect(user.runner.commits[0]!.message).toBe('Publish balance from budget-repo (abc1234)');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -141,6 +141,6 @@ test('a source publishes a site: its tile shows it, the next publish replaces it
   await openSetting(page, G('Publishing'));
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: G('Publishing') })).toBeVisible();
-  await expect(dialog.locator('.source-row[data-name="budget-repo"]').getByTestId('source-last')).toContainText(G('It is on your board now.'));
+  await expect(dialog.locator('.source-row[data-name="budget-repo"]').getByTestId('source-last')).toContainText(G('It’s on your board now.'));
   expect((await api(page, server.url, 'PUT', '/api/me', { language: 'en' })).status).toBe(200);
 });

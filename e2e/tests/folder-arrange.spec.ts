@@ -211,9 +211,9 @@ test("while arranging, a tile dragged onto a folder's cover goes into it, anothe
   const before = runner.received.length;
   await drag('[data-folder="misc"]', 'plan');
   await expect(cell('plan')).toHaveAttribute('data-drop', 'refuses');
-  await expect(page.locator('.arrange-over')).toHaveText('A folder does not go into a folder.');
+  await expect(page.locator('.arrange-over')).toHaveText('You can’t put a folder inside another folder.');
   await page.mouse.up();
-  await expect(page.locator('.arrange-bar p[aria-live], .board-page [aria-live]').filter({ hasText: 'A folder does not go into a folder.' }).first()).toBeAttached();
+  await expect(page.locator('.arrange-bar p[aria-live], .board-page [aria-live]').filter({ hasText: 'You can’t put a folder inside another folder.' }).first()).toBeAttached();
   await page.waitForTimeout(800);
   expect(runner.received.slice(before).filter((t) => t.type === 'board-edit' && t.layout?.pinned.some((e) => e.folder === 'plan' && e.subTiles?.some((s) => s.widget === 'linker')))).toEqual([]);
   await page.getByRole('button', { name: 'Done' }).click();

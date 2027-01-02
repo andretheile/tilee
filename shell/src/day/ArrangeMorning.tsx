@@ -11,7 +11,6 @@
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { agents } from '../agents/index.ts';
-import { WithHint } from '../parts/Hint.tsx';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { SettingsFoot, useUnsaved } from '../parts/settings-foot.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -30,13 +29,13 @@ const FIRST_TIME = '07:00';
 function unavailable(agents: Agents | null): string | null {
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
-  if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
+  if (agents.agents[agents.active]?.signedIn === false) return t('Reconnect your AI first.');
   return null;
 }
 
 /** The new routine's prompt, in the person's language: the message about the day. The arranging is the hub's paragraph. */
 function morningPrompt(): string {
-  return t('Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.');
+  return t('Write me a short message about today: what is in my calendar, what is in Today and what is due. Keep it brief.');
 }
 
 export function ArrangeMorning() {
@@ -97,7 +96,7 @@ function Arranging({ data, channels }: { data: Routines; channels: readonly Chan
         <Switch input={switchRef} marked={marked} busy={busy} onPress={press} />
         {!marked && left && (
           <p className="arrange-morning-state" role="status" data-testid="arrange-morning-left">
-            {t('{routine} no longer arranges your board. It stays and still sends its message; to remove it, delete it below.', { routine: left })}
+            {t('{routine} no longer arranges your board. You can delete it below.', { routine: left })}
           </p>
         )}
         {error && (
@@ -144,7 +143,7 @@ function Switch({ input, marked, busy, onPress }: { input: Ref<HTMLInputElement>
             ? t('Off')
             : marked.enabled
               ? t('{routine} arranges your board, {schedule}.', { routine: marked.title, schedule: scheduleText(marked.schedule, true) })
-              : t('{routine} arranges your board, but it is switched off and does not run.', { routine: marked.title })}
+              : t('{routine} arranges your board, but it’s switched off.', { routine: marked.title })}
         </span>
       </span>
     </label>
@@ -260,11 +259,9 @@ function TimeOfDay({ timezone, time, onChange }: { timezone: string; time: strin
   const id = useId();
   return (
     <div className="field">
-      <WithHint about={t('Time of day')} hint={t('Every day, in {zone}.', { zone: timezone.replace(/_/g, ' ') })}>
-        <label className="field-label" htmlFor={id}>
-          {t('Time of day')}
-        </label>
-      </WithHint>
+      <label className="field-label" htmlFor={id}>
+        {t('Time of day')}
+      </label>
       <input id={id} className="input routine-time" type="time" step={60} required value={time} onChange={(event) => onChange(event.target.value)} />
     </div>
   );
@@ -277,7 +274,7 @@ function MorningMessage({ channels, told, onChange }: { channels: readonly Chann
       <legend className="field-label">{t('The morning message')}</legend>
       {channels.length > 0 ? (
         <>
-          <span className="field-hint">{t('It comes in the assistant’s conversation, and also:')}</span>
+          <span className="field-hint">{t('In the chat with the assistant, and also:')}</span>
           {channels.map((name) => (
             <label key={name} className="arrange-morning-choice">
               <input type="checkbox" checked={told.includes(name)} onChange={(event) => onChange(event.target.checked ? [...told, name] : told.filter((each) => each !== name))} />
@@ -287,7 +284,7 @@ function MorningMessage({ channels, told, onChange }: { channels: readonly Chann
         </>
       ) : (
         <span className="field-hint" data-testid="arrange-morning-no-channel">
-          {t('It comes in the assistant’s conversation. To get it on Telegram or by mail too, pair one in {place}.', { place: settingsPlace('channels') })}
+          {t('In the chat with the assistant. You can set up Telegram and mail in {place}.', { place: settingsPlace('channels') })}
         </span>
       )}
     </fieldset>

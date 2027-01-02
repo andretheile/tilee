@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 use tilee_rules::intake::Intake;
-use tilee_rules::manifest::{self, Acting, Agreed, LongScript, Refreshing, Script, uses_database, windows_over_limit};
+use tilee_rules::manifest::{self, Acting, ActionFailed, ActionFailure, Agreed, LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
@@ -79,10 +79,12 @@ pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result
 }
 
 /// The script that does an action of a tile, or why it is not to be run.
-pub async fn acting(repository: &Repository, tile: &TileName, name: &str, agreed: &Agreed) -> Result<Acting, String> {
-    let acting = Acting::of(&manifest_of(repository, tile).await?, name, agreed, &repository.tile(tile));
-    let acting = acting.ok_or_else(|| format!("Widget \"{tile}\" has no action \"{}\".", first_units(name, 40)))?;
-    startable(repository, tile, "action", acting, |acting| &acting.script).await
+pub async fn acting(repository: &Repository, tile: &TileName, name: &str, agreed: &Agreed) -> Result<Acting, ActionFailed> {
+    let wrong = |why: String| ActionFailure::NotStartable.with(why);
+    let acting = Acting::of(&manifest_of(repository, tile).await.map_err(wrong)?, name, agreed, &repository.tile(tile));
+    let acting = acting.ok_or_else(|| wrong(format!("Widget \"{tile}\" has no action \"{}\".", first_units(name, 40))))?;
+    let acting = acting.map_err(|why| why.code.with(of_tile(tile, &why.message)))?;
+    startable(repository, tile, "action", Ok(acting), |acting| &acting.script).await.map_err(wrong)
 }
 
 /// The script with which a tile reads a file, and which files that are; or why it cannot be run.
@@ -102,11 +104,14 @@ async fn manifest_of(repository: &Repository, tile: &TileName) -> Result<Map<Str
 
 /// What a tile says, if its script can be started.
 async fn startable<T>(repository: &Repository, tile: &TileName, what: &str, says: Result<T, String>, script: impl Fn(&T) -> &Script) -> Result<T, String> {
-    let wrong = |why: String| format!("Widget \"{tile}\": {why}");
-    let says = says.map_err(wrong)?;
+    let says = says.map_err(|why| of_tile(tile, &why))?;
     let programs = path(repository, script(&says)).unwrap_or_default();
-    let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| wrong(why.to_string()))?;
-    not_among(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(wrong(why)))
+    let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| of_tile(tile, &why.to_string()))?;
+    not_among(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(of_tile(tile, &why)))
+}
+
+fn of_tile(tile: &TileName, why: &str) -> String {
+    format!("Widget \"{tile}\": {why}")
 }
 
 /// The `widget.json` of each of these tiles; nothing for one that cannot be read, as when somebody writes it just now.

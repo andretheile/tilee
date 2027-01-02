@@ -9,7 +9,7 @@ words! {
 words! {
     #[schemars(rename = "ThemeStyle")]
     Style, "a style" {
-        Day = "day", Glaze = "glaze", Leaf = "leaf", Lines = "lines", Terminal = "terminal", Calm = "calm", Atelier = "atelier",
+        Tilee = "tilee", Day = "day", Glaze = "glaze", Leaf = "leaf", Lines = "lines", Terminal = "terminal", Calm = "calm", Atelier = "atelier",
         Clean = "clean", Paper = "paper", Contrast = "contrast", Soft = "soft", Neon = "neon",
     }
 }
@@ -43,7 +43,7 @@ words! {
 }
 words! {
     #[schemars(rename = "ThemeFont")]
-    Font, "a font" { Atelier = "atelier", System = "system", Serif = "serif", Mono = "mono", Rounded = "rounded" }
+    Font, "a font" { Atelier = "atelier", System = "system", Serif = "serif", Mono = "mono", Rounded = "rounded", Plain = "plain" }
 }
 words! {
     #[schemars(rename = "ThemeFontSize")]

@@ -9,6 +9,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../parts/action.ts';
 import { Facts } from '../parts/Facts.tsx';
+import { Field } from '../parts/Hint.tsx';
 import { CloseIcon, PlusIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
@@ -101,7 +102,7 @@ export function AskWindow({ dataKey, title, start, earlier, onEarlier, onClose }
         </div>
         <Answers answers={draft.answers} onChange={(answers) => set({ answers })} />
         <WhomToAsk whom={whom} error={noWhom} chosen={chosen} onChoose={(people) => (setMissing(null), choose(people))} id={id} />
-        <Settled need={need} count={count} yes={yes} until={draft.until} onChange={set} id={id} />
+        <Settled need={need} count={count} yes={yes} until={draft.until} onChange={set} />
         <Preview draft={draft} title={title} mine={!dataKey.startsWith('@')} knows={whom?.knows === true} change={change} yes={yes} id={id} />
 
         {wrong && (
@@ -112,7 +113,7 @@ export function AskWindow({ dataKey, title, start, earlier, onEarlier, onClose }
         <footer className="dialog-foot">
           {prepared ? (
             <button type="button" className="link-button ask-earlier" disabled={busy !== null} onClick={() => void run(() => dropPrepared(prepared.id), 'drop').then((gone) => gone && onClose())}>
-              {t('Do not ask this')}
+              {t('Don’t ask this')}
             </button>
           ) : (
             earlier > 0 && (
@@ -167,11 +168,11 @@ function useChange(dataKey: string, change: ItemChange | null) {
 
 /** What the question is about, and who wrote it when it was not the person. */
 function leadOf(start: AskStart, title: string): string {
-  if (start.from === 'tile') return t('About “{title}”. The tile filled this in. Nobody is asked before you press the button below.', { title });
+  if (start.from === 'tile') return t('About “{title}”, filled in by the tile. Nobody is asked until you press the button below.', { title });
   if (start.from !== 'prepared') return t('About “{title}”.', { title });
   return start.prepared.routine
-    ? t('About “{title}”. Your routine “{routine}” prepared this. Nobody is asked before you press the button below.', { title, routine: start.prepared.routine })
-    : t('About “{title}”. Your assistant prepared this. Nobody is asked before you press the button below.', { title });
+    ? t('About “{title}”, prepared by your routine “{routine}”. Nobody is asked until you press the button below.', { title, routine: start.prepared.routine })
+    : t('About “{title}”, prepared by your assistant. Nobody is asked until you press the button below.', { title });
 }
 
 function Answers({ answers, onChange }: { answers: string[]; onChange: (answers: string[]) => void }) {
@@ -182,7 +183,7 @@ function Answers({ answers, onChange }: { answers: string[]; onChange: (answers:
         <div key={i} className="ask-answer-row">
           <input
             className="input"
-            aria-label={i === 0 ? t('The yes') : t('Answer {n}', { n: i + 1 })}
+            aria-label={i === 0 ? t('The answer that counts as “yes”') : t('Answer {n}', { n: i + 1 })}
             maxLength={ASK_ANSWER_MAX}
             value={answer}
             onChange={(event) => onChange(answers.map((was, at) => (at === i ? event.target.value : was)))}
@@ -194,7 +195,7 @@ function Answers({ answers, onChange }: { answers: string[]; onChange: (answers:
           )}
         </div>
       ))}
-      <p className="field-hint">{t('The first one is the yes.')}</p>
+      <p className="field-hint">{t('The top answer counts as “yes”.')}</p>
       {answers.length < ASK_ANSWERS_MAX && (
         <button type="button" className="button button-small ask-more" onClick={() => onChange([...answers, ''])}>
           <PlusIcon size={12} /> {t('Another answer')}
@@ -205,11 +206,11 @@ function Answers({ answers, onChange }: { answers: string[]; onChange: (answers:
 }
 
 /** When the question is settled, and when it ends by itself. */
-function Settled({ need, count, yes, until, onChange, id }: { need: number; count: number; yes: string; until: string; onChange: (part: Partial<Draft>) => void; id: string }) {
+function Settled({ need, count, yes, until, onChange }: { need: number; count: number; yes: string; until: string; onChange: (part: Partial<Draft>) => void }) {
   return (
     <div className="ask-pair">
       <label className="field">
-        <span className="field-label">{t('Settled when')}</span>
+        <span className="field-label">{t('When is it decided?')}</span>
         <select className="input" value={need} onChange={(event) => onChange({ need: Number(event.target.value) })}>
           {Array.from({ length: Math.max(1, count) }, (_, i) => (
             <option key={i + 1} value={i + 1}>
@@ -219,13 +220,9 @@ function Settled({ need, count, yes, until, onChange, id }: { need: number; coun
           <option value={ASK_NEED_ALL}>{needText(ASK_NEED_ALL, yes)}</option>
         </select>
       </label>
-      <label className="field">
-        <span className="field-label">{t('Until when (optional)')}</span>
-        <input className="input" type="datetime-local" min={localField(Date.now())} value={until} aria-describedby={`${id}-until`} onChange={(event) => onChange({ until: event.target.value })} />
-      </label>
-      <p className="field-hint ask-pair-hint" id={`${id}-until`}>
-        {t('Without a time it ends after {n} days.', { n: ASK_DAYS })} {t('Whoever does not answer is reminded once.')}
-      </p>
+      <Field label={t('Until when (optional)')} hint={`${t('Without a time, it ends after {n} days.', { n: ASK_DAYS })} ${t('Everyone gets one reminder.')}`}>
+        {(id) => <input id={id} className="input" type="datetime-local" min={localField(Date.now())} value={until} onChange={(event) => onChange({ until: event.target.value })} />}
+      </Field>
     </div>
   );
 }
@@ -236,7 +233,7 @@ function Preview({ draft, title, mine, knows, change, yes, id }: { draft: Draft;
   return (
     <section className="dialog-part" aria-labelledby={`${id}-seen`}>
       <h3 className="dialog-part-title" id={`${id}-seen`}>
-        {t('What the others see')}
+        {t('What others see')}
       </h3>
       <div className="tile-ask ask-preview" data-testid="ask-preview">
         <p className="tile-ask-who">
@@ -252,13 +249,13 @@ function Preview({ draft, title, mine, knows, change, yes, id }: { draft: Draft;
         </div>
       </div>
       <p className="share-hint" data-testid="ask-who-sees">
-        {mine ? t('You see who answered what.') : t('You and the tile’s owner see who answered what.')}{' '}
-        {knows ? t('The others see numbers, and the names of those who show theirs in this tile.') : t('The others see only numbers, never who was asked.')}
+        {mine ? t('You see all answers.') : t('You and the tile’s owner see all answers.')}{' '}
+        {knows ? t('Others only see numbers and the names people chose to show.') : t('Others only see numbers.')}
       </p>
       {change && (
         <p className="form-note" data-testid="ask-change">
           {changeText(change, yes)}
-          {entersName(change.values) && knows ? ` ${t('Only if they show their name in this tile.')}` : ''}
+          {entersName(change.values) && knows ? ` ${t('Only if the tile may show their name.')}` : ''}
         </p>
       )}
     </section>

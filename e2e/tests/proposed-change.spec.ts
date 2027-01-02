@@ -157,7 +157,7 @@ test('the tile changed meanwhile: nothing is taken over, and it can be read agai
   const card = chat.getByTestId('proposed-change').first();
   await expect(card.getByRole('button', { name: 'Take it over: Medication plan' })).toBeVisible();
   await put('Aspirin', 'Magnesium');
-  await expect(card.locator('.routine-proposal-head')).toHaveText('Medication plan: This tile changed since. Read it again?');
+  await expect(card.locator('.routine-proposal-head')).toHaveText('Medication plan: This tile has changed since then. Read it again?');
   await expect(card.getByRole('button')).toHaveText(['Read it again', 'No']);
   await expect(list).toHaveText(['Aspirin', 'Magnesium']);
   await shot(page, 'card-changed');
@@ -206,12 +206,12 @@ test('a file for a tile, from its menu or dropped on it, waits in the tile’s c
   await (await chooser).setFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Ibuprofen 1-0-1') });
   const chat = page.getByRole('complementary', { name: 'Chat' });
   await expect(chatAbout(chat)).toHaveText('Medication plan');
-  const chips = chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file');
+  const chips = chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file');
   await expect(chips).toHaveCount(1);
   await expect(chips).toContainText('plan.txt');
   await expect(chips).toHaveAttribute('data-state', 'ready');
   const input = chat.getByRole('textbox');
-  await expect(input).toHaveValue('Take this into the tile.');
+  await expect(input).toHaveValue('Put this in the tile.');
   await expect(input).toBeFocused();
   await shot(page, 'add-from-file');
   // Nothing went to the assistant.
@@ -252,8 +252,8 @@ test('a file chosen in the menu of an opened tile goes to its chat as well', asy
   await page.getByRole('menuitem', { name: 'Add from a file…' }).click();
   await (await chooser).setFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Ibuprofen 1-0-1') });
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await expect(chat.getByRole('list', { name: 'Files attached to the message' }).locator('.chat-file')).toContainText('plan.txt');
-  await expect(chat.getByRole('textbox')).toHaveValue('Take this into the tile.');
+  await expect(chat.getByRole('list', { name: 'Files attached to this message' }).locator('.chat-file')).toContainText('plan.txt');
+  await expect(chat.getByRole('textbox')).toHaveValue('Put this in the tile.');
   await expect(sheet).toBeVisible();
 });
 
@@ -305,7 +305,7 @@ for (const width of [360, 390]) {
     await page.goto('/');
     await expect(list).toHaveText(['Aspirin', 'Ibuprofen', 'Eisen']);
     await page.locator(pinned('echo')).getByRole('button', { name: 'Mehr zu Medication plan' }).tap();
-    await expect(page.getByRole('menuitem', { name: 'Aus einer Datei…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Aus einer Datei …' })).toBeVisible();
     await shot(page, 'menu-de');
   });
 }

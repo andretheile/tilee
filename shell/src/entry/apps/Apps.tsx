@@ -4,8 +4,9 @@
 // last used), and removes an app's access, which ends it at once; removing asks no password.
 
 import { useId, useState } from 'react';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { WithHint } from '../../parts/Hint.tsx';
-import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
+import { CheckIcon, CopyIcon, TrashIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { fullTime, relativeTime, useNow } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
@@ -41,8 +42,8 @@ export function AppsSettings() {
           about={t('Your board’s address for apps')}
           hint={
             <>
-              <p>{t('In your AI app, add this address as a remote MCP server. The app then opens a page of this board, where you sign in and choose what it may do.')}</p>
-              <p>{t('An app reaches your board as your assistant would, never further: it never shares a tile, approves a routine, sees a key or changes how a tile works. What it reads goes to the company behind it.')}</p>
+              <p>{t('Add it to your AI app as a remote MCP server. Then sign in here and choose what the app may do.')}</p>
+              <p>{t('An app can’t do more than your assistant. What it reads goes to the company behind it.')}</p>
             </>
           }
         >
@@ -119,13 +120,11 @@ function GrantRow({ grant }: { grant: AppGrant }) {
       <div className="secret-head">
         <span className="secret-name">{grant.app}</span>
         <span className="secret-meta">{t('Returns to {host}', { host: grant.returnsTo })}</span>
-        {!asking && (
-          <span className="secret-actions">
-            <button type="button" className="button button-small button-danger" onClick={() => setAsking(true)}>
-              <TrashIcon size={13} /> {t('Remove access')}
-            </button>
-          </span>
-        )}
+        <span className="secret-actions">
+          <button type="button" className="button button-small button-danger" aria-expanded={asking} onClick={() => setAsking(true)}>
+            <TrashIcon size={13} /> {t('Remove access')}
+          </button>
+        </span>
       </div>
       <p className="field-hint app-grant-facts">
         <span>{t('May: {rights}', { rights })}</span>
@@ -133,25 +132,18 @@ function GrantRow({ grant }: { grant: AppGrant }) {
         <span title={grant.lastUsedAt ? fullTime(grant.lastUsedAt) : undefined}>{grant.lastUsedAt ? t('Last used {when}', { when: relativeTime(grant.lastUsedAt, now) }) : t('Not used yet')}</span>
       </p>
       {asking && (
-        <div className="app-grant-confirm" role="group" aria-label={t('Remove the access of {app}?', { app: grant.app })}>
-          <p className="field-hint">{t('{app} can then do nothing more on your board, at once. To use it again, let it in again from the app.', { app: grant.app })}</p>
-          <div className="secret-form">
-            <button type="button" className="button button-danger" disabled={busy} aria-busy={busy} autoFocus onClick={() => void remove()}>
-              {busy ? <SpinnerIcon size={14} /> : <TrashIcon size={14} />} {t('Remove access')}
-            </button>
-            <button
-              type="button"
-              className="button"
-              disabled={busy}
-              onClick={() => {
-                setAsking(false);
-                setError(null);
-              }}
-            >
-              {t('Cancel')}
-            </button>
-          </div>
-        </div>
+        <AskFirst
+          about={t('Remove {app}’s access?', { app: grant.app })}
+          yes={t('Remove access')}
+          busy={busy}
+          onYes={() => void remove()}
+          onNo={() => {
+            setAsking(false);
+            setError(null);
+          }}
+        >
+          {t('{app} loses access at once. You can allow it again from the app.', { app: grant.app })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">

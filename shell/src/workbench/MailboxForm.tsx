@@ -52,11 +52,11 @@ export function MailboxForm({ held, onCancel, onDone }: FormProps) {
       onDone(said);
     });
   };
-  const wrong = wrongServer ? t('The mail server is a host name, such as imap.example.org.') : error;
+  const wrong = wrongServer ? t('The mail server is a name like imap.example.org.') : error;
   return (
     <section className="settings-section" aria-labelledby={id}>
       <h3 className="settings-heading" id={id}>
-        {held?.refused ? t('Enter the sign-in anew') : held ? t('Connect a mailbox in its place') : t('Connect your mailbox')}
+        {held?.refused ? t('Enter the sign-in again') : held ? t('Connect another mailbox') : t('Connect your mailbox')}
       </h3>
       <form
         className="mailbox-form"
@@ -172,8 +172,8 @@ function AppPassword({ provider, disabled, value, onChange }: { provider: Provid
         about={t('App password')}
         hint={
           <>
-            <p>{t('Your assistant and its routines read your mail with it. Text in a mail can try to talk the assistant into things; it is told never to follow it.')}</p>
-            <p>{t('It goes encrypted from this page to the place your AI runs; the server passes it on and cannot read it, and nobody can see it here again.')}</p>
+            <p>{t('Your assistant and its routines read your mail with it. An e-mail can try to talk it into something. It’s told never to follow that.')}</p>
+            <p>{t('This is encrypted in your browser. Even the server can’t read it, and nobody can look at it here again.')}</p>
           </>
         }
       >
@@ -195,7 +195,7 @@ function AppPassword({ provider, disabled, value, onChange }: { provider: Provid
         onChange={(event) => onChange(event.target.value)}
       />
       <span className="field-hint mailbox-note" id={ids.note}>
-        {t('This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.')}
+        {t('This password could also be used to delete and send mail. Here it’s only used for reading.')}
       </span>
       {app && (
         <span className="field-hint" id={ids.app}>

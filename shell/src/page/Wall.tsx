@@ -150,7 +150,7 @@ export function Wall() {
       {signedIn === 'signed-in' ? oldSince !== null && <Old since={oldSince} /> : <ReachBanner />}
       {signedIn === 'signed-out' && (
         <p className="wall-signed-out" role="status">
-          {t('This screen is not signed in. Somebody has to sign in here, then it shows the board again.')}
+          {t('This screen is signed out. Sign in here to see the board again.')}
         </p>
       )}
       {open && !black && <WayOut awake={awake} onClose={() => setOpen(false)} />}
@@ -166,7 +166,7 @@ function Old({ since }: { since: number }) {
   return (
     <div className="reach-banner wall-old" role="status" data-testid="wall-old">
       <WarningIcon size={13} />
-      <span>{t('As of {time}. Waiting for the connection…', { time })}</span>
+      <span>{t('As of {time}. Waiting for a connection…', { time })}</span>
     </div>
   );
 }
@@ -192,7 +192,7 @@ function WayOut({ awake, onClose }: { awake: boolean; onClose: () => void }) {
           </button>
         )}
         <button type="button" className="button button-block" onClick={() => chooseWall(false)}>
-          {t('Leave the wall mode')}
+          {t('Leave wall mode')}
         </button>
       </div>
     </dialog>
@@ -231,7 +231,7 @@ function Dark({ black, onTouch }: { black: boolean; onTouch: () => void }) {
       className="wall-night"
       data-black={black ? '' : undefined}
       tabIndex={-1}
-      aria-label={t('The screen is black at night. A touch or a key shows the board for a minute.')}
+      aria-label={t('The screen is black at night. Tap it or press a key to see the board for a minute.')}
       onPointerDown={onPress}
       onClick={onPress}
       onKeyDown={(event) => {

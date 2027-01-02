@@ -71,7 +71,7 @@ function withStep(view: LoginView, step: Step): LoginView {
     case 'need-code': {
       // Every need-code carries a fresh key, and the page encrypts with the latest. One after a
       // code the CLI took means the CLI did not accept it.
-      const again = () => (view.agent === 'opencode' ? t('That key did not work. Copy the whole key and paste it again.') : t('That code did not work. Copy the newest code from the sign-in page and paste it again.'));
+      const again = () => (view.agent === 'opencode' ? t('That key didn’t work. Copy the whole key and paste it again.') : t('That code didn’t work. Copy the newest one and paste it again.'));
       const codeError: Told | null = view.phase === 'checking' ? again : view.codeError;
       return { ...view, phase: 'need-code', publicKey: step.publicKey, codeError };
     }
@@ -93,21 +93,21 @@ function errorText(error: unknown): string {
       case 'workspace_offline':
         return offlineSentence(error);
       case 'too_many_logins':
-        return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
+        return t('Too many sign-in attempts. Wait 10 minutes, then try again.');
       case 'not_installed':
-        return t('This AI is not offered here.');
+        return t('This AI isn’t available here.');
       case 'not_waiting_for_code':
-        return t('The sign-in is not waiting for a code right now.');
+        return t('No code is expected right now.');
       case 'code_too_large':
-        return t('That is too long to be a sign-in code. Copy only the code.');
+        return t('That’s too long. Copy only the code.');
       case 'unknown_login':
-        return t('This sign-in has ended. Start it again.');
+        return t('This sign-in has expired. Start again.');
       default:
         return errorSentence(error);
     }
   }
   if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the server. Check your connection.");
+  return t('Can’t reach the server. Check your connection.');
 }
 
 // --- what the hub says of it -----------------------------------------------------------------
@@ -162,7 +162,7 @@ hear<TriggerOutcome>('trigger', (outcome) => {
   const login = shown();
   if (outcome.type !== 'login-code' || !login || login.id !== outcome.login) return;
   if (!outcome.ok) {
-    const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The code could not be used.');
+    const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The code couldn’t be used.');
     // A fresh need-code may already have arrived: then the field stays.
     const phase = login.phase === 'sending-code' || login.phase === 'checking' ? 'waiting' : login.phase;
     show({ ...login, phase, codeError });

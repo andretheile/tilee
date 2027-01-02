@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.ipv6.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -76,7 +76,7 @@ const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'OPE
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 
 /** Other programs than the hub, with an environment of their own. */
-const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|runner|trial|workspace)\//;
+const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|ready|runner|trial|workspace)\//;
 
 /** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {
@@ -203,7 +203,10 @@ describe('the settings the hub reads, and the compose files', () => {
     const context = Number(/const CONTEXT: u64 = ([\d_]+);/.exec(hubs)![1]!.replaceAll('_', ''));
     expect(text).toContain(`LLAMA_ARG_KV_UNIFIED_PER_SLOT: \${MODEL_CONTEXT:-${context}}\n`);
     expect(hubs).toContain('env.count("MODEL_AT_ONCE", 1, 1000, 1)');
-    expect(text).toContain('LLAMA_ARG_N_PARALLEL: ${MODEL_AT_ONCE:-1}\n');
+    expect(text).toContain(`      MODEL_AT_ONCE: \${MODEL_AT_ONCE:-1}\n      MODEL_CONTEXT: \${MODEL_CONTEXT:-${context}}\n`);
+    // A place more than that for the short answer beside them, in the same room.
+    expect(text).toContain('--parallel $$((MODEL_AT_ONCE + 1)) --ctx-size $$((MODEL_AT_ONCE * MODEL_CONTEXT))\n');
+    expect(composeEnvironment('compose.model.yaml').get('MODEL_BESIDE')).toBe('1');
     // compose.yaml passes the address from .env, for a model on another machine; here it is this one.
     expect(composeEnvironment('compose.model.yaml').get('MODEL_URL')).toBe('http://board-model:8080');
     expect(text).toContain('\n    networks:\n      - model\n\nnetworks:\n  model:\n    name: board-model\n    internal: true\n');

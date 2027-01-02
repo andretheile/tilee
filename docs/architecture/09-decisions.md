@@ -205,7 +205,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
-**It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
+**It costs** a program with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
+
+**That program is Rust, and was Bash at first.** In January 2027 it had two thousand lines of Bash, and the page of Tilee Server had begun to ask it for more than questions. In Rust the compiler checks that each sentence is there in both languages and that no fault is passed over, and both ends of the talk with the page are built from one description (`crates/setup`). The scripts it starts stay Bash: they are short, and a person starts them too.
 
 ## 21. A server's own model is asked through the hub
 
@@ -277,7 +279,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Only the server's own models.** Subscriptions are signed in to in a workspace, and their vendors have chat apps of their own. Whoever may use several of the server's chooses one for each conversation, and each question says which.
 
-**It costs** a place in the queue for a model: a question in the plain chat and a run of the same account take turns there.
+**It costs** a place in the queue for a model, where a long conversation and a run of the same account take turns ([28](#28-a-short-question-does-not-wait-for-a-tile)).
 
 ## 25. OpenCode 2 works with the open models
 
@@ -320,6 +322,58 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 **Each server has a mark of its own in the names,** and clears up only its own copies. After a disaster the new server is often given the same place, and must not push out the copies it is about to need.
 
 **It costs** the whole copy every night, as an encrypted file has nothing in common with the one before it. A program such as restic sends only what changed, but its copies open only with that program, and a broken part can take several of them with it. At the size of a household's Tilee the whole copy is cheap enough.
+
+## 28. A short question does not wait for a tile
+
+**Question.** A family has one model on one graphics card. A tile takes it minutes, in a dozen answers one after the other, and the longest of them writes the whole tile. Somebody else opens the plain chat in between and asks what to cook. How long may they wait?
+
+**Decided.** Not at all, if their conversation is short. The program with the model has one more place for such a question and writes two answers at the same time, each somewhat slower. And where somebody does wait, those who sit there and read go before what an agent does by itself, and each is told how many people are before them.
+
+**Measured** with one build and three people who chat, on a card with 16 GB ([report](../../eval/REPORT-2027-01-01.md)): the longest that one of them waited for a first word fell from 183 seconds to 22, and the tile was done no later. A second place beside the build gave most people their first word within a second or two, but the build took a fifth longer and every answer came at a third of its speed, so there is one.
+
+**Why both answers share one memory.** What a model remembers of a conversation is most of what it takes on a card beside its own size. Two places with a memory each would halve how much a build can read, for a second answer that is seldom there. llama.cpp lets all places take from one.
+
+**Both have to fit into it.** When that memory was full, llama.cpp stopped one answer, went on with the other and read the first one anew, again and again: nothing broke off, but one answer of a build took seven minutes. So the hub guesses how long each is, and a question goes beside a build only where there is room for both. Otherwise it waits for the build's next pause, as it did before.
+
+**Why only short ones.** A long conversation takes the card for itself while it is read, and a build beside it would stand still. What is short is guessed from its length before anything is asked, since the model's own count would come too late.
+
+**Why an agent is not passed by for ever.** On a busy evening there is always one more question. So a step that has waited for two minutes goes before whatever came after it.
+
+**Why people and not questions are counted.** One person's agent can have several requests waiting, and "6 before you" would be wrong as soon as one account has one turn. It is said of nobody who they are, only how many.
+
+**It costs** the computer at home a newer `tilee-ai`, which says that it has the place. With an older one, or with a program of one's own that cannot say how many it has, answers follow one another as before, and the order and the count are there all the same.
+
+## 29. A server can be just the chat
+
+**Question.** A family that wants a chat of its own and no board had to set up both. Each person took a workspace, with its memory and its image, for something they did not open. How does a server begin with the chat alone, and get boards later?
+
+**Decided.** With one setting, `BOARDS=off`, which is the first question of the ready server. The same hub and the same page run, and everything of a board is out of reach: its addresses lead to the chat, and nothing speaks of it. The images for workspaces are not fetched. "Add boards" takes the setting away again, fetches them, and starts the server with them.
+
+**Why not a program of its own.** Accounts, invitations, signing in, the models and who may use them are the same, and so is the way from one to the other: nothing has to be moved.
+
+**Why a workspace only when somebody opens their board.** After "Add boards", a workspace for everyone at once would take a place and memory for people who only chat. So the first visit of an account that came before is put off, and begins with the board itself. If there is no place left then, the board is kept by the hub, as on a server where people bring their own workspace, and each later visit tries again.
+
+**Why not back.** Boards hold what people made. The setting deletes nothing, so an operator can hide them by hand, but no button offers it.
+
+**It costs** a second wording where a sentence speaks of the board, such as on the sign-in page. Where it only meant the account, it now says so on every server.
+
+## 30. On Windows Tilee Server brings its own Linux
+
+**Question.** On a Windows computer the server ran in Docker Desktop. That only runs while somebody is signed in, opens its window when it likes, has terms of its own, and a person who knows nothing of Docker has to look after it. How does a Tilee run there without it?
+
+**Decided.** Tilee Server makes a small Linux for Tilee alone in WSL 2, the part of Windows that has a place for one: an Alpine as it is published, known by its checksum, with Docker from Alpine's packages. A scheduled task of Windows starts it with the computer, and looks every five minutes whether it is still there. All else is as it was: the same image of the server's program, the same questions, only that Docker is called through `wsl.exe`.
+
+**Why Alpine and its packages.** It is 4 MB and brings Docker, Compose and their corrections itself, so nothing of it is built or published by us. It starts nothing but `dockerd`, and brings itself up to date each time before that.
+
+**Why a task and not a service.** Windows gives each person WSL systems of their own, and a service would be another person. A task can run as its person before they sign in, and whoever is an administrator sets that up for themselves without typing a password.
+
+**One that is in Docker Desktop moves only when somebody says so.** Two Dockers at once cannot both have the ports, so Tilee stands still while the last of it is copied. Images and volumes go from one Docker into the other, as they are. The old one is deleted later, by a button, once somebody has seen that everything arrived; until then it is what brings a failed move back.
+
+**A Mac keeps Docker Desktop.** It has no such place for a Linux. We would have to bring and care for a virtual machine.
+
+**It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
+
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
 
 ## Put off
 

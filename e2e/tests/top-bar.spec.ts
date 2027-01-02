@@ -388,7 +388,7 @@ test('"Shared with me" is in the menu of the +; a tile shared newly is New in No
   const panel = await openNotices(page);
   const share = noticeOf(panel, 'share');
   await expect(share).toHaveAttribute('data-unread', '', { timeout: 10_000 });
-  await expect(share.locator('.notice-title')).toHaveText(/^Unread: Theo Example shares “.+” with you$/);
+  await expect(share.locator('.notice-title')).toHaveText(/^Unread: Theo Example is sharing “.+” with you$/);
   await expect(share.locator('xpath=ancestor::section')).toHaveAttribute('data-group', 'new');
   // A moment in view, then "Show": the entry is read, and Shared with me shows the tile.
   await page.waitForTimeout(1500);
@@ -407,7 +407,7 @@ test('the board\'s history is an entry of the settings, found by searching for i
   await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
   const history = await boardHistory(page);
   await expect(page.locator('dialog.settings-dialog').getByRole('heading', { name: 'Board history', level: 2 })).toBeVisible();
-  await expect(history.locator('.commit-message').first()).toHaveText('Initial board');
+  await expect(history.locator('.commit-message').first()).toHaveText('First version');
   await expect(history.locator('[data-current] .badge')).toHaveText('Current');
   // Searching the settings for it finds its entry.
   const window = await openSettings(page);
@@ -639,8 +639,8 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notifications say what.' })).toBeVisible();
-  await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
+  await expect(tile.getByRole('img', { name: 'Something’s wrong with Weather. Check your notifications.' })).toBeVisible();
+  await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather couldn’t refresh', { timeout: 10_000 });
 });
 
 test('at rest the bar\'s hidden buttons take no room: a title two columns wide is not cut, the marks stand at the bar\'s end; under the pointer only the title shortens, nothing on the board moves; in Arrange the size badge covers no mark', async ({ world }) => {

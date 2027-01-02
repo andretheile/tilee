@@ -84,8 +84,7 @@ pub(crate) fn change_password(everyone: &Everyone<'_>, person: &str, password: &
         }
         everyone.db().execute("DELETE FROM password_resets WHERE user_id = ?", [person])?;
         everyone.db().execute("UPDATE users SET password = ? WHERE id = ?", [password, person])?;
-        everyone.end_other_sessions(person, session, device)?;
-        everyone.renew_session(session, renewed)?;
+        everyone.end_other_sessions(person, session, renewed, device)?;
         Ok(true)
     })
 }

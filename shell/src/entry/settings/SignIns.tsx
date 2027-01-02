@@ -1,6 +1,7 @@
 // Settings, Signing in, "Sign-ins": the services that sign the person in; adding one with the password, removing one after asking.
 
 import { useState } from 'react';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, t, tx } from '../../i18n/index.ts';
@@ -43,7 +44,7 @@ export function SignInsSettings() {
     <div className="settings-body sign-ins-settings" data-testid="sign-ins-settings">
       {added && (
         <p className="field-hint" role="status">
-          {t('Added: {name}. You can sign in with it on this board from now on.', { name: added.name })}
+          {t('Sign-in added: {name}', { name: added.name })}
         </p>
       )}
       {list.length > 0 && (
@@ -78,7 +79,7 @@ function IdentityRow({ identity, noPassword }: { identity: IdentityInfo; noPassw
       <div className="passkey-head">
         <span className="passkey-name">{identity.name}</span>
         <span className="passkey-actions">
-          <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: identity.name })} onClick={() => setConfirming(true)}>
+          <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: identity.name })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
             <TrashIcon size={14} />
           </button>
         </span>
@@ -91,26 +92,15 @@ function IdentityRow({ identity, noPassword }: { identity: IdentityInfo; noPassw
       {!identity.available && (
         <p className="passkey-problem">
           <WarningIcon size={14} />
-          {t('This server no longer offers it: it does not sign you in.')}
+          {t('This server no longer offers it.')}
         </p>
       )}
       {confirming && (
-        <div className="passkey-confirm" role="group" aria-label={t('Remove {name}', { name: identity.name })}>
-          <p>
-            {noPassword
-              ? tx('Remove the sign-in with {name}? It no longer signs you in.', { name: <strong>{identity.name}</strong> })
-              : tx('Remove the sign-in with {name}? It no longer signs you in. Your password stays.', { name: <strong>{identity.name}</strong> })}
-          </p>
-          <div className="passkey-confirm-buttons">
-            <button type="button" className="button" onClick={() => setConfirming(false)} disabled={busy}>
-              {t('Keep it')}
-            </button>
-            <button type="button" className="button button-danger" onClick={() => void removeIt()} disabled={busy} aria-busy={busy}>
-              {busy && <SpinnerIcon size={14} />}
-              {t('Remove')}
-            </button>
-          </div>
-        </div>
+        <AskFirst about={t('Remove {name}', { name: identity.name })} yes={t('Remove')} busy={busy} onYes={() => void removeIt()} onNo={() => setConfirming(false)}>
+          {noPassword
+            ? tx('Remove the sign-in with {name}?', { name: <strong>{identity.name}</strong> })
+            : tx('Remove the sign-in with {name}? Your password stays.', { name: <strong>{identity.name}</strong> })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -149,7 +139,7 @@ function AddSignIn({ providers }: { providers: readonly IdentityProvider[] }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
-        if (!again.ready(password)) return setError(again.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password: adding a sign-in asks for it every time.'));
+        if (!again.ready(password)) return setError(again.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password first.'));
         setBusy(true);
         setError(null);
         void (async () => {
@@ -164,7 +154,7 @@ function AddSignIn({ providers }: { providers: readonly IdentityProvider[] }) {
             leaveFor(url);
           } catch (failure) {
             again.refused(failure);
-            setError(failure instanceof HubError && failure.code === 'bad_credentials' ? t("That password isn't right.") : errorSentence(failure));
+            setError(failure instanceof HubError && failure.code === 'bad_credentials' ? t('That password isn’t right.') : errorSentence(failure));
             setBusy(false);
           }
         })();
@@ -177,7 +167,6 @@ function AddSignIn({ providers }: { providers: readonly IdentityProvider[] }) {
         <label className="field">
           <span className="field-label">{t('Your password')}</span>
           <input className="input" name="password" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
-          <span className="field-hint">{t('Then {name} asks you to sign in there, and sends you back here.', { name: open.name })}</span>
         </label>
       )}
       {error && (

@@ -168,7 +168,7 @@ mod tests {
         let problem = &private_lines(&[File { path: "example.json".into(), content: content.into() }], &Value::Null)[0];
         assert_eq!(
             serde_json::to_value(problem).unwrap(),
-            json!({ "file": "example.json", "line": 1, "reason": "email", "message": "An email address is in this line.", "messageSaid": { "code": "library.problem.email" } })
+            json!({ "file": "example.json", "line": 1, "reason": "email", "message": "This line contains an e-mail address.", "messageSaid": { "code": "library.problem.email" } })
         );
     }
 

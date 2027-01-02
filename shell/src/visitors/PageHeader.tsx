@@ -33,7 +33,7 @@ export function PageHeader({ page, full, connection }: { page: AccountPage; full
         <h1 className="page-name">
           {owner.name} <span className="page-handle">@{owner.handle}</span>
           {owner.kind === 'page' && (
-            <span className="page-kind" title={t('This page stands for a thing, managed by people on this server')}>
+            <span className="page-kind" title={t('This page belongs to a project or a thing. People on this server look after it.')}>
               <FlagIcon size={11} />
               {t('Page')}
             </span>
@@ -42,7 +42,7 @@ export function PageHeader({ page, full, connection }: { page: AccountPage; full
         {!full && owner.about && <p className="page-about-line">{owner.about}</p>}
         {!full && (
           <p className="page-made">
-            <BoardMark size={11} /> {t('Made by a user of {app}', { app: page.appName })}
+            <BoardMark size={11} /> {t('Made by someone on {app}', { app: page.appName })}
           </p>
         )}
       </div>
@@ -68,7 +68,7 @@ export function ViewAsBar({ page }: { page: AccountPage }) {
   if (page.viewer.kind !== 'owner') return null;
   const { as, views } = page.viewer;
   // One sentence around the choice: "You see your page as [Anyone] would see it."
-  const [before = '', after = ''] = t('You see your page as {who} would see it.', { who: '\u0000' }).split('\u0000');
+  const [before = '', after = ''] = t('This is how {who} would see your page.', { who: '\u0000' }).split('\u0000');
   return (
     <div className="view-banner view-as" role="region" aria-label={t('View your page as')}>
       <EyeIcon size={15} />

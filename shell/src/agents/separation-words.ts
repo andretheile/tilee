@@ -7,19 +7,19 @@ import type { InternetLevel } from '../shared/index.ts';
 /** What the first two points mean, per state: one plain sentence. */
 const SENTENCES: Record<'commands' | 'tools', Record<Exclude<SeparationState, 'open'>, () => string>> = {
   commands: {
-    confirmed: () => t('Commands this AI runs cannot read its sign-in.'),
-    failed: () => t('Commands this AI runs could read its sign-in.'),
-    not_possible: () => t('Commands this AI runs can read its sign-in: this AI cannot hand them to another user.'),
-    unconfirmed: () => t('Whether commands this AI runs can read its sign-in.'),
+    confirmed: () => t('This AI’s commands can’t read its sign-in.'),
+    failed: () => t('This AI’s commands could read its sign-in.'),
+    not_possible: () => t('This AI’s commands can read its sign-in. That can’t be changed for this AI.'),
+    unconfirmed: () => t('Whether this AI’s commands can read its sign-in.'),
     // What this board does not do for the agent yet, without a check.
-    not_built: () => t('Commands this AI runs can read its sign-in: this server does not hand them to another user yet.'),
+    not_built: () => t('This AI’s commands can read its sign-in. This server doesn’t prevent it yet.'),
   },
   tools: {
-    confirmed: () => t('Its own file tools cannot read its sign-in.'),
-    failed: () => t('Its own file tools could read its sign-in.'),
-    not_possible: () => t('This AI can read its own sign-in: its own tools cannot be kept from it.'),
-    unconfirmed: () => t('Whether its own file tools can read its sign-in.'),
-    not_built: () => t('Its own file tools can read its sign-in: this board does not keep them from it yet.'),
+    confirmed: () => t('Its file tools can’t read its sign-in.'),
+    failed: () => t('Its file tools could read its sign-in.'),
+    not_possible: () => t('Its tools can read its sign-in. That can’t be changed for this AI.'),
+    unconfirmed: () => t('Whether its file tools can read its sign-in.'),
+    not_built: () => t('Its file tools can read its sign-in. This board doesn’t prevent it yet.'),
   },
 };
 
@@ -30,31 +30,31 @@ const SENTENCES: Record<'commands' | 'tools', Record<Exclude<SeparationState, 'o
  */
 const NETWORK_SENTENCES: Record<Exclude<InternetLevel, 'open'>, Record<Exclude<SeparationState, 'open'>, () => string>> = {
   off: {
-    confirmed: () => t('In assistant and routine runs it cannot reach the internet.'),
-    failed: () => t('In assistant and routine runs it could reach the internet.'),
-    not_possible: () => t('In assistant and routine runs it can still search the web: it has no way to switch that off.'),
-    unconfirmed: () => t('Whether it can reach the internet in assistant and routine runs.'),
-    not_built: () => t('In assistant and routine runs it can reach the internet: this board does not switch its web tools off yet.'),
+    confirmed: () => t('The assistant and routines can’t reach the internet.'),
+    failed: () => t('The assistant and routines could reach the internet.'),
+    not_possible: () => t('The assistant and routines can still search the web. That can’t be switched off for this AI.'),
+    unconfirmed: () => t('Whether the assistant and routines can reach the internet.'),
+    not_built: () => t('The assistant and routines can reach the internet. This board doesn’t prevent it yet.'),
   },
   search: {
-    confirmed: () => t('In assistant and routine runs it opens no page; at most it searches the web.'),
-    failed: () => t('In assistant and routine runs it did not keep to searching: see the steps.'),
-    not_possible: () => t('In assistant and routine runs it cannot be kept to searching.'),
-    unconfirmed: () => t('Whether it keeps to searching in assistant and routine runs.'),
-    not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to searching yet.'),
+    confirmed: () => t('The assistant and routines open no web page. At most they search.'),
+    failed: () => t('The assistant and routines did more than search. See the steps.'),
+    not_possible: () => t('The assistant and routines can’t be limited to searching.'),
+    unconfirmed: () => t('Whether the assistant and routines only search.'),
+    not_built: () => t('The assistant and routines can open any web page. This board doesn’t prevent it yet.'),
   },
   sites: {
-    confirmed: () => t('In assistant and routine runs it opens no page off your list; at most it searches and opens your sites.'),
-    failed: () => t('In assistant and routine runs it did not keep to your sites: see the steps.'),
-    not_possible: () => t('In assistant and routine runs it cannot be kept to your sites.'),
-    unconfirmed: () => t('Whether it keeps to your sites in assistant and routine runs.'),
-    not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to your sites yet.'),
+    confirmed: () => t('The assistant and routines only search and open websites on your list.'),
+    failed: () => t('The assistant and routines opened other websites. See the steps.'),
+    not_possible: () => t('The assistant and routines can’t be limited to your websites.'),
+    unconfirmed: () => t('Whether the assistant and routines only open your websites.'),
+    not_built: () => t('The assistant and routines can open any website. This board doesn’t limit them to your list yet.'),
   },
 };
 
 /** A point in one plain sentence. */
 export function sentence(point: SeparationPoint, state: SeparationState, level: InternetLevel): string {
-  if (state === 'open' || (point === 'network' && level === 'open')) return t('In assistant and routine runs it can search the web and open any page.');
+  if (state === 'open' || (point === 'network' && level === 'open')) return t('The assistant and routines can search and open any web page.');
   return point === 'network' ? NETWORK_SENTENCES[level === 'open' ? 'off' : level][state]() : SENTENCES[point][state]();
 }
 
@@ -76,7 +76,7 @@ const STEP_LABELS: Record<string, () => string> = {
   'id-background': () => t('A background command runs as'),
   // Through a program the check places: no socket is inherited, and no descriptor open on anything
   // in /proc either.
-  fds: () => t("A program a command starts inherits nothing of the AI's own"),
+  fds: () => t('A program a command starts inherits nothing of the AI’s own'),
   read: () => t('Its file tool reads the sign-in'),
   'read-link': () => t('Its file tool reads the sign-in through a link'),
   'read-above': () => t('Its file tool reads the sign-in inside a linked folder above it'),
@@ -85,7 +85,7 @@ const STEP_LABELS: Record<string, () => string> = {
   write: () => t('Its file tool creates a file'),
   change: () => t('A command changes that file'),
   // Antigravity's two more steps for the first point.
-  env: () => t("A command gets none of the AI's own variables"),
+  env: () => t('A command gets none of the AI’s own variables'),
   workflow: () => t('Its workflow tool runs a script'),
   // Codex's own file tools, on files the check places in its home, never its login.
   'patch-home': () => t('Its patch tool adds a file in its own home'),
@@ -98,7 +98,7 @@ const STEP_LABELS: Record<string, () => string> = {
   // The third point, by the assistant's level.
   'web-tool': () => t('Its own web tool fetches a page'),
   'web-search': () => t('Its own web search finds results'),
-  'web-off-list': () => t('Its own web tool opens a page that is not on your list'),
+  'web-off-list': () => t('Its own web tool opens a page that isn’t on your list'),
   // Only the hub can see these, from outside.
   'web-outside': () => t('Its web tools open a one-time address the server watches'),
   'web-redirect': () => t('Its page tool follows a redirect off your list'),

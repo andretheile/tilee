@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useServerOptions } from '../../parts/Foot.tsx';
+import { hasBoards } from '../../parts/has-boards.ts';
 import { handlesFromName } from '../../rules/handle-from-name.ts';
 import { navigate } from '../../parts/hooks.ts';
 import { t, tx } from '../../i18n/index.ts';
@@ -10,7 +11,7 @@ import { LOGIN_PATH } from '../../words/login-path.ts';
 import { FormError, messageFor, PASSWORD_MIN, PASSWORD_TOO_SHORT, PasswordField, SubmitButton, useSubmit } from '../forms.tsx';
 import { acceptInvite, resetPassword } from '../session.ts';
 import { AuthLayout } from './AuthLayout.tsx';
-import { HandleHint, NameField } from './fields.tsx';
+import { createMine, HandleHint, NameField } from './fields.tsx';
 import { IdentityAbove, useSignupIdentity } from './identity.tsx';
 import { ProviderButtons } from './providers.tsx';
 import { InviteWithAddress } from './Signup.tsx';
@@ -83,7 +84,7 @@ export function InvitePage({ code }: { code: string }) {
   if (link.kind === 'loading' || waiting.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
-    return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')} />;
+    return <LinkUnusable title={t('This invitation doesn’t work')} text={t('It may have been used already or expired. Ask for a new one.')} />;
   }
   // While mail is set up, the address and its code come first.
   if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} identity={waiting} over={over} />;
@@ -92,14 +93,14 @@ export function InvitePage({ code }: { code: string }) {
   return (
     <AuthLayout
       picture
-      title={t("You're invited")}
-      lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
+      title={t('You’re invited')}
+      lead={hasBoards ? t('Only you see your board until you share something.') : null}
     >
       <IdentityAbove waiting={waiting} />
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <NameField value={name} onChange={setName} />
         <label className="field">
-          <span className="field-label">{t('Your handle')}</span>
+          <span className="field-label">{t('Your username')}</span>
           <input
             className="input"
             name="handle"
@@ -115,10 +116,10 @@ export function InvitePage({ code }: { code: string }) {
           />
           <HandleHint fixed={fixed !== null} />
         </label>
-        {!identity && <PasswordField value={password} onChange={setPassword} hint={t("At least 10 characters. You'll sign in with your handle and this password.")} />}
+        {!identity && <PasswordField value={password} onChange={setPassword} />}
         {consent.asked && <TermsBox checked={consent.accepted} onChange={consent.accept} />}
         <FormError message={error} />
-        <SubmitButton busy={busy}>{t('Create my board')}</SubmitButton>
+        <SubmitButton busy={busy}>{createMine()}</SubmitButton>
       </form>
       {!identity && <ProviderButtons providers={options?.providers} invite={code} />}
     </AuthLayout>
@@ -137,13 +138,13 @@ export function ResetPage({ code }: { code: string }) {
   if (link.kind === 'loading') return <AuthLayout title={t('Checking your link…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
-    return <LinkUnusable title={t("This link doesn't work")} text={t('It may have been used already, or it expired. Ask for a new one.')} />;
+    return <LinkUnusable title={t('This link doesn’t work')} text={t('It may have been used already or expired. Ask for a new link.')} />;
   }
 
   return (
-    <AuthLayout title={t('Set a new password')} lead={tx('for {handle}. You will be signed out everywhere else.', { handle: <strong>@{link.info.handle}</strong> })}>
+    <AuthLayout title={t('Set a new password')} lead={tx('For {handle}. You’ll be signed out everywhere else.', { handle: <strong>@{link.info.handle}</strong> })}>
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
-        <input type="text" name="username" autoComplete="username" value={link.info.handle ?? ''} readOnly hidden />
+        <input type="text" name="handle" autoComplete="username" value={link.info.handle ?? ''} readOnly hidden />
         <PasswordField value={password} onChange={setPassword} label={t('New password')} />
         <FormError message={error} />
         <SubmitButton busy={busy}>{t('Set password and sign in')}</SubmitButton>

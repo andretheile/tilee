@@ -12,11 +12,13 @@ import { wall } from './parts/wall.ts';
 import './fonts.css';
 import './styles.css';
 import './atelier.css';
+import './looks/tilee.css';
 import './looks/day.css';
 import './looks/glaze.css';
 import './looks/leaf.css';
 import './looks/lines.css';
 import './looks/terminal.css';
+import './looks/parts.css';
 import './lite.css';
 
 const root = document.getElementById('root');

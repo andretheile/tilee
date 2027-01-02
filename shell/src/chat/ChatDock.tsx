@@ -25,7 +25,7 @@ type ChatNews = 'working' | 'answered' | 'failed' | null;
 const CHAT_NEWS: Record<Exclude<ChatNews, null>, () => string> = {
   working: () => t('Working…'),
   answered: () => t('Answer ready'),
-  failed: () => t('Did not work'),
+  failed: () => t('Didn’t work'),
 };
 
 function useNews(): ChatNews {
@@ -46,8 +46,8 @@ function ChatButton({ ref, news, prompt, onOpen }: { ref?: Ref<HTMLButtonElement
   const report = Object.keys(useHeld(reports)).length > 0;
   const shortcut = chatShortcutLabel();
   const words = news ? CHAT_NEWS[news]() : null;
-  const asks = prompt ? t('Ask, or say what to change') : null;
-  const said = words ?? (report ? t('A routine wrote to you') : asks);
+  const asks = prompt ? t('Ask a question or say what to change') : null;
+  const said = words ?? (report ? t('A message from a routine') : asks);
   const running = news === 'working';
   return (
     <>

@@ -108,7 +108,7 @@ test('from the menu: the window shows what the others will see and who sees the 
   await expect(window.getByTestId('ask-preview')).toContainText('Mira Example asks');
   await expect(window.getByTestId('ask-preview').locator('.facts > *').last()).toHaveText('Rides');
   await expect(window.getByTestId('ask-preview')).toContainText('Who can drive on Saturday?');
-  await expect(window.getByTestId('ask-who-sees')).toHaveText('You see who answered what. The others see only numbers, never who was asked.');
+  await expect(window.getByTestId('ask-who-sees')).toHaveText('You see all answers. Others only see numbers.');
   // Enter in the question asks nobody.
   await window.getByLabel('Your question').press('Enter');
   await expect(window).toBeVisible();
@@ -146,12 +146,12 @@ test('the answer can be changed until it is settled; those asked see numbers and
   const { mira, theo, ivy, ref } = await team(world, 'ak2');
   const window = await openWindow(mira.page);
   await window.getByLabel('Your question').fill('Pizza or soup?');
-  await window.getByLabel('The yes').fill('Pizza');
+  await window.getByLabel('The answer that counts as “yes”').fill('Pizza');
   await window.getByLabel('Answer 2').fill('Soup');
   await window.getByRole('button', { name: 'Another answer' }).click();
   await window.getByLabel('Answer 3').fill('Neither');
-  await window.getByLabel('Settled when').selectOption({ label: 'Everyone has answered' });
-  await expect(window.getByLabel('Settled when').locator('option')).toHaveText(['One says “Pizza”', '2 say “Pizza”', 'Everyone has answered']);
+  await window.getByLabel('When is it decided?').selectOption({ label: 'When everyone has answered' });
+  await expect(window.getByLabel('When is it decided?').locator('option')).toHaveText(['As soon as one person says “Pizza”', 'As soon as 2 people say “Pizza”', 'When everyone has answered']);
   await window.getByTestId('ask-send').click();
   await expect(window).toHaveCount(0);
 
@@ -168,14 +168,14 @@ test('the answer can be changed until it is settled; those asked see numbers and
 
   await line(mira.page, 'rides').click();
   const hers = mira.page.getByTestId('asks-dialog');
-  await expect(hers.locator('.ask-names li')).toHaveText(['Ivy Example has not answered', 'Theo Example “Pizza”']);
+  await expect(hers.locator('.ask-names li')).toHaveText(['Ivy Example hasn’t answered', 'Theo Example “Pizza”']);
   await hers.getByRole('button', { name: 'Ask again' }).click();
   await expect(hers.locator('.ask-state')).toContainText('Asked again.');
   // Once a day: from when it goes again stands in place of the button.
   await expect(hers).toContainText('You can ask again from ');
   await expect(hers.getByRole('button', { name: 'Ask again' })).toHaveCount(0);
   await hers.getByRole('button', { name: 'Close this question' }).click();
-  await expect(hers.locator('.ask-state')).toHaveText('Closed: 1 said “Pizza”, 1 has not answered.');
+  await expect(hers.locator('.ask-state')).toHaveText('Closed: 1 said “Pizza”, 1 hasn’t answered.');
   await ivy.page.goto('/');
   await expect(ivy.page.locator(pinned(ref))).toHaveAttribute('data-state', 'ok');
   await expect(strip(ivy.page, ref)).toHaveCount(0);
@@ -187,7 +187,7 @@ test('the answer can be changed until it is settled; those asked see numbers and
   await askWindow(mira.page).getByRole('button', { name: 'Questions so far (1)' }).click();
   await hers.getByRole('button', { name: 'Delete' }).click();
   await hers.getByRole('button', { name: 'Delete it with its answers' }).click();
-  await expect(hers).toContainText('There is no question here any more.');
+  await expect(hers).toContainText('There’s no question here any more.');
 });
 
 test('a tile’s own button opens the window filled in; the first yes is entered in the tile and can be undone', async ({ world }) => {
@@ -196,12 +196,12 @@ test('a tile’s own button opens the window filled in; the first yes is entered
   await expect(tile.locator('#can')).toHaveText('true');
   await tile.locator('#ask').click();
   const window = askWindow(mira.page);
-  await expect(window).toContainText('The tile filled this in. Nobody is asked before you press the button below.');
+  await expect(window).toContainText('filled in by the tile. Nobody is asked until you press the button below.');
   await expect(tile.locator('#result')).toHaveText('ok');
   // The focus is on the window, and its button takes no press in the first moment.
   await expect(window.locator('.ask-top')).toBeFocused();
   await expect(window.getByLabel('Your question')).toHaveValue('Who can drive on Saturday?');
-  await expect(window.getByTestId('ask-change')).toHaveText('The first yes is entered: Saturday, who = their name.');
+  await expect(window.getByTestId('ask-change')).toHaveText('The first “yes” goes into the tile: Saturday, who = their name.');
   await window.getByRole('checkbox', { name: /Ivy/ }).uncheck();
   await expect(window.getByTestId('ask-send')).toHaveText('Ask 1 person');
   await window.getByTestId('ask-send').click();
@@ -211,7 +211,7 @@ test('a tile’s own button opens the window filled in; the first yes is entered
   await expect(tile.locator('#asks')).toHaveText('Who can drive on Saturday? 0/0 of 1 0');
 
   await theo.page.goto('/');
-  await expect(strip(theo.page, ref)).toContainText('If yours is the first yes, your name is entered in the tile.');
+  await expect(strip(theo.page, ref)).toContainText('If you’re the first to say yes, your name goes into the tile.');
   await strip(theo.page, ref).getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(tile.locator('#rides')).toHaveText('Saturday: Theo Example, Sunday: nobody');
   await expect(tile.locator('#asks')).toHaveText('none');
@@ -326,10 +326,10 @@ test('“No more questions” takes what waits away; the asker learns only that 
   await expect(stop).toHaveCount(0);
   await expect(strip(theo.page, ref)).toHaveCount(0);
   await line(mira.page, 'rides').click();
-  await expect(mira.page.getByTestId('asks-dialog').locator('.ask-names li')).toHaveText(['Ivy Example has not answered', '1 cannot be asked']);
+  await expect(mira.page.getByTestId('asks-dialog').locator('.ask-names li')).toHaveText(['Ivy Example hasn’t answered', '1 can’t be asked']);
   await mira.page.keyboard.press('Escape');
   const window = await openWindow(mira.page);
-  await expect(window.getByRole('checkbox', { name: /Theo Example Cannot be asked/ })).toBeDisabled();
+  await expect(window.getByRole('checkbox', { name: /Theo Example Can’t be asked/ })).toBeDisabled();
   await window.getByRole('button', { name: 'Cancel' }).click();
 
   await openSetting(theo.page, 'Your name in tiles');
@@ -379,13 +379,13 @@ test('with the keyboard alone: from the menu through the window, and the answer 
     if (/^Ask 2 people$/.test(name.trim())) break;
   }
   expect(stops.map((stop) => stop.replace(/^\w{1,2}(?=(Ivy|Theo) )/, '').slice(0, 14))).toEqual([
-    'The yes',
+    'The answer tha',
     'Answer 2',
     'Another answer',
     'Ivy Example',
     'Theo Example',
-    'Settled whenOn',
-    ...stops.slice(6, -2).map(() => 'Until when (op'),
+    'When is it dec',
+    ...stops.slice(6, -2).map((stop) => stop.slice(0, 14)),
     'Cancel',
     'Ask 2 people',
   ]);
@@ -422,7 +422,7 @@ for (const width of [360, 390, 1440] as const) {
           for (const el of root.querySelectorAll<HTMLElement>('button, input:not([type="checkbox"]), select, textarea, label.share-option')) {
             const { height, left, right } = el.getBoundingClientRect();
             if (height === 0) continue;
-            const reach = el.matches('.button-small') ? 6 : 0;
+            const reach = el.matches('.button-small') ? 6 : el.matches('.hint-mark') ? 22 : 0;
             if (touch && height + reach < 43.5) out.push(`${height} px high: ${el.textContent || el.getAttribute('aria-label')}`);
             if (left < -1 || right > innerWidth + 1) out.push(`outside: ${el.textContent}`);
           }

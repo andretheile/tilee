@@ -1,5 +1,5 @@
 // Three of the product's starters on the front page (FrontPage.tsx), to touch before signing up. They are the cards of the
-// visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
+// visitor's gallery (VisitorGallery.tsx), "Sign up to use it" included.
 //
 // Many who open the page never scroll. So the visitor's list is asked for once the tiles' place is in sight, and each
 // tile's document once its own card is. When the list fails or takes too long, the whole part is gone: the page's links to
@@ -90,7 +90,7 @@ export function StartersToTry({ id, tokens }: { id: string; tokens: ThemeTokens 
         ))}
       </div>
       {/* What a new account holds: open registration never makes a workspace by itself. */}
-      <p className="auth-more-text">{t('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')}</p>
+      <p className="auth-more-text">{t('Ready-made tiles work without an AI. To build your own, connect one such as Claude or ChatGPT.')}</p>
       <p className="auth-more-text">
         <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
           {t('See the whole gallery')}

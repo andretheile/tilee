@@ -116,10 +116,10 @@ describe('adding one', () => {
     const { browser, device } = await world.owner('anna', 'anna@example.org');
     const { passkey } = (await world.adds(browser, device, {}, 'Click http://evil.example')).body;
     const [added] = await world.mailsTo('anna@example.org');
-    expect([added!.subject, added!.text]).toEqual(['A passkey was added to your Example board', expect.stringContaining('A passkey was added to the Example board @anna just now.')]);
+    expect([added!.subject, added!.text]).toEqual(['A passkey was added to your Example account', expect.stringContaining('A passkey was just added to your Example account @anna.')]);
     expect(added!.text).not.toContain('evil');
     expect((await browser.api('DELETE', `/api/passkeys/${passkey.id}`)).status).toBe(200);
-    expect((await world.mailsTo('anna@example.org')).map((mail) => mail.subject)).toEqual([added!.subject, 'A passkey was removed from your Example board']);
+    expect((await world.mailsTo('anna@example.org')).map((mail) => mail.subject)).toEqual([added!.subject, 'A passkey was removed from your Example account']);
   });
 
   it('gives each a name, kept as the text it is', async () => {
@@ -219,8 +219,8 @@ describe('a new password ends them', () => {
     expect(await useLink(await linkFor('anna'))).toBe(200);
     expect((await browser.api('GET', '/api/me')).status).toBe(401);
     expect(said(await world.signsIn(device))).toEqual(NOT_SIGNED_IN);
-    const mail = await world.mailTo('anna@example.org', 'Your Example password was set anew');
-    expect(mail.text).toContain('Its passkeys were removed with it');
+    const mail = await world.mailTo('anna@example.org', 'Your Example password was changed');
+    expect(mail.text).toContain('Your passkeys were removed too');
   });
 
   it('by a code sent by mail: the same, and without passkeys the mail does not name them', async () => {
@@ -236,7 +236,7 @@ describe('a new password ends them', () => {
       return (await world.mailsTo('anna@example.org')).at(-1)!;
     };
     const first = await reset();
-    expect([first.subject, first.text]).toEqual(['Your Example password was changed', expect.stringContaining('Its passkeys were removed with it, as with every new password.')]);
+    expect([first.subject, first.text]).toEqual(['Your Example password was changed', expect.stringContaining('Your passkeys were removed too, as with every new password.')]);
     expect(said(await world.signsIn(device))).toEqual(NOT_SIGNED_IN);
     expect((await reset()).text).not.toContain('passkeys');
   });
@@ -285,7 +285,7 @@ describe('the administrator', () => {
     // Her sessions stay, as the command said.
     expect(await world.passkeysOf(browser)).toEqual([]);
     expect(said(await world.signsIn(device))).toEqual(NOT_SIGNED_IN);
-    expect((await world.mailsTo('anna@example.org')).slice(-2).map((mail) => mail.subject)).toEqual(['A passkey was removed from your Example board', 'The passkeys of your Example board were removed']);
+    expect((await world.mailsTo('anna@example.org')).slice(-2).map((mail) => mail.subject)).toEqual(['A passkey was removed from your Example account', 'The passkeys of your Example account were removed']);
     expect((await removed('anna', 'nonsense'))[0]).toBe(2);
     expect((await removed('nobody'))[0]).toBe(1);
   });
@@ -304,7 +304,7 @@ describe('a server that moves to another address', () => {
     expect(world.logged('passkeys.address-changed')).toEqual([expect.stringMatching(/from=localhost to=board\.localhost/)]);
     expect(world.logged('passkeys.other-address')).toEqual([expect.stringMatching(/address=localhost passkeys=1 accounts=1/)]);
     const [told, ...more] = await world.mailsTo('admin@example.org');
-    expect([told!.subject, told!.text, more]).toEqual(['Example: passkeys made for localhost no longer work', expect.stringContaining('1 passkeys of 1 accounts were made for another address'), []]);
+    expect([told!.subject, told!.text, more]).toEqual(['Example: passkeys made for localhost no longer work', expect.stringContaining('1 passkeys of 1 accounts no longer sign in'), []]);
 
     const again = await world.signedIn('anna');
     expect((await again.api('GET', '/api/passkeys')).body).toMatchObject({ address: 'board.localhost', passkeys: [{ madeFor: 'localhost', fits: false, problem: 'address' }] });

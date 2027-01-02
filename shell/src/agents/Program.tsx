@@ -50,10 +50,10 @@ export function InstallStep({ name }: { name: SignInAgent }) {
   const words = { agent: AGENT_SERVICES[name], program: AGENT_LABELS[name], vendor: AGENT_VENDORS[name] };
   return (
     <div className="signin-install" data-stands={agent?.program?.stands}>
-      <p>{t('{agent} works through {program}, a program from {vendor} that is not here yet. Installing gets it straight from {vendor}, unchanged and for you alone.', words)}</p>
+      <p>{t('{agent} needs the program {program} from {vendor}. It’s downloaded straight from there and installed only for you.', words)}</p>
       <WithHint about={words.program} hint={t('{download} MB to download, {disk} MB on this server.', { download: formatNumber(downloadMegabytes), disk: formatNumber(diskMegabytes) })}>
         <p>
-          {t("{vendor}'s terms apply, and you sign in with your own account.", words)}{' '}
+          {t('{vendor}’s terms apply.', words)}{' '}
           <a href={AGENT_TERMS[name]} target="_blank" rel="noopener noreferrer">
             {t('Terms of {vendor}', words)} <ExternalIcon size={12} />
           </a>

@@ -134,7 +134,7 @@ test('the tick works with the keyboard, and stays while the keyboard is in Today
   await page.keyboard.press('Tab');
   const later = line.getByRole('button', { name: `Tomorrow: ${RENT.text}` });
   await expect(later).toBeFocused();
-  await expect(later).toHaveAttribute('title', 'Hides this line until tomorrow. Nothing changes in the tile.');
+  await expect(later).toHaveAttribute('title', 'Hide until tomorrow. The tile doesn’t change.');
   await page.keyboard.press('Tab');
   await expect(line.getByRole('button', { name: 'Hide this line of Echo' })).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
@@ -169,7 +169,7 @@ test('Tomorrow hides a line for today alone and changes nothing in its tile; it 
   await later.click();
   await expect(line).toHaveCount(0);
   const status = today(page).getByRole('status');
-  await expect(status).toContainText('Back tomorrow. Nothing changes in the tile.');
+  await expect(status).toContainText('Back tomorrow.');
   await status.getByRole('button', { name: 'Undo' }).click();
   await expect(line).toBeVisible();
 
@@ -226,7 +226,7 @@ test('on a phone the tick, the menu with Tomorrow and Hide, and Undo take 44 px 
     const height = (await line.boundingBox())!.height;
     await more.tap();
     const menu = page.getByRole('menu', { name: 'More for Echo' });
-    await expect(menu).toContainText('Hides this line until tomorrow. Nothing changes in the tile.');
+    await expect(menu).toContainText('Hide until tomorrow. The tile doesn’t change.');
     await large(menu.getByRole('menuitem', { name: 'Tomorrow' }));
     await large(menu.getByRole('menuitem', { name: 'Hide' }));
     await menu.getByRole('menuitem', { name: 'Tomorrow' }).tap();

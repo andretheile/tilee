@@ -1,12 +1,13 @@
 // The list of the settings' entries, each under its heading, with the search over them and over what stands in them.
 
 import { useId, useRef, useState } from 'react';
-import { ChevronIcon, LeaveIcon, SearchIcon } from '../parts/icons.tsx';
+import { ChevronIcon, LeaveIcon } from '../parts/icons.tsx';
+import { SearchField } from '../parts/SearchField.tsx';
 import { isOfInputMethod } from '../parts/shortcut.ts';
 import { searchWords } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, entryOf, isLeaving, isPart, partsOf, settingsPath, type SettingsSpot } from '../words/settings-place.ts';
-import { entryHeading, HEADING_NAMES, HEADING_ORDER, matching, spotIcon, type SettingsHeading } from './entries.ts';
+import { entryHeading, HEADING_NAMES, HEADING_ORDER, matching, type SettingsHeading } from './entries.ts';
 import { isOffered, offeredEntries, type Here } from './offered.ts';
 import { StorageNote } from './StorageNote.tsx';
 
@@ -107,28 +108,20 @@ export function EntryList({ list, here, chosen, marked, onOpen, onAsk }: EntryLi
 
 function Search({ list, controls, onFirst, onDown }: { list: EntriesListed; controls: string; onFirst: () => void; onDown: () => void }) {
   return (
-    <label className="settings-search">
-      <SearchIcon size={14} />
-      <input
-        ref={list.box}
-        className="input"
-        type="text"
-        role="searchbox"
-        aria-label={t('Search the settings')}
-        aria-controls={controls}
-        placeholder={t('Search')}
-        autoComplete="off"
-        spellCheck={false}
-        value={list.query}
-        onChange={(event) => list.search(event.target.value)}
-        onKeyDown={(event) => {
-          const does = event.key === 'Enter' ? onFirst : event.key === 'ArrowDown' ? onDown : null;
-          if (!does || isOfInputMethod(event.nativeEvent)) return;
-          event.preventDefault();
-          does();
-        }}
-      />
-    </label>
+    <SearchField
+      ref={list.box}
+      className="settings-search"
+      label={t('Search the settings')}
+      aria-controls={controls}
+      query={list.query}
+      onSearch={list.search}
+      onKeyDown={(event) => {
+        const does = event.key === 'Enter' ? onFirst : event.key === 'ArrowDown' ? onDown : null;
+        if (!does || isOfInputMethod(event.nativeEvent)) return;
+        event.preventDefault();
+        does();
+      }}
+    />
   );
 }
 
@@ -187,9 +180,8 @@ interface EntryLinkProps {
   onOpen: (keyboard: boolean) => void;
 }
 
-/** An entry of the list: its icon and name, an arrow for one that leads out, and for a part that the search found the entry it is in. */
+/** An entry of the list: its name, an arrow for one that leads out, and for a part that the search found the entry it is in. */
 function EntryLink({ spot, here, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
-  const Icon = spotIcon(spot);
   return (
     <a
       className="settings-entry"
@@ -205,7 +197,6 @@ function EntryLink({ spot, here, current, tabStop, onFocus, onOpen }: EntryLinkP
         onOpen(event.detail === 0);
       }}
     >
-      <Icon size={15} />
       <span className="settings-entry-name">{entryName(spot, here)}</span>
       {isPart(spot) && <span className="settings-entry-value">{entryName(entryOf(spot), here)}</span>}
       {isLeaving(entryOf(spot)) && (

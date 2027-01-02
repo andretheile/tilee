@@ -18,7 +18,7 @@ const GROUP_TITLES: Record<NoticeGroup, () => string> = {
   waiting: () => t('Waiting for you'),
   problems: () => t('Problems'),
   new: () => t('New'),
-  admin: () => t('For the administrator'),
+  admin: () => t('For the admin'),
 };
 
 /** How long something new is in view before it counts as seen. */
@@ -57,7 +57,7 @@ export function NoticesPanel({ entries, isLoaded, now, onClose }: { entries: rea
         <LoadingRows />
       ) : groups.length === 0 ? (
         <p className="notices-empty" data-testid="notices-empty">
-          {t('Nothing new. Nothing waits for you.')}
+          {t('Nothing to do.')}
         </p>
       ) : (
         groups.map(({ group, shown }) => (

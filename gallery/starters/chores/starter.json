@@ -6,10 +6,10 @@
   "people": true,
   "en": {
     "title": "Chores",
-    "description": "Who does which chore this week, taking turns by itself. Worked out from the date. Shared with edit rights, everyone ticks off their own turn; allowed to know its people, it tells each in Today when it is their turn."
+    "description": "Whose turn it is with the bathroom, the kitchen and the bins. Each chore moves on to the next person by itself. Share the tile, and everyone ticks off their own and sees in Today when it’s their turn."
   },
   "de": {
     "title": "Putzplan",
-    "description": "Wer diese Woche welche Aufgabe hat, von selbst reihum. Berechnet aus dem Datum. Geteilt mit Bearbeitungsrecht hakt jede und jeder die eigene Runde ab; mit ihren Menschen bekannt gemacht, sagt die Kachel allen in Heute, wann sie dran sind."
+    "description": "Wer mit Bad, Küche und Müll dran ist. Jede Aufgabe wandert von selbst weiter. Teil die Kachel, dann haken alle ihre eigenen ab und sehen unter „Heute“, wann sie dran sind."
   }
 }

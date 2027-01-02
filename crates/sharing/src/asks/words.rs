@@ -10,7 +10,7 @@ use super::shown::Carried;
 use super::text::{is_no, is_yes};
 use super::{Ask, EVERYBODY, Ending, Entered};
 
-/// What came of a question: "Theo said yes: Who can drive on Saturday?", or "Nobody yet: 2 said no, 1 has not answered.
+/// What came of a question: "Theo said yes: Who can drive on Saturday?", or "Nobody yet: 2 said no, 1 hasn’t answered.
 /// “Who can drive on Saturday?”".
 pub(super) fn outcome(ask: &Ask, language: Language) -> String {
     let entered = ask.entered.map(|entered| format!(" {}", became(entered, language))).unwrap_or_default();
@@ -58,12 +58,12 @@ fn tally(ask: &Ask, language: Language) -> String {
         De => format!("{n} {} „{answer}“ gesagt", has(n)),
     });
     let silent = Some(ask.asked.saturating_sub(ask.counts.iter().sum())).filter(|n| *n > 0).map(|n| match language {
-        En if n == 1 => format!("{n} has not answered"),
-        En => format!("{n} have not answered"),
+        En if n == 1 => format!("{n} hasn’t answered"),
+        En => format!("{n} haven’t answered"),
         De => format!("{n} {} nicht geantwortet", has(n)),
     });
     let gone = ask.gone.filter(|n| *n > 0).map(|n| match language {
-        En => format!("{n} cannot be asked"),
+        En => format!("{n} can’t be asked"),
         De if n == 1 => format!("{n} kann nicht gefragt werden"),
         De => format!("{n} können nicht gefragt werden"),
     });
@@ -75,32 +75,32 @@ fn became(entered: Entered, language: Language) -> &'static str {
     match (entered, language) {
         (Entered::Made, En) => "Entered in the tile.",
         (Entered::Made, De) => "In die Kachel eingetragen.",
-        (Entered::Changed, En) => "Not entered: the place in the tile was changed meanwhile.",
-        (Entered::Changed, De) => "Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert.",
-        (Entered::Gone, En) => "Not entered: the place in the tile is gone.",
-        (Entered::Gone, De) => "Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr.",
-        (Entered::NoRight, En) => "Not entered: you may no longer change the tile.",
+        (Entered::Changed, En) => "Not entered: someone has changed that place since.",
+        (Entered::Changed, De) => "Nicht eingetragen: Jemand hat die Stelle inzwischen geändert.",
+        (Entered::Gone, En) => "Not entered: that place no longer exists.",
+        (Entered::Gone, De) => "Nicht eingetragen: Die Stelle gibt es nicht mehr.",
+        (Entered::NoRight, En) => "Not entered: you can’t change this tile any more.",
         (Entered::NoRight, De) => "Nicht eingetragen: Du darfst die Kachel nicht mehr ändern.",
-        (Entered::Unnamed, En) => "Not entered: the tile does not have the name.",
+        (Entered::Unnamed, En) => "Not entered: the tile doesn’t know the name.",
         (Entered::Unnamed, De) => "Nicht eingetragen: Die Kachel hat den Namen nicht.",
-        (Entered::Failed, En) => "Not entered: it could not be saved.",
-        (Entered::Failed, De) => "Nicht eingetragen: Es konnte nicht gespeichert werden.",
+        (Entered::Failed, En) => "Not entered: it couldn’t be saved.",
+        (Entered::Failed, De) => "Nicht eingetragen: Das Speichern hat nicht geklappt.",
     }
 }
 
-/// When a question is settled, for a sentence that begins with that: "One says yes".
+/// When a question is settled, for a sentence that begins with that: "As soon as one person says yes".
 pub(super) fn settled_when(need: u32, yes: &str, language: Language) -> String {
     match (language, need) {
-        (En, EVERYBODY) => "Everyone has answered".to_owned(),
-        (De, EVERYBODY) => "Alle geantwortet haben".to_owned(),
-        (En, 1) if is_yes(yes) => "One says yes".to_owned(),
-        (De, 1) if is_yes(yes) => "Jemand Ja sagt".to_owned(),
-        (En, n) if is_yes(yes) => format!("{n} say yes"),
-        (De, n) if is_yes(yes) => format!("{n} Ja sagen"),
-        (En, 1) => format!("One says “{yes}”"),
-        (De, 1) => format!("Jemand „{yes}“ sagt"),
-        (En, n) => format!("{n} say “{yes}”"),
-        (De, n) => format!("{n} „{yes}“ sagen"),
+        (En, EVERYBODY) => "When everyone has answered".to_owned(),
+        (De, EVERYBODY) => "Wenn alle geantwortet haben".to_owned(),
+        (En, 1) if is_yes(yes) => "As soon as one person says yes".to_owned(),
+        (De, 1) if is_yes(yes) => "Sobald jemand Ja sagt".to_owned(),
+        (En, n) if is_yes(yes) => format!("As soon as {n} people say yes"),
+        (De, n) if is_yes(yes) => format!("Sobald {n} Leute Ja sagen"),
+        (En, 1) => format!("As soon as one person says “{yes}”"),
+        (De, 1) => format!("Sobald jemand „{yes}“ sagt"),
+        (En, n) => format!("As soon as {n} people say “{yes}”"),
+        (De, n) => format!("Sobald {n} Leute „{yes}“ sagen"),
     }
 }
 
@@ -115,8 +115,8 @@ pub(super) fn who_sees(ask: &Ask, asker: &str, owner: &str, language: Language) 
     };
     if ask.change.iter().flat_map(|change| &change.values).any(|(_, value)| is_their_name(value)) {
         sees.push_str(match language {
-            En => " If yours is the first yes, your name is entered in the tile.",
-            De => " Ist deins das erste Ja, wird dein Name in die Kachel eingetragen.",
+            En => " If you’re the first to say yes, your name goes into the tile.",
+            De => " Sagst du als Erstes Ja, kommt dein Name in die Kachel.",
         });
     }
     sees
@@ -126,12 +126,12 @@ fn is_their_name(value: &Value) -> bool {
     value == "$name" || value == "$person"
 }
 
-/// What the first yes enters: "The first yes is entered: Thursday, who = their name."
+/// What the first yes enters: "The first “yes” goes into the tile: Thursday, who = their name."
 pub(super) fn enters(change: &Carried, yes: &str, language: Language) -> String {
     let said = |value: &Value| {
         let words = match value {
             value if is_their_name(value) => ("their name", "der Name"),
-            Value::String(text) if text == "$today" => ("the day of the yes", "der Tag des Ja"),
+            Value::String(text) if text == "$today" => ("the day someone says yes", "der Tag, an dem jemand Ja sagt"),
             Value::Bool(true) => ("yes", "ja"),
             Value::Bool(false) => ("no", "nein"),
             Value::Null => ("empty", "leer"),
@@ -144,10 +144,10 @@ pub(super) fn enters(change: &Carried, yes: &str, language: Language) -> String 
     let item = Some(readable(&change.item, language)).filter(|item| !item.is_empty());
     let what = item.into_iter().chain(change.values.iter().map(|(key, value)| format!("{key} = {}", said(value)))).collect::<Vec<_>>().join(", ");
     match language {
-        En if is_yes(yes) => format!("The first yes is entered: {what}."),
-        En => format!("The first “{yes}” is entered: {what}."),
-        De if is_yes(yes) => format!("Das erste Ja wird eingetragen: {what}."),
-        De => format!("Das erste „{yes}“ wird eingetragen: {what}."),
+        En if is_yes(yes) => format!("The first “yes” goes into the tile: {what}."),
+        En => format!("The first “{yes}” goes into the tile: {what}."),
+        De if is_yes(yes) => format!("Das erste „Ja“ kommt in die Kachel: {what}."),
+        De => format!("Das erste „{yes}“ kommt in die Kachel: {what}."),
     }
 }
 

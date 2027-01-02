@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+import { AskFirst } from '../../parts/AskFirst.tsx';
 import { Field } from '../../parts/Hint.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
 import { useUnsaved } from '../../parts/settings-foot.tsx';
@@ -36,7 +37,7 @@ export function PasskeysSettings() {
   const full = list.passkeys.length >= list.max;
   return (
     <div className="settings-body passkeys-settings" data-testid="passkeys-settings">
-      {!supported && <p className="field-hint">{t("This browser can't make passkeys. You can still remove the ones you have.")}</p>}
+      {!supported && <p className="field-hint">{t('This browser can’t create passkeys. You can still remove yours.')}</p>}
       {list.passkeys.length > 0 && (
         <ul className="passkey-list" aria-label={t('Your passkeys')}>
           {list.passkeys.map((passkey) => (
@@ -44,7 +45,7 @@ export function PasskeysSettings() {
           ))}
         </ul>
       )}
-      {supported && (full ? <p className="field-hint">{t('A board has at most 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
+      {supported && (full ? <p className="field-hint">{t('You can have up to 10 passkeys. Remove one to add another.')}</p> : <AddPasskey />)}
     </div>
   );
 }
@@ -77,7 +78,7 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
           onSubmit={(event) => {
             event.preventDefault();
             const checked = checkPasskeyName(name);
-            if (!checked.ok) return setError(t('A name has 1 to {max} characters, and no invisible ones.', { max: PASSKEY_NAME_MAX }));
+            if (!checked.ok) return setError(t('A name has 1 to {max} characters and no invisible ones.', { max: PASSKEY_NAME_MAX }));
             void act(async () => {
               await ask('PATCH /api/passkeys/{id}', { id: passkey.id, body: { name: checked.name } });
               void passkeys.load();
@@ -108,7 +109,7 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
             <button type="button" className="icon-button" aria-label={t('Rename {name}', { name: passkey.name })} onClick={() => setRenaming(true)}>
               <PencilIcon size={14} />
             </button>
-            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: passkey.name })} onClick={() => setConfirming(true)}>
+            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: passkey.name })} aria-expanded={confirming} onClick={() => setConfirming(true)}>
               <TrashIcon size={14} />
             </button>
           </span>
@@ -127,18 +128,9 @@ function PasskeyRow({ passkey, address }: { passkey: PasskeyInfo; address: strin
         </p>
       )}
       {confirming && (
-        <div className="passkey-confirm" role="group" aria-label={t('Remove {name}', { name: passkey.name })}>
-          <p>{tx('Remove the passkey {name}? It no longer signs you in. Your password stays.', { name: <strong>{passkey.name}</strong> })}</p>
-          <div className="passkey-confirm-buttons">
-            <button type="button" className="button" onClick={() => setConfirming(false)} disabled={busy}>
-              {t('Keep it')}
-            </button>
-            <button type="button" className="button button-danger" onClick={() => void act(() => remove(passkey.id))} disabled={busy} aria-busy={busy}>
-              {busy && <SpinnerIcon size={14} />}
-              {t('Remove')}
-            </button>
-          </div>
-        </div>
+        <AskFirst about={t('Remove {name}', { name: passkey.name })} yes={t('Remove')} busy={busy} onYes={() => void act(() => remove(passkey.id))} onNo={() => setConfirming(false)}>
+          {tx('Remove the passkey {name}? Your password stays.', { name: <strong>{passkey.name}</strong> })}
+        </AskFirst>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -166,7 +158,7 @@ function AddPasskey() {
       <div className="passkey-add">
         {added && (
           <p className="field-hint" role="status">
-            {t('Added: {name}. It signs you in on this board from now on.', { name: added })}
+            {t('Passkey added: {name}', { name: added })}
           </p>
         )}
         <button type="button" className="button" onClick={() => setOpen(true)}>
@@ -183,8 +175,8 @@ function AddPasskey() {
         event.preventDefault();
         if (busy) return;
         const checked = checkPasskeyName(name);
-        if (!checked.ok) return setError(t('A name has 1 to {max} characters, and no invisible ones.', { max: PASSKEY_NAME_MAX }));
-        if (!asked.ready(password)) return setError(asked.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password: adding a passkey asks for it every time.'));
+        if (!checked.ok) return setError(t('A name has 1 to {max} characters and no invisible ones.', { max: PASSKEY_NAME_MAX }));
+        if (!asked.ready(password)) return setError(asked.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password first.'));
         setBusy(true);
         setError(null);
         void (async () => {
@@ -213,7 +205,7 @@ function AddPasskey() {
       }}
     >
       <h4 className="settings-heading">{t('Add a passkey')}</h4>
-      <Field label={t('Name of the passkey')} hint={t('So that you know it again, such as the device it is on.')}>
+      <Field label={t('Name of the passkey')}>
         {(id) => <input id={id} className="input" name="passkey-name" maxLength={PASSKEY_NAME_MAX * 2} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>
       {asked.without ? (

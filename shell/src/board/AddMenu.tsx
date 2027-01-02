@@ -3,7 +3,7 @@
 // the person's own tiles that are not on the board wait in a list, from which they go back onto it.
 
 import { useCallback, useRef, useState } from 'react';
-import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from '../parts/icons.tsx';
+import { PlusIcon } from '../parts/icons.tsx';
 import { navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { type MenuEntry, MenuPopover } from '../parts/MenuPopover.tsx';
@@ -38,13 +38,12 @@ export function AddMenu({ board, onHub, hasBuilder, place, putBack }: AddMenuPro
   // What opens after the menu gives the focus back to the "+", not to the menu that is gone.
   const back = useCallback(() => button.current?.focus(), []);
   const entries: MenuEntry[] = [
-    { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles and looks to take, and ideas to ask for') },
+    { key: 'gallery', label: t('Ready-made'), href: '/gallery', current: place === 'gallery', title: t('Ready-made tiles, looks and ideas') },
     ...(hasBuilder
       ? [
           {
             key: 'describe',
             label: t('Describe it'),
-            icon: <PencilIcon size={14} />,
             title: t('Tell the builder in the chat what you’d like to see'),
             onSelect: () => {
               back();
@@ -54,15 +53,14 @@ export function AddMenu({ board, onHub, hasBuilder, place, putBack }: AddMenuPro
           },
         ]
       : []),
-    { key: 'shared', label: t('Shared with me'), icon: <UsersIcon size={14} />, href: '/shared', current: place === 'shared', title: t('Tiles that others share with you') },
+    { key: 'shared', label: t('Shared with me'), href: '/shared', current: place === 'shared', title: t('Tiles that others share with you') },
     // The published board is only looked at.
     ...((board.view ?? 'draft') === 'draft'
       ? [
           {
             key: 'taken-off',
             label: t('Taken off the board'),
-            icon: <RemoveIcon size={14} />,
-            title: t('Your tiles that are not on the board now'),
+            title: t('Your tiles that aren’t on the board now'),
             onSelect: () => {
               back();
               setListing(true);

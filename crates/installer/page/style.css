@@ -612,6 +612,51 @@ svg .tunnel {
   font-weight: 400;
 }
 
+/* ---- What explains a stage, beside it; below it where there is no room. */
+.explains {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--subtle);
+  font-size: 15px;
+}
+.explains h3 {
+  font-size: 16px;
+}
+.explains dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.explains dt {
+  font-weight: 600;
+}
+.explains dd {
+  margin: 0;
+}
+.round.staged {
+  width: min(100% - 48px, 1060px);
+}
+@media (min-width: 1100px) {
+  .staged .stage.now {
+    grid-template: auto auto 1fr / 28px minmax(0, 1fr) auto 300px;
+  }
+  .staged .stage.now > .talk {
+    grid-column: 2 / 4;
+  }
+  .staged .explains {
+    position: sticky;
+    top: 24px;
+    grid-area: 1 / 4 / 4;
+    align-self: start;
+    margin: 0 0 0 14px;
+  }
+}
+
 /* ---- What a tab lists, a row each. */
 .rows {
   gap: 0;

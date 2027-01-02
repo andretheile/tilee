@@ -45,7 +45,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
   await expect(dialog).toBeVisible();
   // The commits that changed widgets/version/, not the one of the echo widget alone.
-  await expect(dialog.locator('.commit-message')).toHaveText(['Show version 3', 'Show version 2', 'Initial board']);
+  await expect(dialog.locator('.commit-message')).toHaveText(['Show version 3', 'Show version 2', 'First version']);
   await expect(dialog.locator('.commit-meta time')).toHaveText(['just now', '2 hours ago', '3 days ago']);
   await expect(dialog.locator('[data-current] .commit-message')).toHaveText('Show version 3');
   await expect(dialog.locator('[data-current] .badge')).toHaveText('Current');
@@ -55,7 +55,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   const v2 = dialog.locator(`[data-sha="${second.sha}"]`);
   await v2.hover();
   await v2.getByRole('button', { name: /^Restore the version from/ }).click();
-  await expect(v2.getByText('Restore “Version” to this version? The current version stays in the history.')).toBeVisible();
+  await expect(v2.getByText('Go back to this version of “Version”? The current one stays in the history.')).toBeVisible();
   await expect(v2.getByTestId('data-version-note')).toHaveCount(0);
   await v2.getByRole('button', { name: 'Cancel' }).click();
 
@@ -64,14 +64,14 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   await oldest.hover();
   await oldest.getByRole('button', { name: /^Restore the version from/ }).click();
   await expect(oldest.getByTestId('data-version-note')).toHaveText(
-    'This version expects its data in an older form (version 1, now 2). It may not show your current data correctly.',
+    'This version stored its data differently (version 1, now 2). It may not show your current data correctly.',
   );
   await oldest.getByRole('button', { name: 'Restore this version' }).click();
   await expect(oldest.getByText('Restoring…')).toBeVisible();
 
   // One new version on top, the widget back at version 1, and nothing else changed: the board's
   // title is version 3's, and the echo widget keeps its change.
-  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
+  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version from \w+ \d+,( \d{4},)? \d+:\d\d [AP]M$/);
   await expect(dialog.locator('.commit')).toHaveCount(4);
   await expect(dialog.getByText(/^Restored the version from/)).toBeVisible();
   expect(runner.received.filter((t) => t.type === 'restore')).toEqual([{ id: expect.any(String), type: 'restore', sha: first.sha, widget: 'version' }]);
@@ -102,7 +102,7 @@ test('the board\'s history shows which widgets each commit changed, and brings a
   await expect(page.locator(pinned('linker'))).toHaveCount(0);
 
   const panel = await boardHistory(page);
-  await expect(panel.locator('.commit-message')).toHaveText(['Remove the linker', 'Show version 3', 'Show version 2', 'Change the echo widget', 'Initial board']);
+  await expect(panel.locator('.commit-message')).toHaveText(['Remove the linker', 'Show version 3', 'Show version 2', 'Change the echo widget', 'First version']);
   await expect(panel.locator(`[data-sha="${echo.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Echo');
   await expect(panel.locator(`[data-sha="${removal.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Linker');
   await expect(panel.locator(`[data-sha="${first.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Echo, Linker, Version, Weather');
@@ -121,7 +121,7 @@ test('the board\'s history shows which widgets each commit changed, and brings a
   // Its folder from the last commit that had it, its tile in the first free spot; the list loads again.
   await expect(panel.getByText('“Linker” is back on your board.')).toBeVisible();
   await expect(panel.locator('.removed-widget')).toHaveCount(0);
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“Linker” back to the version of /);
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^“Linker” back to the version from /);
   await expect(panel.locator('[data-current] [data-testid="commit-widgets"]')).toHaveText('Changed: Linker');
   expect(runner.received.filter((t) => t.type === 'restore')).toEqual([{ id: expect.any(String), type: 'restore', sha: removal.sha, widget: 'linker' }]);
   await expect(page.locator(pinned('linker'))).toBeVisible();
@@ -142,7 +142,7 @@ test('a failed restore says why, as the board\'s restore does', async ({ world }
   await oldest.hover();
   await oldest.getByRole('button', { name: /^Restore the version from/ }).click();
   await oldest.getByRole('button', { name: 'Restore this version' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText(/^Could not restore the version from .+: a change arrived meanwhile; nothing was restored$/);
+  await expect(dialog.getByRole('alert')).toHaveText(/^Couldn’t restore the version from .+: a change arrived meanwhile; nothing was restored$/);
   await expect(dialog.locator('.commit')).toHaveCount(3);
 });
 
@@ -182,7 +182,7 @@ test('with the keyboard alone: the menu, the list, asking, cancelling and restor
   await expect(restoreFirst).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of /);
+  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version from /);
   // Escape closes the dialog, and the focus goes back to the tile's menu button.
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -210,9 +210,9 @@ test('in German: the tile\'s History, the question with the data version, and Re
   const oldest = dialog.locator(`[data-sha="${first.sha}"]`);
   await oldest.hover();
   await oldest.getByRole('button', { name: /^Die Version vom .+ wiederherstellen$/ }).click();
-  await expect(oldest.getByText(G('Restore “{title}” to this version? The current version stays in the history.', { title: 'Version' }))).toBeVisible();
+  await expect(oldest.getByText(G('Go back to this version of “{title}”? The current one stays in the history.', { title: 'Version' }))).toBeVisible();
   await expect(oldest.getByTestId('data-version-note')).toHaveText(
-    G('This version expects its data in an older form (version {version}, now {now}). It may not show your current data correctly.', { version: '1', now: '2' }),
+    G('This version stored its data differently (version {version}, now {now}). It may not show your current data correctly.', { version: '1', now: '2' }),
   );
   await oldest.getByRole('button', { name: G('Restore this version') }).click();
   await expect(dialog.getByText(/^Die Version vom .+ ist wiederhergestellt\.$/)).toBeVisible();
@@ -258,5 +258,5 @@ test('at phone width the History is a sheet on the screen, nothing scrolls sidew
   }
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth)).toBeLessThanOrEqual(0);
   await dialog.getByRole('button', { name: 'Restore this version' }).tap();
-  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of /);
+  await expect(dialog.locator('[data-current] .commit-message')).toHaveText(/^Back to the version from /);
 });
