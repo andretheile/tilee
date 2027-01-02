@@ -38,6 +38,8 @@ interface Machine {
   docker: FakeDocker;
   /** What the runner of a workspace does when its container is new: report its agents, report claude signed out, or nothing. */
   runner: Record<string, 'report' | 'lost' | 'silent'>;
+  /** The workspace's container stops, and its runner's connection ends with it. */
+  halts(handle: string): void;
   /** The order in which workspace containers were started, by name. */
   started(): string[];
   update(args?: string[], env?: Record<string, string>, onSpawn?: (child: import('node:child_process').ChildProcess) => void): Promise<{ code: number | null; stdout: string; stderr: string }>;
@@ -140,14 +142,17 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
     await provisioner.done(id, true, null, 'started');
     await connects(handle, tokenOf(handle) ?? madeWith.get(handle)!);
   };
-  const stop = async (id: string, handle: string) => {
-    const { provisioner } = provisioned!;
-    await provisioner.step(id, 'accepted');
+  const halts = (handle: string) => {
     docker.update((s) => {
       s.containers[`board-ws-${handle}`]!.running = false;
     });
     lines.get(handle)?.stream.close();
     lines.delete(handle);
+  };
+  const stop = async (id: string, handle: string) => {
+    const { provisioner } = provisioned!;
+    await provisioner.step(id, 'accepted');
+    halts(handle);
     await provisioner.done(id, true, null, 'stopped');
   };
   const serving = setInterval(() => {
@@ -178,6 +183,7 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
     mostAwake: 0,
     docker,
     runner,
+    halts,
     started: () => docker.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).map((c) => c.args[c.args.indexOf('--name') + 1]!),
     update: (args = [], env = {}, onSpawn) => runScriptAsync(SCRIPTS, 'update-workspaces', args, { docker, env: { ...QUICK, ...env }, onSpawn }),
     async stop() {
@@ -199,7 +205,7 @@ const image = (m: Machine, handle: string) => m.docker.read().containers[`board-
 
 /** Asleep by the hub's word: the workspace sleeps, its container is stopped. */
 function asleep(m: Machine, handle: string): void {
-  m.docker.update((s) => (s.containers[`board-ws-${handle}`]!.running = false));
+  m.halts(handle);
   m.world.db.prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
 }
 /**
