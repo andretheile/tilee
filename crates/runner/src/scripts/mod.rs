@@ -94,8 +94,8 @@ impl Scripts {
         tokio::join!(database.settled(), allowance.measured_once(), projects.settled());
         refreshes.begin();
         let run = async {
-            while let Some(due) = refreshes.next(turn).await {
-                let ran = starter.refresh(&due.tile, &due.script, refreshes.ending()).await;
+            while let Some(mut due) = refreshes.next(turn).await {
+                let ran = starter.refresh(&due.tile, &due.script, due.sent.take(), refreshes.ending()).await;
                 due.has(ran);
             }
         };
@@ -306,6 +306,23 @@ pub mod tests {
         write(&stand.workspace, "clock", &refresh(&[]), "#!/bin/sh\n");
         assert_eq!(stand.asks("refresh", json!({ "widget": "clock" })).await, json!({ "ok": true, "message": "" }));
         assert_eq!(stand.asks("refresh", json!({ "widget": "other" })).await["message"], "widget \"other\" has no refresh script");
+    }
+
+    #[tokio::test]
+    async fn a_script_takes_what_was_sent_to_its_tile() {
+        let receives = json!({ "refresh": { "command": "./a.sh", "every": "1h", "receives": "json" } });
+        let script = "#!/bin/sh\n[ -n \"$BOARD_RECEIVED\" ] || { cat > asked; exit 0; }\n[ -e ignores ] && exit 0\ncat > took; grep -q bad took && { echo 'cannot read it' >&2; exit 1; }; exit 0\n";
+        let stand = Stand::with(&[("clock", receives, script)], json!({})).await;
+        let sends = |sent: &str| stand.asks("refresh", json!({ "widget": "clock", "sent": sent }));
+        // More than a pipe holds.
+        let much = format!("[\"{}\"]", "ä".repeat(300_000));
+        assert_eq!(sends(&much).await, json!({ "ok": true, "message": "" }));
+        assert_eq!((stand.workspace.read("widgets/clock/took") == much, stand.workspace.read("widgets/clock/asked")), (true, String::new()));
+        assert_eq!(sends("\"bad\"").await, json!({ "ok": false, "message": "cannot read it" }));
+        stand.status("clock", |status| status["message"] == "cannot read it").await;
+        // One that reads nothing of it is not waited for.
+        stand.workspace.write("widgets/clock/ignores", "");
+        assert_eq!(sends(&much).await["ok"], true);
     }
 
     #[tokio::test]

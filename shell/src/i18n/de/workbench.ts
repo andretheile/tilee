@@ -112,6 +112,24 @@ export const workbench = {
   'A new address replaces the old one at once. You can send 60 pushes a minute, 1 MB each.':
     'Eine neue Adresse ersetzt die alte sofort. Möglich sind 60 Pushes pro Minute mit je 1 MB.',
   'Create address': 'Adresse erstellen',
+  // Where the tile's script takes what is sent (PushAddress, SetupSteps).
+  'Another system can send data to this tile. It posts JSON to this address, and the tile’s script works out what to show.':
+    'Ein anderes System kann diesem Tile Daten schicken. Es sendet JSON an diese Adresse, und das Skript des Tiles macht daraus die Anzeige.',
+  'Anyone who knows this address can change what the tile shows. People you share the tile with see that too.':
+    'Wer diese Adresse kennt, kann ändern, was das Tile zeigt. Das sehen auch alle, mit denen du es teilst.',
+  'Enter this address where the data comes from.': 'Trag diese Adresse dort ein, wo die Daten herkommen.',
+  'This step is done as soon as something has arrived.': 'Dieser Schritt ist erledigt, sobald etwas angekommen ist.',
+  'The app Health Auto Export sends this iPhone’s health data here. Install it and then press the two other buttons. Each one opens the app with an export filled in. Only the paid version sends by itself.':
+    'Die App Health Auto Export schickt die Gesundheitsdaten dieses iPhones hierher. Installier sie und drück dann die beiden anderen Knöpfe. Jeder öffnet die App mit einem ausgefüllten Export. Von selbst sendet nur die bezahlte Version.',
+  'Get the app': 'App laden',
+  'Health values': 'Gesundheitswerte',
+  Workouts: 'Trainings',
+  'Send health values': 'Gesundheitswerte senden',
+  'Send workouts': 'Trainings senden',
+  'Open your board on the iPhone that has the health data. You’ll find the next steps there.':
+    'Öffne dein Board auf dem iPhone mit den Gesundheitsdaten. Dort findest du die nächsten Schritte.',
+  'The health data goes to this server. Whoever runs the server can read it. You choose on the iPhone which values are sent.':
+    'Die Gesundheitsdaten gehen an diesen Server. Wer ihn betreibt, kann sie lesen. Auf dem iPhone wählst du, welche Werte gesendet werden.',
   // --- Connect: a widget's connect script ----------------------------------------------------------
   '“{title}” has its own script that connects it to a service. It runs only for you. What it stores is never shown here.':
     '„{title}“ hat ein eigenes Skript, das es mit einem Dienst verbindet. Es läuft nur für dich. Was das Skript speichert, wird hier nie gezeigt.',

@@ -39,6 +39,8 @@ words! {
         Routine = "routine",
         /// A tile is refreshed at its time.
         ScheduledRefresh = "scheduled-refresh",
+        /// Another program sent a tile something that its script takes.
+        Push = "push",
         Retry = "retry",
         Setting = "setting",
         /// Whoever runs the server wants it.
@@ -66,7 +68,7 @@ impl Why {
     /// Whether it is woken only for a moment, for others or for what comes by itself. It then sleeps again as soon as that
     /// is done, nobody else is put to sleep to make room for it, and it is no trouble of its person's when it fails.
     pub(super) const fn is_quiet(self) -> bool {
-        matches!(self, Self::Viewer | Self::Publish | Self::ScheduledRefresh)
+        matches!(self, Self::Viewer | Self::Publish | Self::ScheduledRefresh | Self::Push)
     }
 }
 

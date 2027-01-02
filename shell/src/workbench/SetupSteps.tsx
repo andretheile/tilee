@@ -1,7 +1,8 @@
 // The steps of a tile's set-up. What the tile brings is shown as text only: a step's title, as the hub checked it and cut
-// here again. A step's button starts exactly what the tile's "Connect", the job's "Start" in the list of its jobs, or the
-// key's field in the settings start, through their own code, with their checks, and only on the person's click; the step of
-// the settings shows the same form as the project's card under Settings, Projects.
+// here again. A step's button starts exactly what the tile's "Connect", the job's "Start" in the list of its jobs, the
+// key's field in the settings, or "Create address" in the tile's history start, through their own code, with their checks,
+// and only on the person's click; the step of the settings shows the same form as the project's card under Settings,
+// Projects.
 
 import { useId } from 'react';
 import { useAction } from '../parts/action.ts';
@@ -13,9 +14,9 @@ import { waitingWord } from '../parts/Waking.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
-import { useKept, type Connector, type Project, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../server/index.ts';
+import { useKept, useLoaded, type Connector, type Project, type TileRunInfo, type WidgetManifest, type WidgetReceives, type WidgetSetupStep } from '../server/index.ts';
 import { setupAction, SETUP_TITLE_MAX } from '../shared/index.ts';
-import { shownConnect, shownStep } from '../tile/index.ts';
+import { shownConnect, shownStep, shownTitle } from '../tile/index.ts';
 import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { startConnect } from './connect.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
@@ -25,6 +26,7 @@ import { useKeyPlace } from './key-place.ts';
 import { ValueForm } from './KeyRows.tsx';
 import { ProjectSettingsForm } from './ProjectSettingsForm.tsx';
 import { useProject } from './projects.ts';
+import { AddressField, addresses, CreateAddress, FromAppleHealth, useAddressAction, whoeverHasIt } from './PushAddress.tsx';
 import { secrets, secretsNotice } from './secrets.ts';
 import type { TileSetup } from './setup.ts';
 
@@ -123,12 +125,13 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
   );
 }
 
-/** The button of the next step: the tile's own connect script, job, key or its project's settings, and nothing else. */
+/** The button of the next step: the tile's own connect script, job, key, its project's settings or its push address, and nothing else. */
 function StepAction({ step, tile, manifest, onConnect, runsAt }: SettingUp & { step: WidgetSetupStep }) {
   const action = setupAction(step.does);
   if (action?.kind === 'connect' && manifest.connect) return <ConnectAction tile={tile} says={connectSays(step, manifest)} onConnect={onConnect} />;
   if (action?.kind === 'job' && manifest.jobs?.[action.job]) return <JobAction job={action.job} tile={tile} />;
   if (action?.kind === 'settings' && manifest.project) return <SettingsAction project={manifest.project} />;
+  if (action?.kind === 'receive' && manifest.refresh?.receives) return <ReceiveAction tile={tile} title={shownTitle(manifest)} receives={manifest.refresh.receives} />;
   if (action?.kind === 'secret') return runsAt ? <ConnectorKeyAction name={action.name} connector={runsAt.connector} /> : <KeyAction name={action.name} />;
   return null;
 }
@@ -205,6 +208,35 @@ function SettingsAction({ project }: { project: string }) {
   if (its === undefined) return <LoadingRows n={1} />;
   if (its === null) return <p className="first-step-reason">{t('The program for this tile isn’t here yet.')}</p>;
   return <ProjectSettingsForm project={project} summary={its.settings} place="setup" />;
+}
+
+/** The tile's push address, for what sends to its script. The step is done once the script says so. */
+function ReceiveAction({ tile, title, receives }: { tile: string; title: string; receives: WidgetReceives }) {
+  const { value } = useLoaded(addresses);
+  const act = useAddressAction(title);
+  if (!value) return <LoadingRows n={1} />;
+  const address = value.widgets[tile];
+  return (
+    <>
+      <p className="share-hint">{whoeverHasIt(receives)}</p>
+      {!address ? (
+        <div className="first-step-actions">
+          <CreateAddress tile={tile} act={act} small />
+        </div>
+      ) : (
+        <>
+          <AddressField url={address.url} />
+          {receives === 'apple-health' ? <FromAppleHealth url={address.url} title={title} /> : <p>{t('Enter this address where the data comes from.')}</p>}
+          <p>{t('This step is done as soon as something has arrived.')}</p>
+        </>
+      )}
+      {act.error && (
+        <p className="form-error" role="alert">
+          {act.error}
+        </p>
+      )}
+    </>
+  );
 }
 
 /** A key's field, as the settings have it: the same form, and the same word on where the value goes. */

@@ -2,9 +2,10 @@
 //! what is next, and says what came of it.
 //!
 //! A script runs as soon as it is there, then whenever its time has come, and when something was done that it may have
-//! waited for: its person asked for it, changed it, or entered a secret that it wants.
+//! waited for: its person asked for it, changed it, or entered a secret that it wants. And it runs once for each thing that
+//! was sent to its tile's push address, if it receives that.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
@@ -109,6 +110,8 @@ struct Tile {
     wanted: Option<Wanted>,
     /// Those who wait for the end of the next run.
     asked: Vec<oneshot::Sender<Answer>>,
+    /// What was sent to it, each for a run of its own, which somebody waits for.
+    sent: VecDeque<(String, oneshot::Sender<Answer>)>,
     runs: Option<Run>,
     last: Option<Last>,
     window_ended: Option<Time>,
@@ -183,7 +186,15 @@ impl Tile {
     /// Tells whoever waits that there will be no run.
     fn give_up(&mut self, why: &str) {
         self.wanted = None;
+        self.refuse_sent(why);
         for asked in self.asked.drain(..) {
+            let _ = asked.send(Answer::failed(why.to_owned()));
+        }
+    }
+
+    /// Tells whoever sent something that no run takes it.
+    fn refuse_sent(&mut self, why: &str) {
+        for (_, asked) in self.sent.drain(..) {
             let _ = asked.send(Answer::failed(why.to_owned()));
         }
     }
@@ -207,7 +218,12 @@ impl Schedules {
             }
             tile.script = new;
             match &tile.script {
-                Some(Ok(_)) => tile.is_new(now),
+                Some(Ok(script)) => {
+                    if !script.receives {
+                        tile.refuse_sent(&receives_nothing(name));
+                    }
+                    tile.is_new(now);
+                }
                 Some(Err(why)) => tile.give_up(&why.clone()),
                 None => tile.give_up(&no_script(name)),
             }
@@ -258,15 +274,16 @@ impl Schedules {
         next.filter(|(_, wanted)| self.pauses == 0 || matches!(wanted, Wanted::AtOnce(_)))
     }
 
-    /// The script whose turn it is, if it is one's: it is taken to run from now on.
-    pub fn begin(&mut self, now: Time) -> Option<(TileName, Refreshing)> {
+    /// The script whose turn it is, if it is one's, and what was sent for it: it is taken to run from now on.
+    pub fn begin(&mut self, now: Time) -> Option<(TileName, Refreshing, Option<String>)> {
         let (name, _) = self.waiting().filter(|(_, wanted)| wanted.since() <= now).min_by_key(|(_, wanted)| *wanted)?;
         let name = name.clone();
         let tile = self.tiles.get_mut(&name)?;
         let script = tile.runnable()?.clone();
-        tile.wanted = None;
-        tile.runs = Some(Run { since: now, is_old: false, asked: std::mem::take(&mut tile.asked) });
-        Some((name, script))
+        let (sent, by) = tile.sent.pop_front().unzip();
+        tile.wanted = (!tile.sent.is_empty()).then_some(Wanted::AtOnce(now));
+        tile.runs = Some(Run { since: now, is_old: false, asked: std::mem::take(&mut tile.asked).into_iter().chain(by).collect() });
+        Some((name, script, sent))
     }
 
     /// The run of a tile is over; whoever waited for it is told how it went.
@@ -314,18 +331,21 @@ impl Schedules {
     }
 
     /// Runs the script of a tile as soon as there is a turn, and tells how that went. A run that is going counts, unless
-    /// something it was given has changed since.
-    pub fn ask(&mut self, name: &TileName, asked: oneshot::Sender<Answer>, now: Time) {
+    /// something it was given has changed since. What was `sent` to the tile gets a run of its own, one after the other.
+    pub fn ask(&mut self, name: &TileName, sent: Option<String>, asked: oneshot::Sender<Answer>, now: Time) {
         let why = match self.tiles.get_mut(name) {
             Some(Tile { script: Some(Err(why)), .. }) => why.clone(),
+            Some(Tile { script: Some(Ok(script)), .. }) if sent.is_some() && !script.receives => receives_nothing(name),
             Some(tile @ Tile { script: Some(Ok(_)), .. }) => {
-                match &mut tile.runs {
-                    Some(run) if !run.is_old => run.asked.push(asked),
-                    _ => {
-                        tile.asked.push(asked);
-                        tile.want(Wanted::AtOnce(now));
+                match (sent, &mut tile.runs) {
+                    (Some(sent), _) => tile.sent.push_back((sent, asked)),
+                    (None, Some(run)) if !run.is_old => {
+                        run.asked.push(asked);
+                        return;
                     }
+                    (None, _) => tile.asked.push(asked),
                 }
+                tile.want(Wanted::AtOnce(now));
                 return;
             }
             _ => no_script(name),
@@ -438,6 +458,10 @@ fn no_script(tile: &TileName) -> String {
     format!("widget \"{tile}\" has no refresh script")
 }
 
+fn receives_nothing(tile: &TileName) -> String {
+    format!("the refresh script of widget \"{tile}\" receives nothing (\"refresh.receives\" in its widget.json)")
+}
+
 /// The end of what a script said, which is where it says what was wrong.
 pub fn told(text: &str) -> &str {
     last_units(trim(text), MESSAGE_MAX)
@@ -491,7 +515,7 @@ mod tests {
         /// Runs all that are to run now, for no time at all, and gives their names in their order.
         fn runs(&mut self) -> Vec<String> {
             let mut ran = Vec::new();
-            while let Some((tile, script)) = self.schedules.begin(self.now) {
+            while let Some((tile, script, _)) = self.schedules.begin(self.now) {
                 self.schedules.ended(&tile, &script, went(Came::Well), self.now);
                 ran.push(tile.to_string());
             }
@@ -500,7 +524,13 @@ mod tests {
 
         fn asks(&mut self, tile: &str) -> oneshot::Receiver<Answer> {
             let (asked, answer) = oneshot::channel();
-            self.schedules.ask(&name(tile), asked, self.now);
+            self.schedules.ask(&name(tile), None, asked, self.now);
+            answer
+        }
+
+        fn sends(&mut self, tile: &str, sent: &str) -> oneshot::Receiver<Answer> {
+            let (asked, answer) = oneshot::channel();
+            self.schedules.ask(&name(tile), Some(sent.to_owned()), asked, self.now);
             answer
         }
 
@@ -542,7 +572,7 @@ mod tests {
     #[test]
     fn one_that_took_too_long_waits_its_whole_time() {
         let mut day = Day::with(&[("a", json!({ "every": "1m" }))]);
-        let (tile, script) = day.schedules.begin(day.now).unwrap();
+        let (tile, script, _) = day.schedules.begin(day.now).unwrap();
         assert_eq!((day.schedules.begin(day.now).is_none(), day.schedules.is_busy(day.now)), (true, Some("a refresh script runs")));
         day.now = Time(NOON + MINUTE + 1);
         day.schedules.ended(&tile, &script, went(Came::Well), day.now);
@@ -556,7 +586,7 @@ mod tests {
         day.later(60);
         let (first, second, unknown) = (day.asks("c"), day.asks("c"), day.asks("d"));
         assert_eq!(said(unknown), Some(json!({ "ok": false, "message": "widget \"d\" has no refresh script" })));
-        let (tile, script) = day.schedules.begin(day.now).unwrap();
+        let (tile, script, _) = day.schedules.begin(day.now).unwrap();
         assert_eq!(*tile, *"c");
         // A run that is going counts, until what it was given is no longer so.
         let third = day.asks("c");
@@ -579,11 +609,35 @@ mod tests {
     }
 
     #[test]
+    fn what_is_sent_gets_a_run_each_and_whoever_sent_it_hears_of_that_run_alone() {
+        let receives = json!({ "receives": "json" });
+        let mut day = Day::with(&[("a", receives.clone()), ("b", json!({}))]);
+        day.runs();
+        let refused = json!({ "ok": false, "message": "the refresh script of widget \"b\" receives nothing (\"refresh.receives\" in its widget.json)" });
+        assert_eq!(said(day.sends("b", "1")), Some(refused));
+        let first = day.sends("a", "1");
+        let (tile, script, sent) = day.schedules.begin(day.now).unwrap();
+        assert_eq!(sent.as_deref(), Some("1"));
+        // It waits for a run of its own, and somebody who only asks does not.
+        let (second, third, asks) = (day.sends("a", "2"), day.sends("a", "3"), day.asks("a"));
+        day.schedules.ended(&tile, &script, went(Came::Failed(Sentence::plain("no"))), day.now);
+        assert_eq!([said(first), said(asks)], [(); 2].map(|()| Some(json!({ "ok": false, "message": "no" }))));
+        let (tile, script, sent) = day.schedules.begin(day.now).unwrap();
+        assert_eq!(sent.as_deref(), Some("2"));
+        day.schedules.ended(&tile, &script, went(Came::Well), day.now);
+        assert_eq!(said(second), Some(json!({ "ok": true, "message": "" })));
+        // It is lost to a script that does not want it any more, and whoever sent it hears that too.
+        day.declare(&[("a", json!({})), ("b", json!({}))]);
+        assert_eq!(said(third).unwrap()["ok"], false);
+        assert!(day.schedules.begin(day.now).unwrap().2.is_none());
+    }
+
+    #[test]
     fn how_often_it_failed_is_counted_until_it_goes_well() {
         let mut day = Day::with(&[("a", json!({}))]);
         let runs = |day: &mut Day, failure: Option<&str>| {
             day.later(60);
-            let (tile, script) = day.schedules.begin(day.now).unwrap();
+            let (tile, script, _) = day.schedules.begin(day.now).unwrap();
             let printed = failure.is_none().then(|| "one\ntwo\n".to_owned());
             day.schedules.ended(
                 &tile,
@@ -618,7 +672,7 @@ mod tests {
         assert_eq!(day.runs(), [""; 0]);
         day.schedules.secret_entered(&key, day.now);
         assert_eq!(day.status("a")["retrying"], true);
-        let (tile, script) = day.schedules.begin(day.now).unwrap();
+        let (tile, script, _) = day.schedules.begin(day.now).unwrap();
         // It has the value from before.
         day.schedules.secret_changed(&key);
         day.schedules.secret_entered(&key, day.now);

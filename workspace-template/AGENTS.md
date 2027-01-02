@@ -158,7 +158,7 @@ const cli = fileURLToPath(new URL('../../bin/board', import.meta.url));
 execFileSync(process.execPath, [cli, 'data', 'set', '<name>', '-'], { input: JSON.stringify(data), stdio: ['pipe', 'inherit', 'inherit'] });
 ```
 
-Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.json` (`every`: a number and `m`, `h` or `d`, at least `1m`; pick the slowest useful interval). On a hosted board the runner runs it at once, then at its interval, for at most 60 seconds; `bin/board refresh <name>` runs it now. On a local board nothing repeats it: run it yourself, and tell the user. A hosted workspace sleeps while nobody looks, its scripts with it; add `"whileAsleep": true` to `refresh` only for a widget that collects what would otherwise be lost. A script that waits for a daily arrival at an unknown time gets a `window`: read `manual/routines.md`.
+Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.json` (`every`: a number and `m`, `h` or `d`, at least `1m`, as slow as useful). On a hosted board it runs at once, then at its interval, for at most 60 seconds; `bin/board refresh <name>` runs it now. On a local board nothing repeats it: run it yourself, and say so. A hosted workspace and its scripts sleep while nobody looks; add `"whileAsleep": true` only for what would otherwise be lost. A script that waits for a daily arrival at an unknown time gets a `window`: read `manual/routines.md`. Read `manual/receive.md` before an iPhone or other system sends to a tile.
 
 `"kind": "script"` is a script the user wrote on the page: change it only when asked, and keep its `command`, or the page cannot open it.
 
