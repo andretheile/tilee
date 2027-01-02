@@ -8,9 +8,9 @@
 # with privileges and take half an hour; CONTRIBUTING.md says how to run them.
 #
 # Two things keep a round short. The hub is built once ("The hub, built") and every
-# suite takes it from there. And a push to dev whose files are exactly those that a pull request of
-# this repository passed all of this with, runs none of it again ("Checked before"): that is every merge
-# of a pull request that was up to date with dev. main has no such short cut.
+# suite takes it from there. And a push to dev or main whose files are exactly those that a pull request
+# of this repository passed all of this with, runs none of it again ("Checked before"): that is every
+# merge of a pull request that was up to date with its branch.
 #
 # A check that main's ruleset requires must end with a conclusion of its own: a skipped one counts as
 # passed. So a job that needs another says in its `if` that it runs also when that one failed, and then
@@ -52,8 +52,9 @@ jobs:
   # Whether a pull request passed every check of this file with exactly these files, folders and modes:
   # git's tree says that in one id. "All checks" leaves an artifact named after the tree; here only one
   # that a run of this workflow for a pull request from a branch of this repository made counts, never a
-  # fork's. Whoever can make such a run could as well push to dev (docs/deployments.md). Anything that
-  # cannot be read means no, and every check runs.
+  # fork's. For main it has to be the run of the very pull request that was merged, so that nobody can
+  # leave that mark from another branch (docs/deployments.md). Anything that cannot be read means no, and
+  # every check runs.
   tree:
     name: Checked before
     runs-on: ubuntu-24.04
@@ -68,16 +69,17 @@ jobs:
       - id: tree
         env:
           GH_TOKEN: ${{ github.token }}
-          ASK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
+          ASK: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
         run: |
-          id="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha || true)"
+          read -r id parents <<< "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '[.tree.sha, .parents[].sha] | join(" ")' || true)"
           passed=false
           if [[ "$ASK" == true && "$id" =~ ^[0-9a-f]{40}$ ]]; then
             runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$id&per_page=100" \
               --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.repository_id == .head_repository_id) | .id' || true)"
             for run in $runs; do
-              made="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.event) \(.path)"' || true)"
-              [[ "$made" == "pull_request .github/workflows/test.yml" ]] || continue
+              read -r event path head <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.event) \(.path) \(.head_sha)"' || true)"
+              [[ "$event $path" == "pull_request .github/workflows/test.yml" ]] || continue
+              [[ "$GITHUB_REF" != refs/heads/main || ( "$head" =~ ^[0-9a-f]{40}$ && " $parents " == *" $head "* ) ]] || continue
               passed=true
               echo "These files passed every check in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
               break
@@ -99,7 +101,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/native
 
-  # The same for a push to dev that was checked before: what it keeps there, the next pull requests start
+  # The same for a push that was checked before: what it keeps there, the next pull requests start
   # from. No job waits for it, so the stage has the commit minutes earlier.
   native-kept:
     name: The hub, kept for the next ones
@@ -423,7 +425,7 @@ jobs:
           overwrite: true
 
   # The deployment of a push to dev or main: one job per stage, after every check but the journeys passed
-  # (for dev: in this run, or in the pull request's with the same files), in the repository itself only
+  # (in this run, or in the pull request's with the same files), in the repository itself only
   # (forks have no variables), never for a pull request or a run by hand. It has no rights, no secret and
   # no action; it only waits until the stage's health address names this commit, or DEPLOY_WAIT_MINUTES
   # (200 when unset, longer than a deployer waits for nobody being busy; at most 230) passed. Running in
@@ -470,8 +472,14 @@ jobs:
 
   deploy-prod:
     name: Deploy to prod
-    needs: [types-and-build, rust, older-linux, hub, runner, provisioner-and-gallery, browser-shard]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
+    needs: [tree, types-and-build, rust, older-linux, hub, runner, provisioner-and-gallery, browser-shard]
+    # As for dev.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
+      && ((needs.tree.result == 'success' && needs.tree.outputs.passed == 'true') || (
+      needs.types-and-build.result == 'success' && needs.rust.result == 'success' && needs.older-linux.result == 'success' && needs.hub.result == 'success'
+      && needs.runner.result == 'success' && needs.provisioner-and-gallery.result == 'success'
+      && needs.browser-shard.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions: {}
