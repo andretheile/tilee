@@ -105,8 +105,8 @@ export function PublicPage({ token }: { token: string }) {
         {state.kind === 'gone' && (
           <>
             <MissingTile />
-            <h1 className="status-title">{t("This link doesn't work")}</h1>
-            <p className="status-text">{t('Its owner may have stopped sharing it. Ask them for a new link.')}</p>
+            <h1 className="status-title">{t('This link doesn’t work')}</h1>
+            <p className="status-text">{t('It may no longer be shared. Ask for a new link.')}</p>
           </>
         )}
       </VisitorStatus>
@@ -121,7 +121,7 @@ export function PublicPage({ token }: { token: string }) {
         </span>
         <div className="public-heading">
           <h1 className="public-title">{shownTitle(info.manifest)}</h1>
-          <p className="public-by">{tx('Shared by {name}, a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
+          <p className="public-by">{tx('Shared by {name} on {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
         <HelpMark />

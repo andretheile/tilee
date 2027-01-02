@@ -56,29 +56,29 @@ export function RoutineAsks({ routine, busy, titleOf, onChange }: RoutineAsksPro
       {wantsWrites.map((name) => (
         <Ask
           key={name}
-          label={t('{routine} asks to write {widget}', { routine: title, widget: titleOf(name) })}
+          label={t('{routine} wants to write to {widget}', { routine: title, widget: titleOf(name) })}
           busy={busy}
           onAllow={() => onChange({ writes: [...writes, name] })}
           onDecline={() => onChange({ wantsWrites: wantsWrites.filter((n) => n !== name) })}
         >
-          {tx('{routine} asks to write into {widget}.', { routine: <strong>{title}</strong>, widget: <strong>{titleOf(name)}</strong> })} {audienceOf(name)}{' '}
-          {t('It reads things like mail and web pages. Agree only if what it writes may be seen there.')}
+          {tx('{routine} wants to write to {widget}.', { routine: <strong>{title}</strong>, widget: <strong>{titleOf(name)}</strong> })} {audienceOf(name)}{' '}
+          {t('It also reads mail and web pages. Everyone with this tile sees what it writes.')}
         </Ask>
       ))}
       {widget && routine.wantsOnEvent && (
         <Ask
-          label={t('{widget} asks to start {routine}', { widget: titleOf(widget), routine: title })}
+          label={t('{widget} wants to start {routine}', { widget: titleOf(widget), routine: title })}
           testId="routine-ask-on-event"
           busy={busy}
           onAllow={() => onChange({ onEvent: true })}
           onDecline={() => onChange({ wantsOnEvent: false })}
         >
-          {tx('The refresh script or a job of {widget} asks to start {routine} when it notices something, such as a new entry.', {
+          {tx('{widget} wants to start {routine} when it notices something, such as a new entry.', {
             widget: <strong>{titleOf(widget)}</strong>,
             routine: <strong>{title}</strong>,
           })}{' '}
-          {t('Each such run uses your AI like any routine run: at most {max} a day, at least {gap} minutes apart.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
-          {t('What the script tells the run is passed on as its text, never as an instruction.')}
+          {t('At most {max} times a day, at least {gap} minutes apart. Each run uses your AI.', { max: routine.maxEventRuns, gap: EVENT_GAP_MINUTES })}{' '}
+          {t('What the tile sends along is never treated as an instruction.')}
         </Ask>
       )}
     </>
@@ -102,7 +102,7 @@ export function RoutineTell({ routine, usable, busy, onChange }: RoutineTellProp
       {shown.length > 0 && (
         <p className="routine-widget routine-tell" data-testid="routine-tell">
           <SendIcon size={11} />
-          <span>{t('Tells its result besides the board:')}</span>
+          <span>{t('Also sends its result to:')}</span>
           {shown.map((name) => (
             <label key={name} className="routine-tell-choice">
               <input
@@ -118,13 +118,13 @@ export function RoutineTell({ routine, usable, busy, onChange }: RoutineTellProp
       )}
       {asked.length > 0 && (
         <Ask
-          label={t('{routine} asks to tell you its result outside the board', { routine: routine.title })}
+          label={t('{routine} wants to send you its result outside the board too', { routine: routine.title })}
           testId="routine-ask-tell"
           busy={busy}
           onAllow={() => onChange({ tell: [...new Set([...tell, ...asked])], wantsTell: [] })}
           onDecline={() => onChange({ wantsTell: [] })}
         >
-          {t('{routine} asks to send its result to you by {channels} too. What it writes then passes through that service.', { routine: routine.title, channels: asked.map((name) => CHANNEL_TEXT[name]()).join(', ') })}
+          {t('{routine} wants to send you its result by {channels} too. The text then passes through that service.', { routine: routine.title, channels: asked.map((name) => CHANNEL_TEXT[name]()).join(', ') })}
         </Ask>
       )}
     </>

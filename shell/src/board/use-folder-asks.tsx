@@ -71,7 +71,7 @@ export function useFolderAsks({ board, arrangement: { layout, place }, titleOf }
           <RenameFolderDialog
             name={name}
             hasCover={folder.cover !== undefined}
-            onSave={then((next) => place(renamed(layout, now.folder, next), next ? t('The folder is called “{folder}” now.', { folder: next }) : t('The folder has its cover tile’s name now.')))}
+            onSave={then((next) => place(renamed(layout, now.folder, next), next ? t('The folder is now called “{folder}”.', { folder: next }) : t('The folder is now named after its cover tile.')))}
             onClose={close}
           />
         );
@@ -80,7 +80,7 @@ export function useFolderAsks({ board, arrangement: { layout, place }, titleOf }
           <DissolveFolderDialog
             name={name}
             hasChat={chats.some(({ widget }) => widget === now.folder)}
-            onDissolve={then(() => place(dissolved(layout, now.folder), t('The folder “{folder}” is dissolved; its tiles are on the board.', { folder: name })))}
+            onDissolve={then(() => place(dissolved(layout, now.folder), t('The folder “{folder}” is gone. Its tiles are on the board.', { folder: name })))}
             onClose={close}
           />
         );

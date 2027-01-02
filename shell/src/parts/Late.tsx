@@ -65,7 +65,7 @@ function Window({ failed, onRetry, onClose }: { failed: boolean; onRetry: () => 
 function DidNotCome({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="did-not-come" role="alert">
-      <p>{t('It couldn’t be loaded. Check your connection, or reload the page.')}</p>
+      <p>{t('Can’t load this. Check your connection or reload the page.')}</p>
       <button type="button" className="button" onClick={onRetry}>
         {t('Try again')}
       </button>

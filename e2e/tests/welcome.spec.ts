@@ -21,7 +21,7 @@ function gate(): { wait: Promise<void>; open: () => void } {
 /** The First steps card shows on the board, as for a new person; the tests' browsers have it put away (server.ts). */
 const withFirstSteps = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.setItem(key, 'shown'), firstStepsKey(handle));
 
-const GREETING = "ChatGPT is connected and builds your board here. Tell it what you'd like to see, in your own words.";
+const GREETING = "ChatGPT is connected and can build your board. Tell it what you’d like to see.";
 const SUGGESTIONS = ['A list of what’s in the freezer', 'Whose turn it is to bring cake', 'Make the colours warmer'];
 
 test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board begins with the First steps; the chat greets with suggestions', async ({ browser, server, world }) => {
@@ -32,14 +32,13 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     const page = await context.newPage();
     await page.goto(link);
     await page.getByLabel('Your name').fill('Wanda Example');
-    await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+    await page.getByRole('textbox', { name: /^Your username/ }).fill(handle);
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create my board' }).click();
 
     // /welcome, not the board: the workspace is being set up, and the AI is to be chosen.
     await expect(page).toHaveURL(`${server.url}/welcome`);
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
-    await expect(page.getByText(/works with an AI subscription you already have, or with a key from a provider\.$/)).toBeVisible();
     // Nothing is wrong with the workspace: the page has no word about it.
     await expect(page.getByTestId('workspace-strip')).toHaveCount(0);
     const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
@@ -51,12 +50,12 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     await page.getByRole('button', { name: 'Connect ChatGPT' }).click();
     await expect(page.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Stay signed in' })).toBeVisible();
-    await expect(page.getByText('Your sign-in is kept where your AI runs.', { exact: false })).toBeVisible();
+    await expect(page.getByText('The sign-in here is removed after this time.', { exact: false })).toBeVisible();
 
     // The workspace's runner is not there yet: the sign-in waits for it, and starts by itself.
     await page.getByRole('button', { name: 'Start sign-in' }).click();
     await expect(page.getByRole('button', { name: 'Starting…' })).toBeDisabled();
-    await expect(page.getByText('It is almost ready. The sign-in starts by itself in a moment.')).toBeVisible();
+    await expect(page.getByText('Almost ready. The sign-in starts by itself.')).toBeVisible();
     const done = gate();
     const runner = world.runner(handle, {
       async onLogin(login, r) {
@@ -73,7 +72,7 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     done.open();
     await expect(page.getByRole('heading', { name: 'ChatGPT is connected' })).toBeVisible();
 
-    await expect(page.getByText('Your board is ready. Next, you choose your first tiles.')).toBeVisible();
+    await expect(page.getByText('Your board is ready. Next, choose some tiles.')).toBeVisible();
 
     // The board begins with the First steps, and no chat opens by itself.
     await page.getByRole('button', { name: 'Go to my board' }).click();
@@ -126,7 +125,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude', { exact: true }).click();
   await page.getByRole('button', { name: 'Connect Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
-  await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
+  await expect(page.getByText('The sign-in didn’t finish')).toBeVisible();
   await expect(page.getByText('Your organisation does not allow Claude.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 
@@ -135,7 +134,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
   await page.getByRole('button', { name: 'Connect Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
-  await expect(page.getByText("The sign-in didn't finish")).toBeVisible();
+  await expect(page.getByText('The sign-in didn’t finish')).toBeVisible();
 
   // Skip for now: the board, and its first steps; the chat, which has nobody to answer, is closed.
   await page.getByRole('button', { name: 'Skip for now' }).click();
@@ -145,7 +144,7 @@ test('a sign-in that does not end well offers to try again, to choose another or
   await expect(chat).toHaveCount(0);
   // Opened by the person, it says why, without a greeting.
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  await expect(chat.getByText("The chat works with your own AI, and you haven't connected one yet.")).toBeVisible();
+  await expect(chat.getByText('To chat, you need an AI of your own. You haven’t connected one yet.')).toBeVisible();
   await expect(chat.getByRole('button', { name: 'Connect your AI' })).toBeVisible();
   await expect(chat.locator('[data-notice="welcome"]')).toHaveCount(0);
   const onboarding = await (await page.request.get('/api/onboarding')).json();
@@ -162,15 +161,15 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   const page = await world.page(handle);
   await page.goto('/');
   await withFirstSteps(page, handle);
-  await page.getByRole('button', { name: "I don't have any of these" }).click();
-  await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeVisible();
+  await page.getByRole('button', { name: 'I don’t have any of these' }).click();
+  await expect(page.getByRole('heading', { name: 'You’ll need one of these to chat' })).toBeVisible();
   await expect(
-    page.getByText(/doesn't come with an AI of its own\. It works with one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, SuperGrok or X Premium Plus, or a key from a provider such as OpenRouter\./),
+    page.getByText(/^It works with one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, SuperGrok or X Premium Plus, or a key from a provider such as OpenRouter\./),
   ).toBeVisible();
-  await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Your AI.')).toBeVisible();
+  await expect(page.getByText('Your board works without one. You can connect an AI later in Settings, Your AI.')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
-  await page.getByRole('button', { name: "I don't have any of these" }).click();
+  await page.getByRole('button', { name: 'I don’t have any of these' }).click();
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(/\/$/);
   // The board, not a chat that nobody could answer. The workspace has never connected: with the First
@@ -185,7 +184,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await expect(page.locator('.chat-state')).toHaveText('Your AI is still being set up. Try again in a moment.');
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await steps.getByRole('button', { name: 'Hide' }).click();
-  await expect(page.getByTestId('workspace-wait')).toHaveText('Your board is still being set up. It appears here in a moment.');
+  await expect(page.getByTestId('workspace-wait')).toHaveText('Your board is almost ready. It will show up here in a moment.');
 });
 
 test('closing the tab half way and coming back: the choice is kept, and a sign-in that runs shows again', async ({ server, world }) => {
@@ -227,7 +226,7 @@ test('closing the tab half way and coming back: the choice is kept, and a sign-i
   await expect(third.getByRole('heading', { name: 'Claude is connected' })).toBeVisible();
   expect(runner.codes).toEqual(['made-up-code#state']);
   await third.getByRole('button', { name: 'Go to my board' }).click();
-  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude is connected and builds your board here.');
+  await expect(third.getByRole('complementary', { name: 'Chat' }).locator('[data-notice="welcome"]')).toContainText('Claude is connected and can build your board.');
 });
 
 test('after the sign-in the First steps come first, on a phone and on a wide screen, and lead to the chat; put away, a wide screen opens it by itself', async ({ browser, server, world }) => {
@@ -334,7 +333,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     });
     expect(colours.background).toBeGreaterThan(700);
     expect(colours.text).toBeLessThan(100);
-    for (const button of ['Connect', "I don't have any of these"]) {
+    for (const button of ['Connect', 'I don’t have any of these']) {
       const box = await page.getByRole('button', { name: button }).boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
     }
@@ -351,9 +350,9 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.textContent === 'Back')); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeFocused();
-    await page.getByRole('button', { name: "I don't have any of these" }).focus();
+    await page.getByRole('button', { name: 'I don’t have any of these' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'You’ll need one of these to chat' })).toBeFocused();
     await fitsWidth(page);
   } finally {
     await context.close();

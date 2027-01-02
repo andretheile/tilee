@@ -216,7 +216,7 @@ describe('the room of a workspace', () => {
     await hands('one.csv');
     const full = await waitFor(async () => [await room()].find(({ over }) => over));
     expect(full.files).toBeGreaterThan(5_000_000);
-    const why = 'Your space is full: files 4.8 MB and database 0 B are together more than 4.0 MB.';
+    const why = 'Your space is full: files 4.8 MB and database 0 B together are more than 4.0 MB.';
     expect(await page.asks('POST', '/api/workspace/refresh/writer')).toMatchObject({ ok: false, message: expect.stringContaining(why), messageSaid: { code: 'refresh.not_started' } });
     expect(await waitFor(async () => [await status('writer')].find((now) => now?.ok === false))).toMatchObject({ ok: false, message: expect.stringContaining(why) });
     expect(await page.asks('POST', '/api/workspace/refresh/reader')).toMatchObject({ ok: true });

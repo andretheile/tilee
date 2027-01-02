@@ -15,17 +15,17 @@ import { endSource, sources } from './sources.ts';
 
 /** What became of a source's last publish, in the page's words. */
 const OUTCOMES: Record<string, () => string> = {
-  taken: () => t('It is on your board now.'),
-  stored: () => t('Its data was stored.'),
-  waiting: () => t('It waits for your AI.'),
-  not_yours: () => t('Refused: that name holds something this source didn’t publish.'),
-  workspace_changes: () => t('Not taken: the builder is still working on that tile.'),
-  too_many_sites: () => t('Refused: the account has as many sites as it may have.'),
-  not_woken: () => t('Not taken: your AI couldn’t be woken.'),
-  no_answer: () => t('It isn’t known whether it was taken: there was no answer in time.'),
-  lost: () => t('Lost: the server restarted while it was on its way.'),
-  invalid: () => t('Not taken: what was sent was refused.'),
-  failed: () => t('Not taken: it couldn’t be stored.'),
+  taken: () => t('It’s on your board now.'),
+  stored: () => t('Its data was saved.'),
+  waiting: () => t('Waiting for your AI.'),
+  not_yours: () => t('Refused: this name is already used by something from elsewhere.'),
+  workspace_changes: () => t('Not accepted: the builder is still working on this tile.'),
+  too_many_sites: () => t('Refused: this account can’t have more sites.'),
+  not_woken: () => t('Not accepted: your AI couldn’t be woken.'),
+  no_answer: () => t('Unclear whether it was accepted: there was no answer.'),
+  lost: () => t('Lost: the server restarted on the way.'),
+  invalid: () => t('Not accepted: the content was refused.'),
+  failed: () => t('Not accepted: it couldn’t be saved.'),
 };
 
 function lastText(last: NonNullable<PublishSource['last']>, now: number): string {
@@ -72,7 +72,7 @@ function TokenOnce({ made, onDone }: { made: MadeSource; onDone: () => void }) {
         {t('The key of {name}', { name: made.source.name })}
       </h3>
       <p className="dialog-notice" role="status">
-        {t('You only see it this once. Copy it now and keep it where the project keeps its keys, such as its pipeline. Anyone who has it can publish what this source may publish.')}
+        {t('You’ll only see it this once. Copy it now and save it with your project, for example in its pipeline. Anyone who has it can publish for this source.')}
       </p>
       <div className="secret-form">
         <input className="input" readOnly value={made.token} aria-label={t('The key of {name}', { name: made.source.name })} onFocus={(event) => event.currentTarget.select()} spellCheck={false} autoComplete="off" />
@@ -86,7 +86,7 @@ function TokenOnce({ made, onDone }: { made: MadeSource; onDone: () => void }) {
           {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />} {copied ? t('Copied') : t('Copy')}
         </button>
         <button type="button" className="button button-primary" onClick={onDone}>
-          {t('I have kept it')}
+          {t('I’ve saved it')}
         </button>
       </div>
     </section>
@@ -111,7 +111,7 @@ function SourceRow({ source }: { source: PublishSource }) {
       {source.sites.length > 0 && <p className="secret-meta">{t('Sites: {names}', { names: source.sites.join(', ') })}</p>}
       {source.ends && (
         <p className="secret-meta">
-          {source.ended ? t('Its last day was {day}: it can publish nothing more.', { day: dayText(source.ends) }) : t('It may publish until {day}.', { day: dayText(source.ends) })}
+          {source.ended ? t('Expired on {day}. Nothing more can be published here.', { day: dayText(source.ends) }) : t('Valid until {day}.', { day: dayText(source.ends) })}
         </p>
       )}
       <p className="secret-meta" data-testid="source-last" title={source.last ? fullTime(source.last.at) : undefined}>

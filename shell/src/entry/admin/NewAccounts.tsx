@@ -27,7 +27,7 @@ function BuilderSwitch({ on }: { on: boolean }) {
     <section className="settings-section" data-testid="new-builder">
       <SwitchRow
         label={t('New accounts get the builder')}
-        hint={t('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.')}
+        hint={t('Off: new accounts only get the assistant. Existing ones don’t change.')}
         checked={on}
         busy={busy !== null}
         onChange={(builder) => void run(async () => newAccounts.put(await ask('PUT /api/admin/new-accounts', { body: { builder } })))}
@@ -72,7 +72,7 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
           <>
             <p>{registrationText(registration)}</p>
             {places && <p data-testid="places-text">{placesText(places)}</p>}
-            <p>{t('Only you see this note. It reminds you who the link is for.')}</p>
+            <p>{t('Only you see this note.')}</p>
           </>
         }
       >
@@ -106,7 +106,7 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
         {places && !full && littleLeft(places.total - places.left, places.total) && <p className="field-hint">{t('{left} of {total} left', { left: places.left, total: places.total })}</p>}
         {full && (
           <p className="dialog-notice" role="status" data-testid="invitations-full">
-            {t('All {total} places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.', { total: places.total })}
+            {t('All {total} places are taken. Withdraw a waiting invitation or delete an account.', { total: places.total })}
           </p>
         )}
       </form>

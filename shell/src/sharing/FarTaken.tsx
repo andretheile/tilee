@@ -30,7 +30,7 @@ export function Offers() {
             {t('Offered from other servers')}
           </h2>
           <p className="sub-text">
-            {t('Anybody can offer you a tile and choose any name, so check the address. If you take it, your server fetches it from theirs, and they learn that you took it.')}
+            {t('People choose their own names, so check the address before you accept.')}
           </p>
           <ul className="rows">
             {offers.map((offer) => (
@@ -42,9 +42,9 @@ export function Offers() {
       {away.length > 0 && (
         <section className="sub-section" aria-labelledby="far-away">
           <h2 id="far-away" className="sub-heading">
-            {t('Not here at the moment')}
+            {t('Not available right now')}
           </h2>
-          <p className="sub-text">{t('You took these tiles, and their servers haven’t sent them. They come back by themselves.')}</p>
+          <p className="sub-text">{t('These tiles can’t be reached right now. They’ll come back by themselves.')}</p>
           <ul className="rows">
             {away.map((share) => (
               <ReceivedRow key={`${share.server.name}/${share.share}`} share={share} />
@@ -120,7 +120,7 @@ export function GiveBack({ share }: { share: TakenIn }) {
       </span>
       {confirming && (
         <AskFirst about={t('Give “{title}” back to {name}', { title, name })} yes={t('Give it back')} busy={busy !== null} onYes={() => void run(() => leaveFar(share))} onNo={() => setConfirming(false)}>
-          {t('Give “{title}” back? You no longer see the tile then, and only {name} can share it with you again.', { title, name })}
+          {t('Give “{title}” back? Only {name} can share it with you again.', { title, name })}
         </AskFirst>
       )}
       {error && (

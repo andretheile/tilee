@@ -54,9 +54,9 @@ export function TryingLook({ board }: { board: HasLook }) {
   const look = useTriedLook(board);
   // What shows is the board's theme in this look (theme.ts).
   if (!look) return null;
-  if ('css' in look) return <Trying what={t('You are trying your own CSS.')} theme={board.theme} />;
+  if ('css' in look) return <Trying what={t('You’re trying your own CSS.')} theme={board.theme} />;
   const title = 'style' in look ? lookText(look).name() : ownLookTitle(look);
-  return <Trying key={title} what={t('You are trying “{title}”.', { title })} theme={board.theme} />;
+  return <Trying key={title} what={t('You’re trying “{title}”.', { title })} theme={board.theme} />;
 }
 
 /** `what`: the sentence that says what is tried. */

@@ -471,6 +471,10 @@ volume_label() { docker volume inspect -f "{{index .Labels \"$2\"}}" "$1" 2>/dev
 # Whether what runs here under the hub's name stands in for a hub on another machine (LINK_LABEL).
 hub_is_elsewhere() { [[ "$(container_label "$HUB_CONTAINER" "${LINK_LABEL%=*}")" == "${LINK_LABEL#*=}" ]]; }
 
+# The image whose programs read the data for a backup and encrypt a copy of it: the hub's, which every server has. On a
+# machine whose hub is on another one there is only the workspaces'.
+backup_image() { if hub_is_elsewhere; then echo "${BOARD_BACKUP_IMAGE:-$WORKSPACE_IMAGE}"; else echo "${BOARD_BACKUP_IMAGE:-board-hub:latest}"; fi; }
+
 # The value of setting $1 as Docker Compose reads it for compose.yaml: from the
 # environment when it is set there, else from the last line NAME=value of .env next to compose.yaml
 # (BOARD_ENV_FILE names another file), with quotes taken off and a comment after an unquoted value
@@ -548,7 +552,7 @@ docker_subnets() {
 #   elsewhere  inside a container (the provisioner's has no network, so its routes are not the
 #              host's), or with a Docker elsewhere
 # A container on the machine's own network sees its routes: that of the ready server is one, and says so
-# with BOARD_HOST_NETWORK=1 (scripts/server).
+# with BOARD_HOST_NETWORK=1 (crates/ready/src/first.rs).
 # Nothing is ever started on the host's network to read them.
 route_reach() {
   if [[ -n "${DOCKER_HOST:-}" && "${DOCKER_HOST}" != unix://* ]] || [[ -z "${BOARD_HOST_NETWORK:-}" && (-e /.dockerenv || -e /run/.containerenv) ]]; then

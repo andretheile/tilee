@@ -1,0 +1,22 @@
+[package]
+name = "tilee-ready"
+description = "The ready server's program: looks after a whole Tilee on a machine with Docker and nothing else"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+rustix = { workspace = true, features = ["fs", "process", "stdio", "system"] }
+semver = "1"
+serde_json.workspace = true
+tilee-clock.workspace = true
+tilee-setup.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

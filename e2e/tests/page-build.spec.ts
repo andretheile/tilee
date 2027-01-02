@@ -17,7 +17,7 @@ import { openSetting } from '../support/menu.ts';
 import { boardFiles, isSamePage, markPage, PASSWORD, pinned, skipFirstVisit, WRITER_HTML } from '../support/server.ts';
 
 const agent = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription' as const, expiresAt: null, detail: '' };
-const NOTICE = 'Tilee was updated. Reload this page to use the new version.';
+const NOTICE = 'Tilee was updated. Reload the page to continue.';
 
 let temp = '';
 test.beforeAll(() => {
@@ -209,7 +209,7 @@ test('somebody who signs in on a page from before an update, whose board\'s code
     const asked: string[] = [];
     page.on('request', (request) => /\/assets\/SignedIn-/.test(request.url()) && asked.push(request.url()));
     await page.goto('/');
-    const login = page.getByLabel(/handle/i).first();
+    const login = page.getByLabel(/username/i).first();
     await expect(login).toBeVisible();
     // The sign-in page is there, and does without the board's code.
     await page.waitForTimeout(500);
@@ -221,7 +221,7 @@ test('somebody who signs in on a page from before an update, whose board\'s code
     await login.fill('vera');
     await page.locator('input[type="password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByText("Can't load this page")).toBeVisible();
+    await expect(page.getByText('Can’t load this page')).toBeVisible();
     await expect(page.locator('.outdated-banner')).toContainText(NOTICE);
     expect(asked.length).toBeGreaterThan(0);
 

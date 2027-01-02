@@ -76,7 +76,7 @@ function useAnswer({ query, view, onAgain }: ConsentProps) {
     error: error ?? refused,
     allow: () => {
       if (again.ready(password)) return void decide(true);
-      setError(again.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password: letting an app in asks for it every time.'));
+      setError(again.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password first.'));
     },
     deny: () => void decide(false),
   };
@@ -99,7 +99,6 @@ function Answers({ busy, working, onDeny, onBoard }: { busy: Answer | null; work
           {t('Not now')}
         </button>
       </div>
-      <p className="field-hint">{t('Don’t allow tells the app that you said no. Not now tells it nothing and leads to your board.')}</p>
     </>
   );
 }
@@ -122,7 +121,7 @@ export function Consent(props: ConsentProps) {
           <div className="dialog-notice authorize-warning" role="note" id={ids.warning} data-testid="authorize-warning">
             <WarningIcon size={14} />
             <p>
-              {t('Go on only if you just started this yourself in this app. It keeps what you allow here until you remove it in {place}. What it reads goes to the company behind the app, including tiles others share with you.', {
+              {t('Only allow this if you just started it in the app yourself. The company behind the app gets what it reads, including tiles from others. You can remove it in {place}.', {
                 place: settingsPlace('apps'),
               })}
             </p>

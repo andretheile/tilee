@@ -108,7 +108,7 @@ test('at 1440: a mark per question and none for an answer, the title on pointing
     'Jump to: Move the dentist to Friday afternoon, please',
     'Jump to: Plan a walk for the weekend with the weather in mind',
     'Jump to: Which of my tiles have not refreshed since yesterday?',
-    'Jump to the routine’s report: Morning summary',
+    'Go to the report of “Morning summary”',
     'Jump to: Summarise the morning summary in three lines',
     'Jump to: What should I cook tonight with what is in the fridge?',
   ]);
@@ -178,7 +178,7 @@ test('at 1440: a mark per question and none for an answer, the title on pointing
   await expect(message(page, 'm2')).toBeInViewport();
 
   // Scrolled up from the end: "jump to the newest", which brings the end back and goes.
-  const newest = panel.getByRole('button', { name: 'Jump to the newest message' });
+  const newest = panel.getByRole('button', { name: 'Go to the newest message' });
   await expect(newest).toBeVisible();
   await newest.click();
   await expect(newest).toHaveCount(0);
@@ -239,7 +239,7 @@ test('at 390 with a finger: the "Questions" button and its list, a tap jumps and
 
   // Scrolled up: "jump to the newest" in the middle, the "Questions" button at the right; neither
   // covers the other or the composer.
-  const newest = panel.getByRole('button', { name: 'Jump to the newest message' });
+  const newest = panel.getByRole('button', { name: 'Go to the newest message' });
   await expect(newest).toBeVisible();
   const down = (await newest.boundingBox())!;
   const right = (await questions.boundingBox())!;
@@ -282,7 +282,7 @@ test('the log stays at its end when it grows again before the browser tells of t
 
   // Scrolled up by the person it stays where they are.
   await log.evaluate((el) => el.scrollBy(0, -120));
-  await expect(page.getByRole('button', { name: 'Jump to the newest message' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Go to the newest message' })).toBeVisible();
   await grown(height + 500);
   await page.waitForTimeout(300);
   expect(await fromEnd()).toBe(220);
@@ -296,9 +296,9 @@ test('in German: the marks, their titles and the buttons speak German', async ({
   const marks = rail.getByRole('button');
   await expect(marks).toHaveCount(7);
   await expect(marks.nth(0)).toHaveAttribute('aria-label', G('Jump to: {title}', { title: 'What is on my list today?' }));
-  await expect(marks.nth(4)).toHaveAttribute('aria-label', G('Jump to the routine’s report: {title}', { title: 'Morning summary' }));
+  await expect(marks.nth(4)).toHaveAttribute('aria-label', G('Go to the report of “{title}”', { title: 'Morning summary' }));
   await marks.nth(4).hover();
   await expect(rail.getByRole('tooltip')).toContainText(`${G('Routine')}, ${G('Today')}, `);
   await marks.nth(0).click();
-  await expect(panel.getByRole('button', { name: G('Jump to the newest message') })).toBeVisible();
+  await expect(panel.getByRole('button', { name: G('Go to the newest message') })).toBeVisible();
 });

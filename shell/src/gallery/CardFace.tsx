@@ -84,7 +84,7 @@ export function Facts({ entry, appName, needsWorkspace, onHub, whole = false }: 
       {whole && packages && (
         <li data-testid="gallery-project">
           <PlugIcon size={11} />{' '}
-          {gallery ? t('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', packages) : t('Sets up {package} {version} from PyPI, reaching {hosts}', packages)}
+          {gallery ? t('Installs {package} {version} from PyPI and reaches {hosts}. The gallery has it like this too.', packages) : t('Installs {package} {version} from PyPI and reaches {hosts}', packages)}
         </li>
       )}
       <SecretFacts names={entry.wantsSecrets} />
@@ -96,7 +96,7 @@ export function Facts({ entry, appName, needsWorkspace, onHub, whole = false }: 
 
 export const ContactsFact = ({ contacts }: { contacts: readonly string[] }) => (
   <li>
-    <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(contacts) })}
+    <PlugIcon size={11} /> {t('Data from {hosts}', { hosts: joinAnd(contacts) })}
   </li>
 );
 

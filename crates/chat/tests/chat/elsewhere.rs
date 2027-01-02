@@ -115,10 +115,10 @@ async fn a_file_comes_along_unless_the_workspace_cannot_take_it() {
     };
     sends("one", "Read this");
     let refused = told(&hub, &telegram, 1).await;
-    assert!(refused[0].contains("files cannot reach your AI now"), "{refused:?}");
+    assert!(refused[0].contains("your AI can’t get files right now"), "{refused:?}");
     sends("two", "/new");
     let refused = told(&hub, &telegram, 2).await;
-    assert!(refused[1].contains("a command takes no files"), "{refused:?}");
+    assert!(refused[1].contains("commands can’t have files"), "{refused:?}");
     // Neither was fetched.
     assert!(telegram.asked("getFile").is_empty());
 

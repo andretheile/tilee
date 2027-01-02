@@ -1,9 +1,10 @@
-// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
-// the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, the
-// images of these files (INSTALLER_IMAGES) or of the newest release, and what a person sees: on Windows the program's
-// own window, elsewhere its page in a browser. README.md says how to run it.
+// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on the
+// computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, or on Windows
+// in a small Linux (TILEE_OWN_LINUX=on), the images of these files (INSTALLER_IMAGES) or of the newest release, and
+// what a person sees: on Windows the program's own window, elsewhere its page in a browser. README.md says how to run
+// it.
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,8 @@ import { type BrowserContext, chromium, expect, test, type Page } from '@playwri
 /** The program to try, and an archive of `docker save` with the four images it is to use: without one, those of the newest release. */
 const PROGRAM = process.env.INSTALLER ?? '';
 const IMAGES = process.env.INSTALLER_IMAGES ?? '';
+/** One for Windows from before the small Linux, which sets Tilee up in Docker Desktop: 0.6.17 or an earlier one. */
+const EARLIER = process.env.INSTALLER_EARLIER ?? '';
 
 /** Docker's program once it is installed, where the installer looks for it too. */
 const DOCKER = {
@@ -33,12 +36,19 @@ const SETTINGS = {
 const IN_WINDOW = process.platform === 'win32';
 const ENGINE = 9333;
 
+/** Where the small Linux of Tilee's own is on Windows, and its Docker. */
+const OWN_LINUX = path.join(process.env.LOCALAPPDATA ?? '', 'Tilee Server', 'linux');
+const hasOwnLinux = () => IN_WINDOW && fs.existsSync(path.join(OWN_LINUX, 'used'));
+
 const minutes = (n: number) => ({ timeout: n * 60_000 });
 
 test.skip(PROGRAM === '', 'INSTALLER names the program to try');
 
+/** What has the program take the images of these files. */
+const THESE: Record<string, string> = IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {};
+
 test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
-  const { installer, address, ended, page: opened } = await opens(context, IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {});
+  const { installer, address, ended, page: opened } = await opens(context, THESE);
   let page = opened;
   try {
     await expect(page.getByRole('heading', { name: 'Set up Tilee' })).toBeVisible();
@@ -48,15 +58,15 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await docker(page);
 
     await choose(page, 'What do you want to set up?', /^Chat and boards/);
-    await choose(page, 'How do people get to your Tilee?', /^Only on this machine/);
+    await choose(page, 'How do people get to your Tilee?', /^Only on this computer/);
     // What this computer calls its person stands there already.
-    await expect(page.getByRole('textbox', { name: /^Your own user name here/ })).not.toHaveValue('', minutes(5));
-    await fill(page, /^Your own user name here/, 'mira');
+    await expect(page.getByRole('textbox', { name: /^Your username here/ })).not.toHaveValue('', minutes(5));
+    await fill(page, /^Your username here/, 'mira');
     // Somebody takes it for a leftover and closes it: what was begun goes on, and is there again.
     if (IN_WINDOW) {
       await goesAsideAndComesBack(page, installer.pid!);
     } else {
-      await expect(page.getByText(/^This page is Tilee Server: leave it open/)).toBeVisible();
+      await expect(page.getByText(/^Leave this page open until everything is done/)).toBeVisible();
       await page.close();
       page = await context.newPage();
       await page.goto(address);
@@ -68,7 +78,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await expect(open).toBeVisible();
     await press(page, 'To the overview');
     await press(page, 'Show my link');
-    await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
+    await expect(page.getByText(/^This link makes your account: .* Earlier links no longer work\.$/)).toBeVisible(minutes(2));
     const inBrowser = IN_WINDOW ? context.newPage() : context.waitForEvent('page');
     await open.last().click();
     const board = await inBrowser;
@@ -79,24 +89,19 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
       expect(page.url().replace('?tab=overview', ''), 'its own window still shows the program').toBe(address);
       expect(OWN_PLACE.every(fs.existsSync), 'it is in the Start menu').toBe(true);
     }
-    await board.getByLabel('Your name').fill('Mira');
-    await board.getByLabel('Password').fill('correct horse battery staple');
-    await board.getByRole('button', { name: 'Create my board' }).click();
-    await board.getByRole('button', { name: "I don't have any of these" }).click(minutes(2));
-    await board.getByRole('button', { name: 'Go to my board' }).click();
-    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+    await getsBoard(board);
 
     // Later on, the same program looks after it, each thing in its tab.
     await press(page, 'Done');
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible();
-    await expect(page.getByText('You have no account there yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
+    await expect(page.getByText('You have no account yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
     await press(page, 'Check everything');
     await expect(page.getByText(/^✓ The server runs/)).toBeVisible(minutes(2));
-    await expect(page.getByText('✓ Workspaces are made by themselves')).toBeVisible(minutes(2));
+    await expect(page.getByText('✓ New accounts get their workspace automatically')).toBeVisible(minutes(2));
     await press(page, 'Done');
 
     await press(page, 'People');
-    await expect(page.locator('summary', { hasText: 'mira' })).toHaveText(/runs this Tilee, awake/, minutes(2));
+    await expect(page.locator('summary', { hasText: 'mira' })).toHaveText(/admin, active/, minutes(2));
     await press(page, 'Invite somebody');
     await expect(open).toHaveAttribute('href', /^http:\/\/localhost:4400\/./, minutes(2));
     await press(page, 'Done');
@@ -119,12 +124,10 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     expect(await fetch('http://localhost:4400/').then(() => true, () => false), 'nobody gets in').toBe(false);
     await press(page, 'Start');
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
-    await expect(async () => {
-      await board.goto('http://localhost:4400/', { timeout: 10_000 });
-      await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
-    }).toPass(minutes(2));
+    await isThere(board, 'http://localhost:4400/');
 
-    if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
+    if (hasOwnLinux()) await comesBackWithTheComputer(page, board);
+    else if (SETTINGS) await dockerGoesToTheBackground(page, SETTINGS);
 
     await press(page, 'Backups');
     await press(page, 'Back up now');
@@ -140,17 +143,17 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await fill(page, /^The whole path of the folder/, copies);
     await fill(page, /^How many copies stay there\?/, '2');
     await expect(page.getByText(/^This key opens the copies\./)).toBeVisible(minutes(5));
-    await press(page, 'I have it in another place');
+    await press(page, 'I saved it in another place');
     await expect(page.getByText('It has arrived.')).toBeVisible(minutes(5));
     const copied = () => fs.readdirSync(copies).filter((name) => name.endsWith('.tar.age'));
     expect(copied()).toHaveLength(1);
     await press(page, 'Done');
-    await expect(page.getByText(/; the newest 2 stay$/)).toBeVisible(minutes(1));
+    await expect(page.getByText(/; the newest 2 are kept$/)).toBeVisible(minutes(1));
 
     // And takes all of it away again, but the backups, their copies and Docker.
     await press(page, 'Settings');
     await press(page, 'Remove Tilee completely');
-    await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
+    await expect(page.getByText(/^This deletes your Tilee from this computer for good: .* \(mira\)/)).toBeVisible(minutes(2));
     await deletes(page);
     await nothingIsLeft();
     expect(fs.readdirSync(backups)).not.toEqual([]);
@@ -215,11 +218,88 @@ test('a computer with an earlier release gets the newest setup, which can take a
   }
 });
 
+// What every Tilee on Windows was at first. Here it is for the home network, as Windows by itself leads only this
+// computer into the small Linux.
+test('a Tilee in Docker Desktop stays in the background there, and moves out of it', async ({ context }) => {
+  test.skip(EARLIER === '', 'INSTALLER_EARLIER names a program that sets Tilee up in Docker Desktop on Windows');
+  const board = await context.newPage();
+  const before = await opens(context, {}, EARLIER);
+  let home = '';
+  try {
+    await press(before.page, 'Go on');
+    await docker(before.page, 'How do people get to your Tilee?', '');
+    await choose(before.page, 'How do people get to your Tilee?', /^Only in your home network/);
+    await fill(before.page, /^Your own user name here/, 'mira');
+    const open = before.page.getByRole('link', { name: 'Open' });
+    await expect(open).toBeVisible(minutes(15));
+    await expect(before.page.getByRole('button', { name: 'To the overview' })).toBeVisible(minutes(1));
+    await board.goto((await open.getAttribute('href'))!);
+    home = `${new URL(board.url()).origin}/`;
+    expect(home).toMatch(/^http:\/\/\d+\.\d+\.\d+\.\d+:4400\/$/);
+    await getsBoard(board);
+    await expect(async () => void inDocker('exec', '--user', 'work', 'board-ws-mira', 'sh', '-c', 'echo "from before" > /home/work/note.txt')).toPass(minutes(5));
+    closesWindow(before.installer.pid!);
+    await before.ended();
+  } finally {
+    before.installer.kill();
+  }
+
+  if (IMAGES) loads(IMAGES);
+  const { installer, page } = await opens(context, { ...THESE, TILEE_OWN_LINUX: 'on' });
+  try {
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
+    await dockerGoesToTheBackground(page, SETTINGS!);
+
+    await press(page, 'Settings');
+    await press(page, 'Move out of Docker Desktop');
+    await choose(page, 'Move it now?', 'Move it');
+    const moved = page.getByText(/^Your Tilee runs without Docker Desktop now\./);
+    await expect(moved.or(page.getByRole('button', { name: 'Try again' }))).toBeVisible(minutes(20));
+    await expect(moved).toBeVisible();
+    windows('moved');
+    await press(page, 'Done');
+    await press(page, 'Overview');
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(2));
+    await isThere(board, home);
+    await expect(async () => expect(inDocker('exec', '--user', 'work', 'board-ws-mira', 'cat', '/home/work/note.txt')).toBe('from before\n')).toPass(minutes(5));
+
+    // What is in Docker Desktop goes once somebody says so, and the one that runs now stays.
+    await press(page, 'Delete it there');
+    await choose(page, /^In Docker Desktop, your Tilee is still as it was/, 'Delete it there');
+    await expect(page.getByText(/^It is deleted\./)).toBeVisible(minutes(5));
+    await press(page, 'Done');
+    await expect(page.getByRole('button', { name: 'Delete it there' })).toBeHidden(minutes(1));
+    await nothingIsLeftIn([DOCKER]);
+    await isThere(board, home);
+  } finally {
+    installer.kill();
+  }
+});
+
+/** What somebody does with their link. */
+async function getsBoard(board: Page): Promise<void> {
+  await board.getByLabel('Your name').fill('Mira');
+  await board.getByLabel('Password').fill('correct horse battery staple');
+  await board.getByRole('button', { name: 'Create my board' }).click();
+  // A release before 0.7 writes it with another apostrophe.
+  await board.getByRole('button', { name: /^I don['’]t have any of these$/ }).click(minutes(2));
+  await board.getByRole('button', { name: 'Go to my board' }).click();
+  await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+}
+
+/** Their board, and they are still signed in. */
+async function isThere(board: Page, address: string): Promise<void> {
+  await expect(async () => {
+    await board.goto(address, { timeout: 10_000 });
+    await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
+  }).toPass(minutes(3));
+}
+
 /** The program, opened with these variables, and its page. */
-async function opens(context: BrowserContext, images: Record<string, string>) {
+async function opens(context: BrowserContext, images: Record<string, string>, program = PROGRAM) {
   // The engine of one before it ends a moment after it.
   if (IN_WINDOW) await expect.poll(() => fetch(`http://127.0.0.1:${ENGINE}/json/version`).then(() => true, () => false), minutes(1)).toBe(false);
-  const installer = spawn(PROGRAM, IN_WINDOW ? [] : ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const installer = spawn(program, IN_WINDOW ? [] : ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await new Promise<string>((said, failed) => {
     installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
     installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
@@ -243,16 +323,23 @@ async function deletes(page: Page): Promise<void> {
   await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
   await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
   // The images of the program go once the last of its containers has ended.
-  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible(minutes(3));
+  await expect(page.getByRole('button', { name: 'Set up Tilee again' })).toBeVisible(minutes(3));
+}
+
+/** On Windows its small Linux goes as a whole, and what starts it. */
+async function nothingIsLeft(): Promise<void> {
+  if (process.env.TILEE_OWN_LINUX !== 'on') return nothingIsLeftIn(itsDocker());
+  const named = (program: string, ...words: string[]) => spawnSync(program, words, { encoding: 'utf8', env: { ...process.env, WSL_UTF8: '1' } }).stdout.includes('Tilee');
+  await expect.poll(() => [named('wsl.exe', '--list', '--all', '--quiet'), named('schtasks.exe', '/query'), fs.existsSync(OWN_LINUX)], minutes(1)).toEqual([false, false, false]);
 }
 
 /** The volume of the program that did it goes a moment after it. */
-async function nothingIsLeft(): Promise<void> {
+async function nothingIsLeftIn(docker: string[]): Promise<void> {
   const left = () => [
-    inDocker('container', 'ls', '--all', '--format', '{{.Names}}'),
-    inDocker('volume', 'ls', '--format', '{{.Name}}'),
-    inDocker('network', 'ls', '--format', '{{.Name}}'),
-    inDocker('image', 'ls', '--format', '{{.Repository}}'),
+    asks(docker, 'container', 'ls', '--all', '--format', '{{.Names}}'),
+    asks(docker, 'volume', 'ls', '--format', '{{.Name}}'),
+    asks(docker, 'network', 'ls', '--format', '{{.Name}}'),
+    asks(docker, 'image', 'ls', '--format', '{{.Repository}}'),
   ].flatMap((names) => names.split('\n')).filter((name) => /^board-|^tilee$|\/tilee/.test(name));
   await expect.poll(left, minutes(1)).toEqual([]);
 }
@@ -283,7 +370,7 @@ const closesWindow = (program: number) => itsWindow(program, '[Tilee.Windows]::P
 
 /** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
 async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
-  await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
+  await expect(page.getByText(/^You can minimise this window/)).toBeVisible();
   closesWindow(program);
   const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
   await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
@@ -322,19 +409,30 @@ if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
   return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 }).trim();
 }
 
-/**
- * What Docker says. On Linux the session of this test is from before its person was allowed to use it. The images take a
- * Mac of GitHub's four to six minutes.
- */
-function inDocker(...words: string[]): string {
-  const command = [...(process.platform === 'linux' ? ['sudo'] : []), DOCKER, ...words];
-  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8', timeout: 15 * 60_000, killSignal: 'SIGKILL' });
+/** The Docker that Tilee is in. On Linux the session of this test is from before its person was allowed to use it. */
+function itsDocker(): string[] {
+  if (hasOwnLinux()) return ['wsl.exe', '-d', 'Tilee', '-u', 'root', '--exec', 'docker'];
+  return process.platform === 'linux' ? ['sudo', DOCKER] : [DOCKER];
+}
+
+/** What it says. The images take a Mac of GitHub's four to six minutes. */
+const inDocker = (...words: string[]) => asks(itsDocker(), ...words);
+
+function asks([program, ...first]: string[], ...words: string[]): string {
+  return execFileSync(program!, [...first, ...words], { encoding: 'utf8', timeout: 15 * 60_000, killSignal: 'SIGKILL' });
+}
+
+function loads(images: string): void {
+  const [program, ...first] = itsDocker();
+  const archive = fs.openSync(images, 'r');
+  execFileSync(program!, [...first, 'load'], { stdio: [archive, 'inherit', 'inherit'], timeout: 15 * 60_000, killSignal: 'SIGKILL' });
+  fs.closeSync(archive);
 }
 
 /** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
 async function docker(page: Page, question = 'What do you want to set up?', images = IMAGES): Promise<void> {
   const first = page.getByRole('group', { name: question });
-  const install = page.getByRole('button', { name: 'Install Docker', exact: true });
+  const install = page.getByRole('button', { name: 'Install Docker', exact: true }).or(page.getByRole('group', { name: 'Set up Linux and Docker?' }).getByRole('button'));
   await expect(first.or(install)).toBeVisible(minutes(10));
   if (await first.isVisible()) return;
   await install.click();
@@ -343,9 +441,9 @@ async function docker(page: Page, question = 'What do you want to set up?', imag
     return noOtherWindow();
   }
   // Of the images this tries, none has been published.
-  await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
+  await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^(Docker was started but doesn't answer|It doesn't run)/)), 'Docker is installed and runs').toBeVisible(minutes(25));
   await noOtherWindow();
-  console.log(inDocker('load', '--input', images));
+  loads(images);
   await press(page, 'Try again');
 }
 
@@ -366,10 +464,10 @@ async function dockerGoesToTheBackground(page: Page, file: string): Promise<void
   startsAnew();
   await expect.poll(() => windows('Docker in front'), { ...minutes(2), intervals: [10_000] }).toMatch(/Docker Desktop/);
 
-  await expect(page.getByText(/^Docker does not start with this computer, and opens its window each time\./)).toBeVisible(minutes(5));
-  await press(page, 'Keep it in the background');
-  await expect(page.getByRole('status')).toHaveText(/^Docker starts by itself from now on/, minutes(1));
-  await expect(page.getByText(/^Docker does not start with this computer/)).toBeHidden(minutes(1));
+  await expect(page.getByText(/^Docker doesn’t start with this computer and opens its window every time\./)).toBeVisible(minutes(5));
+  await press(page, 'Keep Docker in the background');
+  await expect(page.getByRole('status')).toHaveText(/^Docker now starts by itself/, minutes(1));
+  await expect(page.getByText(/^Docker doesn’t start with this computer/)).toBeHidden(minutes(1));
   startsAnew();
   await noOtherWindow();
   expect(settings()).toMatchObject({ AutoStart: true, OpenUIOnStartupDisabled: true });
@@ -377,11 +475,20 @@ async function dockerGoesToTheBackground(page: Page, file: string): Promise<void
   await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
 }
 
+/** As after a restart of the computer: Windows starts the small Linux, and with that Tilee does, before anybody has signed in. */
+async function comesBackWithTheComputer(page: Page, board: Page): Promise<void> {
+  execFileSync('wsl.exe', ['--shutdown'], { timeout: 60_000 });
+  execFileSync('schtasks.exe', ['/run', '/tn', 'Tilee Server'], { timeout: 60_000 });
+  await isThere(board, 'http://localhost:4400/');
+  await noOtherWindow();
+  await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(2));
+}
+
 /** Docker started without a window of its own, with its tour and its sign-in, and so did the Linux in Windows: they only confuse. */
 async function noOtherWindow(): Promise<void> {
   // It opens a moment after Docker answers.
   await new Promise((done) => setTimeout(done, 30_000));
-  expect(windows('Docker runs')).not.toMatch(/Docker Desktop|Windows Subsystem for Linux/);
+  expect(windows('Docker runs')).not.toMatch(/Docker Desktop|Windows Subsystem for Linux|wsl\.exe/i);
 }
 
 /** Takes a picture of everything that this computer shows, and says which windows are open. */

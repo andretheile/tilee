@@ -108,8 +108,8 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(settingsList(page).getByRole('link', { name: 'Look' })).not.toHaveAttribute('aria-current', 'page');
   // Page accounts: the server's command is an administrator's; a person reads who gives a workspace.
   await openSetting(page, 'Page accounts');
-  await expect(await openHint(dialog, 'New page account')).toHaveText('Its board has no AI of its own yet. Ask your administrator to set it up.');
-  await expect(await openHint(dialog, 'Handle')).toHaveText('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".');
+  await expect(await openHint(dialog, 'New page account')).toHaveText('Its board has no AI of its own yet. Ask your admin for one.');
+  await expect(await openHint(dialog, 'Username')).toHaveText('At least 3 characters: lowercase letters, digits, “-” and “_”.');
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -141,7 +141,7 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
   // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
   await expect(item('Arrange')).toBeDisabled();
-  await expect(item('Arrange')).toHaveAttribute('title', 'Your AI is offline, so the board can’t be rearranged now');
+  await expect(item('Arrange')).toHaveAttribute('title', 'Your AI is offline. You can arrange the board when it’s back');
   await expect(item('Help')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(item('First steps')).toBeFocused();
@@ -443,7 +443,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     await expect.poll(parts).toEqual(['Password', 'Passkeys']);
     // Page accounts: the administrator reads the server's command.
     await openSetting(page, 'Page accounts');
-    await expect(await openHint(dialog, 'New page account')).toContainText('Its board has no AI of its own yet. Ask your administrator to set it up.');
+    await expect(await openHint(dialog, 'New page account')).toContainText('Its board has no AI of its own yet. Ask your admin for one.');
   } finally {
     await own.stop();
   }

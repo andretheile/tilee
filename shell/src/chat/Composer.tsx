@@ -45,7 +45,7 @@ function Commands({ typed, onPick }: { typed: string; onPick: (text: string) => 
           </button>
         </li>
       ))}
-      {matches.length === 0 && <li className="chat-command-other">{t('This isn’t a board command, so it goes to your AI as it is.')}</li>}
+      {matches.length === 0 && <li className="chat-command-other">{t('The board doesn’t know this command. It goes to your AI as you typed it.')}</li>}
     </ul>
   );
 }
@@ -188,7 +188,7 @@ function Form({ conversation, tileTitle, standing, composing, attaching, field, 
         type="submit"
         className="chat-send"
         aria-label={t('Send')}
-        title={isUploading ? t('Waiting for the files to arrive') : hasFailed ? t('Remove the files that couldn’t be attached first') : undefined}
+        title={isUploading ? t('Wait for the files to upload') : hasFailed ? t('First remove the files that couldn’t be attached') : undefined}
         disabled={blocked || isSending || isUploading || hasFailed || (!text.trim() && files.length === 0)}
       >
         {isSending ? <SpinnerIcon size={14} /> : <SendIcon size={15} />}
@@ -216,7 +216,7 @@ export function Composer({ error, ...of }: Props) {
         }}
       />
       {attaching.files.length > 0 && (
-        <ul className="chat-files" aria-label={t('Files attached to the message')}>
+        <ul className="chat-files" aria-label={t('Files attached to this message')}>
           {attaching.files.map((file) => (
             <OneFile key={file.key} file={file} onRemove={() => attaching.remove([file.key])} />
           ))}
@@ -242,7 +242,7 @@ export function Composer({ error, ...of }: Props) {
         waitsForWake && (
           <p className="chat-waiting" role="status" data-testid="chat-waiting-wake">
             <SpinnerIcon size={12} />
-            {t('Waiting for your AI… Your message goes as soon as it is awake.')}
+            {t('Your AI is waking up… Then your message will be sent.')}
           </p>
         )
       )}
@@ -254,7 +254,7 @@ export function Composer({ error, ...of }: Props) {
               text.length > TEXT_MAX - 1000 && `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)}`,
               queued > 0 &&
                 (mode === 'assistant'
-                  ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: queued })
+                  ? t('{n} waiting in the assistant’s chats|{n} waiting in the assistant’s chats', { n: queued })
                   : t('{n} waiting|{n} waiting', { n: queued })),
             ]}
           />

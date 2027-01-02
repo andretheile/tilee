@@ -72,8 +72,8 @@ export function IdentityLine({ identity }: { identity: IdentityWaiting }) {
   return (
     <p className="form-note identity-line" data-testid="signup-identity">
       {identity.address
-        ? tx("You'll sign in with {provider}, as {address}. No password needed.", { provider, address: <strong>{identity.address}</strong> })
-        : tx("You'll sign in with {provider}. No password needed.", { provider })}
+        ? tx('You’ll sign in with {provider} as {address}.', { provider, address: <strong>{identity.address}</strong> })
+        : tx('You’ll sign in with {provider}.', { provider })}
     </p>
   );
 }

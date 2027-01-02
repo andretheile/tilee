@@ -114,7 +114,7 @@ export function SuggestTiles({ workspaceReady, making, onChoosing, onSkip, onAdd
   return (
     <div className="first-sentences">
       <Sentences answers={answers} busy={busy} onChange={answer} />
-      {suggested?.length === 0 && <p role="status">{t('Nothing in this gallery fits these answers yet.')}</p>}
+      {suggested?.length === 0 && <p role="status">{t('Nothing in this gallery fits yet.')}</p>}
       <Failed>{error ?? (unread && !all ? takeErrorText(unread) : null)}</Failed>
       <div className="first-step-actions">
         {shown.length > 0 && (
@@ -136,11 +136,11 @@ export function SuggestTiles({ workspaceReady, making, onChoosing, onSkip, onAdd
           {t('More in the gallery')}
         </a>
       </div>
-      {held && <p role="status">{t('Your board is still being set up. Your tiles appear on it as soon as it is ready.')}</p>}
+      {held && <p role="status">{t('Your board is still being set up. Then the tiles appear by themselves.')}</p>}
       {adding && <p role="status">{t('Adding “{title}”… ({i} of {n})', adding)}</p>}
       {shown.length > 0 && (
         <div role="group" aria-label={t('Suggested for you')} data-testid="first-tiles">
-          {!busy && <p className="first-tiles-note">{t('They show made-up data. Press one to leave it out.')}</p>}
+          {!busy && <p className="first-tiles-note">{t('With made-up data. Press one to leave it out.')}</p>}
           <SuggestedTiles
             entries={shown}
             kept={keeps}
@@ -171,7 +171,7 @@ function Sentences({ answers, busy, onChange }: { answers: Answers; busy: boolea
     </span>
   );
   const what = (
-    <span className="first-topics" role="group" aria-label={t('What should it help with? Choose any.')}>
+    <span className="first-topics" role="group" aria-label={t('What should it help with?')}>
       {TOPICS.map((topic) => {
         const on = answers.topics.includes(topic);
         return (

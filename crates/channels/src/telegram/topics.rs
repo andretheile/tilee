@@ -355,16 +355,13 @@ fn about_one(about: &TileChat, language: Language) -> Question {
         return Question { text: decided(about, language), buttons: Vec::new() };
     }
     let (text, buttons) = match (language, about.topic_wanted) {
-        (En, None) => (
-            format!("Should your tile chat “{title}” get a topic of its own here? Without one, what it tells you comes to General."),
-            vec![button("Yes", true), button("No", false)],
-        ),
+        (En, None) => (format!("Create a topic here for your tile chat “{title}”? Otherwise its messages go to General."), vec![button("Yes", true), button("No", false)]),
         (De, None) => (
-            format!("Soll dein Kachel-Chat „{title}“ hier ein eigenes Thema bekommen? Ohne eines kommt in „Allgemein“ an, was er dir schreibt."),
+            format!("Soll dein Kachel-Chat „{title}“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“."),
             vec![button("Ja", true), button("Nein", false)],
         ),
-        (En, Some(_)) => (format!("{} What this tile chat tells you comes to General.", decided(about, language)), vec![button("Make one after all", true)]),
-        (De, Some(_)) => (format!("{} Was dieser Kachel-Chat dir schreibt, kommt in „Allgemein“ an.", decided(about, language)), vec![button("Doch eines anlegen", true)]),
+        (En, Some(_)) => (format!("{} Its messages go to General.", decided(about, language)), vec![button("Create it after all", true)]),
+        (De, Some(_)) => (format!("{} Seine Nachrichten landen in „Allgemein“.", decided(about, language)), vec![button("Doch eines anlegen", true)]),
     };
     Question { text, buttons: vec![buttons] }
 }
@@ -372,8 +369,8 @@ fn about_one(about: &TileChat, language: Language) -> Question {
 /// The question which of a person's chats about tiles get a topic, with a tick at those that do.
 fn about_several(all: &[TileChat], language: Language) -> Question {
     let text = match language {
-        En => "Which of your tile chats should get a topic of their own here? Press each one that should. What the others tell you comes to General.",
-        De => "Welche deiner Kachel-Chats sollen hier ein eigenes Thema bekommen? Drück auf jeden, der eines haben soll. Was die anderen dir schreiben, kommt in „Allgemein“ an.",
+        En => "Which of your tile chats should have their own topic here? Tap each one. Messages from the others go to General.",
+        De => "Welche deiner Kachel-Chats sollen hier ein eigenes Thema bekommen? Tipp sie an. Nachrichten der anderen landen in „Allgemein“.",
     };
     let button = |about: &TileChat| {
         let label = if gets_topic(about) { format!("✓ {}", title_of(about)) } else { title_of(about) };
@@ -389,16 +386,16 @@ fn gets_topic(about: &TileChat) -> bool {
 fn decided(about: &TileChat, language: Language) -> String {
     let title = title_of(about);
     match (language, gets_topic(about)) {
-        (En, true) => format!("“{title}” gets a topic of its own here."),
-        (De, true) => format!("„{title}“ bekommt hier ein eigenes Thema."),
-        (En, false) => format!("“{title}” gets no topic here."),
-        (De, false) => format!("„{title}“ bekommt hier kein Thema."),
+        (En, true) => format!("“{title}” has its own topic here."),
+        (De, true) => format!("„{title}“ hat hier ein eigenes Thema."),
+        (En, false) => format!("“{title}” has no topic here."),
+        (De, false) => format!("„{title}“ hat hier kein eigenes Thema."),
     }
 }
 
 /// The chat about a tile was removed since.
 fn gone(language: Language) -> &'static str {
-    if language == En { "This tile chat is no longer there." } else { "Diesen Kachel-Chat gibt es nicht mehr." }
+    if language == En { "This tile chat no longer exists." } else { "Diesen Kachel-Chat gibt es nicht mehr." }
 }
 
 /// A title may be somebody else's, so nothing in it becomes a link.

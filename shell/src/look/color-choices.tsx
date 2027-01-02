@@ -61,8 +61,8 @@ export function AccentChoice({ theme, scheme, onPick }: ChoiceProps<string>) {
           role="radio"
           aria-checked={theme.accent === undefined}
           className="accent-swatch accent-own"
-          title={t("The look's own: {color}", { color: own })}
-          aria-label={t("The look's own accent")}
+          title={t('The look’s own: {color}', { color: own })}
+          aria-label={t('The look’s own accent')}
           style={{ '--swatch': own } as CSSProperties}
           onClick={() => onPick(undefined)}
         >

@@ -83,8 +83,8 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
   return (
     <div className="copy-everyone">
       <p className="share-hint">
-        {t('The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.')}
-        {version > 1 && ` ${t('It becomes version {version} there.', { version })}`}
+        {t('This server’s admin checks it first.')}
+        {version > 1 && ` ${t('Becomes version {version} there.', { version })}`}
       </p>
       <IdeaCardFields value={text} onChange={setText} nameFixed={card?.nameFixed ?? false} />
       {purpose.asked && entry.project && <PurposeFields purpose={purpose} project={entry.project} />}
@@ -94,14 +94,14 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
         <div className="panel-notice" role="status" data-testid="gallery-newer">
           <AlertIcon size={14} />
           <p>
-            {t('The gallery already has version {version} of “{name}”. Yours replaces it as version {next}, without what was changed there. Propose it again if you want that.', { version: raised.version - 1, name: raised.name, next: raised.version })}
+            {t('Version {version} of “{name}” is already there. Yours replaces it as version {next}. Changes made there are lost.', { version: raised.version - 1, name: raised.name, next: raised.version })}
             {!card?.nameFixed && ` ${t('Or give it another name.')}`}
           </p>
         </div>
       )}
       <button type="button" className="button button-primary copy-commit" disabled={!cardReady(text) || !purpose.ready || !agreed || sending} onClick={() => void send()}>
         {sending && <SpinnerIcon size={13} />}
-        {t('Propose it for everyone')}
+        {t('Suggest it for everyone')}
       </button>
       <Failed>{error}</Failed>
     </div>
@@ -111,13 +111,13 @@ export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props)
 function RefusedFiles({ refused: { problems, files }, working, onPin }: { refused: Refused; working: boolean; onPin: () => void }) {
   return (
     <div className="offer-problems" data-testid="contribute-problems">
-      <p className="copy-subhead">{t('The gallery won’t take it the way it is')}</p>
+      <p className="copy-subhead">{t('The gallery won’t accept it like this')}</p>
       <ProblemList problems={problems} />
-      <p className="share-hint">{t('Change the card’s texts, or have the builder change the copy and offer it again; then try once more.')}</p>
+      <p className="share-hint">{t('Change the card’s texts, or have the builder change the copy.')}</p>
       {problems.some(isPinFault) && (
         <>
           <p className="share-hint" data-testid="pin-hint">
-            {t('A tile shared with everyone loads scripts from elsewhere only at an exact version and with their hash, so that what was checked is what runs. Your builder can add both.')}
+            {t('Scripts from other sites need an exact version and a hash. Your builder can add both.')}
           </p>
           <ChangeTheCopy working={working} onAsk={onPin} />
         </>

@@ -159,7 +159,7 @@ fn an_index_is_written_only_for_a_gallery_without_faults_and_never_kept_in_its_r
     folder.write("tiles/sync-runs/example.json", "{");
     let said = tilee_gallery(&["index", folder.path()]);
     assert_eq!(said.code, 1);
-    begin(&said.err, &["tiles/sync-runs/example.json:1: This file is not valid JSON"]);
+    begin(&said.err, &["tiles/sync-runs/example.json:1: This file isn’t valid JSON"]);
     assert_eq!(folder.names(""), ["README.md", "projects", "tiles"]);
 
     let folder = Folder::with_both();

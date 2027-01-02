@@ -37,19 +37,19 @@ export interface AttachedFile {
 export function unavailableText(reason: Uploads['reason']): string | null {
   switch (reason) {
     case 'not_protected':
-      return t('You can attach files once this server is updated. Ask your administrator.');
+      return t('You can’t attach files until this server is updated. Ask your admin.');
     case 'no_file_space':
-      return t('You can attach files once this server is updated. Ask your administrator.');
+      return t('You can’t attach files until this server is updated. Ask your admin.');
     case 'over_allowance':
-      return t('Your space for files and the database is full. Make room before you attach files.');
+      return t('Your space is full. Free some up before you attach files.');
     case 'workspace_offline':
-      return t('Your AI is offline. You can attach files once it is back.');
+      return t('Your AI is offline. You can attach files when it’s back.');
     default:
       return null;
   }
 }
 
-const tooLarge = () => t('Larger than {size}, so it can’t be attached.', { size: sizeText(UPLOAD_MAX_BYTES) });
+const tooLarge = () => t('Too large. The limit is {size}.', { size: sizeText(UPLOAD_MAX_BYTES) });
 
 /** An upload's refusal, in plain words. */
 function uploadErrorText(error: unknown): string {
@@ -58,19 +58,19 @@ function uploadErrorText(error: unknown): string {
       case 'too_large':
         return tooLarge();
       case 'uploads_full':
-        return t('Too many files are waiting already. Send what is attached first.');
+        return t('Too many files are already waiting. Send the attached ones first.');
       case 'not_protected':
       case 'no_file_space':
       case 'over_allowance':
       case 'workspace_offline':
         return unavailableText(error.code) ?? error.message;
       case 'upload_incomplete':
-        return t('It didn’t upload completely. Remove it and attach it again.');
+        return t('The upload didn’t finish. Remove it and attach it again.');
       default:
         return errorSentence(error);
     }
   }
-  return t("It couldn’t be sent: can't reach the server. Remove it and attach it again.");
+  return t('Can’t reach the server. Remove it and attach it again.');
 }
 
 /** Whether the page makes a preview of this file: a picture the browser draws, never SVG. */
@@ -168,7 +168,7 @@ export function useAttachments(): Attachments {
       ]);
       for (const { file, key, isTooLarge } of added) if (!isTooLarge) goes(conversation, key, file);
       return list.length > room
-        ? t('At most {max} files per message: one wasn’t attached.|At most {max} files per message: {n} weren’t attached.', { n: list.length - room, max: UPLOADS_PER_MESSAGE })
+        ? t('You can attach up to {max} files per message. One wasn’t attached.|You can attach up to {max} files per message. {n} weren’t attached.', { n: list.length - room, max: UPLOADS_PER_MESSAGE })
         : null;
     },
     remove: (conversation, keys) => {

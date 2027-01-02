@@ -328,7 +328,7 @@ async fn a_new_password_ends_every_other_way_in() {
     assert_eq!(browser.asks("POST", "/api/password-reset", json!({ "password": "another horse battery" })).await.status, 200);
     assert_eq!(server.finds::<i64>("SELECT count(*) FROM account_identities"), 0);
     let letters = server.letters().await;
-    assert!(letters[0].text.contains("Its sign-ins with other services were removed with it"), "{}", letters[0].text);
+    assert!(letters[0].text.contains("Your sign-ins with other services were removed too"), "{}", letters[0].text);
 }
 
 #[tokio::test]

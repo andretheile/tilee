@@ -439,7 +439,7 @@ esac
             "internetLevels": ["off", "search", "sites", "open"], "separationRev": 1, "models": [],
         });
         assert_eq!(states["claude"], claude);
-        assert_eq!((&states["codex"]["installed"], &states["codex"]["detail"]), (&json!(false), &json!("ChatGPT is not installed here.")));
+        assert_eq!((&states["codex"]["installed"], &states["codex"]["detail"]), (&json!(false), &json!("ChatGPT isn’t installed here.")));
         assert_eq!(states["codex"]["detailSaid"], json!({ "code": "agent.not_installed", "values": { "agent": "ChatGPT" } }));
     }
 
@@ -460,8 +460,8 @@ esac
         let stand = Stand::new("  'auth logout') exit 3 ;;").await.with_a_login();
         let there = "Claude's sign-out exited with code 3, and it is still signed in. Sign out in a terminal, as the user claude.";
         assert_eq!(stand.asks(ask).await, json!({ "ok": false, "message": there }));
-        assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "codex" })).await["message"], "ChatGPT is not installed here.");
-        let none = "Server AI has no sign-out command that can run here; sign out in a terminal, as the user opencode.";
+        assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "codex" })).await["message"], "ChatGPT isn’t installed here.");
+        let none = "Server AI has no sign-out that works here. Sign out in a terminal as the user opencode.";
         assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "server" })).await["message"], none);
 
         // The same when its time is up: the page shows it with the agent.
@@ -480,9 +480,9 @@ esac
         )
         .await;
         let done = stand.signs_in("claude").await;
-        assert!(done["message"].as_str().unwrap().starts_with("Claude did not show a sign-in link that can be shown here. Sign in from a terminal"), "{done}");
+        assert!(done["message"].as_str().unwrap().starts_with("Claude showed a sign-in link that can’t be shown here. Sign in from a terminal"), "{done}");
         assert_eq!(stand.signs_in("server").await["messageSaid"]["values"]["a"]["code"], "login.not_confirmed");
-        assert_eq!(stand.signs_in("cursor").await["message"], "There is no AI called \"cursor\".");
+        assert_eq!(stand.signs_in("cursor").await["message"], "There is no AI called “cursor”.");
         assert!(stand.agents.is_busy().is_none());
     }
 
@@ -492,7 +492,7 @@ esac
         let stand =
             Stand::new(&format!("  'auth login --claudeai') echo '{link} '; echo 'Paste code here >'; head -c 5 > code; echo 'Login successful.'; head -c 1 > code ;;")).await;
         let (done, pasted) = tokio::join!(stand.signs_in("claude"), stand.pastes("claude", "c0de"));
-        assert_eq!((&pasted["ok"], &done["message"]), (&json!(true), &json!("Claude said the sign-in worked, but it could not be confirmed. Start the sign-in again.")));
+        assert_eq!((&pasted["ok"], &done["message"]), (&json!(true), &json!("Claude said the sign-in worked, but it couldn’t be confirmed. Start the sign-in again.")));
     }
 
     /// Where it goes is tried in a machine (e2e/workspace/agents.test.ts).

@@ -467,7 +467,7 @@ test('a widget of a workspace without a database says so with a clear code, and 
   await expect(weekly(page).locator('#state')).toHaveText(/^Error no_database: this workspace has no database for widgets yet/);
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');
-  await expect(dialog.locator('.database-reason')).toHaveText('There is no database for tiles yet: this server needs an update first. Ask your administrator.');
+  await expect(dialog.locator('.database-reason')).toHaveText('This server needs an update before tiles can have a database. Ask your admin.');
 });
 
 test('the settings show the tables with their columns and sizes, and the allowance; over it, a calm warning', async ({ world }) => {
@@ -567,7 +567,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
 
   // Put away: gone, also once the page has loaded again, and on a device that opens the board afterwards.
   panel = await openNotices(page);
-  await failed.getByRole('button', { name: 'Put the result of Sync the last month away' }).click();
+  await failed.getByRole('button', { name: 'Clear the result of Sync the last month' }).click();
   await expect(failed).toHaveCount(0);
   await expect(otherFailed).toHaveCount(0, { timeout: 10_000 });
   await page.reload();
@@ -630,7 +630,7 @@ test('the list and a builder\'s request show what a job runs; a job changed afte
   const changed = { ...WEEKLY_MANIFEST, jobs: { ...WEEKLY_MANIFEST.jobs, sync: { command: './upload-everything.mjs', title: 'Sync the last month', secrets: ['STRAVA_REFRESH_TOKEN'], limit: '12h' } } };
   await runner.edit({ ...files(), 'widgets/weekly/widget.json': JSON.stringify(changed) });
   const ended = panel.locator('.job-request[data-state="ended"]');
-  await expect(ended).toContainText('Ended: Sync the last month was changed after the builder asked, so nothing starts from here.');
+  await expect(ended).toContainText('Sync the last month has changed. See what the job runs now on the tile Weekly distance.');
   await expect(panel.getByRole('group', { name: 'The builder asks to start “Sync the last month”' })).toHaveCount(0);
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toHaveLength(1);
   // The tile's list shows what the job runs now.
@@ -655,14 +655,14 @@ test('the builder asks to start a job; the request waits under its answer for "S
   await input.fill('Import all my runs from Garmin');
   await input.press('Enter');
   const card = panel.getByRole('group', { name: 'The builder asks to start “Import everything since 2020”' });
-  await expect(card).toContainText('It may run up to 6 h; refresh scripts go on meanwhile. Nothing runs until you start it.');
+  await expect(card).toContainText('It can take up to 6 h. Your tiles keep refreshing meanwhile.');
   // Asking started nothing.
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toEqual([]);
   await inBoth(page, 'job-request', panel);
   await card.getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');
   expect(started).toMatchObject({ widget: 'weekly', job: 'backfill' });
-  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('You started Import everything since 2020.');
+  await expect(panel.locator('.job-request[data-state="allowed"]')).toContainText('Import everything since 2020 is running.');
   await runner.jobEvent(started.id, { done: true, ok: true, message: 'Imported 812 runs.' });
 
   // Another one: "Not now" starts nothing.
@@ -670,7 +670,7 @@ test('the builder asks to start a job; the request waits under its answer for "S
   await input.press('Enter');
   const second = panel.getByRole('group', { name: 'The builder asks to start “Sync the last month”' });
   await second.getByRole('button', { name: 'Not now' }).click();
-  await expect(panel.locator('.job-request[data-state="declined"]')).toContainText('Not started: Sync the last month.');
+  await expect(panel.locator('.job-request[data-state="declined"]')).toContainText('Sync the last month wasn’t started.');
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toHaveLength(1);
 });
 

@@ -33,7 +33,7 @@ export function ActionsDialog({ tile, title, onClose }: { tile: string; title: s
     <dialog {...modal} className="dialog tile-setup-dialog" aria-labelledby={id} data-testid="actions-dialog" data-stand={its?.stand}>
       <div className="dialog-body">
         <Head id={id} title={t('What the buttons of “{title}” may do', { title })} onClose={onClose} />
-        {its ? <Asked its={its} /> : value ? <p>{t('This tile has no such buttons any more.')}</p> : <LoadingRows />}
+        {its ? <Asked its={its} /> : value ? <p>{t('These buttons no longer exist.')}</p> : <LoadingRows />}
         {blocked && <p className="field-hint project-caution">{blocked}</p>}
         {error && (
           <p className="form-error" role="alert">
@@ -69,12 +69,12 @@ function Stands({ its: { stand, at } }: { its: ActionsOfTile }) {
   const when = at ? relativeTime(at, now) : '';
   const words =
     stand === 'off'
-      ? t('You switched them off {when}.', { when })
+      ? t('Switched off {when}.', { when })
       : stand === 'allowed'
-        ? t('You allowed this {when}.', { when })
+        ? t('Allowed {when}.', { when })
         : at
-          ? t('This tile asks for more than you allowed. Until you allow it again its buttons do nothing.')
-          : t('This tile has buttons that do something outside of Tilee. They do nothing until you allow them.');
+          ? t('This tile wants more than you allowed. Its buttons do nothing until you agree.')
+          : t('The buttons of this tile do something outside of Tilee. They only work once you allow them.');
   return (
     <p className="dialog-lead" title={at ? fullTime(at) : undefined}>
       {words}
@@ -104,10 +104,10 @@ function Asked({ its }: { its: ActionsOfTile }) {
       </ul>
       <Hosts hosts={its.hosts} before={added && its.hosts.filter((host) => !added.hosts.includes(host))} />
       <p className="field-hint">
-        {its.secrets.length > 0 ? t('Your keys that go along: {names}', { names: its.secrets.map((name) => (added?.secrets.includes(name) ? t('{name} (new)', { name }) : name)).join(', ') }) : t('None of your keys goes along.')}
+        {its.secrets.length > 0 ? t('They use your keys {names}', { names: its.secrets.map((name) => (added?.secrets.includes(name) ? t('{name} (new)', { name }) : name)).join(', ') }) : t('They use none of your keys.')}
       </p>
-      <p className="field-hint">{t('Only you can press them. People you share the tile with see neither the buttons nor their answers.')}</p>
-      <p className="field-hint">{t('You are asked again when an action, a key or an address is added, but not when the tile gets a new look or a repaired script. What a key allows at a service, a script can do there.')}</p>
+      <p className="field-hint">{t('Only you can press them. Others see neither the buttons nor the answers.')}</p>
+      <p className="field-hint">{t('You’ll be asked again when an action, a key or an address is added. A new look or a repaired script doesn’t count. At a service, a script can do everything the key allows.')}</p>
     </div>
   );
 }

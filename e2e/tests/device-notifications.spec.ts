@@ -77,7 +77,7 @@ test('the block says what passes the push service; Allow asks the browser only f
   const part = block(page);
   await expect(part).toHaveAttribute('data-state', 'none');
   await expect(part.getByRole('heading', { name: 'Notifications on this device' })).toBeVisible();
-  expect(await readHint(part, 'Notifications on this device')).toContain('passes the push service of your phone’s or browser’s maker in encrypted form');
+  expect(await readHint(part, 'Notifications on this device')).toContain('passes encrypted through the maker of your device or browser');
   // Nothing was asked of the browser, and no worker registered, before the press.
   expect(await record(page)).toMatchObject({ asked: 0, registered: 0, subscribed: 0 });
   // The worker is served from the board's own origin, without a fetch handler.
@@ -163,7 +163,7 @@ test('a changed password ends the notifications on every other device, and the o
   await part.getByLabel('Current password').fill(PASSWORD);
   await part.getByLabel('New password').fill('another horse battery staple');
   await part.getByRole('button', { name: 'Change password' }).click();
-  await expect(part.getByRole('status')).toHaveText('Your new password is set. Everywhere else you are signed out.');
+  await expect(part.getByRole('status')).toHaveText('Your new password is set. You’re signed out everywhere else.');
 
   await page.goto('/settings/messages');
   await expect(block(page)).toHaveAttribute('data-state', 'here');
@@ -201,7 +201,7 @@ test('in German, in German', async ({ world, server }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   const part = block(page);
   await expect(part.getByRole('heading', { name: G('Notifications on this device') })).toBeVisible();
-  expect(await readHint(part, G('Notifications on this device'), G)).toContain('verschlüsselt über den Push-Dienst des Herstellers');
+  expect(await readHint(part, G('Notifications on this device'), G)).toContain('verschlüsselt über den Hersteller deines Geräts');
   await part.getByRole('button', { name: G('Turn on') }).click();
   await expect(part.getByTestId('device')).toContainText(G('This device'));
   const waits = part.getByRole('switch', { name: G('When I need to answer something') });

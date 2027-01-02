@@ -10,9 +10,9 @@ import { dayText, sourceText } from './words.ts';
 
 const QUESTIONS: Record<NoteCheckReason, (page: boolean) => string> = {
   clash: () => t('Two notes disagree. Which one is right?'),
-  over: (page) => (page ? t('This page seems to be over. Delete it?') : t('This seems to be over. Delete it?')),
+  over: (page) => (page ? t('This page seems to be out of date. Delete it?') : t('This seems to be out of date. Delete it?')),
   same: () => t('Two pages seem to be about the same thing.'),
-  other: () => t('Somebody else wrote this. Is it right?'),
+  other: () => t('Someone else wrote this. Is it right?'),
 };
 
 interface AskOneProps {
@@ -47,7 +47,7 @@ export function AskOne({ question, whose, busy, error, onOpen, onRemove, onConfi
               </button>
             ))}
           </div>
-          <p className="field-hint">{t('Press the one that is right. The other one is deleted.')}</p>
+          <p className="field-hint">{t('Press the right one. The other one will be deleted.')}</p>
         </>
       ) : (
         first.fact && <CheckedText note={first} />
@@ -84,12 +84,12 @@ function Answers({ question: { why, notes }, busy, onRemove, onConfirm, onKeep, 
     <span className="to-check-answers">
       {why === 'other' && (
         <button type="button" className="button button-small" disabled={busy} onClick={() => onConfirm(first)}>
-          <CheckIcon size={12} /> {t('That is right')}
+          <CheckIcon size={12} /> {t('That’s right')}
         </button>
       )}
       {why === 'same' && (
         <button type="button" className="button button-small" disabled={busy} onClick={onJoin}>
-          <ChatIcon size={12} /> {t('Put them together')}
+          <ChatIcon size={12} /> {t('Merge them')}
         </button>
       )}
       {(why === 'over' || why === 'other') && (
@@ -99,7 +99,7 @@ function Answers({ question: { why, notes }, busy, onRemove, onConfirm, onKeep, 
       )}
       {why !== 'other' && (
         <button type="button" className="button button-small" disabled={busy} onClick={onKeep}>
-          {why === 'clash' ? t('Both are right') : why === 'same' ? t('They are different') : t('Keep it')}
+          {why === 'clash' ? t('Both are right') : why === 'same' ? t('They’re different') : t('Keep it')}
         </button>
       )}
     </span>

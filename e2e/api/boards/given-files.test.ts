@@ -227,7 +227,7 @@ describe('what is kept, and for how long', () => {
     const full = await file(600, 'three.txt');
     expect([full.status, full.body.error.code]).toEqual([413, 'workspace_uploads_full']);
     // What makes room names what really does.
-    for (const way of ['bin/board file remove', '"Files given to you"', 'its snapshots, sites and history']) expect(full.body.error.message).toContain(way);
+    for (const way of ['bin/board file remove', '"Files from you"', 'its snapshots, sites and history']) expect(full.body.error.message).toContain(way);
     expect(await kept()).toMatchObject({ used: 2 * half, kept: others + 2 * half, limit: MB });
 
     // The same the other way round: a larger board is refused, and the person is told once, in words that name the files.
@@ -235,7 +235,7 @@ describe('what is kept, and for how long', () => {
     expect([bigger.status, bigger.body.error.code]).toEqual([413, 'workspace_uploads_full']);
     for (const way of ['the files and pictures it gave', 'bin/board file remove']) expect(bigger.body.error.message).toContain(way);
     const { messages } = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
-    expect(messages.filter((m) => m.text.includes('with its sites, its history and its files and pictures'))).toHaveLength(1);
+    expect(messages.filter((m) => m.text.includes('The last change to your board wasn’t saved'))).toHaveLength(1);
 
     expect((await world.api('DELETE', `/api/files/${one.body.id}`, { as: 'alice' })).status).toBe(200);
     expect((await file(600, 'three.txt')).status).toBe(201);

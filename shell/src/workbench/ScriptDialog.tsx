@@ -67,14 +67,14 @@ export function ScriptDialog({ tile, title, onClose, onAdded }: { tile?: string;
         <Head
           id={titleId}
           title={tile === undefined ? t('A script of your own') : t('Script of “{title}”', { title: title ?? tile })}
-          lead={t('Its tile shows what it prints.')}
+          lead={t('The tile shows what it prints.')}
           onClose={leave}
         />
         {leaving && (
           <div className="dialog-notice script-leaving" role="alert">
-            <p>{t('What you wrote isn’t saved.')}</p>
+            <p>{t('Your change isn’t saved.')}</p>
             <button type="button" className="button button-small" onClick={() => setLeaving(false)}>
-              {t('Go on writing')}
+              {t('Keep writing')}
             </button>
             <button type="button" className="button button-small button-danger" onClick={onClose}>
               {t('Discard')}

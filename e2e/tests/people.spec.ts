@@ -144,7 +144,7 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   await expect(alice.page.getByTestId('people-switch')).toHaveCount(0);
   await alice.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await (await tileMenuEntry(alice.page.locator(pinned('chores')), 'Share')).click();
-  const toggle = alice.page.getByRole('checkbox', { name: /Let this tile know the people it is shared with/ });
+  const toggle = alice.page.getByRole('checkbox', { name: /This tile can show names/ });
   await expect(toggle).not.toBeChecked();
   await bob.page.goto('/shared');
   await expect(sharedFrame(bob.page, ref).locator('#people')).toHaveText('null');
@@ -152,7 +152,7 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
 
   await toggle.check();
   await expect(toggle).toBeChecked();
-  await expect(alice.page.getByTestId('people-author')).toContainText('Your own builder wrote its page');
+  await expect(alice.page.getByTestId('people-author')).toContainText('Your builder wrote this tile');
   await alice.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
   // The owner is asked like the others, in the tile's place.
@@ -169,11 +169,11 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   const step = bob.page.locator(SHARED(ref)).getByTestId('people-step');
   await expect(step).toBeVisible();
   await expect(step).toContainText('Alice Owner');
-  await expect(step).toContainText('the other person it is shared with');
+  await expect(step).toContainText('one other person will see your name');
   await expect(step).toContainText('“Bob Brother”');
-  await expect(step).toContainText('never your handle');
+  await expect(step).toContainText('but not your username');
   await expect(bob.page.locator(`${SHARED(ref)} iframe`)).toHaveCount(0);
-  for (const text of [/Show your name in/, /It would show your name to Alice Owner/]) {
+  for (const text of [/Show your name in/, /will see your name/]) {
     const line = step.getByText(text).first();
     await line.scrollIntoViewIfNeeded();
     await expect(line).toBeInViewport({ ratio: 1 });
@@ -227,7 +227,7 @@ test('with the keyboard, "Use it without my name" leaves the person unnamed, and
   await carol.page.goto('/settings/your-name-in-tiles');
   const row = carol.page.locator('.people-row[data-widget="chores"]');
   await expect(row).toHaveAttribute('data-answer', 'no');
-  expect(await readHint(carol.page, 'Your name in tiles')).toContain('stays there even if you change your mind');
+  expect(await readHint(carol.page, 'Your name in tiles')).toContain('You can change your answers here.');
   await row.getByRole('button', { name: 'Show my name' }).click();
   await expect(row).toHaveAttribute('data-answer', 'yes');
   await carol.page.goto('/shared');
@@ -272,7 +272,7 @@ test('a mark comes from a press in its own frame, one a second; the person is to
   await expect(marks.locator('.people-mark')).toHaveCount(2);
   // The count above the marks is one line, with no empty room under it (a row's line grows only along a row).
   expect((await marks.locator('.secret-meta').boundingBox())!.height).toBeLessThan(40);
-  await marks.locator('.people-mark[data-key="forged"]').getByRole('button', { name: /Clear your mark/ }).click();
+  await marks.locator('.people-mark[data-key="forged"]').getByRole('button', { name: /Remove your tick/ }).click();
   await expect(marks.locator('.people-mark')).toHaveCount(1);
   await expect(aliceFrame.locator('#marks')).toHaveText('dishes=Bob Brother');
   // The owner clears everyone's marks of a key, by a press of hers, and is told so.

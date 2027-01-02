@@ -32,7 +32,7 @@ for (const browserName of ['chrome', 'firefox'] as const) {
       await page.getByRole('button', { name: 'Continue' }).click();
 
       await page.getByLabel('Your name').fill('Tran Example');
-      const handle = page.getByRole('textbox', { name: /^Your handle/ });
+      const handle = page.getByRole('textbox', { name: /^Your username/ });
       await handle.fill('admin');
       await expect(page.getByText('@admin is reserved')).toBeVisible();
       const own = uniqueHandle('tr');

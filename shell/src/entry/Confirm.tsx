@@ -62,7 +62,7 @@ export function Confirm({
         </label>
       )}
       <label className="field">
-        <span className="field-label">{t('Type the handle again')}</span>
+        <span className="field-label">{t('Type the username again')}</span>
         <input
           className="input"
           autoCapitalize="none"

@@ -4,10 +4,10 @@ import type { InternetLevel } from '../../shell/src/rules/agent-words.ts';
 
 /** What a run that was steered could do at each level of internet. */
 export const INTERNET_LEVEL_TEXT: Record<InternetLevel, string> = {
-  off: 'No web tools: a run that was steered could send nothing out.',
-  search: 'Web search: a run that was steered could put words into a search query, which goes to the search its vendor uses, not to an address of its choosing.',
-  sites: 'Web search, and pages on the sites you list: a run that was steered could send data to those sites only.',
-  open: 'Web search and any page: a run that was steered could send what it can read anywhere.',
+  off: 'No internet. Even if somebody tricks the AI, it can’t send anything out.',
+  search: 'Search only. If somebody tricks the AI, it could put words into a search. They’d only go to its provider’s search engine.',
+  sites: 'Search, and open the sites you list. If somebody tricks the AI, it could only send data to those sites.',
+  open: 'Search, and open any page. If somebody tricks the AI, it could send everything it can read anywhere.',
 };
 
 /** The consent before a tile is proposed to the gallery, of GALLERY_PROPOSAL_CONSENT_VERSION (shell/src/gallery/rules.ts). */

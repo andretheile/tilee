@@ -132,7 +132,7 @@ export function AddressPanel({ adding }: { adding: boolean }) {
       {step.kind === 'done' && (
         <Current address={step.address}>
           <p className="field-hint" role="status">
-            {t('Confirmed. You can sign in with it, and get a new password by e-mail.')}
+            {t('Confirmed. You can now also get a new password by e-mail.')}
           </p>
         </Current>
       )}
@@ -145,7 +145,7 @@ export function AddressPanel({ adding }: { adding: boolean }) {
           app={appName}
           verify={verify}
           resend={() => resendAddress()}
-          again={async () => setStep({ kind: 'form', message: form.again.without ? t('Confirm again for a new code.') : t('Enter your password again for a new code.') })}
+          again={async () => setStep({ kind: 'form', message: form.again.without ? t('Confirm again to get a new code.') : t('Enter your password again to get a new code.') })}
           restart={(message) => setStep({ kind: 'form', message })}
         />
       )}

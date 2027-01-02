@@ -93,7 +93,7 @@ async fn a_code_gives_a_new_password_and_ends_every_other_way_in() {
     let letters = world.letters().await;
     // In the language of the account, and not in that of the page.
     assert_eq!((&*letters[0].to, &*letters[0].subject, letters.len()), ("anna@example.org", "Dein Passwort für Tilee wurde geändert", 1));
-    assert!(letters[0].text.contains("Seine Passkeys wurden dabei entfernt"));
+    assert!(letters[0].text.contains("Deine Passkeys wurden dabei entfernt"));
     // What was proven was for this one password.
     assert_eq!(browser.chooses("another new password").await.code(), "no_challenge");
 }
@@ -171,7 +171,7 @@ async fn a_link_gives_a_new_password_once() {
     world.has_passkey("1");
     world.links("1", "2026-12-24T08:01:00.000Z");
     assert_eq!(world.browser().chooses_with_link(PASSWORD).await.status, 200);
-    assert_eq!(world.mails().await, ["Anna@example.org: Your Tilee password was set anew"]);
+    assert_eq!(world.mails().await, ["Anna@example.org: Your Tilee password was changed"]);
 }
 
 #[tokio::test]

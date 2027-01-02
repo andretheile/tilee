@@ -19,12 +19,12 @@ function problemText(problem: NonNullable<ReturnType<typeof modelNameProblem>>, 
   switch (problem) {
     case 'slash':
       return agent === 'codex'
-        ? t('ChatGPT takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
-        : t('{agent} takes a model name without "/".', { agent: AGENT_SERVICES[agent] });
+        ? t('ChatGPT takes a “/” only for its local models: ollama/<model> or lmstudio/<model>.')
+        : t('{agent} takes a model name without “/”.', { agent: AGENT_SERVICES[agent] });
     case 'provider':
       return t('OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4.');
     default:
-      return t('A model name has letters, digits, ".", "_", ":", "-", "[" and "]", at most {max}, and "/" only between a provider and its model.', { max: MODEL_NAME_MAX });
+      return t('Use letters, digits and “.”, “_”, “:”, “-”, “[”, “]”, at most {max} characters. “/” only goes between provider and model.', { max: MODEL_NAME_MAX });
   }
 }
 
@@ -115,7 +115,7 @@ export function ModelRow({
     void save({ model: value || null });
   };
 
-  const defaultModel = fallback.model ? t('default: {model}', { model: fallback.model }) : t("default: {agent}'s own", { agent: label });
+  const defaultModel = fallback.model ? t('default: {model}', { model: fallback.model }) : t('default: {agent}’s own', { agent: label });
   const kindName = KIND_NAMES[kind]();
   return (
     <li className="model-row" data-kind={kind}>

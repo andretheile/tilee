@@ -64,11 +64,11 @@ test('without an AI a person writes a script in the gallery, and its tile shows 
   await code(page).fill('import os\nprint(os.environ["DISK_TOKEN"])');
   await form(page).getByLabel('Also while nobody looks at the board').check();
   // A name that cannot be a secret's is said before anything is sent.
-  await form(page).getByLabel('Keys it gets').fill('disk-token');
+  await form(page).getByLabel('Keys for it').fill('disk-token');
   await form(page).getByRole('button', { name: 'Add to my board' }).click();
-  await expect(form(page).getByRole('alert')).toContainText('disk-token: The name of a key is');
+  await expect(form(page).getByRole('alert')).toContainText('disk-token: Use 2 to 64 capital letters');
   expect(runner.received.filter((trigger) => trigger.type === 'script-write')).toHaveLength(0);
-  await form(page).getByLabel('Keys it gets').fill('DISK_TOKEN');
+  await form(page).getByLabel('Keys for it').fill('DISK_TOKEN');
   await shot(page, 'script-form-1440');
   await form(page).getByRole('button', { name: 'Add to my board' }).click();
   await expect(form(page)).toHaveCount(0);
@@ -78,14 +78,14 @@ test('without an AI a person writes a script in the gallery, and its tile shows 
   expect(runner.draft['widgets/free-space/refresh.py']).toBe('#!/usr/bin/env python3\nimport os\nprint(os.environ["DISK_TOKEN"])\n');
 
   await card.getByRole('link', { name: 'Open my board' }).click();
-  await expect(output(page, 'free-space')).toHaveText('It hasn’t run yet. What it prints appears here.');
+  await expect(output(page, 'free-space')).toHaveText('Hasn’t run yet.');
   // Text, whatever it looks like.
   await ran(runner, 'free-space', { ok: true, output: '61 % used\n<img src=x onerror="document.title=1"> <b>bold</b>' });
   await expect(output(page, 'free-space').locator('pre')).toHaveText('61 % used\n<img src=x onerror="document.title=1"> <b>bold</b>');
   await expect(output(page, 'free-space').locator('img, b')).toHaveCount(0);
   await shot(page, 'script-tile-1440');
   await ran(runner, 'free-space', { ok: true, output: '' });
-  await expect(output(page, 'free-space')).toHaveText('It ran and printed nothing.');
+  await expect(output(page, 'free-space')).toHaveText('Ran without any output.');
   await ran(runner, 'free-space', { ok: false, output: 'Looking…', message: 'KeyError: DISK_TOKEN', missingSecrets: ['DISK_TOKEN'] });
   await expect(output(page, 'free-space').locator('pre')).toHaveText(['Looking…', 'KeyError: DISK_TOKEN']);
   await expect(tile(page, 'free-space').getByRole('note')).toContainText('needs a key');
@@ -108,14 +108,14 @@ test('it is changed in the same form, and only while it is the one the person sa
   runner.draft = { ...runner.draft, 'widgets/disk/refresh.sh': '#!/usr/bin/env bash\ndf -h /srv\n' };
   await code(page).fill('df -h /tmp');
   await form(page).getByRole('button', { name: 'Save' }).click();
-  await expect(form(page).getByRole('alert')).toContainText('The script changed since you opened it, so yours was not saved.');
+  await expect(form(page).getByRole('alert')).toContainText('The script has changed since you opened it, so yours wasn’t saved.');
   await expect(code(page)).toHaveValue('df -h /tmp');
   expect(runner.draft['widgets/disk/refresh.sh']).toContain('/srv');
 
   // Escape asks before it throws away what was written.
   await page.keyboard.press('Escape');
-  await expect(form(page).getByText('What you wrote isn’t saved.')).toBeVisible();
-  await form(page).getByRole('button', { name: 'Go on writing' }).click();
+  await expect(form(page).getByText('Your change isn’t saved.')).toBeVisible();
+  await form(page).getByRole('button', { name: 'Keep writing' }).click();
   await expect(code(page)).toHaveValue('df -h /tmp');
   await page.keyboard.press('Escape');
   await form(page).getByRole('button', { name: 'Discard' }).click();

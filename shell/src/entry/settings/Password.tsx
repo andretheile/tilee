@@ -10,7 +10,7 @@ import { changePassword, useAccount } from '../account.ts';
 import { FormError, messageFor, PASSWORD_MIN, PASSWORD_TOO_SHORT, PasswordField, useSubmit } from '../forms.tsx';
 import { confirmationFor, usePasswordAgain } from '../password-again.tsx';
 
-const problem = (error: unknown): string => (error instanceof HubError && error.code === 'bad_credentials' ? t("That password isn't right.") : messageFor(error));
+const problem = (error: unknown): string => (error instanceof HubError && error.code === 'bad_credentials' ? t('That password isn’t right.') : messageFor(error));
 
 /** `deviceOf`: this device among those that show an account's notifications, if it is one. */
 export function PasswordSettings({ deviceOf }: { deviceOf: (account: string) => string | null }) {
@@ -33,7 +33,7 @@ export function PasswordSettings({ deviceOf }: { deviceOf: (account: string) => 
     <div className="settings-section">
       {done && (
         <p className="field-hint" role="status">
-          {t('Your new password is set. Everywhere else you are signed out.')}
+          {t('Your new password is set. You’re signed out everywhere else.')}
         </p>
       )}
       <button type="button" className="button" onClick={() => setOpen(true)}>
@@ -74,7 +74,7 @@ function PasswordForm({ deviceOf, onClose }: { deviceOf: (account: string) => st
         </label>
       )}
       <PasswordField value={next} onChange={setNext} label={t('New password')} />
-      <p className="field-hint">{t('You are signed out everywhere else, and your other devices show no notifications until you switch them on there again.')}</p>
+      <p className="field-hint">{t('You’ll be signed out everywhere else.')}</p>
       <FormError message={error} />
       <div className="entry-actions">
         <button type="button" className="button" disabled={busy} onClick={() => onClose(false)}>

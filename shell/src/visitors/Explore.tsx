@@ -50,7 +50,7 @@ export function ExploreView() {
                   <AlertIcon size={18} />
                 </span>
               )}
-              <h1 className="status-title">{state.kind === 'off' ? t('Explore is switched off on this server') : t("Can't load this page")}</h1>
+              <h1 className="status-title">{state.kind === 'off' ? t('Explore is switched off on this server') : t('Can’t load this page')}</h1>
               <p className="status-text">{state.kind === 'off' ? t('This server doesn’t list its pages.') : t('Try again in a moment.')}</p>
               {state.kind === 'off' && (
                 <a className="button" href="/">
@@ -70,11 +70,11 @@ export function ExploreView() {
       <HelpMark corner />
       <header className="sub-intro">
         <h1 className="sub-title">{t('Explore')}</h1>
-        <p className="sub-lead">{t('Pages on this server whose owners want to be found.')}</p>
+        <p className="sub-lead">{t('Pages of people on this server who want to be found.')}</p>
       </header>
       {state.pages.length === 0 ? (
         <div className="empty">
-          <p className="empty-title">{t('No pages listed yet')}</p>
+          <p className="empty-title">{t('No pages here yet')}</p>
         </div>
       ) : (
         <ul className="explore-list">

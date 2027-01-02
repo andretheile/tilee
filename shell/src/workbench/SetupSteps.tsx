@@ -69,7 +69,7 @@ export function SetupSteps(props: SettingUp) {
   const next = states.findIndex((state) => state === 'open' || state === 'going');
   return (
     <>
-      {steps.length > 1 && <p className="tile-setup-lead">{t('A few steps set this tile up. Each one starts only when you press its button.')}</p>}
+      {steps.length > 1 && <p className="tile-setup-lead">{t('This tile needs a few steps from you. Each one starts only when you press its button.')}</p>}
       {manifest.project && <ProjectLine name={manifest.project} project={project} onProjects={onProjects} />}
       <ol className="first-steps-list tile-setup-list" aria-label={t('Steps')}>
         {steps.map((step, i) => (
@@ -81,7 +81,7 @@ export function SetupSteps(props: SettingUp) {
             level={(level + 1) as 3 | 4 | 5}
             headingRef={steps.length > 1 ? undefined : headingRef}
             title={bounded(shownStep(manifest, step))}
-            reason={states[i] === 'blocked' ? (i === first ? t('You can do this once the program for this tile is ready.') : t('You can do this after the step before.')) : null}
+            reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible after the previous step.')) : null}
           >
             {i === next && <StepAction {...props} step={step} />}
           </Step>
@@ -97,7 +97,7 @@ function projectText({ state, source, message }: Pick<Project, 'state' | 'source
     case 'ready':
       return packages ? t('The packages for this tile are ready.') : t('The program for this tile is ready.');
     case 'fetching':
-      return packages ? t('The packages for this tile are being installed.') : t('The program for this tile is being fetched.');
+      return packages ? t('The packages for this tile are being installed.') : t('The program for this tile is being downloaded.');
     case 'building':
       return packages ? t('The packages for this tile are being installed.') : t('The program for this tile is being set up.');
     case 'failed':
@@ -118,7 +118,7 @@ function ProjectLine({ name, project, onProjects }: { name: string; project: Pro
       </p>
       {(state === 'failed' || state === 'missing') && onProjects && (
         <button type="button" className="button button-small" onClick={() => onProjects()}>
-          {t('Open the projects in the settings')}
+          {t('Open projects in the settings')}
         </button>
       )}
     </div>
@@ -172,7 +172,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
   const job = useJobsOf(tile).find((one) => one.job === name);
   const answer = useJobAnswer(job?.ask, job?.run?.input ?? null);
   if (!all || !job) return <LoadingRows n={1} />;
-  if (running(job)) return <p>{t('It is running. Its progress shows at the top of the tile.')}</p>;
+  if (running(job)) return <p>{t('Running. You can follow it at the top of the tile.')}</p>;
   const why = jobsBlocked(all, canReach(workspace));
   const other = all.running !== null;
   return (
@@ -184,7 +184,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
           type="button"
           className="button button-small button-primary"
           disabled={busy !== null || why !== null || other || !answer.ready}
-          title={why ?? (other ? t('Another job is running; one runs at a time') : undefined)}
+          title={why ?? (other ? t('Another job is running') : undefined)}
           data-waiting={busy && waking ? '' : undefined}
           onClick={() => void run(() => startJob(job, answer.input))}
         >
@@ -192,7 +192,7 @@ function JobAction({ job: name, tile }: { job: string; tile: string }) {
           {busy && waking ? waitingWord() : job.run ? t('Start again') : t('Start')}
         </button>
       </div>
-      {(why !== null || other) && <p className="first-step-reason">{why ?? t('Another job is running; one runs at a time.')}</p>}
+      {(why !== null || other) && <p className="first-step-reason">{why ?? t('Only one job can run at a time, and another one is running.')}</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}

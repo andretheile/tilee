@@ -18,7 +18,7 @@ import { useSurroundings } from './surroundings.ts';
 export const ChangesGo = () => (
   <p className="panel-notice" data-tone="danger" role="note" data-testid="update-edited">
     <AlertIcon size={14} />
-    <span>{t('This tile was changed on your board since you took it. The update replaces those changes; the tile’s history keeps them.')}</span>
+    <span>{t('The update replaces your changes to this tile. They stay in its history.')}</span>
   </p>
 );
 
@@ -38,7 +38,7 @@ export function OwnChanges({ update, merge, keeps, onKeeps, builder, busy, onEsc
   const headingId = useId();
   const other = (
     <button type="button" className="link-button" disabled={busy} onClick={() => onKeeps(!keeps)}>
-      {keeps ? t('Take the new version without my changes') : t('Keep my changes')}
+      {keeps ? t('Use the new version without my changes') : t('Keep my changes')}
     </button>
   );
   if (!keeps) {
@@ -57,7 +57,7 @@ export function OwnChanges({ update, merge, keeps, onKeeps, builder, busy, onEsc
       {merge.tile ? (
         <>
           <p className="share-hint">
-            {merge.byBuilder ? t('Your builder combined your changes with the new version. This is how it looks.') : t('You changed this tile, and your changes stay. This is how it looks with the new version.')}
+            {merge.byBuilder ? t('Your builder carried over your changes. This is the new version.') : t('This is the new version with your changes.')}
           </p>
           <Both update={update} tile={merge.tile} onEscape={onEscape} />
         </>
@@ -73,14 +73,14 @@ export function OwnChanges({ update, merge, keeps, onKeeps, builder, busy, onEsc
 /** Both changed the same: what the builder can do, or that it is at it. */
 function Open({ laidOut, working }: { laidOut: boolean; working: boolean }) {
   const { noBuilder } = session.use();
-  if (working) return <BuilderWorks>{t('The builder is combining them. This can take a few minutes. You can close this window: its answer in the chat leads back here.')}</BuilderWorks>;
+  if (working) return <BuilderWorks>{t('The builder is combining them. This can take a few minutes.')}</BuilderWorks>;
   return (
     <p className="share-hint">
       {noBuilder
-        ? t('Your changes to this tile and the new version don’t fit together by themselves. You can keep yours, or take the new version without your changes.')
+        ? t('Your changes don’t fit the new version. Keep yours, or use the new one without them.')
         : laidOut
-          ? t('The builder hasn’t combined them yet. Its answer in the chat may say why.')
-          : t('Your changes to this tile and the new version don’t fit together by themselves. Your builder can combine them. You see the result here before anything changes on your board.')}
+          ? t('The builder isn’t done yet. Its answer in the chat may say why.')
+          : t('Your changes don’t simply fit the new version. Your builder can combine them. You see the result first.')}
     </p>
   );
 }
@@ -99,7 +99,7 @@ function Both({ update: { widget, title, source }, tile: { hash, preview }, onEs
       <div className="tile gallery-preview tile-update-preview" data-live="">
         {(holds || error !== null) && <PreviewFrame key={hash} url={preview} name={widget} example={holds?.data ?? null} title={title} tokens={tokens} tryIn={null} live onEscape={onEscape} />}
       </div>
-      <p className="field-hint">{isTheirs ? t('It shows made-up data here. Nothing you press here is saved.') : t('Nothing you press here is saved.')}</p>
+      <p className="field-hint">{isTheirs ? t('Made-up data. Nothing is saved here.') : t('Nothing is saved here.')}</p>
     </>
   );
 }

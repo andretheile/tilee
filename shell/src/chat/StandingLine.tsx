@@ -47,12 +47,12 @@ export function StandingLine(props: Props) {
       {checking && (
         // A run would interrupt the check; messages wait meanwhile.
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-checking">
-          {t('{agent} is being checked, which usually takes a minute or two. Messages you send now are answered after that.', { agent: AGENT_SERVICES[checking] })}
+          {t('Checking {agent}. This usually takes a minute or two. Messages you send now will be answered after that.', { agent: AGENT_SERVICES[checking] })}
         </Line>
       )}
       {comes && status === 'ready' && (
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-model-comes">
-          {t('{agent} is still downloading its model, which can take an hour. You can chat after that.', { agent: label })}
+          {t('{agent} is still downloading its model. This can take an hour. After that, you can chat.', { agent: label })}
         </Line>
       )}
       <Why {...props} />
@@ -65,33 +65,33 @@ function Why({ standing: { status, active, label: agent, available, now }, resum
   const { login } = useSignIn();
   const again = { label: t('Sign in again'), disabled: login !== null, run: () => void (active && hasSignIn(active) && startLogin(active)) };
   const connect = (run: () => void) => ({ label: t('Connect your AI'), run });
-  const noAi = t("The chat works with your own AI, and you haven't connected one yet.");
+  const noAi = t('To chat, you need an AI of your own. You haven’t connected one yet.');
   switch (status) {
     case 'no-workspace':
       return <Line icon={<PlugIcon size={13} />} testId="chat-no-workspace" action={connect(onFirstSteps)}>{noAi}</Line>;
     case 'offline':
-      return <Line icon={<PlugIcon size={13} />}>{notThereSentence(notThere) ?? t('Your AI is offline. You can send messages once it is back.')}</Line>;
+      return <Line icon={<PlugIcon size={13} />}>{notThereSentence(notThere) ?? t('Your AI is offline. You can write to it when it’s back.')}</Line>;
     case 'no-agent':
       return <Line icon={<AgentIcon size={14} />} action={connect(onAgents)}>{noAi}</Line>;
     case 'paused':
       return available.kind !== 'paused' ? null : (
         <Line icon={<ClockIcon size={14} />} tone="calm" testId="chat-paused" action={{ label: t('Resume'), disabled: resume.busy, busy: resume.busy, run: resume.run }}>
           {available.until === null
-            ? t('You paused {agent}. The chat and routines wait until you resume it. Refresh scripts keep running.', { agent })
-            : t('{agent} is paused until {until}. The chat and routines wait. Refresh scripts keep running.', { agent, until: untilText(available.until, now) })}
+            ? t('{agent} is paused until you resume it. Chat and routines wait, but your tiles keep refreshing.', { agent })
+            : t('{agent} is paused until {until}. Chat and routines wait, but your tiles keep refreshing.', { agent, until: untilText(available.until, now) })}
         </Line>
       );
     case 'time-up':
       return available.kind !== 'time-up' ? null : (
         <Line icon={<KeyIcon size={14} />} tone="calm" testId="chat-time-up" action={again}>
-          {t('The time you chose for {agent} was up {when}, so it is being signed out. To continue, sign in again.', { agent, when: atText(available.at, now) })}
+          {t('{agent} is being signed out because the time you chose ended {when}. Sign in again to continue.', { agent, when: atText(available.at, now) })}
         </Line>
       );
     case 'expired':
       // Signed out because the time the person chose was up is no failure; an expired login is.
       return available.kind === 'ended' ? (
         <Line icon={<KeyIcon size={14} />} tone="calm" testId="chat-signed-out" action={again}>
-          {t('{agent} was signed out {when}, when the time you chose was up.', { agent, when: atText(available.at, now) })}
+          {t('{agent} was signed out {when} because the time you chose was up.', { agent, when: atText(available.at, now) })}
         </Line>
       ) : (
         <Line icon={<KeyIcon size={14} />} tone="danger" testId="chat-signed-out" action={again}>

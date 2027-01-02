@@ -2,350 +2,355 @@
 
 export const said = {
   // --- Chat: commands ------------------------------------------------------------------------------
-  'Sets the model of this conversation, or shows it': 'Setzt das Modell dieser Unterhaltung oder zeigt es an',
-  'Sets the thinking level of this conversation, or shows it': 'Setzt die Denkstufe dieser Unterhaltung oder zeigt sie an',
-  'Sets how much internet the assistant has, or shows it': 'Legt fest, wie viel Internet der Assistent hat, oder zeigt es an',
+  'Sets the model of this conversation, or shows it': 'Zeigt oder ändert das Modell dieser Unterhaltung',
+  'Sets the thinking level of this conversation, or shows it': 'Zeigt oder ändert die Denkstufe dieser Unterhaltung',
+  'Sets how much internet the assistant has, or shows it': 'Zeigt oder ändert, wie viel Internet der Assistent hat',
   'The next message starts a new conversation': 'Die nächste Nachricht beginnt eine neue Unterhaltung',
-  'Stops the run that is going here': 'Stoppt den Lauf, der hier gerade läuft',
+  'Stops the run that is going here': 'Hält den laufenden Lauf an',
   'Lists these commands': 'Zeigt diese Befehle',
   // --- What the hub and the runner say: runs (i18n/said.ts) -----------
   'The run was stopped.': 'Der Lauf wurde angehalten.',
   // --- What the hub says: the chat (i18n/said.ts) --------------------
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
-  'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
+  'I found something in the gallery that may help.': 'Ich habe in der Galerie etwas Passendes gefunden.',
   'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
   'Your changes and the new version are one tile now.': 'Deine Änderungen und die neue Version sind jetzt eine Kachel.',
-  'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
-  'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
-    'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',
-  'The look is ready to try.': 'Der Look ist zum Ausprobieren bereit.',
-  'I prepared a change of your settings. Nothing changes until you say yes on your board.':
-    'Ich habe eine Änderung deiner Einstellungen vorbereitet. Es ändert sich nichts, bis du auf deinem Board Ja sagst.',
-  'I need a key for a tile. You type it on your board, and I never see it.': 'Ich brauche einen Schlüssel für eine Kachel. Du gibst ihn auf deinem Board ein, und ich bekomme ihn nie zu sehen.',
-  'You decide this in the settings.': 'Das entscheidest du in den Einstellungen.',
+  'I changed something in a tile.': 'Ich habe in einer Kachel etwas geändert.',
+  'I prepared a change to a tile. Accept it on your board to use it.':
+    'Ich habe eine Änderung an einer Kachel vorbereitet. Übernimm sie auf deinem Board.',
+  'The look is ready to try.': 'Du kannst den Look jetzt ausprobieren.',
+  'I prepared a change to your settings. Nothing changes until you say yes on your board.':
+    'Ich habe eine Änderung an deinen Einstellungen vorbereitet. Sie gilt erst, wenn du auf deinem Board Ja sagst.',
+  'I need a key for a tile. Enter it on your board. I never see it.':
+    'Ich brauche einen Schlüssel für eine Kachel. Gib ihn auf deinem Board ein. Ich sehe ihn nie.',
+  'You decide this in Settings.': 'Das entscheidest du in den Einstellungen.',
   'I changed the instructions for the assistant.': 'Ich habe die Anweisungen für den Assistenten geändert.',
-  '{agent} is connected again. Send your message again to go on.':
-    '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',
-  '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
-    '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du das auswählst.',
-  "{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.":
-    '{agent} antwortet jetzt im Chat, weil die eigene KI des Servers nicht mehr für dich da ist. Routinen laufen erst mit {agent}, wenn du das auswählst.',
-  "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
-    'Nicht gestartet: Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
-  "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.":
-    'Die eigene KI des Servers ist gerade nicht da oder startet noch. Schick deine Nachricht in ein paar Minuten noch einmal.',
-  "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.":
-    'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
-  "The server's own AI broke off in the middle of its answer. Send your message again.":
-    'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
-  'This model of the server is not there for you any longer. Choose another model or another AI in Settings, Your AI.':
-    'Dieses Modell des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, ein anderes Modell oder eine andere KI.',
-  'What you can spend on this model this month is used up. Choose another in Settings, Your AI, or wait until next month.':
-    'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Deine KI, oder warte bis zum nächsten Monat.',
-  'Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Your AI.':
-    'Nicht gestartet: Das KI-Modell, das du gewählt hast, ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Deine KI.',
-  'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Your AI, or wait until next month.':
-    'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Deine KI, oder warte bis zum nächsten Monat.',
+  '{agent} is connected again. Send your message again.': '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal.',
+  '{agent} answers the chat now because {from} was signed out. Routines don’t run with {agent} until you choose it.':
+    '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Für Routinen musst du {agent} selbst auswählen.',
+  '{agent} answers the chat now because you can’t use the server’s own AI any longer. Routines don’t run with {agent} until you choose it.':
+    '{agent} antwortet jetzt im Chat, weil du die eigene KI des Servers nicht mehr nutzen kannst. Für Routinen musst du {agent} selbst auswählen.',
+  'Not started: you can’t use the server’s own AI any longer. Choose another AI in Settings, Your AI.':
+    'Nicht gestartet: Du kannst die eigene KI des Servers nicht mehr nutzen. Wähle unter Einstellungen, Deine KI, eine andere.',
+  'The server’s own AI isn’t ready. Send your message again in a few minutes.':
+    'Die eigene KI des Servers ist noch nicht bereit. Schick deine Nachricht in ein paar Minuten noch einmal.',
+  'The computer that runs the server’s own AI is off, asleep or not connected. Send your message again once it’s back.':
+    'Der Computer mit der eigenen KI des Servers ist aus, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
+  'The server’s own AI stopped in the middle of its answer. Send your message again.':
+    'Die eigene KI des Servers hat mitten in der Antwort aufgehört. Schick deine Nachricht noch einmal.',
+  'You can’t use this model any longer. Choose another one in Settings, Your AI.':
+    'Du kannst dieses Modell nicht mehr nutzen. Wähle unter Einstellungen, Deine KI, ein anderes.',
+  'You’ve used up this month’s budget for this model. Choose another one in Settings, Your AI, or wait until next month.':
+    'Dein Budget für dieses Modell ist diesen Monat aufgebraucht. Wähle unter Einstellungen, Deine KI, ein anderes oder warte bis zum nächsten Monat.',
+  'Not started: you can’t use the chosen model any longer. Choose another one in Settings, Your AI.':
+    'Nicht gestartet: Du kannst das gewählte Modell nicht mehr nutzen. Wähle unter Einstellungen, Deine KI, ein anderes.',
+  'Not started: you’ve used up your ${dollars} for “{model}” this month. Choose another model in Settings, Your AI, or wait until next month.':
+    'Nicht gestartet: Deine {dollars} $ für „{model}“ sind diesen Monat aufgebraucht. Wähle unter Einstellungen, Deine KI, ein anderes Modell oder warte bis zum nächsten Monat.',
   'Choices: {choices}.': 'Zur Wahl: {choices}.',
   'The assistant now uses “{model}”.': 'Der Assistent nutzt jetzt „{model}“.',
   'The builder now uses “{model}”.': 'Der Builder nutzt jetzt „{model}“.',
-  "“{name}” is not one of the server's models that you may use.": '„{name}“ ist keins der Modelle des Servers, die du nutzen darfst.',
-  "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.":
-    'Die eigene KI des Servers antwortet nicht, wie sie soll. Dein Admin findet den Grund im Log des Servers.',
-  "This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time.":
-    'Das ist mehr, als die eigene KI des Servers auf einmal lesen kann. Fang eine neue Unterhaltung an oder schick weniger auf einmal.',
-  '{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.':
-    '{next} tritt hier an die Stelle von {agent}: Verbinde {next} unter Einstellungen, Deine KI, um es auszuwählen.',
-  '{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.':
-    '{agent} wird hier nicht angeboten, deshalb wurde dieser Lauf nicht beendet. Wähle eine andere KI und schick deine Nachricht noch einmal.',
+  'You can’t use “{name}” on this server.': 'Du kannst „{name}“ auf diesem Server nicht nutzen.',
+  'The server’s own AI doesn’t answer properly. Your admin can find the reason in the server’s log.':
+    'Die eigene KI des Servers antwortet nicht richtig. Dein Admin findet den Grund im Log des Servers.',
+  'This is too much for the server’s own AI to read at once. Start a new conversation or send less at a time.':
+    'Das ist zu viel auf einmal für die eigene KI des Servers. Fang eine neue Unterhaltung an oder schick weniger.',
+  '{next} replaces {agent} here. Connect it in Settings, Your AI.':
+    '{next} ersetzt hier {agent}. Verbinde {next} unter Einstellungen, Deine KI.',
+  '{agent} isn’t available here, so this run didn’t finish. Choose another AI and send your message again.':
+    '{agent} gibt es hier nicht, deshalb ist dieser Lauf nicht fertig geworden. Wähle eine andere KI und schick deine Nachricht noch einmal.',
   'Your sign-in to {agent} has ended. Sign in again, then send your message again.':
-    'Deine Anmeldung bei {agent} ist abgelaufen. Melde dich neu an und schick deine Nachricht dann noch einmal.',
-  'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.':
-    'Die Organisation, die dein Abo bezahlt, hat {agent} für dein Konto abgeschaltet, deshalb kommt keine Antwort. Ihre Admins können das wieder erlauben; bis dahin wähle unter Einstellungen, Deine KI, eine andere KI.',
-  'This run proposed a routine, or a change to one. It does not run until you allow it.':
-    'Dieser Lauf hat eine Routine vorgeschlagen oder eine Änderung an einer. Sie läuft erst, wenn du sie erlaubst.',
-  'This run proposed a change of a routine. The routine goes on as it is until you say yes.':
-    'Dieser Lauf hat eine Änderung an einer Routine vorgeschlagen. Die Routine läuft weiter wie bisher, bis du Ja sagst.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Your AI, or with /effort.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Builder: Ändere sie unter Einstellungen, Deine KI, oder mit /effort.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Your AI, or with /effort.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Assistenten: Ändere sie unter Einstellungen, Deine KI, oder mit /effort.',
-  '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Your AI.':
-    '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für Routinen: Ändere sie unter Einstellungen, Deine KI.',
-  '{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.':
-    '{agent} nimmt die Denkstufe „{effort}“ nicht mit dem Modell „{model}“, dessen Name auf eine andere Stufe endet, deshalb hat dieser Lauf „{short}“ mit „{effort}“ genutzt.',
-  '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Your AI, or with /model.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Builder. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
-  '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Your AI, or with /model.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Assistenten. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
-  '{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Your AI.':
-    '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für Routinen. Wähle ein anderes unter Einstellungen, Deine KI.',
-  'The assistant changed files it may not change, so they were put back: {files}.':
-    'Der Assistent hat Dateien geändert, die er nicht ändern darf, deshalb wurden sie zurückgesetzt: {files}.',
-  'The assistant changed files it may not change, so they were put back: {files}. The new ones among them were moved to {folder}/, where nothing is deleted; the builder can look at them there.':
-    'Der Assistent hat Dateien geändert, die er nicht ändern darf, deshalb wurden sie zurückgesetzt: {files}. Die neuen davon wurden nach {folder}/ verschoben, wo nichts gelöscht wird; der Builder kann sie sich dort ansehen.',
-  'Not passed on to your AI, because it waited more than a day: {files}. Attach it again if you still want your AI to have it.':
-    'Nicht an deine KI weitergegeben, weil sie mehr als einen Tag gewartet hat: {files}. Häng sie noch einmal an, wenn deine KI sie noch haben soll.',
-  'Not passed on to your AI, because they waited more than a day: {files}. Attach them again if you still want your AI to have them.':
-    'Nicht an deine KI weitergegeben, weil sie mehr als einen Tag gewartet haben: {files}. Häng sie noch einmal an, wenn deine KI sie noch haben soll.',
+    'Deine Anmeldung bei {agent} ist abgelaufen. Melde dich neu an und schick deine Nachricht noch einmal.',
+  'The organisation that pays for your subscription has switched {agent} off for you. Ask its admins to allow it, or choose another AI in Settings, Your AI.':
+    'Die Organisation, die dein Abo bezahlt, hat {agent} für dich abgeschaltet. Bitte ihre Admins um Erlaubnis oder wähle unter Einstellungen, Deine KI, eine andere KI.',
+  'This run suggested a new or changed routine. It doesn’t run until you allow it.':
+    'Dieser Lauf hat eine neue oder geänderte Routine vorgeschlagen. Sie läuft erst, wenn du sie erlaubst.',
+  'This run suggested a change to a routine. Nothing changes until you say yes.':
+    'Dieser Lauf hat eine Änderung an einer Routine vorgeschlagen. Sie gilt erst, wenn du Ja sagst.',
+  '{agent} didn’t accept the thinking level “{effort}”, so this run used its own. Change the builder’s level in Settings, Your AI, or with /effort.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen und seine eigene genutzt. Ändere die Stufe des Builders unter Einstellungen, Deine KI, oder mit /effort.',
+  '{agent} didn’t accept the thinking level “{effort}”, so this run used its own. Change the assistant’s level in Settings, Your AI, or with /effort.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen und seine eigene genutzt. Ändere die Stufe des Assistenten unter Einstellungen, Deine KI, oder mit /effort.',
+  '{agent} didn’t accept the thinking level “{effort}”, so this run used its own. Change the level for routines in Settings, Your AI.':
+    '{agent} hat die Denkstufe „{effort}“ nicht angenommen und seine eigene genutzt. Ändere die Stufe für Routinen unter Einstellungen, Deine KI.',
+  '{agent} can’t use the thinking level “{effort}” with “{model}”. This run used “{short}” at “{effort}”.':
+    '{agent} kann die Denkstufe „{effort}“ nicht mit „{model}“ nutzen. Dieser Lauf hat „{short}“ mit „{effort}“ genutzt.',
+  '{agent} refused the builder’s model “{model}”. Choose another one in Settings, Your AI, or with /model.':
+    '{agent} hat das Modell „{model}“ des Builders abgelehnt. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
+  '{agent} refused the assistant’s model “{model}”. Choose another one in Settings, Your AI, or with /model.':
+    '{agent} hat das Modell „{model}“ des Assistenten abgelehnt. Wähle ein anderes unter Einstellungen, Deine KI, oder mit /model.',
+  '{agent} refused the model “{model}” for routines. Choose another one in Settings, Your AI.':
+    '{agent} hat das Modell „{model}“ für Routinen abgelehnt. Wähle ein anderes unter Einstellungen, Deine KI.',
+  'The assistant changed files it isn’t allowed to change. They were restored: {files}.':
+    'Der Assistent hat Dateien geändert, die er nicht ändern darf. Sie wurden wiederhergestellt: {files}.',
+  'The assistant changed files it isn’t allowed to change. They were restored: {files}. New files were moved to {folder}/. The builder can look at them there.':
+    'Der Assistent hat Dateien geändert, die er nicht ändern darf. Sie wurden wiederhergestellt: {files}. Neue Dateien liegen jetzt in {folder}/. Der Builder kann sie sich dort ansehen.',
+  'Your AI didn’t get {files}, because it waited more than a day. Attach it again if you still need it.':
+    'Deine KI hat {files} nicht bekommen, weil die Datei mehr als einen Tag gewartet hat. Häng sie noch einmal an, wenn du sie noch brauchst.',
+  'Your AI didn’t get {files}, because they waited more than a day. Attach them again if you still need them.':
+    'Deine KI hat {files} nicht bekommen, weil die Dateien mehr als einen Tag gewartet haben. Häng sie noch einmal an, wenn du sie noch brauchst.',
   'Stopped.': 'Angehalten.',
-  'Not started: your AI is not available.': 'Nicht gestartet: Deine KI ist nicht verfügbar.',
+  'Not started: your AI isn’t available.': 'Nicht gestartet: Deine KI ist nicht verfügbar.',
   'The run failed.': 'Der Lauf ist fehlgeschlagen.',
   'The message of this run is no longer there.': 'Die Nachricht zu diesem Lauf gibt es nicht mehr.',
-  'Not started: the routine waits for you to allow it.': 'Nicht gestartet: Die Routine wartet darauf, dass du sie erlaubst.',
+  'Not started: you haven’t allowed the routine yet.': 'Nicht gestartet: Du hast die Routine noch nicht erlaubt.',
   'Not started. {reason}': 'Nicht gestartet. {reason}',
-  'Stopped at once: this run had more internet than you chose.': 'Sofort angehalten: Dieser Lauf hatte mehr Internet, als du gewählt hast.',
+  'Stopped: this run had more internet access than you chose.': 'Angehalten: Dieser Lauf hatte mehr Internet, als du gewählt hast.',
   'Cancelled before it started.': 'Abgebrochen, bevor er gestartet ist.',
-  'Stopped here. Your AI is offline, so it may still finish there.':
-    'Hier angehalten. Deine KI ist offline, deshalb wird sie dort vielleicht noch fertig.',
-  'The run did not start.': 'Der Lauf ist nicht gestartet.',
-  'Your AI did not answer.': 'Deine KI hat nicht geantwortet.',
-  'No word from your AI for {n} minute, so the run was given up.|No word from your AI for {n} minutes, so the run was given up.':
-    'Seit {n} Minute nichts von deiner KI gehört, deshalb wurde der Lauf aufgegeben.|Seit {n} Minuten nichts von deiner KI gehört, deshalb wurde der Lauf aufgegeben.',
-  '{agent} cannot do “{asked}”; this run had no internet.': '{agent} kann „{asked}“ nicht; dieser Lauf hatte kein Internet.',
-  '{agent} cannot do “{asked}”; this run searched only.': '{agent} kann „{asked}“ nicht; dieser Lauf hat nur gesucht.',
-  '{agent} cannot do “{asked}”; this run searched and opened pages on your sites only.':
-    '{agent} kann „{asked}“ nicht; dieser Lauf hat gesucht und nur Webseiten auf deinen Websites geöffnet.',
-  '{reason}; this run had no internet.': '{reason}; dieser Lauf hatte kein Internet.',
-  '{reason}; this run searched only.': '{reason}; dieser Lauf hat nur gesucht.',
-  '{reason}; this run searched and opened pages on your sites only.': '{reason}; dieser Lauf hat gesucht und nur Webseiten auf deinen Websites geöffnet.',
-  'This run had more internet than you chose: you chose “{asked}”, and it searched only. It was stopped at once. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er hat gesucht. Er wurde sofort angehalten. Sag es dem Admin dieses Servers.',
-  'This run had more internet than you chose: you chose “{asked}”, and it searched and opened pages on your sites only. It was stopped at once. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er hat gesucht und Webseiten auf deinen Websites geöffnet. Er wurde sofort angehalten. Sag es dem Admin dieses Servers.',
-  'This run had more internet than you chose: you chose “{asked}”, and it could open any page. It was stopped at once. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er konnte jede Webseite öffnen. Er wurde sofort angehalten. Sag es dem Admin dieses Servers.',
-  'This run had more internet than you chose: you chose “{asked}”, and it searched only. It was stopped at once. What it said about it: {note}. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er hat gesucht. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag es dem Admin dieses Servers.',
-  'This run had more internet than you chose: you chose “{asked}”, and it searched and opened pages on your sites only. It was stopped at once. What it said about it: {note}. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er hat gesucht und Webseiten auf deinen Websites geöffnet. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag es dem Admin dieses Servers.',
-  'This run had more internet than you chose: you chose “{asked}”, and it could open any page. It was stopped at once. What it said about it: {note}. Tell the administrator of this server.':
-    'Dieser Lauf hatte mehr Internet, als du gewählt hast: Du hast „{asked}“ gewählt, und er konnte jede Webseite öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag es dem Admin dieses Servers.',
+  'Stopped here. Your AI is offline and may still finish there.':
+    'Hier angehalten. Deine KI ist offline und wird dort vielleicht noch fertig.',
+  'The run didn’t start.': 'Der Lauf ist nicht gestartet.',
+  'Your AI didn’t answer.': 'Deine KI hat nicht geantwortet.',
+  'Your AI didn’t respond for {n} minute, so the run was stopped.|Your AI didn’t respond for {n} minutes, so the run was stopped.':
+    'Deine KI hat sich {n} Minute lang nicht gemeldet, deshalb wurde der Lauf angehalten.|Deine KI hat sich {n} Minuten lang nicht gemeldet, deshalb wurde der Lauf angehalten.',
+  '{agent} can’t do “{asked}”. This run had no internet.': '{agent} kann „{asked}“ nicht. Dieser Lauf hatte kein Internet.',
+  '{agent} can’t do “{asked}”. This run only searched.': '{agent} kann „{asked}“ nicht. Dieser Lauf hat nur gesucht.',
+  '{agent} can’t do “{asked}”. This run only searched and opened pages on your sites.':
+    '{agent} kann „{asked}“ nicht. Dieser Lauf hat nur gesucht und deine Websites geöffnet.',
+  '{reason}. This run had no internet.': '{reason}. Dieser Lauf hatte kein Internet.',
+  '{reason}. This run only searched.': '{reason}. Dieser Lauf hat nur gesucht.',
+  '{reason}. This run only searched and opened pages on your sites.': '{reason}. Dieser Lauf hat nur gesucht und deine Websites geöffnet.',
+  'You chose “{asked}”, but this run could also search. It was stopped at once. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could open any page. It was stopped at once. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could also search. It was stopped at once. It said: {note}. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could also search and open pages on your sites. It was stopped at once. It said: {note}. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte auch suchen und deine Websites öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
+  'You chose “{asked}”, but this run could open any page. It was stopped at once. It said: {note}. Tell the admin of this server.':
+    'Du hast „{asked}“ gewählt, aber dieser Lauf konnte jede Webseite öffnen. Er wurde sofort angehalten. Die Meldung dazu: {note}. Sag dem Admin dieses Servers Bescheid.',
   // --- What the hub says: the chat's commands (i18n/said.ts) --------------------------------------
   'Commands:': 'Befehle:',
-  'Anything else that starts with `/` goes to your AI as it is, for its own commands and your skills.':
-    'Alles andere, was mit `/` beginnt, geht so, wie es ist, an deine KI: für ihre eigenen Befehle und deine Skills.',
-  'Connect an AI and choose it for the chat first: the model and thinking level belong to an AI.':
-    'Verbinde zuerst eine KI und wähle sie für den Chat: Modell und Denkstufe gehören zu einer KI.',
+  'Anything else that starts with `/` goes to your AI, for its own commands and your skills.':
+    'Alles andere, was mit `/` beginnt, geht direkt an deine KI.',
+  'Connect an AI and choose it for the chat first.': 'Verbinde zuerst eine KI und wähle sie für den Chat aus.',
   'Nothing is running in this conversation.': 'In dieser Unterhaltung läuft gerade nichts.',
-  'Stopping the run that is going.': 'Der Lauf, der gerade läuft, wird angehalten.',
-  'Choices: {choices}; your account may offer other names too.': 'Zur Auswahl: {choices}; dein Konto bietet vielleicht noch andere Namen an.',
-  'Type the name your account offers.': 'Gib den Namen ein, den dein Konto anbietet.',
+  'Stopping the run.': 'Der Lauf wird angehalten.',
+  'Choices: {choices}. Your account may offer others too.': 'Zur Auswahl: {choices}. Dein Konto bietet vielleicht noch andere an.',
+  'Type a name your account offers.': 'Gib einen Namen ein, den dein Konto anbietet.',
   'The assistant uses “{model}”.': 'Der Assistent nutzt „{model}“.',
   'The builder uses “{model}”.': 'Der Builder nutzt „{model}“.',
-  'The assistant uses “{model}” (the default).': 'Der Assistent nutzt „{model}“ (der Standard).',
-  'The builder uses “{model}” (the default).': 'Der Builder nutzt „{model}“ (der Standard).',
-  "The assistant uses {agent}'s own default (the default).": 'Der Assistent nutzt den eigenen Standard von {agent}.',
-  "The builder uses {agent}'s own default (the default).": 'Der Builder nutzt den eigenen Standard von {agent}.',
-  'The assistant uses the default again: “{model}”.': 'Der Assistent nutzt wieder den Standard: „{model}“.',
-  'The builder uses the default again: “{model}”.': 'Der Builder nutzt wieder den Standard: „{model}“.',
-  "The assistant uses the default again: {agent}'s own.": 'Der Assistent nutzt wieder den Standard, den eigenen von {agent}.',
-  "The builder uses the default again: {agent}'s own.": 'Der Builder nutzt wieder den Standard, den eigenen von {agent}.',
-  '“{name}” is not a model name.': '„{name}“ ist kein Modellname.',
+  'The assistant uses “{model}” (the default).': 'Der Assistent nutzt „{model}“ (Standard).',
+  'The builder uses “{model}” (the default).': 'Der Builder nutzt „{model}“ (Standard).',
+  'The assistant uses {agent}’s own default.': 'Der Assistent nutzt den Standard von {agent}.',
+  'The builder uses {agent}’s own default.': 'Der Builder nutzt den Standard von {agent}.',
+  'The assistant uses “{model}” again (the default).': 'Der Assistent nutzt wieder „{model}“ (Standard).',
+  'The builder uses “{model}” again (the default).': 'Der Builder nutzt wieder „{model}“ (Standard).',
+  'The assistant uses {agent}’s own default again.': 'Der Assistent nutzt wieder den Standard von {agent}.',
+  'The builder uses {agent}’s own default again.': 'Der Builder nutzt wieder den Standard von {agent}.',
+  '“{name}” isn’t a model name.': '„{name}“ ist kein Modellname.',
   'The assistant now uses “{model}”. A larger model uses more of your allowance.':
     'Der Assistent nutzt jetzt „{model}“. Ein größeres Modell verbraucht mehr von deinem Kontingent.',
   'The builder now uses “{model}”. A larger model uses more of your allowance.':
     'Der Builder nutzt jetzt „{model}“. Ein größeres Modell verbraucht mehr von deinem Kontingent.',
-  '{agent} has no thinking level to choose.': 'Bei {agent} gibt es keine Denkstufe zur Auswahl.',
+  'You can’t choose a thinking level for {agent}.': 'Bei {agent} kannst du keine Denkstufe wählen.',
   'Levels: {levels}.': 'Stufen: {levels}.',
-  'The assistant thinks at “{effort}”.': 'Der Assistent denkt auf Stufe „{effort}“.',
-  'The builder thinks at “{effort}”.': 'Der Builder denkt auf Stufe „{effort}“.',
-  'The assistant thinks at “{effort}” (the default).': 'Der Assistent denkt auf Stufe „{effort}“ (der Standard).',
-  'The builder thinks at “{effort}” (the default).': 'Der Builder denkt auf Stufe „{effort}“ (der Standard).',
-  "The assistant thinks at {agent}'s own level (the default).": 'Der Assistent denkt auf der eigenen Stufe von {agent}.',
-  "The builder thinks at {agent}'s own level (the default).": 'Der Builder denkt auf der eigenen Stufe von {agent}.',
-  "The assistant thinks at {agent}'s own level again.": 'Der Assistent denkt wieder auf der eigenen Stufe von {agent}.',
-  "The builder thinks at {agent}'s own level again.": 'Der Builder denkt wieder auf der eigenen Stufe von {agent}.',
-  '“{name}” is not a thinking level of {agent}.': '„{name}“ ist keine Denkstufe von {agent}.',
-  'The assistant now thinks at “{effort}”. A higher level uses more of your allowance.':
+  'The assistant’s thinking level is “{effort}”.': 'Der Assistent denkt auf Stufe „{effort}“.',
+  'The builder’s thinking level is “{effort}”.': 'Der Builder denkt auf Stufe „{effort}“.',
+  'The assistant’s thinking level is “{effort}” (the default).': 'Der Assistent denkt auf Stufe „{effort}“ (Standard).',
+  'The builder’s thinking level is “{effort}” (the default).': 'Der Builder denkt auf Stufe „{effort}“ (Standard).',
+  'The assistant uses {agent}’s own thinking level (the default).': 'Der Assistent denkt auf der eigenen Stufe von {agent}.',
+  'The builder uses {agent}’s own thinking level (the default).': 'Der Builder denkt auf der eigenen Stufe von {agent}.',
+  'The assistant uses {agent}’s own thinking level again.': 'Der Assistent denkt wieder auf der eigenen Stufe von {agent}.',
+  'The builder uses {agent}’s own thinking level again.': 'Der Builder denkt wieder auf der eigenen Stufe von {agent}.',
+  '“{name}” isn’t a thinking level of {agent}.': '„{name}“ ist keine Denkstufe von {agent}.',
+  'The assistant’s thinking level is now “{effort}”. A higher level uses more of your allowance.':
     'Der Assistent denkt jetzt auf Stufe „{effort}“. Eine höhere Stufe verbraucht mehr von deinem Kontingent.',
-  'The builder now thinks at “{effort}”. A higher level uses more of your allowance.':
+  'The builder’s thinking level is now “{effort}”. A higher level uses more of your allowance.':
     'Der Builder denkt jetzt auf Stufe „{effort}“. Eine höhere Stufe verbraucht mehr von deinem Kontingent.',
-  "The builder always has the internet: its commands and its web tools. `/web` in the assistant's conversation sets how much the assistant has; routines have theirs in Settings, Your AI.":
-    'Der Builder hat immer Internet: seine Befehle und seine Web-Werkzeuge. `/web` in der Unterhaltung des Assistenten legt fest, wie viel der Assistent hat; Routinen haben ihre Stufe unter Einstellungen, Deine KI.',
+  'The builder always has internet access. Use `/web` in the assistant’s conversation to set the assistant’s access. You can set it for routines in Settings, Your AI.':
+    'Der Builder hat immer Internet. Mit `/web` stellst du in der Unterhaltung des Assistenten ein, wie viel er hat. Für Routinen geht das unter Einstellungen, Deine KI.',
   'Levels: off, search, sites, open.': 'Stufen: off, search, sites, open.',
-  'The assistant has “{level}”.': 'Der Assistent hat „{level}“.',
-  'The assistant has “{level}” (the default).': 'Der Assistent hat „{level}“ (der Standard).',
-  'The assistant now has “{level}”.': 'Der Assistent hat jetzt „{level}“.',
-  '“{name}” is not a level.': '„{name}“ ist keine Stufe.',
-  'Your list of sites is empty: add sites in Settings, Your AI.':
-    'Deine Liste der Websites ist leer: Füge unter Einstellungen, Deine KI, Websites hinzu.',
+  'The assistant’s internet access is “{level}”.': 'Das Internet des Assistenten steht auf „{level}“.',
+  'The assistant’s internet access is “{level}” (the default).': 'Das Internet des Assistenten steht auf „{level}“ (Standard).',
+  'The assistant’s internet access is now “{level}”.': 'Das Internet des Assistenten steht jetzt auf „{level}“.',
+  '“{name}” isn’t a level.': '„{name}“ ist keine Stufe.',
+  'Your list of sites is empty. Add sites in Settings, Your AI.':
+    'Deine Liste der Websites ist leer. Füge unter Einstellungen, Deine KI, Websites hinzu.',
   // --- What the hub says: the levels of internet (i18n/said.ts) -----------------------------------
-  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI.':
-    '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI.',
-  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or the level “{a}”.':
-    '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}” or “{b}”.':
-    '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“ oder „{b}“.',
-  '{agent} can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “{a}”, “{b}” or “{c}”.':
-    '{agent} kann die Websuche nicht abschalten, deshalb starten die Läufe bei „aus“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“, „{b}“ oder „{c}“.',
-  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI.':
-    '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI.',
-  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “{a}”.':
-    '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or one of the levels “{a}” or “{b}”.':
-    '{agent} lässt sich nicht aufs Suchen beschränken, deshalb starten die Läufe bei „suchen“ nicht: Wähle eine andere KI oder eine der Stufen „{a}“ oder „{b}“.',
-  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI.':
-    '{agent} kann Webseiten nicht auf deine Websites beschränken, deshalb starten die Läufe bei „Websites“ nicht: Wähle eine andere KI.',
-  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”: choose another AI, or the level “{a}”.':
-    '{agent} kann Webseiten nicht auf deine Websites beschränken, deshalb starten die Läufe bei „Websites“ nicht: Wähle eine andere KI oder die Stufe „{a}“.',
-  '{agent} can’t open any page, so its runs won’t start at “open”: choose another AI.':
-    '{agent} kann nicht beliebige Webseiten öffnen, deshalb starten die Läufe bei „offen“ nicht: Wähle eine andere KI.',
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”. Choose another AI.':
+    '{agent} sucht immer im Web und läuft deshalb nicht mit „aus“. Wähle eine andere KI.',
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “{a}”.':
+    '{agent} sucht immer im Web und läuft deshalb nicht mit „aus“. Wähle eine andere KI oder die Stufe „{a}“.',
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “{a}” or “{b}”.':
+    '{agent} sucht immer im Web und läuft deshalb nicht mit „aus“. Wähle eine andere KI oder die Stufe „{a}“ oder „{b}“.',
+  '{agent} can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “{a}”, “{b}” or “{c}”.':
+    '{agent} sucht immer im Web und läuft deshalb nicht mit „aus“. Wähle eine andere KI oder die Stufe „{a}“, „{b}“ oder „{c}“.',
+  '{agent} can’t only search, so its runs won’t start at “search”. Choose another AI.':
+    '{agent} kann nicht nur suchen und läuft deshalb nicht mit „suchen“. Wähle eine andere KI.',
+  '{agent} can’t only search, so its runs won’t start at “search”. Choose another AI or the level “{a}”.':
+    '{agent} kann nicht nur suchen und läuft deshalb nicht mit „suchen“. Wähle eine andere KI oder die Stufe „{a}“.',
+  '{agent} can’t only search, so its runs won’t start at “search”. Choose another AI or the level “{a}” or “{b}”.':
+    '{agent} kann nicht nur suchen und läuft deshalb nicht mit „suchen“. Wähle eine andere KI oder die Stufe „{a}“ oder „{b}“.',
+  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”. Choose another AI.':
+    '{agent} kann sich nicht auf deine Websites beschränken und läuft deshalb nicht mit „Websites“. Wähle eine andere KI.',
+  '{agent} can’t limit pages to your sites, so its runs won’t start at “sites”. Choose another AI or the level “{a}”.':
+    '{agent} kann sich nicht auf deine Websites beschränken und läuft deshalb nicht mit „Websites“. Wähle eine andere KI oder die Stufe „{a}“.',
+  '{agent} can’t open pages, so its runs won’t start at “open”. Choose another AI.':
+    '{agent} kann keine Webseiten öffnen und läuft deshalb nicht mit „offen“. Wähle eine andere KI.',
   // --- What the hub says: how long an agent is available, and routines (i18n/said.ts) -------------
-  'The time you chose for {agent} is up. Sign in again in Settings, Your AI, to use it.':
-    'Die Zeit, die du für {agent} gewählt hast, ist um. Melde dich unter Einstellungen, Deine KI, neu an, um weiterzumachen.',
-  '{agent} is paused. Resume it in Settings, Your AI, to use it again.':
-    '{agent} ist pausiert. Weiter geht es unter Einstellungen, Deine KI.',
-  'Skipped: the time you chose for {agent} was up.': 'Übersprungen: Die Zeit, die du für {agent} gewählt hast, war um.',
+  '{agent} was signed out after the time you chose. Sign in again in Settings, Your AI.':
+    '{agent} wurde nach der gewählten Zeit abgemeldet. Melde dich unter Einstellungen, Deine KI, neu an.',
+  '{agent} is paused. Resume it in Settings, Your AI.': '{agent} ist pausiert. Weiter geht es unter Einstellungen, Deine KI.',
+  'Skipped: {agent} was signed out after the time you chose.': 'Übersprungen: {agent} wurde nach der gewählten Zeit abgemeldet.',
   'Skipped: {agent} was paused.': 'Übersprungen: {agent} war pausiert.',
   'Skipped: your AI was offline.': 'Übersprungen: Deine KI war offline.',
-  'Skipped: the previous routine run was still going.': 'Übersprungen: Der vorige Routine-Lauf lief noch.',
-  'Skipped: {n} routine runs today already; routines wait for tomorrow.': 'Übersprungen: Heute schon {n} Routine-Läufe; Routinen warten bis morgen.',
-  'Skipped: no AI was signed in to run it.': 'Übersprungen: Keine KI war angemeldet, um sie auszuführen.',
+  'Skipped: another routine was still running.': 'Übersprungen: Eine andere Routine lief noch.',
+  'Skipped: {n} routine runs today is the limit. Routines start again tomorrow.':
+    'Übersprungen: Mehr als {n} Routine-Läufe am Tag gehen nicht. Morgen geht es weiter.',
+  'Skipped: no AI was signed in.': 'Übersprungen: Keine KI war angemeldet.',
   'Skipped: your AI was paused.': 'Übersprungen: Deine KI war pausiert.',
-  'Skipped: another AI took over the chat by itself; routines wait until you choose the AI in Settings, Your AI.':
-    'Übersprungen: Eine andere KI hat den Chat von selbst übernommen; Routinen warten, bis du die KI unter Einstellungen, Deine KI, auswählst.',
-  'Skipped: {agent} took over the chat by itself when the AI you chose was signed out; routines wait until you choose an AI in Settings, Your AI.':
-    'Übersprungen: {agent} hat den Chat von selbst übernommen, als die KI, die du gewählt hattest, abgemeldet wurde; Routinen warten, bis du unter Einstellungen, Deine KI, eine KI auswählst.',
+  'Skipped: another AI took over the chat. Choose an AI for routines in Settings, Your AI.':
+    'Übersprungen: Eine andere KI hat den Chat übernommen. Wähle unter Einstellungen, Deine KI, eine KI für Routinen.',
+  'Skipped: {agent} took over the chat when your chosen AI was signed out. Choose an AI for routines in Settings, Your AI.':
+    'Übersprungen: {agent} hat den Chat übernommen, als deine KI abgemeldet wurde. Wähle unter Einstellungen, Deine KI, eine KI für Routinen.',
   // --- What the hub says: sign-in, connecting a service, a check (i18n/said.ts) -------------------
   'The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.':
     'Die Anmeldung hat länger als {n} Minute gedauert und wurde abgebrochen.|Die Anmeldung hat länger als {n} Minuten gedauert und wurde abgebrochen.',
-  '{agent} showed a sign-in link that is not its vendor\'s sign-in page, so it is not shown here. Sign in from a terminal instead: Settings, Your AI, says under Details how to open one.':
-    '{agent} hat einen Anmeldelink gezeigt, der nicht zur Anmeldeseite des Anbieters führt, deshalb wird er hier nicht gezeigt. Melde dich stattdessen in einem Terminal an: Wie du eins öffnest, steht unter Einstellungen, Deine KI, bei „Details“.',
+  '{agent} showed a sign-in link to an unknown page, so it isn’t shown here. Sign in from a terminal instead. Settings, Your AI, says under Details how to open one.':
+    '{agent} hat einen Anmeldelink zu einer unbekannten Seite gezeigt, deshalb siehst du ihn hier nicht. Melde dich in einem Terminal an. Wie du eins öffnest, steht unter Einstellungen, Deine KI, bei „Details“.',
   'The sign-in was cancelled.': 'Die Anmeldung wurde abgebrochen.',
-  'The sign-in could not start.': 'Die Anmeldung konnte nicht starten.',
-  'Your AI went offline, so the sign-in stopped. Try again once it is back.':
-    'Deine KI ist offline gegangen, deshalb wurde die Anmeldung beendet. Versuch es noch einmal, sobald sie wieder da ist.',
+  'The sign-in couldn’t start.': 'Die Anmeldung konnte nicht starten.',
+  'Your AI went offline, so the sign-in stopped. Try again once it’s back.':
+    'Deine KI ist offline gegangen, deshalb wurde die Anmeldung beendet. Versuch es wieder, sobald sie da ist.',
   'The connection took longer than {n} minute and was stopped.|The connection took longer than {n} minutes and was stopped.':
     'Die Verbindung hat länger als {n} Minute gedauert und wurde abgebrochen.|Die Verbindung hat länger als {n} Minuten gedauert und wurde abgebrochen.',
-  'The connect script showed a link that is not a plain https address, so it is not shown here. Ask the builder to fix the tile’s connect script.':
-    'Das Verbindungsskript hat einen Link gezeigt, der keine einfache https-Adresse ist, deshalb wird er hier nicht gezeigt. Bitte den Builder, das Verbindungsskript der Kachel zu reparieren.',
+  'The connect script showed a link that isn’t a plain https address, so it isn’t shown here. Ask the builder to fix the script.':
+    'Das Verbindungsskript hat einen Link ohne einfache https-Adresse gezeigt, deshalb siehst du ihn hier nicht. Bitte den Builder, das Skript zu reparieren.',
   'The connection was cancelled.': 'Die Verbindung wurde abgebrochen.',
-  'The connect script could not start.': 'Das Verbindungsskript konnte nicht starten.',
-  'Your AI went offline, so the connection stopped. Try again once it is back.':
-    'Deine KI ist offline gegangen, deshalb wurde die Verbindung beendet. Versuch es noch einmal, sobald sie wieder da ist.',
+  'The connect script couldn’t start.': 'Das Verbindungsskript konnte nicht starten.',
+  'Your AI went offline, so the connection stopped. Try again once it’s back.':
+    'Deine KI ist offline gegangen, deshalb wurde die Verbindung beendet. Versuch es wieder, sobald sie da ist.',
   'There was no answer within {n} second.|There was no answer within {n} seconds.':
-    'Es kam nicht innerhalb von {n} Sekunde eine Antwort.|Es kam nicht innerhalb von {n} Sekunden eine Antwort.',
-  'The check did not report within {n} minute, so it was given up.|The check did not report within {n} minutes, so it was given up.':
-    'Die Prüfung hat sich nicht innerhalb von {n} Minute gemeldet und wurde deshalb aufgegeben.|Die Prüfung hat sich nicht innerhalb von {n} Minuten gemeldet und wurde deshalb aufgegeben.',
-  'The check did not start: your AI did not answer.': 'Die Prüfung ist nicht gestartet: Deine KI hat nicht geantwortet.',
-  'The check did not start: {reason}': 'Die Prüfung ist nicht gestartet: {reason}',
-  'The check did not start: it was refused': 'Die Prüfung ist nicht gestartet: Sie wurde abgelehnt',
+    'Nach {n} Sekunde kam noch keine Antwort.|Nach {n} Sekunden kam noch keine Antwort.',
+  'The check didn’t respond for {n} minute, so it was stopped.|The check didn’t respond for {n} minutes, so it was stopped.':
+    'Die Prüfung hat sich {n} Minute lang nicht gemeldet und wurde beendet.|Die Prüfung hat sich {n} Minuten lang nicht gemeldet und wurde beendet.',
+  'The check didn’t start: your AI didn’t answer.': 'Die Prüfung ist nicht gestartet: Deine KI hat nicht geantwortet.',
+  'The check didn’t start: {reason}': 'Die Prüfung ist nicht gestartet: {reason}',
+  'The check didn’t start: it was refused': 'Die Prüfung ist nicht gestartet: Sie wurde abgelehnt',
   // --- What the hub says: the share log (i18n/said.ts) --------------------------------------------
   'Stopped sharing with the list {list}: the list was deleted': 'Teilen mit der Liste {list} beendet: Die Liste wurde gelöscht',
   'Stopped sharing with the list {list}': 'Teilen mit der Liste {list} beendet',
-  'Shared with the list {list}, who can tick and add': 'Mit der Liste {list} geteilt, sie kann abhaken und ergänzen',
+  'Shared with the list {list}, including ticks and entries': 'Mit der Liste {list} geteilt, auch zum Abhaken und Ergänzen',
   'Shared with the list {list}': 'Mit der Liste {list} geteilt',
-  'The list {list} can now tick and add': 'Die Liste {list} kann jetzt abhaken und ergänzen',
-  'The list {list} can now only view': 'Die Liste {list} kann jetzt nur noch ansehen',
-  'Shared with {name} (@{handle}), who can tick and add': 'Mit {name} (@{handle}) geteilt, darf abhaken und ergänzen',
+  'The list {list} can now add ticks and entries': 'Die Liste {list} kann jetzt abhaken und ergänzen',
+  'The list {list} can now only look': 'Die Liste {list} kann jetzt nur noch ansehen',
+  'Shared with {name} (@{handle}), including ticks and entries': 'Mit {name} (@{handle}) geteilt, auch zum Abhaken und Ergänzen',
   'Shared with {name} (@{handle})': 'Mit {name} (@{handle}) geteilt',
-  '{name} (@{handle}) can now tick and add': '{name} (@{handle}) darf jetzt abhaken und ergänzen',
-  '{name} (@{handle}) can now only view': '{name} (@{handle}) darf jetzt nur noch ansehen',
+  '{name} (@{handle}) can now add ticks and entries': '{name} (@{handle}) darf jetzt abhaken und ergänzen',
+  '{name} (@{handle}) can now only look': '{name} (@{handle}) darf jetzt nur noch ansehen',
   'Stopped sharing with {name} (@{handle})': 'Nicht mehr mit {name} (@{handle}) geteilt',
   '{name} (@{handle}) no longer wants to see what you share': '{name} (@{handle}) möchte nicht mehr sehen, was du teilst',
-  'Shared with everyone on this server, who can tick and add': 'Mit allen auf diesem Server geteilt, sie können abhaken und ergänzen',
+  'Shared with everyone on this server, including ticks and entries': 'Mit allen auf diesem Server geteilt, auch zum Abhaken und Ergänzen',
   'Shared with everyone on this server': 'Mit allen auf diesem Server geteilt',
-  'Everyone on this server can now tick and add': 'Alle auf diesem Server können jetzt abhaken und ergänzen',
-  'Everyone on this server can now only view': 'Alle auf diesem Server können jetzt nur noch ansehen',
+  'Everyone on this server can now add ticks and entries': 'Alle auf diesem Server können jetzt abhaken und ergänzen',
+  'Everyone on this server can now only look': 'Alle auf diesem Server können jetzt nur noch ansehen',
   'Stopped sharing with everyone on this server': 'Teilen mit allen auf diesem Server beendet',
-  'Put on your page': 'Auf deine Seite gestellt',
-  'Taken off your page': 'Von deiner Seite genommen',
-  'Replaced the public link with a new one; the old link stopped working':
-    'Öffentlichen Link durch einen neuen ersetzt; der alte Link funktioniert nicht mehr',
+  'Added to your page': 'Zu deiner Seite hinzugefügt',
+  'Removed from your page': 'Von deiner Seite entfernt',
+  'Created a new public link. The old one no longer works': 'Neuen öffentlichen Link erstellt. Der alte funktioniert nicht mehr',
   'Created a public link': 'Öffentlichen Link erstellt',
-  'Revoked the public link': 'Öffentlichen Link widerrufen',
-  'Stopped sharing: the tile is no longer on the board, or cannot be shown there':
-    'Teilen beendet: Die Kachel ist nicht mehr auf dem Board oder kann dort nicht angezeigt werden',
-  'The tile may now know the people it is shared with, each by their own answer':
-    'Die Kachel darf jetzt die Menschen kennen, mit denen sie geteilt ist, jede und jeden nach eigener Antwort',
-  'The tile no longer knows the people it is shared with; their answers and marks are gone':
-    'Die Kachel kennt die Menschen, mit denen sie geteilt ist, nicht mehr; ihre Antworten und Markierungen sind gelöscht',
-  'The tile no longer knows its people: it is no longer shared with anyone by name; their answers and marks are gone':
-    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit niemandem mehr namentlich geteilt; ihre Antworten und Markierungen sind gelöscht',
-  'The tile no longer knows its people: it is shared with everyone on this server; their answers and marks are gone':
-    'Die Kachel kennt ihre Menschen nicht mehr: Sie ist mit allen auf diesem Server geteilt; ihre Antworten und Markierungen sind gelöscht',
-  'The tile no longer knows its people: its page is no longer the one you switched it on for; their answers and marks are gone':
-    'Die Kachel kennt ihre Menschen nicht mehr: Ihre Seite ist nicht mehr die, für die du es eingeschaltet hast; ihre Antworten und Markierungen sind gelöscht',
+  'Removed the public link': 'Öffentlichen Link entfernt',
+  'Stopped sharing: the tile is no longer on the board or can’t be shown there':
+    'Teilen beendet: Die Kachel ist nicht mehr auf dem Board oder lässt sich dort nicht zeigen',
+  'The tile can now show people their own answers': 'Die Kachel kann den Leuten jetzt ihre eigenen Antworten zeigen',
+  'The tile no longer knows its people. Their answers and marks were deleted':
+    'Die Kachel kennt ihre Leute nicht mehr. Ihre Antworten und Markierungen wurden gelöscht',
+  'The tile isn’t shared with anyone by name any longer. Its people’s answers and marks were deleted':
+    'Die Kachel ist mit niemandem mehr namentlich geteilt. Alle Antworten und Markierungen wurden gelöscht',
+  'The tile is shared with everyone on this server now. Its people’s answers and marks were deleted':
+    'Die Kachel ist jetzt mit allen auf diesem Server geteilt. Alle Antworten und Markierungen wurden gelöscht',
+  'The tile’s page has changed, so it no longer knows its people. Their answers and marks were deleted':
+    'Die Seite der Kachel hat sich geändert, deshalb kennt sie ihre Leute nicht mehr. Ihre Antworten und Markierungen wurden gelöscht',
   // --- What the hub says: channels (i18n/said.ts) ------------------------------
-  'Not sent to Telegram: {n} messages went there today, the most a day. It stays here on the board.': 'Nicht an Telegram gesendet: heute gingen schon {n} Nachrichten dorthin, mehr gehen an einem Tag nicht. Sie bleibt hier auf dem Board.',
-  'Not sent to Telegram: Telegram refused it, perhaps because the chat blocked the bot. It stays here on the board.': 'Nicht an Telegram gesendet: Telegram hat sie abgelehnt, vielleicht weil der Chat den Bot blockiert hat. Sie bleibt hier auf dem Board.',
-  'Not sent to Telegram: Telegram could not be reached for too long. It stays here on the board.': 'Nicht an Telegram gesendet: Telegram war zu lange nicht erreichbar. Sie bleibt hier auf dem Board.',
-  'Perhaps not sent to Telegram: the connection broke off while it was being sent, and a message is never sent twice. It stays here on the board.': 'Vielleicht nicht an Telegram gesendet: die Verbindung brach beim Senden ab, und eine Nachricht wird nie zweimal gesendet. Sie bleibt hier auf dem Board.',
-  'Another Telegram chat is paired with your board now, in place of the one before. The one before gets nothing from your board any more, and what is written there no longer reaches your assistant.': 'Ein anderer Telegram-Chat ist jetzt mit deinem Board verbunden, statt des bisherigen. Der bisherige bekommt nichts mehr von deinem Board, und was dort geschrieben wird, erreicht deinen Assistenten nicht mehr.',
-  'Telegram was unpaired: the chat gets nothing from your board any more, and what is written there no longer reaches your assistant.': 'Telegram wurde getrennt: der Chat bekommt nichts mehr von deinem Board, und was dort geschrieben wird, erreicht deinen Assistenten nicht mehr.',
-  'The Telegram chat paired with your board unpaired itself with /unpair: it gets nothing from your board any more, and what is written there no longer reaches your assistant.': 'Der mit deinem Board verbundene Telegram-Chat hat sich mit /unpair selbst getrennt: er bekommt nichts mehr von deinem Board, und was dort geschrieben wird, erreicht deinen Assistenten nicht mehr.',
-  'Not sent by mail: {n} mails went out today, the most a day. It stays here on the board.': 'Nicht per Mail gesendet: heute gingen schon {n} Mails hinaus, mehr gehen an einem Tag nicht. Sie bleibt hier auf dem Board.',
-  'Not sent by mail: mail cannot be sent right now. It stays here on the board.': 'Nicht per Mail gesendet: gerade können keine Mails verschickt werden. Sie bleibt hier auf dem Board.',
-  'Not sent by mail: your account has no confirmed address. It stays here on the board.': 'Nicht per Mail gesendet: dein Konto hat keine bestätigte Adresse. Sie bleibt hier auf dem Board.',
-  'Not sent to your devices: {n} notifications went there today, the most a day. It stays here on the board.': 'Nicht an deine Geräte gesendet: heute gingen schon {n} Mitteilungen dorthin, so viele wie an einem Tag. Sie bleibt hier auf dem Board.',
-  'Not sent to your devices: this server sends no notifications now. It stays here on the board.': 'Nicht an deine Geräte gesendet: dieser Server sendet gerade keine Mitteilungen. Sie bleibt hier auf dem Board.',
-  'Not sent to a device of yours: its push service refused it. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst hat sie abgelehnt. Sie bleibt hier auf dem Board.',
-  'Not sent to a device of yours: its push service could not be reached for too long. It stays here on the board.': 'Nicht an eines deiner Geräte gesendet: sein Push-Dienst war zu lange nicht erreichbar. Sie bleibt hier auf dem Board.',
-  'A device of yours, {label}, takes no more notifications from your board, so it was taken off the list. Allow it again in Settings, Notifications, if you want them there.':
-    'Eines deiner Geräte, {label}, nimmt keine Mitteilungen deines Boards mehr an, deshalb wurde es aus der Liste genommen. Erlaube sie dort wieder unter Einstellungen, Mitteilungen, wenn du sie haben willst.',
-  'The file {name} was not sent to Telegram: {n} messages went there today, the most a day, and each file is one of them. It is here on the board.':
-    'Die Datei {name} wurde nicht an Telegram gesendet: heute gingen schon {n} Nachrichten dorthin, mehr nicht an einem Tag, und jede Datei zählt als eine. Sie ist hier auf dem Board.',
-  'The text went to Telegram, but not the file {name}: Telegram refused it ({reason}). It is here on the board.':
-    'Der Text ging an Telegram, die Datei {name} nicht: Telegram hat sie abgelehnt ({reason}). Sie ist hier auf dem Board.',
-  'The text went to Telegram, but not the file {name}: Telegram could not be reached for too long. It is here on the board.':
-    'Der Text ging an Telegram, die Datei {name} nicht: Telegram war zu lange nicht erreichbar. Sie ist hier auf dem Board.',
-  'The text went to Telegram; the file {name} perhaps did not: the connection broke off while it was being sent, and nothing is sent twice. It is here on the board.':
-    'Der Text ging an Telegram; die Datei {name} vielleicht nicht: die Verbindung brach beim Senden ab, und nichts wird zweimal gesendet. Sie ist hier auf dem Board.',
-  'The text went to Telegram, but not the file {name}: it was deleted before it could go.':
-    'Der Text ging an Telegram, die Datei {name} nicht: sie wurde gelöscht, bevor sie gehen konnte.',
+  'Not sent to Telegram: the limit of {n} messages a day is reached. You can read it here.':
+    'Nicht an Telegram gesendet: Mehr als {n} Nachrichten am Tag gehen nicht. Du kannst sie hier lesen.',
+  'Not sent: Telegram refused it, perhaps because the bot is blocked there. You can read it here.':
+    'Nicht gesendet: Telegram hat sie abgelehnt, vielleicht weil der Bot dort blockiert ist. Du kannst sie hier lesen.',
+  'Not sent: Telegram couldn’t be reached for too long. You can read it here.':
+    'Nicht gesendet: Telegram war zu lange nicht erreichbar. Du kannst sie hier lesen.',
+  'The connection to Telegram broke off while sending, so this message may not have arrived. You can read it here.':
+    'Die Verbindung zu Telegram ist beim Senden abgebrochen. Vielleicht kam die Nachricht nicht an. Du kannst sie hier lesen.',
+  'Another Telegram chat is now connected to your board. The earlier chat gets no more messages and can’t reach your assistant any longer.':
+    'Jetzt ist ein anderer Telegram-Chat mit deinem Board verbunden. Der bisherige bekommt nichts mehr und erreicht deinen Assistenten nicht mehr.',
+  'Telegram was disconnected. The chat gets no more messages and can’t reach your assistant any longer.':
+    'Telegram wurde getrennt. Der Chat bekommt nichts mehr und erreicht deinen Assistenten nicht mehr.',
+  'Your Telegram chat disconnected itself with /unpair. It gets no more messages and can’t reach your assistant any longer.':
+    'Dein Telegram-Chat hat sich mit /unpair selbst getrennt. Er bekommt nichts mehr und erreicht deinen Assistenten nicht mehr.',
+  'Not sent by mail: the limit of {n} mails a day is reached. You can read it here.':
+    'Nicht per Mail gesendet: Mehr als {n} Mails am Tag gehen nicht. Du kannst sie hier lesen.',
+  'Not sent by mail: mail isn’t working right now. You can read it here.':
+    'Nicht per Mail gesendet: Mail geht gerade nicht. Du kannst sie hier lesen.',
+  'Not sent by mail: your account has no confirmed address. You can read it here.':
+    'Nicht per Mail gesendet: Dein Konto hat keine bestätigte Adresse. Du kannst sie hier lesen.',
+  'Not sent to your devices: the limit of {n} notifications a day is reached. You can read it here.':
+    'Nicht an deine Geräte gesendet: Mehr als {n} Mitteilungen am Tag gehen nicht. Du kannst sie hier lesen.',
+  'Not sent to your devices: this server can’t send notifications right now. You can read it here.':
+    'Nicht an deine Geräte gesendet: Dieser Server kann gerade keine Mitteilungen senden. Du kannst sie hier lesen.',
+  'Not sent to one of your devices: its notification service refused it. You can read it here.':
+    'Nicht an eines deiner Geräte gesendet: Sein Mitteilungsdienst hat sie abgelehnt. Du kannst sie hier lesen.',
+  'Not sent to one of your devices: its notification service couldn’t be reached for too long. You can read it here.':
+    'Nicht an eines deiner Geräte gesendet: Sein Mitteilungsdienst war zu lange nicht erreichbar. Du kannst sie hier lesen.',
+  'Your device {label} no longer accepts notifications, so it was removed from the list. You can allow it again in Settings, Notifications.':
+    'Dein Gerät {label} nimmt keine Mitteilungen mehr an und steht nicht mehr in der Liste. Du kannst sie dort unter Einstellungen, Mitteilungen, wieder erlauben.',
+  'The file {name} wasn’t sent to Telegram: the limit of {n} messages a day is reached. You can open it here.':
+    'Die Datei {name} wurde nicht an Telegram gesendet: Mehr als {n} Nachrichten am Tag gehen nicht. Du kannst sie hier öffnen.',
+  'The text went to Telegram, but Telegram refused the file {name} ({reason}). You can open it here.':
+    'Der Text ging an Telegram, aber die Datei {name} wurde abgelehnt ({reason}). Du kannst sie hier öffnen.',
+  'The text went to Telegram, but not the file {name}. Telegram couldn’t be reached for too long. You can open it here.':
+    'Der Text ging an Telegram, die Datei {name} nicht. Telegram war zu lange nicht erreichbar. Du kannst sie hier öffnen.',
+  'The text went to Telegram, but the file {name} may not have arrived because the connection broke off. You can open it here.':
+    'Der Text ging an Telegram. Bei der Datei {name} brach die Verbindung ab, vielleicht kam sie nicht an. Du kannst sie hier öffnen.',
+  'The text went to Telegram, but not the file {name}. It was deleted before.':
+    'Der Text ging an Telegram, die Datei {name} nicht. Sie wurde vorher gelöscht.',
   // --- What the hub says: the first visit (i18n/said.ts) ------------------------------------------
-  "{agent} is connected and builds your board here. Tell it what you'd like to see, in your own words.":
-    '{agent} ist verbunden und baut hier dein Board. Sag ihm in deinen eigenen Worten, was du sehen möchtest.',
-  'Your board couldn\'t be set up. The person who runs {app} has been told and will fix it.':
-    'Dein Board konnte nicht eingerichtet werden. Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum.',
+  '{agent} is connected and can build your board. Tell it what you’d like to see.':
+    '{agent} ist verbunden und kann dein Board bauen. Schreib einfach, was du sehen möchtest.',
+  'Your board couldn’t be set up. The person who runs {app} knows and will fix it.':
+    'Dein Board konnte nicht eingerichtet werden. Die Person, die {app} betreibt, weiß Bescheid und kümmert sich.',
   // --- What the runner says: Runs: why a run ended (i18n/said.ts) ----
-  'The run was stopped after the time limit of {n} minute.|The run was stopped after the time limit of {n} minutes.':
-    'Der Lauf wurde nach der Zeitgrenze von {n} Minute angehalten.|Der Lauf wurde nach der Zeitgrenze von {n} Minuten angehalten.',
-  '{agent} is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.':
-    '{agent} ist nicht angemeldet und hat nach einer Anmeldung gefragt, statt zu antworten. Verbinde {agent} auf dem Board neu.',
-  '{agent} could not be started: {error}': '{agent} konnte nicht gestartet werden: {error}',
-  '{agent} could not be started: {command} is not installed': '{agent} konnte nicht gestartet werden: {command} ist nicht installiert',
+  'The run was stopped after the limit of {n} minute.|The run was stopped after the limit of {n} minutes.':
+    'Der Lauf wurde nach {n} Minute angehalten, der längsten erlaubten Zeit.|Der Lauf wurde nach {n} Minuten angehalten, der längsten erlaubten Zeit.',
+  '{agent} isn’t signed in. Connect it again on the board.': '{agent} ist nicht angemeldet. Verbinde {agent} auf dem Board neu.',
+  '{agent} couldn’t be started: {error}': '{agent} konnte nicht gestartet werden: {error}',
+  '{agent} couldn’t be started: {command} isn’t installed': '{agent} konnte nicht gestartet werden: {command} ist nicht installiert',
   '{agent} was stopped by {signal}': '{agent} wurde durch {signal} beendet',
   '{agent} was stopped by {signal}: {output}': '{agent} wurde durch {signal} beendet: {output}',
   '{agent} ended without a result': '{agent} hat ohne Ergebnis aufgehört',
   '{agent} ended without a result: {output}': '{agent} hat ohne Ergebnis aufgehört: {output}',
   '{agent} exited with code {code}': '{agent} hat mit Code {code} aufgehört',
   '{agent} exited with code {code}: {output}': '{agent} hat mit Code {code} aufgehört: {output}',
-  'This version of {agent} did not keep its file tools apart from its own rights, so the run was stopped. This server needs an update that knows this version; ask your administrator.':
-    'Diese Version von {agent} hat ihre Datei-Werkzeuge nicht von ihren eigenen Rechten getrennt, deshalb wurde der Lauf angehalten. Dieser Server braucht ein Update, das diese Version kennt; frag deinen Admin.',
-  'The server went on to the next run, so this one was stopped.':
-    'Der Server ist zum nächsten Lauf weitergegangen, deshalb wurde dieser angehalten.',
-  'Your AI is restarting; the run did not start.': 'Deine KI startet neu; der Lauf hat nicht begonnen.',
-  'The earlier run of the builder could not be stopped, so this one did not start. Send it again in a moment.':
-    'Der vorige Lauf des Builders ließ sich nicht anhalten, deshalb hat dieser nicht begonnen. Schick ihn gleich noch einmal.',
-  'The earlier run of the assistant could not be stopped, so this one did not start. Send it again in a moment.':
-    'Der vorige Lauf des Assistenten ließ sich nicht anhalten, deshalb hat dieser nicht begonnen. Schick ihn gleich noch einmal.',
-  'The run did not start: the file {file} would make {agent} start a program with its sign-in at hand. Remove the file, with a run of the builder with another AI or in a terminal, then send the message again.':
-    'Der Lauf hat nicht begonnen: Mit der Datei {file} würde {agent} ein Programm starten, das die Anmeldedaten lesen kann. Entferne die Datei, mit dem Builder und einer anderen KI oder in einem Terminal, und schick die Nachricht dann noch einmal.',
-  'The run did not start: processes of {user} from before are still there ({error}).':
-    'Der Lauf hat nicht begonnen: Prozesse von {user} von vorher laufen noch ({error}).',
-  "The run did not start: {agent}'s settings could not be set ({error}).":
-    'Der Lauf hat nicht begonnen: Die Einstellungen von {agent} ließen sich nicht setzen ({error}).',
-  'The run did not start: the folder of the assistant\'s notes (memory/) belongs to another user, and that could not be put right ({error}). Nothing was written into it.':
-    'Der Lauf hat nicht begonnen: Der Ordner mit den Notizen des Assistenten (memory/) gehört einem anderen Benutzer, und das ließ sich nicht richtigstellen ({error}). Es wurde nichts hineingeschrieben.',
-  '{agent} cannot switch its web tools off here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
-    '{agent} kann die Web-Werkzeuge hier nicht abschalten, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
-  '{agent} cannot search without also opening pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
-    '{agent} kann hier nicht suchen, ohne auch Webseiten zu öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
-  '{agent} cannot limit pages to your sites here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
-    '{agent} kann Webseiten hier nicht auf deine Websites beschränken, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
-  '{agent} cannot open pages here, so this run did not start. Choose another AI, or set its internet to "{lowest}" or more in Settings, Your AI.':
-    '{agent} kann hier keine Webseiten öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI auf „{lowest}“ oder mehr.',
-  '{agent} cannot search without also opening pages; this run has no web access.':
-    '{agent} kann nicht suchen, ohne auch Webseiten zu öffnen; dieser Lauf hat keinen Webzugang.',
-  '{agent} cannot limit pages to your sites; this run has no web access.':
-    '{agent} kann Webseiten nicht auf deine Websites beschränken; dieser Lauf hat keinen Webzugang.',
-  '{agent} cannot limit pages to your sites; this run searches only.': '{agent} kann Webseiten nicht auf deine Websites beschränken; dieser Lauf sucht nur.',
-  '{agent} cannot open pages; this run has no web access.': '{agent} kann keine Webseiten öffnen; dieser Lauf hat keinen Webzugang.',
-  '{agent} cannot open pages; this run searches only.': '{agent} kann keine Webseiten öffnen; dieser Lauf sucht nur.',
-  '{agent} cannot open pages; this run searches and opens pages on your sites only.':
-    '{agent} kann keine Webseiten öffnen; dieser Lauf sucht und öffnet nur Webseiten auf deinen Websites.',
+  'This server can’t run this version of {agent} safely, so the run was stopped. Ask your admin to update the server.':
+    'Dieser Server kann diese Version von {agent} nicht sicher ausführen, deshalb wurde der Lauf angehalten. Bitte deinen Admin, den Server zu aktualisieren.',
+  'The server started the next run, so this one was stopped.':
+    'Der Server hat den nächsten Lauf gestartet, deshalb wurde dieser angehalten.',
+  'Your AI is restarting, so the run didn’t start.': 'Deine KI startet neu, deshalb hat der Lauf nicht begonnen.',
+  'The builder’s earlier run couldn’t be stopped, so this one didn’t start. Send it again in a moment.':
+    'Der vorige Lauf des Builders ließ sich nicht anhalten, deshalb hat dieser nicht begonnen. Schick die Nachricht gleich noch einmal.',
+  'The assistant’s earlier run couldn’t be stopped, so this one didn’t start. Send it again in a moment.':
+    'Der vorige Lauf des Assistenten ließ sich nicht anhalten, deshalb hat dieser nicht begonnen. Schick die Nachricht gleich noch einmal.',
+  'The run didn’t start: the file {file} would let {agent} start a program that can read its sign-in. Remove the file with another AI or in a terminal, then send the message again.':
+    'Der Lauf hat nicht begonnen: Die Datei {file} würde in {agent} ein Programm starten, das deine Anmeldung lesen kann. Entferne die Datei mit einer anderen KI oder in einem Terminal. Schick dann die Nachricht noch einmal.',
+  'The run didn’t start: earlier processes of {user} are still running ({error}).':
+    'Der Lauf hat nicht begonnen: Ältere Prozesse von {user} laufen noch ({error}).',
+  'The run didn’t start: {agent}’s settings couldn’t be saved ({error}).':
+    'Der Lauf hat nicht begonnen: Die Einstellungen von {agent} ließen sich nicht speichern ({error}).',
+  'The run didn’t start: the folder of the assistant’s notes (memory/) belongs to another user ({error}). Nothing was written into it.':
+    'Der Lauf hat nicht begonnen: Der Ordner mit den Notizen des Assistenten (memory/) gehört einem anderen Benutzer ({error}). Es wurde nichts hineingeschrieben.',
+  '{agent} can’t switch its web tools off here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.':
+    '{agent} sucht hier immer im Web, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
+  '{agent} can’t search without opening pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.':
+    '{agent} kann hier nicht nur suchen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
+  '{agent} can’t limit pages to your sites here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.':
+    '{agent} kann sich hier nicht auf deine Websites beschränken, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
+  '{agent} can’t open pages here, so this run didn’t start. Choose another AI, or set its internet access to “{lowest}” or more in Settings, Your AI.':
+    '{agent} kann hier keine Webseiten öffnen, deshalb hat dieser Lauf nicht begonnen. Wähle eine andere KI oder stell das Internet unter Einstellungen, Deine KI, auf „{lowest}“ oder mehr.',
+  '{agent} can’t search without opening pages.': '{agent} kann nicht nur suchen.',
+  '{agent} can’t limit pages to your sites.': '{agent} kann sich nicht auf deine Websites beschränken.',
+  '{agent} can’t open pages.': '{agent} kann keine Webseiten öffnen.',
+  '{agent} can’t open just any page.': '{agent} kann nicht jede Webseite öffnen.',
   // --- What the runner says: What a run is doing: its activity lines (i18n/said.ts) ---------------
   'Using {connector} ({tool})': 'Nutzt {connector} ({tool})',
   'Editing {file}': 'Bearbeitet {file}',
@@ -368,231 +373,235 @@ export const said = {
   'Fetching the attached file': 'Holt die angehängte Datei',
   'Fetching the {n} attached files': 'Holt die {n} angehängten Dateien',
   // --- What the runner says: How long an agent may stay signed in, and signing out (i18n/said.ts) ---
-  'It is not known yet how long {agent} may stay signed in: there is no record of it here, and the server has not answered. The run was not started.':
-    'Es ist noch nicht bekannt, wie lange {agent} angemeldet bleiben darf: Hier gibt es keine Aufzeichnung dazu, und der Server hat nicht geantwortet. Der Lauf wurde nicht gestartet.',
-  'It is not known how long {agent} may stay signed in: the record could not be read and the server has not answered yet. The run was not started.':
-    'Es ist nicht bekannt, wie lange {agent} angemeldet bleiben darf: Die Aufzeichnung ließ sich nicht lesen, und der Server hat noch nicht geantwortet. Der Lauf wurde nicht gestartet.',
-  'The time {agent} stays signed in ended at {at}, so the run was not started. Sign in again in Settings, Your AI.':
-    'Die Zeit, die {agent} angemeldet bleibt, ist um {at} abgelaufen, deshalb wurde der Lauf nicht gestartet. Melde dich unter Einstellungen, Deine KI, neu an.',
-  '{agent} is paused until {until}, so the run was not started.': '{agent} ist bis {until} pausiert, deshalb wurde der Lauf nicht gestartet.',
-  '{agent} is paused until you resume it, so the run was not started.':
-    '{agent} ist pausiert, bis du „Fortsetzen“ wählst, deshalb wurde der Lauf nicht gestartet.',
+  'The run wasn’t started: it isn’t known yet how long {agent} may stay signed in. The server hasn’t answered.':
+    'Der Lauf wurde nicht gestartet: Noch ist nicht bekannt, wie lange {agent} angemeldet bleiben darf. Der Server hat nicht geantwortet.',
+  'The run wasn’t started: it isn’t known how long {agent} may stay signed in. The record couldn’t be read and the server hasn’t answered.':
+    'Der Lauf wurde nicht gestartet: Es ließ sich nicht lesen, wie lange {agent} angemeldet bleiben darf. Der Server hat nicht geantwortet.',
+  '{agent} was signed out at {at}, after the time you chose, so the run wasn’t started. Sign in again in Settings, Your AI.':
+    '{agent} wurde um {at} nach der gewählten Zeit abgemeldet, deshalb wurde der Lauf nicht gestartet. Melde dich unter Einstellungen, Deine KI, neu an.',
+  '{agent} is paused until {until}, so the run wasn’t started.':
+    '{agent} ist bis {until} pausiert, deshalb wurde der Lauf nicht gestartet.',
+  '{agent} is paused, so the run wasn’t started.': '{agent} ist pausiert, deshalb wurde der Lauf nicht gestartet.',
   'Stopped because {agent} was paused.': 'Angehalten, weil {agent} pausiert wurde.',
-  'Stopped because the time {agent} stays signed in has ended; it is being signed out.':
-    'Angehalten, weil die Zeit abgelaufen ist, die {agent} angemeldet bleibt; die Abmeldung läuft.',
+  'Stopped because {agent} is being signed out after the time you chose.':
+    'Angehalten, weil {agent} nach der gewählten Zeit abgemeldet wird.',
   'Stopped because {agent} was signed out.': 'Angehalten, weil {agent} abgemeldet wurde.',
-  'Its time to stay signed in has ended, but {agent} has no sign-out that can run here: its sign-in stays until you sign out in a terminal, as the user {user}.':
-    'Die Zeit zum Angemeldetbleiben ist um, aber {agent} hat keine Abmeldung, die hier laufen kann: Die Anmeldedaten bleiben, bis du dich in einem Terminal abmeldest, als Benutzer {user}.',
-  'Its time to stay signed in has ended, but {agent} is not installed, so it could not be signed out. A sign-in it left in /home/{user} stays until removed in a terminal, as the user {user}.':
-    'Die Zeit zum Angemeldetbleiben ist um, aber {agent} ist nicht installiert, deshalb ging die Abmeldung nicht. Anmeldedaten in /home/{user} bleiben, bis sie in einem Terminal entfernt werden, als Benutzer {user}.',
+  '{agent} should be signed out now, but it has no sign-out that works here. Sign out in a terminal as the user {user}.':
+    '{agent} sollte jetzt abgemeldet werden, aber das geht hier nicht von selbst. Melde dich in einem Terminal als Benutzer {user} ab.',
+  '{agent} should be signed out now, but it isn’t installed. Remove any sign-in left in /home/{user} in a terminal, as the user {user}.':
+    '{agent} sollte jetzt abgemeldet werden, ist aber nicht installiert. Entferne die Anmeldedaten in /home/{user} in einem Terminal, als Benutzer {user}.',
   '{agent}\'s sign-out exited with code {code}, but it is signed out now.':
     'Die Abmeldung von {agent} hat mit Code {code} aufgehört, aber {agent} ist jetzt abgemeldet.',
-  '{agent} has no sign-out command that can run here; sign out in a terminal, as the user {user}.':
-    '{agent} hat keinen Abmeldebefehl, der hier laufen kann; melde dich in einem Terminal ab, als Benutzer {user}.',
-  '{agent} is not installed here.': '{agent} ist hier nicht installiert.',
+  '{agent} has no sign-out that works here. Sign out in a terminal as the user {user}.':
+    '{agent} lässt sich hier nicht von selbst abmelden. Melde dich in einem Terminal als Benutzer {user} ab.',
+  '{agent} isn’t installed here.': '{agent} ist hier nicht installiert.',
   // --- What the runner says: The agents report: one agent's state (i18n/said.ts) ---
-  '{agent} cannot be installed here.': '{agent} lässt sich hier nicht installieren.',
-  'The program of {agent} could not be fetched ({error}).': 'Das Programm von {agent} ließ sich nicht herunterladen ({error}).',
-  'What {host} sent for {agent} is not the program that this server knows, so it was not installed.':
-    'Was {host} für {agent} geschickt hat, ist nicht das Programm, das dieser Server kennt, deshalb wurde es nicht installiert.',
-  'The program of {agent} was fetched and could not be installed ({error}).': 'Das Programm von {agent} wurde heruntergeladen und ließ sich nicht installieren ({error}).',
-  'The program of {agent} was installed and does not start here, so it was removed again.':
-    'Das Programm von {agent} wurde installiert und startet hier nicht, deshalb wurde es wieder entfernt.',
-  'The program of {agent} is being installed again after an update of this server. It is there in a moment.':
-    'Das Programm von {agent} wird nach einem Update dieses Servers neu installiert. Es ist gleich wieder da.',
-  'It is tried again by itself.': 'Das wird von selbst noch einmal versucht.',
-  'The program of {agent} is still being installed again after an update of this server. Try it again in a few minutes.':
-    'Das Programm von {agent} wird nach einem Update dieses Servers noch neu installiert. Versuch es in ein paar Minuten noch einmal.',
-  '{agent} did not answer in time.': '{agent} hat nicht rechtzeitig geantwortet.',
-  'Could not read whether {agent} is signed in.': 'Es ließ sich nicht lesen, ob {agent} angemeldet ist.',
-  'Could not be checked.': 'Konnte nicht geprüft werden.',
+  '{agent} can’t be installed here.': '{agent} lässt sich hier nicht installieren.',
+  '{agent} couldn’t be downloaded ({error}).': '{agent} ließ sich nicht herunterladen ({error}).',
+  '{host} sent an unknown program for {agent}, so it wasn’t installed.':
+    '{host} hat für {agent} ein unbekanntes Programm geschickt, deshalb wurde es nicht installiert.',
+  '{agent} was downloaded but couldn’t be installed ({error}).':
+    '{agent} wurde heruntergeladen, ließ sich aber nicht installieren ({error}).',
+  '{agent} was installed but doesn’t start here, so it was removed.':
+    '{agent} wurde installiert, startet hier aber nicht und wurde wieder entfernt.',
+  '{agent} is being installed again after a server update. This takes a moment.':
+    '{agent} wird nach einem Update des Servers neu installiert. Das dauert einen Moment.',
+  'The server will try again by itself.': 'Der Server versucht es von selbst noch einmal.',
+  '{agent} is still being installed after a server update. Try again in a few minutes.':
+    '{agent} wird nach einem Update des Servers noch neu installiert. Versuch es in ein paar Minuten noch einmal.',
+  '{agent} didn’t answer in time.': '{agent} hat nicht rechtzeitig geantwortet.',
+  'Couldn’t check whether {agent} is signed in.': 'Es ließ sich nicht prüfen, ob {agent} angemeldet ist.',
+  'Couldn’t be checked.': 'Konnte nicht geprüft werden.',
   'Not signed in.': 'Nicht angemeldet.',
   'Signed in with a long-lived key from the environment.': 'Angemeldet mit einem langlebigen Schlüssel aus der Umgebung.',
-  'The sign-in may have ended; sign in again.': 'Die Anmeldung ist vielleicht abgelaufen; melde dich neu an.',
-  'Its last run asked for a sign-in instead of answering. Connect it again.':
-    'Sein letzter Lauf hat nach einer Anmeldung gefragt, statt zu antworten. Verbinde ihn neu.',
-  'The sign-in of Google AI is behind a link, which is not followed. Sign out and connect it again.':
-    'Die Anmeldedaten von Google AI liegen hinter einem Link, dem nicht gefolgt wird. Melde dich ab und verbinde Google AI neu.',
-  'The sign-in file of Google AI does not belong to its user. Sign out and connect it again.':
-    'Die Anmeldedatei von Google AI gehört nicht ihrem Benutzer. Melde dich ab und verbinde Google AI neu.',
-  'The sign-in file of Google AI is too big to be one. Sign out and connect it again.':
-    'Die Anmeldedatei von Google AI ist zu groß für eine Anmeldung. Melde dich ab und verbinde Google AI neu.',
-  'The sign-in file of Google AI has an unknown form, so nobody can tell whether it is signed in. Sign out and connect it again.':
-    'Die Anmeldedatei von Google AI hat eine unbekannte Form, deshalb lässt sich nicht sagen, ob du angemeldet bist. Melde dich ab und verbinde Google AI neu.',
-  'The state file of GitHub Copilot is behind a link, which is not followed. Sign out and connect it again.':
-    'Die Statusdatei von GitHub Copilot liegt hinter einem Link, dem nicht gefolgt wird. Melde dich ab und verbinde GitHub Copilot neu.',
-  'The state file of GitHub Copilot does not belong to its user. Sign out and connect it again.':
-    'Die Statusdatei von GitHub Copilot gehört nicht ihrem Benutzer. Melde dich ab und verbinde GitHub Copilot neu.',
-  'GitHub Copilot names an account but keeps no sign-in in its file, so nobody can tell whether it is signed in. Sign out and connect it again.':
-    'GitHub Copilot nennt ein Konto, hat aber keine Anmeldedaten in seiner Datei, deshalb lässt sich nicht sagen, ob du angemeldet bist. Melde dich ab und verbinde GitHub Copilot neu.',
-  'The state file of GitHub Copilot has an unknown form, so nobody can tell whether it is signed in. Sign out and connect it again.':
-    'Die Statusdatei von GitHub Copilot hat eine unbekannte Form, deshalb lässt sich nicht sagen, ob du angemeldet bist. Melde dich ab und verbinde GitHub Copilot neu.',
+  'The sign-in may have ended. Sign in again.': 'Die Anmeldung ist vielleicht abgelaufen. Melde dich neu an.',
+  'Its last run asked for a sign-in. Connect it again.': 'Beim letzten Lauf fehlte die Anmeldung. Verbinde die KI neu.',
+  'The sign-in file of Google AI is a link, which isn’t allowed. Sign out and connect it again.':
+    'Die Anmeldedatei von Google AI ist ein Link, und das ist nicht erlaubt. Melde dich ab und verbinde Google AI neu.',
+  'The sign-in file of Google AI belongs to another user. Sign out and connect it again.':
+    'Die Anmeldedatei von Google AI gehört einem anderen Benutzer. Melde dich ab und verbinde Google AI neu.',
+  'The sign-in file of Google AI is too big. Sign out and connect it again.':
+    'Die Anmeldedatei von Google AI ist zu groß. Melde dich ab und verbinde Google AI neu.',
+  'The sign-in file of Google AI can’t be read. Sign out and connect it again.':
+    'Die Anmeldedatei von Google AI lässt sich nicht lesen. Melde dich ab und verbinde Google AI neu.',
+  'The file of GitHub Copilot is a link, which isn’t allowed. Sign out and connect it again.':
+    'Die Datei von GitHub Copilot ist ein Link, und das ist nicht erlaubt. Melde dich ab und verbinde GitHub Copilot neu.',
+  'The file of GitHub Copilot belongs to another user. Sign out and connect it again.':
+    'Die Datei von GitHub Copilot gehört einem anderen Benutzer. Melde dich ab und verbinde GitHub Copilot neu.',
+  'The file of GitHub Copilot names an account but has no sign-in. Sign out and connect it again.':
+    'In der Datei von GitHub Copilot steht ein Konto, aber keine Anmeldung. Melde dich ab und verbinde GitHub Copilot neu.',
+  'The file of GitHub Copilot can’t be read. Sign out and connect it again.':
+    'Die Datei von GitHub Copilot lässt sich nicht lesen. Melde dich ab und verbinde GitHub Copilot neu.',
   // --- What the runner says: A guided sign-in (i18n/said.ts) ----------------
-  'Sign in from a terminal instead, as the user {user}, with the program\'s own sign-in; Settings, Your AI, says under Details how to open one.':
-    'Melde dich stattdessen in einem Terminal an, als Benutzer {user}, mit der eigenen Anmeldung des Programms; wie du eins öffnest, steht unter Einstellungen, Deine KI, bei „Details“.',
+  'Sign in from a terminal instead, as the user {user}. Settings, Your AI, says under Details how to open one.':
+    'Melde dich in einem Terminal als Benutzer {user} an. Wie du eins öffnest, steht unter Einstellungen, Deine KI, bei „Details“.',
   'The guided sign-in for {agent} is not confirmed yet.': 'Die geführte Anmeldung für {agent} ist noch nicht bestätigt.',
-  '{agent} did not show a sign-in link.': '{agent} hat keinen Anmeldelink gezeigt.',
-  '{agent} did not show a sign-in link that can be shown here.': '{agent} hat keinen Anmeldelink gezeigt, der sich hier anzeigen lässt.',
-  "{agent} showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown.":
-    '{agent} hat einen Anmeldelink zu einer Website gezeigt, die nicht zu den Anmeldeseiten seines Anbieters gehört, deshalb wird er nicht angezeigt.',
-  '{agent} did not accept the code. Each sign-in link takes one code: start the sign-in again.':
-    '{agent} hat den Code nicht angenommen. Jeder Anmeldelink nimmt einen Code: Starte die Anmeldung neu.',
-  'The sign-in could not be started ({error}).': 'Die Anmeldung konnte nicht gestartet werden ({error}).',
+  '{agent} didn’t show a sign-in link.': '{agent} hat keinen Anmeldelink gezeigt.',
+  '{agent} showed a sign-in link that can’t be shown here.': '{agent} hat einen Anmeldelink gezeigt, der sich hier nicht anzeigen lässt.',
+  '{agent} showed a sign-in link to an unknown site, so it isn’t shown.':
+    '{agent} hat einen Anmeldelink zu einer unbekannten Website gezeigt, deshalb siehst du ihn nicht.',
+  '{agent} didn’t accept the code. Each link takes one code, so start the sign-in again.':
+    '{agent} hat den Code nicht angenommen. Jeder Link nimmt nur einen Code. Starte die Anmeldung neu.',
+  'The sign-in couldn’t be started ({error}).': 'Die Anmeldung konnte nicht gestartet werden ({error}).',
   'Signed in to {agent}.': 'Bei {agent} angemeldet.',
-  '{agent} said the sign-in worked, but it could not be confirmed. Start the sign-in again.':
-    '{agent} hat gesagt, die Anmeldung habe geklappt, aber das ließ sich nicht bestätigen. Starte die Anmeldung neu.',
-  'The sign-in did not finish: {agent} was stopped.': 'Die Anmeldung ist nicht fertig geworden: {agent} wurde beendet.',
-  'The sign-in did not finish: {agent} exited with code {code}.': 'Die Anmeldung ist nicht fertig geworden: {agent} hat mit Code {code} aufgehört.',
-  'Device code sign-in has to be turned on in your ChatGPT security settings first.':
-    'Die Anmeldung mit Gerätecode muss zuerst in den Sicherheitseinstellungen von ChatGPT eingeschaltet werden.',
-  'Use a GitHub account with a Copilot plan; an organisation that gives you Copilot must allow Copilot CLI.':
-    'Nutze ein GitHub-Konto mit einem Copilot-Abo; eine Organisation, die dir Copilot gibt, muss Copilot CLI erlauben.',
+  '{agent} said the sign-in worked, but it couldn’t be confirmed. Start the sign-in again.':
+    '{agent} meldet eine gelungene Anmeldung, aber sie ließ sich nicht bestätigen. Starte die Anmeldung neu.',
+  'The sign-in didn’t finish: {agent} was stopped.': 'Die Anmeldung ist nicht fertig geworden: {agent} wurde beendet.',
+  'The sign-in didn’t finish: {agent} exited with code {code}.':
+    'Die Anmeldung ist nicht fertig geworden: {agent} hat mit Code {code} aufgehört.',
+  'Turn on device code sign-in in your ChatGPT security settings first.':
+    'Schalte zuerst in den Sicherheitseinstellungen von ChatGPT die Anmeldung mit Gerätecode ein.',
+  'Use a GitHub account with a Copilot plan. If an organisation gives you Copilot, it must allow Copilot CLI.':
+    'Nutze ein GitHub-Konto mit einem Copilot-Abo. Bekommst du Copilot von einer Organisation, muss sie Copilot CLI erlauben.',
   'The sign-in was stopped because your AI is restarting.': 'Die Anmeldung wurde beendet, weil deine KI neu startet.',
-  'This sign-in is not waiting for a code.': 'Diese Anmeldung wartet gerade nicht auf einen Code.',
-  'Another sign-in is still running; finish or cancel it first.':
-    'Es läuft noch eine andere Anmeldung; schließ sie ab oder brich sie zuerst ab.',
-  'There is no AI called "{agent}".': 'Eine KI namens „{agent}“ gibt es nicht.',
-  'No such sign-in is waiting for a code.': 'Keine solche Anmeldung wartet auf einen Code.',
+  'This sign-in isn’t waiting for a code.': 'Diese Anmeldung wartet gerade nicht auf einen Code.',
+  'Another sign-in is still running. Finish or cancel it first.':
+    'Eine andere Anmeldung läuft noch. Schließ sie zuerst ab oder brich sie ab.',
+  'There is no AI called “{agent}”.': 'Eine KI namens „{agent}“ gibt es nicht.',
+  'No sign-in is waiting for a code.': 'Keine Anmeldung wartet auf einen Code.',
   '{reason} Paste it again.': '{reason} Füge ihn noch einmal ein.',
-  '{reason} The sign-in was stopped after {n} attempts; start it again.': '{reason} Die Anmeldung wurde nach {n} Versuchen beendet; starte sie neu.',
-  'The code could not be decrypted.': 'Der Code ließ sich nicht entschlüsseln.',
+  '{reason} The sign-in was stopped after {n} attempts. Start it again.':
+    '{reason} Die Anmeldung wurde nach {n} Versuchen beendet. Starte sie neu.',
+  'The code couldn’t be read.': 'Der Code ließ sich nicht lesen.',
   // --- What the runner says: Connecting a service (i18n/said.ts) ------------
-  'The connect script could not be started ({error}).': 'Das Verbindungsskript konnte nicht gestartet werden ({error}).',
-  'The connect script could not be started: it is not executable (chmod +x).':
+  'The connect script couldn’t be started ({error}).': 'Das Verbindungsskript konnte nicht gestartet werden ({error}).',
+  'The connect script couldn’t be started: it isn’t executable (chmod +x).':
     'Das Verbindungsskript konnte nicht gestartet werden: Es ist nicht ausführbar (chmod +x).',
-  'The connect script could not be started: it or its interpreter (#! line) was not found.':
-    'Das Verbindungsskript konnte nicht gestartet werden: Es oder sein Interpreter (#!-Zeile) wurde nicht gefunden.',
-  'The connect script could not be started: it has no #! line.': 'Das Verbindungsskript konnte nicht gestartet werden: Es hat keine #!-Zeile.',
-  'The connect script showed a link that is not an https address, so it is not shown.':
-    'Das Verbindungsskript hat einen Link gezeigt, der keine https-Adresse ist, deshalb wird er nicht angezeigt.',
-  'This connection is not waiting for a code.': 'Diese Verbindung wartet gerade nicht auf einen Code.',
-  'No such connection is waiting for a code.': 'Keine solche Verbindung wartet auf einen Code.',
-  '{reason} The connection was stopped after {n} attempts; start it again.': '{reason} Die Verbindung wurde nach {n} Versuchen beendet; starte sie neu.',
+  'The connect script couldn’t be started: the script or its interpreter (#! line) wasn’t found.':
+    'Das Verbindungsskript konnte nicht gestartet werden: Das Skript oder sein Interpreter (#!-Zeile) wurde nicht gefunden.',
+  'The connect script couldn’t be started: it has no #! line.':
+    'Das Verbindungsskript konnte nicht gestartet werden: Es hat keine #!-Zeile.',
+  'The connect script showed a link that isn’t an https address, so it isn’t shown.':
+    'Das Verbindungsskript hat einen Link ohne https-Adresse gezeigt, deshalb siehst du ihn nicht.',
+  'This connection isn’t waiting for a code.': 'Diese Verbindung wartet gerade nicht auf einen Code.',
+  'No connection is waiting for a code.': 'Keine Verbindung wartet auf einen Code.',
+  '{reason} The connection was stopped after {n} attempts. Start it again.':
+    '{reason} Die Verbindung wurde nach {n} Versuchen beendet. Starte sie neu.',
   'The connection was stopped because your AI is restarting.': 'Die Verbindung wurde beendet, weil deine KI neu startet.',
   'Connected.': 'Verbunden.',
-  'The connection did not succeed: the connect script was stopped by {signal}.':
+  'The connection failed: the connect script was stopped by {signal}.':
     'Die Verbindung hat nicht geklappt: Das Verbindungsskript wurde durch {signal} beendet.',
-  'The connection did not succeed: the connect script exited with code {code}.':
+  'The connection failed: the connect script exited with code {code}.':
     'Die Verbindung hat nicht geklappt: Das Verbindungsskript hat mit Code {code} aufgehört.',
-  'The connect script said it was done, but was stopped by {signal}; nothing was stored.':
-    'Das Verbindungsskript hat gesagt, es sei fertig, wurde aber durch {signal} beendet; nichts wurde gespeichert.',
-  'The connect script said it was done, but exited with code {code}; nothing was stored.':
-    'Das Verbindungsskript hat gesagt, es sei fertig, hat aber mit Code {code} aufgehört; nichts wurde gespeichert.',
+  'The connect script was stopped by {signal}, so nothing was saved.':
+    'Das Verbindungsskript wurde durch {signal} beendet, deshalb wurde nichts gespeichert.',
+  'The connect script exited with code {code}, so nothing was saved.':
+    'Das Verbindungsskript hat mit Code {code} aufgehört, deshalb wurde nichts gespeichert.',
   'The connect script was stopped by {signal} before it was done.': 'Das Verbindungsskript wurde durch {signal} beendet, bevor es fertig war.',
   'The connect script was stopped by {signal} before it was done: {output}':
     'Das Verbindungsskript wurde durch {signal} beendet, bevor es fertig war: {output}',
   'The connect script exited with code {code} before it was done.': 'Das Verbindungsskript hat mit Code {code} aufgehört, bevor es fertig war.',
   'The connect script exited with code {code} before it was done: {output}':
     'Das Verbindungsskript hat mit Code {code} aufgehört, bevor es fertig war: {output}',
-  'Your AI is restarting; try again in a moment.': 'Deine KI startet neu; versuch es gleich noch einmal.',
-  'Another connection is still running; finish or cancel it first.':
-    'Es läuft noch eine andere Verbindung; schließ sie ab oder brich sie zuerst ab.',
-  'Your database is not available: {reason}.': 'Deine Datenbank ist nicht verfügbar: {reason}.',
+  'Your AI is restarting. Try again in a moment.': 'Deine KI startet neu. Versuch es gleich noch einmal.',
+  'Another connection is still running. Finish or cancel it first.':
+    'Eine andere Verbindung läuft noch. Schließ sie zuerst ab oder brich sie ab.',
+  'Your database isn’t available: {reason}.': 'Deine Datenbank ist nicht verfügbar: {reason}.',
   // --- What the runner says: Secrets (i18n/said.ts) -------------------------
-  'The value of {name} was not stored: {reason}.': 'Der Wert von {name} wurde nicht gespeichert: {reason}.',
+  'The value of {name} wasn’t saved: {reason}.': 'Der Wert von {name} wurde nicht gespeichert: {reason}.',
   'the value is empty': 'der Wert ist leer',
   'the value is larger than 8 KB': 'der Wert ist größer als 8 KB',
   'the value contains a NUL character': 'der Wert enthält ein NUL-Zeichen',
-  'The value of {name} could not be read, because its encryption changed while the page was open. Reload the page and enter it again.':
-    'Der Wert von {name} ließ sich nicht lesen, weil sich seine Verschlüsselung geändert hat, während die Seite offen war. Lade die Seite neu und gib ihn noch einmal ein.',
-  '{name} was not set.': '{name} war nicht gesetzt.',
-  'You can keep at most {n} keys; delete one first. Nothing was stored.':
-    'Du kannst höchstens {n} Schlüssel aufbewahren; lösch zuerst einen. Es wurde nichts gespeichert.',
+  'The value of {name} couldn’t be read. Reload the page and enter it again.':
+    'Der Wert von {name} ließ sich nicht lesen. Lade die Seite neu und gib ihn noch einmal ein.',
+  '{name} wasn’t set.': '{name} war nicht gesetzt.',
+  'You can keep at most {n} keys. Delete one first.': 'Du kannst höchstens {n} Schlüssel aufbewahren. Lösch zuerst einen.',
   // --- What the runner says: Mail (i18n/said.ts) ----------------------------
-  'The mail server is a host name, such as imap.example.org. Nothing was stored.':
-    'Der Mailserver ist ein Hostname wie imap.example.org. Nichts wurde gespeichert.',
-  'The mailbox\'s sign-in could not be read, because its encryption changed while the page was open. Reload the page and enter it again.':
-    'Die Anmeldung des Postfachs ließ sich nicht lesen, weil sich ihre Verschlüsselung geändert hat, während die Seite offen war. Lade die Seite neu und gib sie noch einmal ein.',
-  'What arrived is not a user name and a password. Nothing was stored.': 'Was ankam, ist kein Benutzername mit Passwort. Nichts wurde gespeichert.',
-  'The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.':
-    'Der Benutzername ist leer, länger als 320 Zeichen oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
-  'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.':
-    'Das Passwort ist leer, länger als 1 KB oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
-  'The mailbox is being read right now; try again in a moment.': 'Das Postfach wird gerade gelesen; versuch es gleich noch einmal.',
-  'The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.':
-    'Das Postfach wurde vor weniger als einer Minute versucht; versuch es in {n} Sekunde noch einmal.|Das Postfach wurde vor weniger als einer Minute versucht; versuch es in {n} Sekunden noch einmal.',
-  '{server} took the sign-in, and the inbox can be read.': '{server} hat die Anmeldung angenommen, und der Posteingang lässt sich lesen.',
-  'The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.':
-    'Der Mailserver hat Benutzername oder Passwort abgelehnt. Nichts wird noch einmal versucht, bis du sie neu eingibst; manche Anbieter brauchen ein App-Passwort und eingeschaltetes IMAP.',
-  "The mail server's certificate is not valid for its name, so nothing was sent to it.":
+  'The mail server must be a host name, such as imap.example.org.': 'Gib den Mailserver als Hostnamen ein, zum Beispiel imap.example.org.',
+  'The mailbox’s sign-in couldn’t be read. Reload the page and enter it again.':
+    'Die Anmeldung des Postfachs ließ sich nicht lesen. Lade die Seite neu und gib sie noch einmal ein.',
+  'The user name or password didn’t arrive. Nothing was saved.': 'Benutzername oder Passwort kam nicht an. Es wurde nichts gespeichert.',
+  'The user name must have 1 to 320 characters and no line break.': 'Der Benutzername braucht 1 bis 320 Zeichen ohne Zeilenumbruch.',
+  'The password can’t be empty, longer than 1 KB or contain a line break.':
+    'Das Passwort darf nicht leer oder länger als 1 KB sein und keinen Zeilenumbruch enthalten.',
+  'The mailbox is being read right now. Try again in a moment.': 'Das Postfach wird gerade gelesen. Versuch es gleich noch einmal.',
+  'The mailbox was tried a moment ago. Try again in {n} second.|The mailbox was tried a moment ago. Try again in {n} seconds.':
+    'Das Postfach wurde gerade erst versucht. Versuch es in {n} Sekunde noch einmal.|Das Postfach wurde gerade erst versucht. Versuch es in {n} Sekunden noch einmal.',
+  'The sign-in to {server} works, and the inbox can be read.': 'Die Anmeldung bei {server} klappt, und der Posteingang lässt sich lesen.',
+  'The mail server refused the user name or password. Enter them again. Some providers need an app password and IMAP switched on.':
+    'Der Mailserver hat Benutzername oder Passwort abgelehnt. Gib sie neu ein. Manche Anbieter brauchen ein App-Passwort und eingeschaltetes IMAP.',
+  'The mail server’s certificate isn’t valid for its name, so nothing was sent to it.':
     'Das Zertifikat des Mailservers gilt nicht für seinen Namen, deshalb wurde ihm nichts geschickt.',
-  'The mail server did not answer in time.': 'Der Mailserver hat nicht rechtzeitig geantwortet.',
-  "The mail server's name could not be looked up.": 'Der Name des Mailservers ließ sich nicht auflösen.',
-  "The mail server's name leads to an address that is not public, so it is not reached.":
-    'Der Name des Mailservers führt zu einer Adresse, die nicht öffentlich ist; deshalb wird er nicht erreicht.',
-  'The mail server is not available right now; try again later.': 'Der Mailserver ist gerade nicht verfügbar; versuch es später noch einmal.',
-  'The mail server could not be reached on port 993 with TLS.': 'Der Mailserver war auf Port 993 mit TLS nicht erreichbar.',
-  'The mail server gave an answer that cannot be read here.': 'Der Mailserver hat eine Antwort gegeben, die sich hier nicht lesen lässt.',
+  'The mail server didn’t answer in time.': 'Der Mailserver hat nicht rechtzeitig geantwortet.',
+  'The mail server’s name wasn’t found.': 'Der Name des Mailservers wurde nicht gefunden.',
+  'The mail server’s address isn’t public, so it can’t be used.':
+    'Die Adresse des Mailservers ist nicht öffentlich, deshalb lässt er sich nicht nutzen.',
+  'The mail server isn’t available right now. Try again later.':
+    'Der Mailserver ist gerade nicht verfügbar. Versuch es später noch einmal.',
+  'The mail server couldn’t be reached on port 993 with TLS.': 'Der Mailserver war auf Port 993 mit TLS nicht erreichbar.',
+  'The mail server sent an unreadable answer.': 'Die Antwort des Mailservers ließ sich nicht lesen.',
   // --- What the runner says: Restoring the board (i18n/said.ts) -------------
-  'This earlier version ({sha}) does not exist': 'Diese frühere Version ({sha}) gibt es nicht',
-  'The board already matches {sha}; nothing to restore.': 'Das Board entspricht schon {sha}; es gibt nichts wiederherzustellen.',
+  'This earlier version ({sha}) doesn’t exist': 'Diese frühere Version ({sha}) gibt es nicht',
+  'The board already matches {sha}. There is nothing to restore.': 'Das Board entspricht schon {sha}. Es gibt nichts wiederherzustellen.',
   // --- What the runner says: restoring one widget (i18n/said.ts) -----
-  'Version {sha} did not change the tile {name}': 'Version {sha} hat die Kachel {name} nicht geändert',
+  'Version {sha} didn’t change the tile {name}': 'Version {sha} hat die Kachel {name} nicht geändert',
   'The tile {name} has no version at or before {sha}': 'Die Kachel {name} hat bei {sha} oder davor keine Version',
   'There is no folder widgets/{path}/ in version {sha}': 'In Version {sha} gibt es keinen Ordner widgets/{path}/',
-  '{title} already matches {sha}; nothing to restore.': '{title} entspricht schon {sha}; es gibt nichts wiederherzustellen.',
-  'Restore {title} from {when} ({sha}). Its tile could not be placed: board.json is not a board to add to.':
-    '{title} ist in der Version vom {when} ({sha}) zurück, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
+  '{title} already matches {sha}. There is nothing to restore.': '{title} entspricht schon {sha}. Es gibt nichts wiederherzustellen.',
+  'Restore {title} from {when} ({sha}). Its tile couldn’t be placed because board.json is damaged.':
+    '{title} ist in der Version vom {when} ({sha}) zurück. Die Kachel ließ sich nicht platzieren, weil board.json beschädigt ist.',
   // --- What the runner says: A refresh script (i18n/said.ts) ----------------
-  'stopped after the {n} s time limit': 'nach der Zeitgrenze von {n} s angehalten',
-  'could not start: {error}': 'konnte nicht starten: {error}',
+  'stopped after the {n} s time limit': 'nach {n} s angehalten, der längsten erlaubten Zeit',
+  'couldn’t start: {error}': 'konnte nicht starten: {error}',
   'ended by {signal}': 'durch {signal} beendet',
   'exited with code {code}': 'mit Code {code} beendet',
   'Not started: {reason}': 'Nicht gestartet: {reason}',
-  'It ran without {names}, which is not set.': 'Es lief ohne {names}, das nicht gesetzt ist.',
-  'It ran without {names}, which are not set.': 'Es lief ohne {names}, die nicht gesetzt sind.',
+  'It ran without {names}, which isn’t set.': 'Lief ohne {names}, weil das nicht gesetzt ist.',
+  'It ran without {names}, which aren’t set.': 'Lief ohne {names}, weil sie nicht gesetzt sind.',
   // --- What the runner says: A project's settings (i18n/said.ts) ------------
-  "the project {project}'s setting {names} is not set (Settings, Projects)": 'die Einstellung {names} des Projekts {project} ist nicht gesetzt (Einstellungen, Projekte)',
-  "the project {project}'s settings {names} are not set (Settings, Projects)": 'die Einstellungen {names} des Projekts {project} sind nicht gesetzt (Einstellungen, Projekte)',
+  'the project {project}’s setting {names} isn’t set (Settings, Projects)':
+    'die Einstellung {names} des Projekts {project} ist nicht gesetzt (Einstellungen, Projekte)',
+  'the project {project}’s settings {names} aren’t set (Settings, Projects)':
+    'die Einstellungen {names} des Projekts {project} sind nicht gesetzt (Einstellungen, Projekte)',
   // --- What the runner says: Changes from the page: layout, theme, the page (i18n/said.ts) ---
   'Kept {widgets}, which the builder pinned a moment ago.': '{widgets} behalten, die der Builder gerade angeheftet hat.',
   'Left out {widgets}, which are deleted.': '{widgets} weggelassen, weil es sie nicht mehr gibt.',
-  'The builder is working and finishes it when its run ends.': 'Der Builder arbeitet gerade und stellt es fertig, wenn sein Lauf endet.',
-  'board.json is not valid JSON right now ({error}), so the change was not saved; the builder has to repair the file first':
-    'board.json ist gerade kein gültiges JSON ({error}), deshalb wurde die Änderung nicht gespeichert; der Builder muss die Datei zuerst reparieren',
-  'board.json is not a JSON object right now, so the change was not saved; the builder has to repair the file first':
-    'board.json ist gerade kein JSON-Objekt, deshalb wurde die Änderung nicht gespeichert; der Builder muss die Datei zuerst reparieren',
-  '{file} cannot be read right now ({error}), so the change was not saved':
+  'The builder is working. This is finished when its run ends.': 'Der Builder arbeitet gerade. Das wird fertig, wenn sein Lauf endet.',
+  'board.json is damaged ({error}), so the change wasn’t saved. Ask the builder to repair the file first':
+    'board.json ist beschädigt ({error}), deshalb wurde die Änderung nicht gespeichert. Bitte zuerst den Builder, die Datei zu reparieren',
+  'board.json isn’t a JSON object, so the change wasn’t saved. Ask the builder to repair the file first':
+    'board.json ist kein JSON-Objekt, deshalb wurde die Änderung nicht gespeichert. Bitte zuerst den Builder, die Datei zu reparieren',
+  '{file} can’t be read right now ({error}), so the change wasn’t saved':
     '{file} lässt sich gerade nicht lesen ({error}), deshalb wurde die Änderung nicht gespeichert',
-  '{file} is not a regular file right now, so the change was not saved; the builder has to repair it first':
-    '{file} ist gerade keine normale Datei, deshalb wurde die Änderung nicht gespeichert; der Builder muss sie zuerst reparieren',
+  '{file} isn’t a regular file, so the change wasn’t saved. Ask the builder to repair it first':
+    '{file} ist keine normale Datei, deshalb wurde die Änderung nicht gespeichert. Bitte zuerst den Builder, sie zu reparieren',
   // --- What the runner says: Jobs (i18n/said.ts) ----------------------------
-  'Your AI is restarting; start the job again in a moment.': 'Deine KI startet neu; starte den Job gleich noch einmal.',
-  'Another job is running ({widget}: {title}); one job runs at a time.':
-    'Es läuft schon ein Job ({widget}: {title}); es läuft immer nur einer.',
-  'This job was changed after the page showed it (its command, its keys, its limit or its question), so it did not start. Look at it again and start it once more.':
-    'Dieser Job wurde geändert, nachdem die Seite ihn gezeigt hat (sein Befehl, seine Schlüssel, seine Grenze oder seine Frage), deshalb hat er nicht begonnen. Schau ihn dir noch einmal an und starte ihn erneut.',
-  'This job asks “{label}”, and no answer came with the start, so it did not start. Answer it on the tile and start it again.':
-    'Dieser Job fragt „{label}“, und mit dem Start kam keine Antwort, deshalb hat er nicht begonnen. Beantworte die Frage auf der Kachel und starte ihn erneut.',
-  'This job asks nothing, but an answer came with the start, so it did not start. Look at it again on the tile and start it once more.':
-    'Dieser Job fragt nichts, aber mit dem Start kam eine Antwort, deshalb hat er nicht begonnen. Schau ihn dir auf der Kachel noch einmal an und starte ihn erneut.',
-  '“{input}” is not an answer to “{label}”, so the job did not start. Pick one on the tile and start it again.':
-    '„{input}“ ist keine Antwort auf „{label}“, deshalb hat der Job nicht begonnen. Wähle auf der Kachel eine aus und starte ihn erneut.',
-  '{input} is before {min}, the first day “{label}” takes, so the job did not start. Pick another day on the tile and start it again.':
-    '{input} liegt vor dem {min}, dem ersten Tag, den „{label}“ zulässt, deshalb hat der Job nicht begonnen. Wähle auf der Kachel einen anderen Tag und starte ihn erneut.',
-  '{input} is after {max}, the last day “{label}” takes, so the job did not start. Pick another day on the tile and start it again.':
-    '{input} liegt nach dem {max}, dem letzten Tag, den „{label}“ zulässt, deshalb hat der Job nicht begonnen. Wähle auf der Kachel einen anderen Tag und starte ihn erneut.',
-  'Stopped on the page; what it wrote stays, and it can be started again.':
-    'Auf der Seite angehalten; was er geschrieben hat, bleibt, und er kann wieder gestartet werden.',
-  'The job was interrupted by a restart; what it wrote stays, and it can be started again.':
-    'Der Job wurde durch einen Neustart unterbrochen; was er geschrieben hat, bleibt, und er kann wieder gestartet werden.',
-  'The job stopped after its limit of {n} h.': 'Der Job wurde nach seiner Grenze von {n} h angehalten.',
-  'The job stopped after its limit of {n} min.': 'Der Job wurde nach seiner Grenze von {n} min angehalten.',
-  'The job stopped after its limit of {n} h: {output}': 'Der Job wurde nach seiner Grenze von {n} h angehalten: {output}',
-  'The job stopped after its limit of {n} min: {output}': 'Der Job wurde nach seiner Grenze von {n} min angehalten: {output}',
-  'The job could not start: {error}.': 'Der Job konnte nicht starten: {error}.',
+  'Your AI is restarting. Start the job again in a moment.': 'Deine KI startet neu. Starte den Job gleich noch einmal.',
+  'Another job is running ({widget}: {title}). Only one job can run at a time.':
+    'Ein anderer Job läuft noch ({widget}: {title}). Es kann immer nur einer laufen.',
+  'This job was changed since the page showed it, so it didn’t start. Look at it and start it again.':
+    'Dieser Job hat sich geändert, seit du ihn gesehen hast, deshalb hat er nicht begonnen. Sieh ihn dir an und starte ihn noch einmal.',
+  'This job asks “{label}” and needs an answer. Answer it on the tile and start it again.':
+    'Dieser Job fragt „{label}“ und braucht eine Antwort. Gib sie auf der Kachel und starte ihn noch einmal.',
+  'This job no longer asks a question, so it didn’t start. Look at it on the tile and start it again.':
+    'Dieser Job stellt keine Frage mehr, deshalb hat er nicht begonnen. Sieh ihn dir auf der Kachel an und starte ihn noch einmal.',
+  '“{input}” isn’t a possible answer to “{label}”, so the job didn’t start. Pick one on the tile and start it again.':
+    '„{input}“ passt nicht zu „{label}“, deshalb hat der Job nicht begonnen. Wähle auf der Kachel eine Antwort aus und starte ihn noch einmal.',
+  '{input} is too early for “{label}”. Pick {min} or later on the tile and start the job again.':
+    '{input} ist zu früh für „{label}“. Wähle auf der Kachel {min} oder später und starte den Job noch einmal.',
+  '{input} is too late for “{label}”. Pick {max} or earlier on the tile and start the job again.':
+    '{input} ist zu spät für „{label}“. Wähle auf der Kachel {max} oder früher und starte den Job noch einmal.',
+  'You stopped this job. What it has written stays. You can start it again.':
+    'Du hast diesen Job angehalten. Was er geschrieben hat, bleibt. Du kannst ihn wieder starten.',
+  'A restart interrupted this job. What it has written stays. You can start it again.':
+    'Ein Neustart hat diesen Job unterbrochen. Was er geschrieben hat, bleibt. Du kannst ihn wieder starten.',
+  'The job stopped after its limit of {n} h.': 'Der Job wurde nach {n} h angehalten, der längsten erlaubten Zeit.',
+  'The job stopped after its limit of {n} min.': 'Der Job wurde nach {n} min angehalten, der längsten erlaubten Zeit.',
+  'The job stopped after its limit of {n} h: {output}': 'Der Job wurde nach {n} h angehalten, der längsten erlaubten Zeit: {output}',
+  'The job stopped after its limit of {n} min: {output}': 'Der Job wurde nach {n} min angehalten, der längsten erlaubten Zeit: {output}',
+  'The job couldn’t start: {error}.': 'Der Job konnte nicht starten: {error}.',
   'The job ended by {signal}.': 'Der Job wurde durch {signal} beendet.',
   'The job ended by {signal}: {output}': 'Der Job wurde durch {signal} beendet: {output}',
   'The job exited with code {code}.': 'Der Job hat mit Code {code} aufgehört.',
   'The job exited with code {code}: {output}': 'Der Job hat mit Code {code} aufgehört: {output}',
   // --- What the runner says: The file space and the database: over the allowance (i18n/said.ts) ---
-  'Your space is full: files {files} and database {database} are together more than {limit}. Delete files in /files or rows in the database, or ask your administrator for more; on your own computer, BOARD_WS_ALLOWANCE in .env.workspace sets it.':
-    'Dein Platz ist voll: Dateien ({files}) und Datenbank ({database}) sind zusammen mehr als {limit}. Lösch Dateien in /files oder Zeilen in der Datenbank oder bitte deinen Admin um mehr; auf deinem eigenen Computer setzt es BOARD_WS_ALLOWANCE in .env.workspace.',
+  'Your space is full: files {files} and database {database} together are more than {limit}. Delete files in /files or rows in the database, or ask your admin for more. On your own computer, set BOARD_WS_ALLOWANCE in .env.workspace.':
+    'Dein Platz ist voll: Dateien ({files}) und Datenbank ({database}) sind zusammen mehr als {limit}. Lösch Dateien in /files oder Zeilen in der Datenbank, oder bitte deinen Admin um mehr. Auf deinem eigenen Computer stellst du das mit BOARD_WS_ALLOWANCE in .env.workspace ein.',
   // --- What the hub says: jobs (i18n/said.ts) -----------------------------------------------------
-  'It did not report its end within its limit of {n} h; there may have been a restart.':
-    'Er hat sein Ende nicht innerhalb seiner Grenze von {n} h gemeldet; vielleicht gab es einen Neustart.',
-  'It did not report its end within its limit of {n} min; there may have been a restart.':
-    'Er hat sein Ende nicht innerhalb seiner Grenze von {n} min gemeldet; vielleicht gab es einen Neustart.',
+  'The job didn’t report back within its limit of {n} h. There may have been a restart.':
+    'Der Job hat sich nach {n} h nicht zurückgemeldet. Vielleicht gab es einen Neustart.',
+  'The job didn’t report back within its limit of {n} min. There may have been a restart.':
+    'Der Job hat sich nach {n} min nicht zurückgemeldet. Vielleicht gab es einen Neustart.',
   'Stopped while your AI was offline.': 'Angehalten, während deine KI offline war.',
   // --- What the hub says: problems of the board (i18n/said.ts) ------------------------------------
   'file not found': 'Datei nicht gefunden',
@@ -667,10 +676,10 @@ export const said = {
     '{ref} ist nicht mit dir geteilt: Teilen braucht einen Server mit Konten',
   '{ref} is your own widget: write "{name}" instead': '{ref} ist dein eigenes Widget: Schreib stattdessen „{name}“',
   '{ref} is not shared with you': '{ref} ist nicht mit dir geteilt',
-  '{ref} cannot be shown at the moment: the server it is from has not sent it': '{ref} kann gerade nicht gezeigt werden: Der Server, von dem die Kachel ist, hat sie nicht geschickt',
-  'nothing has been uploaded yet: the board appears once your AI has started':
-    'noch nichts hochgeladen: Das Board erscheint, sobald deine KI gestartet ist',
-  "damaged on the server's disk, so it is left out; the next upload of the board brings it back":
+  '{ref} can’t be shown right now: its server hasn’t sent it':
+    '{ref} kann gerade nicht gezeigt werden: Der Server, von dem die Kachel ist, hat sie nicht geschickt',
+  'the board appears once your AI has started': 'noch nichts hochgeladen: Das Board erscheint, sobald deine KI gestartet ist',
+  'damaged on the server, so it’s left out. The next upload of the board brings it back':
     'auf der Festplatte des Servers beschädigt und darum weggelassen; das nächste Hochladen des Boards bringt sie zurück',
   // Skripte, die eine Kachel bei einem Code-Host nennt und nicht bekommt.
   '{address} is not given to the tile: {reason}': '{address} wird der Kachel nicht gegeben: {reason}',
@@ -819,44 +828,57 @@ export const said = {
   'not followed': 'nicht gefolgt',
   'interrupted: {got}': 'unterbrochen: {got}',
   'it could not be carried out: {error}': 'sie ließ sich nicht durchführen: {error}',
-  'something that looked like a sign-in or an address; the server did not keep it':
-    'etwas, das wie Anmeldedaten oder eine Adresse aussah; der Server hat es nicht behalten',
+  'something that looked like a sign-in or an address. The server didn’t keep it':
+    'etwas, das wie eine Anmeldung oder Adresse aussah. Der Server hat es nicht behalten',
   // --- What the hub says: the library, why a copy cannot be offered (i18n/said.ts) ---
-  'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md sein.',
-  'An offer holds files only, no folders.': 'Ein Angebot enthält nur Dateien, keine Ordner.',
+  'An offer can only hold index.html, widget.json, example.json, playbook.md and scripts named refresh.*, connect.* or job.*.':
+    'Ein Angebot kann nur index.html, widget.json, example.json, playbook.md und Skripte namens refresh.*, connect.* oder job.* enthalten.',
+  'An offer holds files only, no folders.': 'Ein Angebot kann keine Ordner enthalten.',
   'This file is larger than 256 KB.': 'Diese Datei ist größer als 256 KB.',
-  'The files of this offer are larger than 512 KB together.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
-  'This file is not text.': 'Diese Datei ist kein Text.',
-  'This is a link to another file; an offer holds files only.': 'Das ist ein Verweis auf eine andere Datei; ein Angebot enthält nur Dateien.',
-  'The value of your key {secret} is in this file.': 'Der Wert deines Schlüssels {secret} steht in dieser Datei.',
-  'Text from your own data of this tile is in this line.': 'In dieser Zeile steht Text aus deinen eigenen Daten dieser Kachel.',
-  'An email address is in this line.': 'In dieser Zeile steht eine E-Mail-Adresse.',
-  'Something in this line looks like a key or a password.': 'Etwas in dieser Zeile sieht aus wie ein Schlüssel oder ein Passwort.',
-  'index.html is missing: it is the tile itself.': 'index.html fehlt: Das ist die Kachel selbst.',
-  'widget.json is missing: it says what the tile is called and how large it is.': 'widget.json fehlt: Sie sagt, wie die Kachel heißt und wie groß sie ist.',
-  'example.json is missing: it holds made-up data that shows the tile working.': 'example.json fehlt: Sie enthält ausgedachte Daten, die zeigen, wie die Kachel arbeitet.',
-  '{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.': '{element} steht außerhalb von t-detail und ist darum schon in Ruhe zu sehen. In Ruhe zeigt eine Kachel nur das Wichtigste: Felder und Formulare gehören in die geöffnete Kachel, in ein Element mit der Klasse t-detail.',
-  'The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.': 'Die Standardgröße {w}x{h} ist größer als 4x4. In Ruhe zeigt eine Kachel nur das Wichtigste: 3x2 für eine Zahl, 3x3 für eine kurze Liste, ein Diagramm höchstens 6x4.',
-  'This file is not valid JSON: {error}': 'Diese Datei ist kein gültiges JSON: {error}',
-  'widget.json is not accepted as it is: {problem}': 'widget.json wird so nicht angenommen: {problem}',
-  'An embed shows another site and has no page of its own, so it cannot be offered.': 'Eine eingebettete Seite zeigt eine andere Website und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
-  'A site of an account shows its own files and has no page of its own, so it cannot be offered.': 'Eine Website eines Kontos zeigt ihre eigenen Dateien und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
-  'A tile of what the assistant knows is for its owner alone, so it cannot be offered.': 'Eine Kachel mit dem, was der Assistent weiß, ist nur für die Person, der sie gehört, darum lässt sie sich nicht anbieten.',
-  'A tile with jobs can be offered only when it runs a project of packages of yours that is ready.':
-    'Eine Kachel mit Jobs lässt sich nur anbieten, wenn sie eines deiner Projekte aus Paketen ausführt und das bereit ist.',
-  'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
-  'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
-  'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
-  'A tile whose buttons do something at a service ("actions" in widget.json) cannot be offered yet. Without them, it can.':
-    'Eine Kachel, deren Knöpfe etwas bei einem Dienst tun („actions“ in widget.json), lässt sich noch nicht anbieten. Ohne sie geht es.',
-  'A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.':
-    'Eine Kachel mit einem eigenen Skript, das Dateien liest („intake“ in widget.json), lässt sich noch nicht anbieten. Ohne es geht es.',
-  'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
+  'The files of this offer are larger than 512 KB in total.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
+  'This file isn’t text.': 'Diese Datei ist kein Text.',
+  'This is a link to another file. An offer can only hold files.':
+    'Das ist ein Link auf eine andere Datei. Ein Angebot kann nur Dateien enthalten.',
+  'This file contains the value of your key {secret}.': 'Der Wert deines Schlüssels {secret} steht in dieser Datei.',
+  'This line contains text from your own data of this tile.': 'In dieser Zeile steht Text aus deinen eigenen Daten dieser Kachel.',
+  'This line contains an e-mail address.': 'In dieser Zeile steht eine E-Mail-Adresse.',
+  'Something in this line looks like a key or password.': 'Etwas in dieser Zeile sieht wie ein Schlüssel oder Passwort aus.',
+  'index.html is missing. It is the tile itself.': 'index.html fehlt. Das ist die Kachel selbst.',
+  'widget.json is missing. It holds the tile’s name and size.': 'widget.json fehlt. Darin stehen Name und Größe der Kachel.',
+  'example.json is missing. It holds made-up data that shows the tile working.':
+    'example.json fehlt. Darin stehen ausgedachte Daten für ein Beispiel.',
+  '{element} is outside t-detail, so it always shows on the board. Put fields and forms in an element with the class t-detail. Then they show in the opened tile.':
+    '{element} steht außerhalb von t-detail und ist deshalb immer auf dem Board zu sehen. Setz Felder und Formulare in ein Element mit der Klasse t-detail. Dann erscheinen sie in der geöffneten Kachel.',
+  'The default size {w}x{h} is larger than 4x4. Use 3x2 for a figure, 3x3 for a short list and at most 6x4 for a chart.':
+    'Die Standardgröße {w}x{h} ist größer als 4x4. Nimm 3x2 für eine Zahl, 3x3 für eine kurze Liste und höchstens 6x4 für ein Diagramm.',
+  'This file isn’t valid JSON: {error}': 'Diese Datei ist kein gültiges JSON: {error}',
+  'widget.json isn’t accepted: {problem}': 'widget.json wird nicht angenommen: {problem}',
+  'This tile shows another site and has no page of its own, so it can’t be offered.':
+    'Diese Kachel zeigt eine andere Website und hat keine eigene Seite, deshalb kannst du sie nicht anbieten.',
+  'This tile shows a site’s own files and has no page of its own, so it can’t be offered.':
+    'Diese Kachel zeigt die Dateien einer Website und hat keine eigene Seite, deshalb kannst du sie nicht anbieten.',
+  'A tile of what the assistant knows is only for its owner, so it can’t be offered.':
+    'Eine Kachel mit dem Wissen des Assistenten gehört nur dir, deshalb kannst du sie nicht anbieten.',
+  'A tile with jobs can only be offered if its project is ready and uses packages.':
+    'Eine Kachel mit Jobs kannst du nur anbieten, wenn ihr Projekt bereit ist und Pakete nutzt.',
+  'widget.json names {command}, which isn’t in this offer.': 'widget.json nennt {command}, aber das fehlt in diesem Angebot.',
+  'The instructions for the assistant have the wrong form: {problem}':
+    'Die Anweisungen für den Assistenten haben die falsche Form: {problem}',
+  'widget.json doesn’t name this script. An offer can only hold scripts that it names.':
+    'widget.json nennt dieses Skript nicht. Ein Angebot kann nur Skripte enthalten, die dort stehen.',
+  'Tiles with buttons that use a service (“actions” in widget.json) can’t be offered yet.':
+    'Kacheln mit Knöpfen für einen Dienst („actions“ in widget.json) kannst du noch nicht anbieten.',
+  'Tiles with their own script for reading files (“intake” in widget.json) can’t be offered yet.':
+    'Kacheln mit einem eigenen Skript zum Lesen von Dateien („intake“ in widget.json) kannst du noch nicht anbieten.',
+  'A tile with queries can’t be offered, because it would read other people’s databases.':
+    'Eine Kachel mit Abfragen kannst du nicht anbieten, weil sie die Datenbanken anderer Leute lesen würde.',
   'The title has a control character or one that changes the direction of text.': 'Der Titel enthält ein Steuerzeichen oder eines, das die Schreibrichtung ändert.',
   'The description has a control character or one that changes the direction of text.': 'Die Beschreibung enthält ein Steuerzeichen oder eines, das die Schreibrichtung ändert.',
-  'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.': 'Diese Kopie und deine Daten der Kachel ließen sich nicht in der Zeit vergleichen, die eine Prüfung dauern darf. Mach die Kopie oder die Daten kleiner.',
-  "This file is not the one the gallery's index names: its hash or its size differs.": 'Diese Datei ist nicht die, die der Index der Galerie nennt: Ihr Hash oder ihre Größe weicht ab.',
-  "The gallery's index names this file, and it could not be read.": 'Der Index der Galerie nennt diese Datei, und sie ließ sich nicht lesen.',
+  'Comparing this copy with your data took too long. Make the copy or the data smaller.':
+    'Der Vergleich dieser Kopie mit deinen Daten hat zu lange gedauert. Mach die Kopie oder die Daten kleiner.',
+  'This file doesn’t match the gallery’s index: its hash or size differs.':
+    'Diese Datei passt nicht zum Index der Galerie: Hash oder Größe weicht ab.',
+  'This file from the gallery’s index couldn’t be read.': 'Diese Datei aus dem Index der Galerie ließ sich nicht lesen.',
   "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md.',
   "An idea's folder holds files only: no folders and no links.": 'Der Ordner einer Idee enthält nur Dateien: keine Ordner und keine Links.',
   'idea.json is not accepted as it is: {problem}': 'idea.json wird so nicht angenommen: {problem}',
@@ -897,89 +919,93 @@ export const said = {
   // --- What the runner says: Taking from the library (i18n/said.ts) ---
   'There is no free name for {name}: widgets/{name}/ and the next 49 names are taken.':
     'Für {name} ist kein Name mehr frei: widgets/{name}/ und die nächsten 49 Namen sind vergeben.',
-  'Your board has this tile already, or it was taken off the board and waits under +.':
-    'Dein Board hat diese Kachel schon, oder sie wurde vom Board genommen und wartet unter +.',
-  'The tile could not be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
-  '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
+  'Your board already has this tile, or it was removed and is under +.':
+    'Dein Board hat diese Kachel schon, oder sie wurde entfernt und liegt unter +.',
+  'The tile couldn’t be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
+  '{title} was added but couldn’t be placed, because board.json is damaged.':
+    '{title} wurde hinzugefügt, ließ sich aber nicht platzieren, weil board.json beschädigt ist.',
   // --- Open registration & Workspace settings ---
-  'OpenCode has no key of a provider yet.': 'OpenCode hat noch keinen Schlüssel eines Anbieters.',
-  '{agent} could not take the key. Copy it once more: it is one long word.':
-    '{agent} konnte den Schlüssel nicht übernehmen. Kopiere ihn noch einmal: Er ist ein einziges langes Wort.',
-  "Not started: the server's own AI is still being set up. Send your message again once it is there.":
-    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht noch einmal, sobald sie da ist.',
+  'OpenCode has no provider key yet.': 'OpenCode hat noch keinen Anbieter-Schlüssel.',
+  '{agent} didn’t accept the key. Copy it again. It is one long word.':
+    '{agent} hat den Schlüssel nicht angenommen. Kopier ihn noch einmal. Er ist ein einziges langes Wort.',
+  'Not started: the server’s own AI is still being set up. Send your message again once it’s ready.':
+    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht noch einmal, sobald sie bereit ist.',
   // A workspace of one's own.
-  'Your connector "{name}" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.':
-    'Dein Connector „{name}“ wurde zum ersten Mal mit seinem Schlüssel verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.',
-  'A computer of your own was connected to your board with a new key. Whoever runs it sees your chats with your AI, the files you attach and the codes of your AI sign-ins. If this was not you, choose “Forgot your password?” on the sign-in page: a new password ends it.':
-    'Mit deinem Board wurde mit einem neuen Schlüssel ein eigener Computer verbunden. Wer ihn betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, nimm „Passwort vergessen?“ auf der Anmeldeseite: Ein neues Passwort beendet die Verbindung.',
-  'Your AI’s place on this server couldn\'t be set up, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI.':
-    'Der Ort für deine KI auf diesem Server konnte nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Deine KI, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
-  'Your AI’s place on this server couldn\'t be set up within a day, so your board stays as it was. You can ask again, or run it on your own computer, in Settings, Your AI.':
-    'Der Ort für deine KI auf diesem Server konnte innerhalb eines Tages nicht eingerichtet werden, dein Board bleibt also, wie es war. Unter Einstellungen, Deine KI, kannst du noch einmal fragen oder sie auf deinem eigenen Computer laufen lassen.',
-  'The last change to your board was not taken: with its sites, its history and its files and pictures it would take {holds} on the server, and at most {limit} may be kept. Your board here stays as it was until it fits: make a site or the board smaller, remove a site, or delete a file (Settings, Database).':
-    'Die letzte Änderung an deinem Board wurde nicht angenommen: Mit seinen Websites, seinem Verlauf und seinen Dateien und Bildern würde es {holds} auf dem Server belegen, und höchstens {limit} dürfen es sein. Dein Board hier bleibt, wie es war, bis es passt: Mach eine Website oder das Board kleiner, entferne eine Website oder lösche eine Datei (Einstellungen, Datenbank).',
-  'board.json cannot be read ({error}), so the change was not saved. Go back to an earlier state of the board in History, or connect an AI, whose builder can repair the file.':
-    'board.json lässt sich nicht lesen ({error}), deshalb wurde die Änderung nicht gespeichert. Geh im Verlauf zu einem früheren Stand des Boards zurück oder verbinde eine KI, deren Builder die Datei reparieren kann.',
-  'board.json is not a board, so the change was not saved. Go back to an earlier state of the board in History, or connect an AI, whose builder can repair the file.':
-    'board.json ist kein Board, deshalb wurde die Änderung nicht gespeichert. Geh im Verlauf zu einem früheren Stand des Boards zurück oder verbinde eine KI, deren Builder die Datei reparieren kann.',
-  "Files of this board were damaged on the server's disk and no copy of them could be found: {files}. The change was not saved, so that they are not lost for good. Go back to an earlier state of the board in History, or remove those tiles, and try again.":
-    "Dateien dieses Boards wurden auf der Festplatte des Servers beschädigt, und keine Kopie davon ließ sich finden: {files}. Die Änderung wurde nicht gespeichert, damit sie nicht endgültig verloren gehen. Geh im Verlauf zu einem früheren Stand des Boards zurück oder entferne diese Kacheln, und versuch es dann noch einmal.",
-  'Left out {widgets}: no longer on the board.': '{widgets} weggelassen: nicht mehr auf dem Board.',
-  'Kept {widgets}, which was put on the board a moment ago.': '{widgets} behalten, gerade eben aufs Board gelegt.',
-  'The tile {name} is back, but it could not be placed: board.json is not a board to add to.':
-    'Die Kachel {name} ist zurück, ließ sich aber nicht platzieren: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
-  'Your computer has not taken over your board yet: it did not keep {files} as the server handed them over. Until it does, the board stays as it was and changes to it are not saved.':
-    'Dein Computer hat dein Board noch nicht übernommen: Er hat {files} nicht so behalten, wie der Server sie übergeben hat. Bis er es tut, bleibt das Board, wie es war, und Änderungen daran werden nicht gespeichert.',
-  'Your computer took over your board, but not all of it: {files}. These files are kept for you until {until}: download them here, with why each was not taken.':
-    'Dein Computer hat dein Board übernommen, aber nicht ganz: {files}. Diese Dateien werden bis {until} für dich aufbewahrt: Lade sie hier herunter, mit dem Grund, warum jede nicht übernommen wurde.',
-  'Your computer took over your board, but not all of it: {files}. These files could not be kept on the server.':
-    'Dein Computer hat dein Board übernommen, aber nicht ganz: {files}. Diese Dateien konnten auf dem Server nicht aufbewahrt werden.',
+  'Your connector “{name}” connected for the first time. It runs scripts of tiles you allowed in your home network, with their keys and passwords. If this wasn’t you, remove it in Settings, Connectors.':
+    'Dein Connector „{name}“ hat sich zum ersten Mal verbunden. Er führt in deinem Heimnetz Skripte der erlaubten Kacheln aus, mit ihren Schlüsseln und Passwörtern. Warst du das nicht? Dann entferne ihn unter Einstellungen, Verbindungen.',
+  'A computer was connected to your board with a new key. The person who runs it can see your chats, attached files and the codes of your AI sign-ins. If this wasn’t you, choose “Forgot your password?” on the sign-in page. A new password ends it.':
+    'Mit deinem Board wurde ein Computer mit einem neuen Schlüssel verbunden. Wer ihn betreibt, sieht deine Chats, angehängte Dateien und die Codes deiner KI-Anmeldungen. Warst du das nicht? Dann wähle auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort beendet die Verbindung.',
+  'Your AI couldn’t be set up on this server, so your board stays the same. You can try again in Settings, Your AI, or use your own computer.':
+    'Deine KI konnte auf diesem Server nicht eingerichtet werden. Dein Board bleibt gleich. Versuch es unter Einstellungen, Deine KI, noch einmal oder nimm deinen eigenen Computer.',
+  'Your AI couldn’t be set up on this server within a day, so your board stays the same. You can try again in Settings, Your AI, or use your own computer.':
+    'Deine KI konnte auf diesem Server innerhalb eines Tages nicht eingerichtet werden. Dein Board bleibt gleich. Versuch es unter Einstellungen, Deine KI, noch einmal oder nimm deinen eigenen Computer.',
+  'The last change to your board wasn’t saved. The board would take {holds} on the server, but the limit is {limit}. Make the board or a site smaller, remove a site, or delete a file (Settings, Database).':
+    'Die letzte Änderung an deinem Board wurde nicht gespeichert. Es würde {holds} auf dem Server belegen, aber höchstens {limit} sind erlaubt. Mach das Board oder eine Website kleiner, entferne eine Website oder lösch eine Datei (Einstellungen, Datenbank).',
+  'board.json can’t be read ({error}), so the change wasn’t saved. Go back to an earlier version in History, or connect an AI and ask the builder to repair it.':
+    'board.json lässt sich nicht lesen ({error}), deshalb wurde die Änderung nicht gespeichert. Geh im Verlauf zu einer früheren Version zurück, oder verbinde eine KI und bitte den Builder um die Reparatur.',
+  'board.json is damaged, so the change wasn’t saved. Go back to an earlier version in History, or connect an AI and ask the builder to repair it.':
+    'board.json ist beschädigt, deshalb wurde die Änderung nicht gespeichert. Geh im Verlauf zu einer früheren Version zurück, oder verbinde eine KI und bitte den Builder um die Reparatur.',
+  'Some files of this board are damaged on the server and have no copy: {files}. The change wasn’t saved, so nothing else is lost. Go back to an earlier version in History, or remove those tiles and try again.':
+    'Einige Dateien dieses Boards sind auf dem Server beschädigt und haben keine Kopie: {files}. Die Änderung wurde nicht gespeichert, damit nichts weiter verloren geht. Geh im Verlauf zu einer früheren Version zurück, oder entferne diese Kacheln und versuch es noch einmal.',
+  'Left out {widgets}, which is no longer on the board.': '{widgets} weggelassen, weil es nicht mehr auf dem Board ist.',
+  'Kept {widgets}, which was just added to the board.': '{widgets} behalten, weil es gerade erst hinzugefügt wurde.',
+  'The tile {name} is back but couldn’t be placed, because board.json is damaged.':
+    'Die Kachel {name} ist zurück, ließ sich aber nicht platzieren, weil board.json beschädigt ist.',
+  'Your computer hasn’t taken over your board yet, because {files} didn’t arrive correctly. Until then the board stays the same and changes aren’t saved.':
+    'Dein Computer hat dein Board noch nicht übernommen, weil {files} nicht richtig ankam. Bis dahin bleibt das Board gleich, und Änderungen werden nicht gespeichert.',
+  'Your computer took over your board, except for {files}. Download these files here by {until}. The download also says why.':
+    'Dein Computer hat dein Board übernommen, bis auf {files}. Lade diese Dateien bis {until} hier herunter. Der Grund steht dabei.',
+  'Your computer took over your board, except for {files}. The server couldn’t keep these files.':
+    'Dein Computer hat dein Board übernommen, bis auf {files}. Der Server konnte diese Dateien nicht aufbewahren.',
   // --- Projects: repositories and packages from PyPI ---
-  'A tile that runs one of your projects cannot be offered: the project would not come with it, and nothing of a project is passed on.':
-    'Eine Kachel, die eines deiner Projekte ausführt, lässt sich nicht anbieten: Das Projekt käme nicht mit, und nichts von einem Projekt wird weitergegeben.',
-  'widget.json names the project {name}, which you do not have.': 'widget.json nennt das Projekt {name}, das du nicht hast.',
-  'The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.':
-    'Das Projekt {name} stammt aus einem Repository: Nur ein Projekt aus Paketen von PyPI kann mit einer Kachel mitgehen.',
-  'Your project {name} is not ready: it can go with a tile once it is.':
-    'Dein Projekt {name} ist nicht bereit: Mit einer Kachel mitgehen kann es, sobald es das ist.',
-  "Every job of an offered tile is run by its one job script: all the jobs' commands name the same job.* file.":
-    'Jeder Job einer angebotenen Kachel läuft mit ihrem einen Job-Skript: Die Befehle aller Jobs nennen dieselbe Datei job.*.',
-  'The packages of the project {name} could not be installed, so nothing was taken: {why}':
-    'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde nichts übernommen: {why}',
-  'The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.':
-    'Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minute installiert, deshalb wurde nichts übernommen; werden sie später installiert, werden sie wieder entfernt.|Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minuten installiert, deshalb wurde nichts übernommen; werden sie später installiert, werden sie wieder entfernt.',
-  'Your AI went offline once the packages of the project {name} were installed, so they are removed again and nothing was taken.':
-    'Deine KI ging offline, als die Pakete des Projekts {name} installiert waren; deshalb werden sie wieder entfernt, und nichts wurde übernommen.',
+  'This tile runs one of your projects, which can’t be shared. It can’t be offered.':
+    'Diese Kachel nutzt eines deiner Projekte, und das lässt sich nicht teilen. Deshalb kannst du sie nicht anbieten.',
+  'widget.json names the project {name}, which you don’t have.': 'widget.json nennt das Projekt {name}, das du nicht hast.',
+  'The project {name} comes from a repository. Only projects with packages from PyPI can go with a tile.':
+    'Das Projekt {name} stammt aus einem Repository. Nur Projekte mit Paketen von PyPI können mit einer Kachel geteilt werden.',
+  'Your project {name} isn’t ready yet.': 'Dein Projekt {name} ist noch nicht bereit.',
+  'An offered tile can only have one job script. All jobs must use the same job.* file.':
+    'Eine angebotene Kachel kann nur ein Job-Skript haben. Alle Jobs müssen dieselbe Datei job.* nutzen.',
+  'The packages of the project {name} couldn’t be installed, so nothing was added: {why}':
+    'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde nichts hinzugefügt: {why}',
+  'The packages of the project {name} weren’t installed within {n} minute, so nothing was added.|The packages of the project {name} weren’t installed within {n} minutes, so nothing was added.':
+    'Die Pakete des Projekts {name} waren nach {n} Minute nicht installiert, deshalb wurde nichts hinzugefügt.|Die Pakete des Projekts {name} waren nach {n} Minuten nicht installiert, deshalb wurde nichts hinzugefügt.',
+  'Your AI went offline after installing the packages of the project {name}, so nothing was added.':
+    'Deine KI ging nach dem Installieren der Pakete des Projekts {name} offline, deshalb wurde nichts hinzugefügt.',
   // --- the mailbox (Settings, Mailbox) ---
   'The tile {name} no longer exists, so nothing was updated.': 'Die Kachel {name} gibt es nicht mehr, deshalb wurde nichts aktualisiert.',
-  'The tile {name} no longer says that it was taken from this source, so nothing was updated.':
-    'Die Kachel {name} weiß nicht mehr, dass sie aus dieser Quelle übernommen wurde, deshalb wurde nichts aktualisiert.',
-  'The tile {name} changed since the update was shown, so nothing was updated. Look at the update again.':
-    'Die Kachel {name} hat sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
-  'The tile could not be updated: {error}': 'Die Kachel ließ sich nicht aktualisieren: {error}',
-  'The tile {name} no longer exists, so its instructions for the assistant were not switched on.':
-    'Die Kachel {name} gibt es nicht mehr, darum wurden ihre Anweisungen für den Assistenten nicht eingeschaltet.',
-  'The instructions for the assistant of the tile {name} changed meanwhile, so nothing was switched on. Look at them again.':
-    'Die Anweisungen für den Assistenten der Kachel {name} haben sich inzwischen geändert, darum wurde nichts eingeschaltet. Sieh sie dir noch einmal an.',
-  'The instructions for the assistant could not be switched: {error}': 'Die Anweisungen für den Assistenten ließen sich nicht umschalten: {error}',
-  'The packages of the project {name} could not be installed, so the tile was not updated: {why}': 'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde die Kachel nicht aktualisiert: {why}',
-  'The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.': 'Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minute installiert, deshalb wurde die Kachel nicht aktualisiert.|Die Pakete des Projekts {name} wurden nicht innerhalb von {n} Minuten installiert, deshalb wurde die Kachel nicht aktualisiert.',
-  'Your AI went offline once the packages of the project {name} were installed, so the tile was not updated.':
-    'Deine KI ging offline, nachdem die Pakete des Projekts {name} installiert waren, deshalb wurde die Kachel nicht aktualisiert.',
+  'The tile {name} no longer names this source, so nothing was updated.':
+    'Die Kachel {name} nennt diese Quelle nicht mehr, deshalb wurde nichts aktualisiert.',
+  'The tile {name} has changed since you saw the update, so nothing was updated. Look at the update again.':
+    'Die Kachel {name} hat sich geändert, seit du das Update gesehen hast, deshalb wurde nichts aktualisiert. Sieh dir das Update noch einmal an.',
+  'The tile couldn’t be updated: {error}': 'Die Kachel ließ sich nicht aktualisieren: {error}',
+  'The tile {name} no longer exists, so its instructions for the assistant weren’t switched on.':
+    'Die Kachel {name} gibt es nicht mehr, deshalb wurden ihre Anweisungen für den Assistenten nicht eingeschaltet.',
+  'The instructions for the assistant of the tile {name} have changed, so nothing was switched on. Look at them again.':
+    'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, deshalb wurde nichts eingeschaltet. Sieh sie dir noch einmal an.',
+  'The instructions for the assistant couldn’t be switched: {error}':
+    'Die Anweisungen für den Assistenten ließen sich nicht umschalten: {error}',
+  'The packages of the project {name} couldn’t be installed, so the tile wasn’t updated: {why}':
+    'Die Pakete des Projekts {name} ließen sich nicht installieren, deshalb wurde die Kachel nicht aktualisiert: {why}',
+  'The packages of the project {name} weren’t installed within {n} minute, so the tile wasn’t updated.|The packages of the project {name} weren’t installed within {n} minutes, so the tile wasn’t updated.':
+    'Die Pakete des Projekts {name} waren nach {n} Minute nicht installiert, deshalb wurde die Kachel nicht aktualisiert.|Die Pakete des Projekts {name} waren nach {n} Minuten nicht installiert, deshalb wurde die Kachel nicht aktualisiert.',
+  'Your AI went offline after installing the packages of the project {name}, so the tile wasn’t updated.':
+    'Deine KI ging nach dem Installieren der Pakete des Projekts {name} offline, deshalb wurde die Kachel nicht aktualisiert.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
-  'The instructions for the assistant of the tile {name} changed since the update was shown, so nothing was updated. Look at the update again.':
-    'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
+  'The instructions for the assistant of the tile {name} have changed since you saw the update, so nothing was updated. Look at the update again.':
+    'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit du das Update gesehen hast, deshalb wurde nichts aktualisiert. Sieh dir das Update noch einmal an.',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
-  'The script could not be saved: {error}': 'Das Skript konnte nicht gespeichert werden: {error}',
-  'The script changed since you opened it, so yours was not saved. Copy what you wrote, open it again and put it in there.':
-    'Das Skript wurde geändert, seit du es geöffnet hast, darum wurde deins nicht gespeichert. Kopiere, was du geschrieben hast, öffne es noch einmal und füge es dort ein.',
-  'The script of the tile {name} was changed into a form that this page cannot show. It keeps running; ask the builder to change it.':
-    'Das Skript der Kachel {name} wurde so geändert, dass diese Seite es nicht zeigen kann. Es läuft weiter; bitte den Builder, es zu ändern.',
-  'The tile {name} does not exist now.': 'Die Kachel {name} gibt es jetzt nicht.',
+  'The script couldn’t be saved: {error}': 'Das Skript konnte nicht gespeichert werden: {error}',
+  'The script has changed since you opened it, so yours wasn’t saved. Copy your text, open the script again and paste it there.':
+    'Das Skript hat sich geändert, seit du es geöffnet hast, deshalb wurde deins nicht gespeichert. Kopier deinen Text, öffne das Skript noch einmal und füge ihn dort ein.',
+  'The script of the tile {name} now has a form that this page can’t show. It keeps running. Ask the builder to change it.':
+    'Das Skript der Kachel {name} hat jetzt eine Form, die diese Seite nicht zeigen kann. Es läuft weiter. Bitte den Builder, es zu ändern.',
+  'The tile {name} doesn’t exist.': 'Die Kachel {name} gibt es nicht.',
   '"kind": "script" needs "refresh", which names the script and says how often it runs': '"kind": "script" braucht "refresh": Es nennt das Skript und sagt, wie oft es läuft',
   'the tile of a script shows what it prints; all it has beside "kind" is its title, size and "refresh", and the rest is ignored':
     'die Kachel eines Skripts zeigt, was es ausgibt; neben "kind" hat sie nur Titel, Größe und "refresh", alles andere wird übergangen',
-  'this tile shows what its script printed, not a document; this file is ignored': 'diese Kachel zeigt, was ihr Skript ausgegeben hat, kein Dokument; diese Datei wird übergangen',
-  'A tile of your own script shows what the script printed and has no page of its own, so it cannot be offered.':
-    'Eine Kachel mit deinem eigenen Skript zeigt, was das Skript ausgegeben hat, und hat keine eigene Seite, darum kann sie nicht angeboten werden.',
+  'this tile shows what its script printed, not a document; this file is ignored':
+    'diese Kachel zeigt, was ihr Skript ausgegeben hat, kein Dokument; diese Datei wird ignoriert',
+  'This tile shows what your own script printed and has no page of its own, so it can’t be offered.':
+    'Diese Kachel zeigt die Ausgabe deines Skripts und hat keine eigene Seite, deshalb kannst du sie nicht anbieten.',
 } as const satisfies Record<string, string>;

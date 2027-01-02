@@ -56,7 +56,7 @@ export function TileColours({ theme, places, change }: PartProps & { places: rea
           </label>
         ))}
       </div>
-      <p className="field-hint">{t('Press a colour to change it. The first is the page’s too, the third is for buttons.')}</p>
+      <p className="field-hint">{t('Press a colour to change it. The first is also the page’s, the third is for the buttons.')}</p>
       {places.length > 0 && (
         <details className="fold fold-plain">
           <summary>{t('The colour of each tile')}</summary>
@@ -80,7 +80,7 @@ export function TileColours({ theme, places, change }: PartProps & { places: rea
         )}
         {theme.paints?.of && (
           <button type="button" className="button button-small" onClick={() => change(withoutPaint)}>
-            {t('As they were at first')}
+            {t('Original colours')}
           </button>
         )}
       </div>
@@ -125,7 +125,7 @@ export function TileColourDialog({ board, of: ref, title, onClose }: { board: Ha
       <div className="dialog-body">
         <Head id={titleId} title={label} onClose={onClose} />
         <PaintSwatches theme={draft} of={ref} label={label} onPick={(number) => change((now) => withPaint(now, ref, number))} />
-        <p className="field-hint">{t('Other mixes and colours are in Settings, under Look.')}</p>
+        <p className="field-hint">{t('You’ll find more colours in the settings under “Look”.')}</p>
       </div>
     </dialog>
   );

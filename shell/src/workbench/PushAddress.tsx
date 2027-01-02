@@ -20,14 +20,14 @@ export async function makeAddress(widget: string): Promise<void> {
 export const useAddressAction = (title: string) =>
   useAction((failure) =>
     failure instanceof HubError && failure.code === 'not_published'
-      ? t('“{title}” isn’t finished yet. You can make a push address when the builder has finished the tile.', { title })
+      ? t('“{title}” isn’t finished yet. You can create a push address when the builder is done.', { title })
       : errorSentence(failure),
   );
 
 export const whoeverHasIt = (receives: WidgetReceives | undefined) =>
   receives
-    ? t('Anyone who has the address can change what this tile shows, including to the people you share it with.')
-    : t('Anyone who has the address can replace this tile’s data, including what the people you share it with see.');
+    ? t('Anyone who knows this address can change what the tile shows. People you share the tile with see that too.')
+    : t('Anyone who knows this address can replace the tile’s data. People you share the tile with see that too.');
 
 /** The button that makes the first address of a tile. */
 export function CreateAddress({ tile, act: { busy, run }, small }: { tile: string; act: Action; small?: boolean }) {

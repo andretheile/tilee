@@ -288,7 +288,7 @@ async fn the_builder_may_offer_ideas_of_the_gallery_instead_of_building() {
     hub.ends(&run, "").await;
     let state = hub.reads("builder").await;
     let answer = state["messages"].as_array().unwrap().last().unwrap();
-    assert_eq!(answer["text"], "I found something in the gallery that may fit.");
+    assert_eq!(answer["text"], "I found something in the gallery that may help.");
     assert_eq!(answer["offers"], json!([{ "entry": "gi_product_week", "sentence": "It fits." }]));
     assert_eq!(offers(by(&run, RunKind::Builder), &run, &["It fits."]).await, Err("run_ended".into()));
 }
@@ -394,7 +394,7 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
         (state["run"].is_null(), about, text)
     };
     let fails = |why: &str| (true, "failed".to_owned(), why.to_owned());
-    for (says, shows) in [("Claude is not installed", "Claude is not installed"), ("", "The run did not start.")] {
+    for (says, shows) in [("Claude is not installed", "Claude is not installed"), ("", "The run didn’t start.")] {
         hub.run("assistant", "one").await;
         hub.answers(&next_run(&mut runner).await, false, says).await;
         assert_eq!(last(&hub).await, fails(shows));
@@ -405,7 +405,7 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
     let (speaks, silent) = (hub.run("builder", "three").await, hub.run("assistant", "two").await);
     assert_eq!(hub.says(&speaks, json!([])).await.0, 200);
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    assert_eq!(last(&hub).await, fails("Your AI did not answer."));
+    assert_eq!(last(&hub).await, fails("Your AI didn’t answer."));
     assert_eq!(hub.ended().last().unwrap().run.id, silent);
     assert_eq!(hub.reads("builder").await["run"]["id"], json!(speaks));
 }
@@ -426,7 +426,7 @@ async fn a_run_of_which_nothing_is_heard_is_given_up() {
     let stop = runner.hears().await;
     assert_eq!(stop, json!({ "id": stop["id"], "type": "run-cancel", "run": run }));
     let state = hub.reads("assistant").await;
-    assert_eq!(said(&state)[1], ("failed", "No word from your AI for 5 minutes, so the run was given up."));
+    assert_eq!(said(&state)[1], ("failed", "Your AI didn’t respond for 5 minutes, so the run was stopped."));
     assert_eq!(hub.ended()[0].run.error.as_ref().unwrap().message_said.as_ref().unwrap().code, "chat.stale");
 }
 
@@ -469,9 +469,9 @@ async fn why_a_run_did_not_end_well_is_said() {
     assert_eq!(shown[0], ["failed: Usage limit reached."]);
     assert_eq!(shown[1], [auth]);
     assert!(shown[2][0].starts_with("failed: The organisation that pays for your subscription has switched Claude off"));
-    assert_eq!((&shown[3], &shown[4]), (&vec!["unavailable: Not started: your AI is not available.".to_owned()], &vec!["failed: The run failed.".to_owned()]));
+    assert_eq!((&shown[3], &shown[4]), (&vec!["unavailable: Not started: your AI isn’t available.".to_owned()], &vec!["failed: The run failed.".to_owned()]));
     assert_eq!(shown[5], [format!("failed: {}", "x".repeat(500))]);
-    assert!(shown[6][0] == "failed: No model named Opus." && shown[6][1].starts_with("model: Claude refused the model “opus”"));
+    assert!(shown[6][0] == "failed: No model named Opus." && shown[6][1].starts_with("model: Claude refused the assistant’s model “opus”"));
 
     // A quiet routine that fails says so where the routines are, unless its person has to sign in.
     let quiet = async |end: Value| {
@@ -501,7 +501,7 @@ async fn a_run_never_has_more_internet_than_its_person_chose() {
     // It is said once, whatever comes after it.
     assert_eq!(hub.says(&run, start("open", "")).await.0, 200);
     hub.ends(&run, "Fine.").await;
-    assert_eq!(said(&hub.reads("assistant").await)[2], ("internet", "This agent has no search; this run had no internet."));
+    assert_eq!(said(&hub.reads("assistant").await)[2], ("internet", "This agent has no search. This run had no internet."));
 
     let run = hub.run("assistant", "two").await;
     let token = next_run(&mut runner).await["runToken"].as_str().unwrap().to_owned();

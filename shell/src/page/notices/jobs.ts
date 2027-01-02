@@ -30,8 +30,8 @@ export const jobNotices: WordsOf<'job-request' | 'job-failed' | 'job-done'> = {
   'job-request': (notice, around) => {
     const request = around.jobs?.requests.find(({ id }) => id === notice.request);
     return {
-      title: t('The builder asks to start {job}', { job: request?.title || jobOf(around, notice).title }),
-      sentence: t('On the tile “{tile}”. It only runs if you start it.', { tile: tileTitle(around.board, notice.tile) }),
+      title: t('The builder wants to start {job}', { job: request?.title || jobOf(around, notice).title }),
+      sentence: t('On the tile “{tile}”. It only runs when you start it.', { tile: tileTitle(around.board, notice.tile) }),
       action: { label: t('Start'), stays: true, run: () => startRequested(notice.request, request?.input ?? undefined) },
       errorText: jobErrorText,
     };
@@ -44,8 +44,8 @@ export const jobNotices: WordsOf<'job-request' | 'job-failed' | 'job-done'> = {
       sentence: notice.message ? saidText(notice.message, notice.messageSaid) : onTheTile(around.board, notice.tile),
       action: startAgain(notice, around),
       putAway: {
-        label: t('Put this result away'),
-        name: t('Put the result of {job} away', { job }),
+        label: t('Clear this result'),
+        name: t('Clear the result of {job}', { job }),
         run: async () => {
           await putAwayJob(notice.run);
           await notices.load();

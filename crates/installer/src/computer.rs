@@ -2,9 +2,10 @@
 //! three systems stand beside each other here, and everything but the start of a process is the same code on each, so
 //! that all of it is compiled and tested on one.
 //!
-//! Docker comes from Docker itself: Docker Desktop on a Mac and on Windows, Docker Engine on Linux. What is run with an
-//! administrator's rights is a short script (below), which the system asks the person for with its own window. On a Mac
-//! and on Windows it first checks that the download is signed by Docker, Inc.
+//! Docker comes from Docker itself: Docker Desktop on a Mac and on Windows, Docker Engine on Linux. Where somebody tries it, it
+//! is in a small Linux of Tilee's own on Windows (`own_linux`). What is run with an administrator's rights is a short script
+//! (below), which the system asks the person for with its own window. On a Mac and on Windows it first checks that the download
+//! is signed by Docker, Inc.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,9 @@ use serde::Serialize;
 use tilee_setup::of_windows;
 use tokio::process::Command;
 
+use crate::own_linux::{Makings, OwnLinux};
+use crate::setup::Folder;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum System {
     Mac,
@@ -23,6 +27,7 @@ pub enum System {
     Linux,
 }
 
+#[derive(Clone)]
 pub struct Computer {
     pub system: System,
     home: PathBuf,
@@ -30,14 +35,25 @@ pub struct Computer {
     named: Option<PathBuf>,
     /// `tilee-ai`, in the same way (TILEE_AI).
     pub named_ai: Option<PathBuf>,
+    /// Windows: with what it has a small Linux of Tilee's own (`own_linux`); none where somebody named a Docker.
+    pub makings: Option<Makings>,
 }
 
 /// Docker's command-line program.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Docker {
     program: PathBuf,
+    way: Way,
+}
+
+/// How one gets to it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Way {
+    Straight,
     /// Linux: this session is not in the group "docker" yet, though its person is.
-    through_group: bool,
+    ThroughGroup,
+    /// Windows: in the small Linux of Tilee's own, into which these words of `wsl.exe` lead.
+    IntoOwnLinux(&'static [&'static str]),
 }
 
 /// How Docker Desktop starts, as its settings say.
@@ -75,7 +91,15 @@ impl Computer {
             "windows" => System::Windows,
             _ => System::Linux,
         };
-        Self { system, home, named, named_ai }
+        // Not for everybody yet: GitHub's Windows stopped answering with it now and then. Whoever tries it says so.
+        let is_tried = std::env::var_os("TILEE_OWN_LINUX").is_some_and(|tried| tried == "on");
+        let makings = (system == System::Windows && named.is_none() && is_tried).then(Makings::of_this_windows);
+        Self { system, home, named, named_ai, makings }
+    }
+
+    /// The same computer as it is without that.
+    pub fn before_own_linux(&self) -> Self {
+        Self { makings: None, ..self.clone() }
     }
 
     /// What a release calls the program that makes this kind of computer the AI of a server; none where it has none.
@@ -104,6 +128,7 @@ impl Computer {
                 "/opt/homebrew/bin/docker".into(),
                 self.desktop().join("Contents/Resources/bin/docker"),
             ],
+            // Docker Desktop's, from before or as somebody's own.
             System::Windows => vec![program_files().join(r"Docker\Docker\resources\bin\docker.exe"), local_programs().join(r"DockerDesktop\resources\bin\docker.exe")],
             System::Linux => vec!["/usr/bin/docker".into(), "/usr/local/bin/docker".into(), "/snap/bin/docker".into()],
         };
@@ -126,18 +151,22 @@ impl Computer {
     }
 
     pub async fn docker(&self) -> Found {
+        if let Some(linux) = self.own_linux().filter(OwnLinux::is_used) {
+            let docker = linux.docker();
+            return if docker.answers().await.is_ok() { Found::Ready(docker) } else { Found::Stopped(docker) };
+        }
         let program = match &self.named {
             Some(named) => Some(named.clone()),
             None => self.places().into_iter().find(|place| place.is_file()),
         };
         let Some(program) = program else { return Found::Nothing };
-        let docker = Docker { program, through_group: false };
+        let docker = Docker { program, way: Way::Straight };
         let refused = match docker.answers().await {
             Ok(()) => return Found::Ready(docker),
             Err(why) => why.contains("permission denied"),
         };
         if self.system == System::Linux && refused {
-            let through_group = Docker { through_group: true, ..docker.clone() };
+            let through_group = Docker { way: Way::ThroughGroup, ..docker.clone() };
             return if through_group.answers().await.is_ok() { Found::Ready(through_group) } else { Found::NotAllowed(docker) };
         }
         Found::Stopped(docker)
@@ -201,8 +230,11 @@ impl Computer {
         bail!("Docker Desktop has set its settings back: {}", file.display())
     }
 
-    /// How Docker Desktop starts; none where that is not known, as with another Docker than Docker's.
+    /// How Docker Desktop starts; none where that is not known, as with another Docker than Docker's, or does not matter.
     pub async fn desktop_starts(&self) -> Option<Starts> {
+        if self.uses_own_linux() {
+            return None;
+        }
         let settings = tokio::fs::read(self.settings_of_docker()?).await.ok()?;
         let settings: serde_json::Value = serde_json::from_slice(&settings).ok()?;
         let mut by_itself = settings["AutoStart"] == true;
@@ -215,7 +247,12 @@ impl Computer {
 
     /// Whether Docker starts by itself, as far as that is known, with what `desktop_starts` says.
     pub fn docker_starts(&self, desktop: Option<Starts>) -> bool {
-        self.system == System::Linux || desktop.is_some_and(|starts| starts.by_itself)
+        self.system == System::Linux || self.uses_own_linux() || desktop.is_some_and(|starts| starts.by_itself)
+    }
+
+    /// Whether the Tilee of this computer is in the small Linux, or will be.
+    pub fn uses_own_linux(&self) -> bool {
+        self.own_linux().is_some_and(|linux| linux.is_used())
     }
 
     /// Where a program that runs says how to get to its page; for this person alone.
@@ -235,11 +272,14 @@ impl Computer {
 
     /// Whether this can start what `start` starts.
     pub fn can_start(&self) -> bool {
-        self.system == System::Linux || self.desktop().exists()
+        self.system == System::Linux || self.uses_own_linux() || self.desktop().exists()
     }
 
     /// Starts Docker, which then takes a while to answer.
     pub async fn start(&self) -> Result<()> {
+        if let Some(linux) = self.own_linux().filter(OwnLinux::is_used) {
+            return linux.starts().await;
+        }
         match self.system {
             System::Mac => said(command("/usr/bin/open").arg("-g").arg(self.desktop())).await?,
             System::Windows => {
@@ -276,27 +316,16 @@ impl Computer {
                 said(command("/usr/bin/osascript").arg("-e").arg(format!("do shell script \"{line}\" with administrator privileges"))).await?;
                 Ok(Installed::Yes)
             }
-            System::Windows => {
-                let script = folder.join("install.ps1");
-                tokio::fs::write(&script, INSTALL_ON_WINDOWS).await?;
-                let log = folder.join("install.log");
-                let line = as_administrator(&script, &[&file.to_string_lossy(), &person, &log.to_string_lossy()]);
-                let ended = output(command(of_windows("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
-                match ended.status.code() {
-                    Some(0) => Ok(Installed::Yes),
-                    Some(RESTART) => Ok(Installed::AfterRestart),
-                    code => {
-                        let log = tokio::fs::read(&log).await.map(|log| last_lines(&log)).unwrap_or_default();
-                        bail!("{}{log}\n({})", last_lines(&ended.stderr), code.unwrap_or(-1));
-                    }
-                }
-            }
             System::Linux => {
                 let script = folder.join("install.sh");
                 tokio::fs::write(&script, INSTALL_ON_LINUX).await?;
                 said(command("pkexec").arg("/bin/sh").arg(&script).arg(file).arg(&person)).await?;
                 Ok(Installed::Yes)
             }
+            System::Windows => Ok(match as_administrator(&of_windows("powershell.exe"), INSTALL_ON_WINDOWS, &[&file.to_string_lossy(), &person]).await? {
+                RESTART => Installed::AfterRestart,
+                _ => Installed::Yes,
+            }),
         }
     }
 
@@ -313,7 +342,7 @@ impl Computer {
         said(command(of_windows("shutdown.exe")).args(["/r", "/t", "5"])).await.map(drop)
     }
 
-    async fn person(&self) -> Result<String> {
+    pub(crate) async fn person(&self) -> Result<String> {
         let name = match self.system {
             System::Windows => format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default()),
             _ => said(command("id").arg("-un")).await?.trim().to_owned(),
@@ -326,17 +355,35 @@ impl Computer {
 }
 
 impl Docker {
+    /// The one in Tilee's own small Linux, to which these words of `wsl.exe` lead.
+    pub(crate) fn in_own_linux(wsl: PathBuf, words: &'static [&'static str]) -> Self {
+        Self { program: wsl, way: Way::IntoOwnLinux(words) }
+    }
+
+    pub fn is_in_own_linux(&self) -> bool {
+        matches!(self.way, Way::IntoOwnLinux(_))
+    }
+
     /// `docker` with these arguments.
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = if self.through_group {
-            let line: Vec<_> = std::iter::once(quoted(&self.program.to_string_lossy())).chain(args.iter().map(|arg| quoted(arg))).collect();
-            let mut command = command("sg");
-            command.args(["docker", "-c", &format!("exec {}", line.join(" "))]);
-            command
-        } else {
-            let mut command = command(&self.program);
-            command.args(args);
-            command
+        let mut command = match self.way {
+            Way::ThroughGroup => {
+                let line: Vec<_> = std::iter::once(quoted(&self.program.to_string_lossy())).chain(args.iter().map(|arg| quoted(arg))).collect();
+                let mut command = command("sg");
+                command.args(["docker", "-c", &format!("exec {}", line.join(" "))]);
+                command
+            }
+            Way::IntoOwnLinux(words) => {
+                let mut command = command(&self.program);
+                // What WSL says itself is in two bytes each letter otherwise.
+                command.env("WSL_UTF8", "1").args(words).args(args);
+                command
+            }
+            Way::Straight => {
+                let mut command = command(&self.program);
+                command.args(args);
+                command
+            }
         };
         // Beside it lies the program that it asks for a registry's sign-in, whether there is one or not.
         if let Some(folder) = self.program.parent() {
@@ -349,7 +396,7 @@ impl Docker {
     }
 
     /// Whether Docker itself answers, and what it said when not.
-    async fn answers(&self) -> Result<(), String> {
+    pub(crate) async fn answers(&self) -> Result<(), String> {
         let asked = tokio::time::timeout(Duration::from_secs(20), said(&mut self.command(&["version", "--format", "{{.Server.Version}}"]))).await;
         match asked {
             Ok(Ok(_)) => Ok(()),
@@ -362,6 +409,12 @@ impl Docker {
     pub async fn has_tilee(&self) -> Option<bool> {
         let found = said(&mut self.command(&["container", "ls", "--all", "--quiet", "--filter", "name=^/board-hub$"])).await;
         found.ok().map(|found| !found.trim().is_empty())
+    }
+
+    /// Whether anything of a Tilee is there, also of one that was deleted or not finished. So it is when that cannot be told.
+    pub async fn has_any_tilee(&self) -> bool {
+        let found = said(&mut self.command(&["volume", "ls", "--quiet", "--filter", "name=^tilee$", "--filter", "name=^board-hub-data$"])).await;
+        found.map_or(true, |found| !found.trim().is_empty())
     }
 
     /// What Docker calls this image, which another one of the same name has not; none when it is not here.
@@ -509,9 +562,27 @@ pub(crate) fn local_programs() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("Programs")
 }
 
+/// Windows: runs this script of PowerShell's with an administrator's rights, with these arguments and the place where it is to
+/// write what happens. Gives back how it ended: with 0, or with `RESTART`.
+pub(crate) async fn as_administrator(powershell: &Path, script: &str, args: &[&str]) -> Result<i32> {
+    let folder = Folder::new().context("a folder")?;
+    let (file, log) = (folder.path().join("script.ps1"), folder.path().join("script.log"));
+    tokio::fs::write(&file, script).await?;
+    let line = asks_for_administrator(&file, &[args, &[&log.to_string_lossy()]].concat());
+    let ended = output(command(powershell).args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
+    match ended.status.code() {
+        Some(code @ (0 | RESTART)) => Ok(code),
+        code => {
+            let log = tokio::fs::read(&log).await.map(|log| last_lines(&log)).unwrap_or_default();
+            bail!("{}{log}\n({})", last_lines(&ended.stderr), code.unwrap_or(-1));
+        }
+    }
+}
+
 /// What PowerShell has to run so that Windows asks for an administrator, runs `script` with these arguments and gives
 /// back how it ended.
-fn as_administrator(script: &Path, args: &[&str]) -> String {
+fn asks_for_administrator(script: &Path, args: &[&str]) -> String {
+    debug_assert!(args.iter().all(|word| !word.is_empty() && !word.starts_with('-')), "PowerShell loses the one and takes the other for a parameter's name: {args:?}");
     // Each argument in double quotes, as the new process reads them, within PowerShell's single ones.
     let quoted = |word: &str| format!("'\"{}\"'", word.replace('\'', "''"));
     let mut words = vec![
@@ -552,7 +623,7 @@ const SWITCHES: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer
 const ENTRY: &str = "Docker Desktop";
 
 /// Windows' own number for "restart to finish".
-const RESTART: i32 = 3010;
+pub(crate) const RESTART: i32 = 3010;
 /// The installer, who uses Docker, and where to write what happened. Docker's small machine needs a part of Windows
 /// (WSL 2) that comes with the first restart.
 const INSTALL_ON_WINDOWS: &str = r#"param([string]$Installer, [string]$Person, [string]$Log)
@@ -593,7 +664,7 @@ mod tests {
     use super::*;
 
     fn computer(system: System) -> Computer {
-        Computer { system, home: "/home/ann".into(), named: None, named_ai: None }
+        Computer { system, home: "/home/ann".into(), named: None, named_ai: None, makings: None }
     }
 
     /// Docker is told before its first start what it would ask in its own window; what is set already stays.
@@ -653,7 +724,7 @@ mod tests {
     #[test]
     fn a_word_stays_one_word() {
         assert_eq!(quoted("it's $HOME"), r"'it'\''s $HOME'");
-        let line = as_administrator(Path::new(r"C:\Users\Ann O'Neil\install.ps1"), &[r"PC\ann"]);
+        let line = asks_for_administrator(Path::new(r"C:\Users\Ann O'Neil\install.ps1"), &[r"PC\ann"]);
         assert!(line.contains(r#"'"C:\Users\Ann O''Neil\install.ps1"','"PC\ann"'"#), "{line}");
         assert!(line.ends_with("exit $p.ExitCode"));
     }

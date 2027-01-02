@@ -27,7 +27,9 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - Leave out every text a person can act without. What helps now and then goes behind a small "?" (`shell/src/parts/Hint.tsx`) or into the help, not under a title or a field. An input has its label, and a line under it only for an error.
 - Always said: what cannot be undone or others will see, before it happens; what an input asks for; why a control is off.
 - One word for one thing on every page, in the person's words: server, AI (by the name of its service: Claude, ChatGPT, Google AI, GitHub Copilot), assistant, builder, key, notifications, look, list. Never hub, workspace, agent, secret, token, notice or commit, but where an administrator reads. The commands, the names of settings of the server and other insides belong in the administrator's guide.
-- Plain sentences. A button names what it does: "Create routine", not "Submit" or "Done".
+- Plain, short sentences, as a rule with one comma at most. A button names what it does: "Create routine", not "Submit" or "Done".
+- German and English are each written on their own, from what the person needs to know there. Neither is a translation of the other.
+- Whoever sets up a server gets more: a thorough explanation in a tile beside the step they are at (`EXPLAINED` in `crates/installer/page/setup.js`).
 - Sentences as somebody would say them aloud, in both languages. Somebody does something: "You find the results under “To check”", not "What it finds waits for you under “To check”". An answer is not "a yes": "Allow the routine “Morning”?", not "Morning waits for your yes". Where a sentence means "because", it says so, and no colon stands in for it. English has its short forms throughout: "doesn’t", "can’t", "you’ll".
 - A sentence says what a thing means for the person, not how it works: "Only your AI can read this code". The how belongs in the help.
 - Each fact once on a page. No small heading over a heading, no capitals for emphasis, no numbers like "01", and no words strung together with dots or bars: two facts stand in two lines, or in one with a gap between them (`shell/src/parts/Facts.tsx`).

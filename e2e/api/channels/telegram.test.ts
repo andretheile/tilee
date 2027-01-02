@@ -111,28 +111,28 @@ describe('messages in and answers out', () => {
       await world.said(CHAT, `${command.split(' ')[0]} changes a setting`);
     }
     world.telegram.text(CHAT, '/start');
-    await world.said(CHAT, 'This chat is paired with @alice');
+    await world.said(CHAT, 'This chat is connected to @alice');
     expect(assistant.runs()).toEqual([]);
     expect(await messagesOf(world, 'alice', 'builder')).toEqual([]);
     // Nothing was set: the next run has the internet that it always had.
     world.telegram.text(CHAT, 'hello');
     expect(await assistant.run(0)).toMatchObject({ internet: 'search', model: 'opus', effort: null });
     world.telegram.text(CHAT, '/stop');
-    await world.said(CHAT, 'Stopping the run that is going.');
+    await world.said(CHAT, 'Stopping the run.');
     const { run } = await assistant.run(0);
     await assistant.runner.waitFor(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'run-cancel' && (data as { run: string }).run === run);
   });
 
   it('what no assistant can take is said in words: a sticker, a message from before a long absence, a workspace that does not come', async () => {
     world.telegram.message(CHAT, { sticker: { file_id: 'sticker1' } });
-    await world.said(CHAT, 'Only text, pictures and files');
+    await world.said(CHAT, 'You can only send text, pictures and files');
     world.telegram.message(CHAT, { text: 'turn the heating on', date: Math.floor((Date.now() - 16 * MINUTE_MS) / 1000) });
-    await world.said(CHAT, 'too late to act on');
+    await world.said(CHAT, 'too late, so it wasn’t sent to your assistant');
     assistant.runner.close();
     await waitFor(async () => !(await world.online('alice')));
     await world.taken(world.telegram.text(CHAT, 'hello'));
     // It is waited for, as it may have just restarted.
-    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('not running'))).toBe(false);
+    expect(world.telegram.to(CHAT).some(({ text }) => text.includes('offline'))).toBe(false);
     await world.pass(2 * MINUTE_MS);
     await world.said(CHAT, 'your AI is offline');
     expect(await asked()).toEqual([]);
@@ -279,21 +279,21 @@ describe('what the board says of it', () => {
   it('a chat brought by a link to another account sends /unpair and is free: that account’s board says so, and its own code then pairs it', async () => {
     const bait = await pairingCode(world, 'bert');
     world.telegram.text(80101, `/start ${bait.code.replaceAll('-', '')}`);
-    expect((await world.said(80101, 'paired with @bert')).text).toContain('If this is not your account, send /unpair.');
+    expect((await world.said(80101, 'connected to @bert')).text).toContain('Is this not your account? Send /unpair.');
     const own = await pairingCode(world, 'alice');
     world.telegram.text(80101, own.code);
-    expect((await world.said(80101, 'so that code was not used')).text).toContain('If this is not your account, send /unpair');
+    expect((await world.said(80101, 'so the code wasn’t used')).text).toContain('Send /unpair first.');
     // From another chat, /unpair is a stranger's: nothing of this one changes.
     world.telegram.text(80102, '/unpair');
     await world.said(80102, STRANGER);
     expect(await isPaired(world, 'bert')).toBe(true);
     world.telegram.text(80101, '/unpair');
-    await world.said(80101, 'This chat is no longer paired with @bert on Example');
+    await world.said(80101, 'This chat is no longer connected to @bert on Example');
     expect(await isPaired(world, 'bert')).toBe(false);
     expect((await messagesOf(world, 'bert')).map(({ role, textSaid }) => [role, textSaid?.code])).toEqual([['notice', 'channel.telegram.unpaired_by_chat']]);
     // The person's own code, which the refusal left open, pairs the chat with their account.
     world.telegram.text(80101, own.code);
-    await world.said(80101, 'paired with @alice');
+    await world.said(80101, 'connected to @alice');
     expect(await isPaired(world, 'alice')).toBe(true);
   });
 });
@@ -303,7 +303,7 @@ it('the server’s own sentences go out as they are, also with a handle that a r
   await pairTelegram(world, world.telegram, 'x-_y_', 75021);
   const { text, body } = world.telegram.to(75021).at(-1)!;
   expect(text).toBe(
-    'This chat is now paired with @x-_y_ on Example. What you write here goes to the assistant of @x-_y_, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Notifications.',
+    'This chat is now connected to @x-_y_ on Example. Your messages go to the assistant of @x-_y_, and the answers come back here. Everything passes through Telegram’s servers. Is this not your account? Send /unpair. You can also disconnect later in Settings, Notifications.',
   );
   expect(body).not.toHaveProperty('entities');
   expect(body).not.toHaveProperty('parse_mode');
@@ -316,7 +316,7 @@ it('a chat paired with an account the administrator suspended can still leave', 
   await pairTelegram(world, world.telegram, 'alice', 80401);
   await world.admin('suspend', 'alice');
   world.telegram.text(80401, '/unpair');
-  await world.said(80401, 'This chat is no longer paired with @alice');
+  await world.said(80401, 'This chat is no longer connected to @alice');
   // Lifting the suspension brings nothing of the chat back.
   await world.admin('unsuspend', 'alice');
   await world.session('alice');

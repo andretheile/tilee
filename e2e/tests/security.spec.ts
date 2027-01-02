@@ -94,7 +94,7 @@ test('the spoofing name is refused, and a handle next to the longest name stays 
     await bob.page.goto('/');
     const tile = bob.page.locator(pinned(ref));
     // At rest the owner's initials; the tooltip names them in full.
-    await expect(tile.locator('.tile-owner')).toHaveAttribute('title', `Shared with you by ${LONGEST} (@${owner}). Read-only.`);
+    await expect(tile.locator('.tile-owner')).toHaveAttribute('title', `Shared with you by ${LONGEST} (@${owner}). You can only look.`);
     await expect(tile.locator('.tile-owner-handle')).toBeHidden();
     // On hover the name and the whole handle.
     await tile.locator('.tile-bar').hover();

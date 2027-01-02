@@ -75,7 +75,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   await expect(card).toBeVisible({ timeout: 15_000 });
   const opened = await openCard(card);
   await expect(opened.getByTestId('gallery-playbook')).toHaveText(
-    'It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.',
+    'Comes with instructions for your assistant, reviewed by the gallery for everyone. You decide whether it follows them.',
   );
 
   // The step: the whole text, where it comes from, what it reaches, and the box, unticked.
@@ -83,8 +83,8 @@ test('the take shows the instructions and takes them only with the tick; the men
   const dialog = page.locator('dialog.take-dialog');
   const part = dialog.getByTestId('take-instructions');
   await expect(part.getByRole('heading', { name: 'Instructions for your assistant' })).toBeVisible();
-  await expect(part).toContainText('From the gallery shared with everyone, reviewed there, version 1.');
-  await expect(part).toContainText('Your assistant follows them for this tile, within its own rules, with what it reaches');
+  await expect(part).toContainText('From the gallery for everyone, reviewed there, version 1.');
+  await expect(part).toContainText('Your assistant follows them for this tile.');
   expect(await part.getByTestId('take-instructions-text').textContent()).toBe(TEXT);
   const box = part.getByRole('checkbox', { name: 'Let my assistant follow these instructions.' });
   await expect(box).not.toBeChecked();
@@ -107,7 +107,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   await entry.click();
   const instructions = page.getByTestId('knows');
   await expect(instructions.getByTestId('playbook')).toHaveAttribute('data-state', 'on');
-  await expect(instructions.getByTestId('playbook-taken')).toContainText('From the gallery shared with everyone, reviewed there, version 1. You let your assistant follow them on');
+  await expect(instructions.getByTestId('playbook-taken')).toContainText('From the gallery for everyone, reviewed there, version 1. Allowed on');
   await shot(page, 'playbooks4-menu-dialog-390');
   await page.keyboard.press('Escape');
 
@@ -119,7 +119,7 @@ test('the take shows the instructions and takes them only with the tick; the men
   const updating = page.getByTestId('tile-update');
   const section = updating.getByTestId('update-playbook');
   await expect(section).toHaveAttribute('data-change', 'changed');
-  await expect(updating.getByTestId('update-changes')).toContainText('Its instructions for your assistant change.');
+  await expect(updating.getByTestId('update-changes')).toContainText('The instructions for your assistant change.');
   await expect(section.locator('.playbook-diff-line[data-kind="added"]')).toHaveText(['+The tile lists what to pack for a trip, by bag and by day.', '+- Never add a thing yourself: the person ticks it.']);
   await expect(section.locator('.playbook-diff-line[data-kind="removed"]')).toHaveText(['−The tile lists what to pack for a trip, by bag.']);
   expect(await section.getByTestId('update-playbook-text').textContent()).toBe(NEWER);
@@ -138,5 +138,5 @@ test('the take shows the instructions and takes them only with the tick; the men
   await (await tileMenuEntry(page.locator(pinned('trip-notes')), /^What “.+” knows$/)).click();
   await expect(instructions.getByTestId('playbook')).toHaveAttribute('data-state', 'off');
   expect(await instructions.getByTestId('playbook-text').textContent()).toBe(NEWER);
-  await expect(instructions.getByTestId('playbook-taken')).toHaveText('From the gallery shared with everyone, reviewed there, version 2. You said no to them, so they stay off until you switch them on.');
+  await expect(instructions.getByTestId('playbook-taken')).toHaveText('From the gallery for everyone, reviewed there, version 2. You said no. They stay off until you switch them on.');
 });

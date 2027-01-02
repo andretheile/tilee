@@ -407,8 +407,8 @@ async fn the_first_yes_is_entered_as_the_askers_own_change() {
 #[tokio::test]
 async fn nothing_is_entered_where_the_place_is_another_by_then() {
     for (meanwhile, entered, said) in [
-        (json!({ "days": [{ "id": "thu", "name": "Thursday", "who": "Ben" }] }), "changed", "Not in the tile: somebody changed the place for it meanwhile."),
-        (json!({ "days": [] }), "gone", "Not in the tile: the place for it is gone."),
+        (json!({ "days": [{ "id": "thu", "name": "Thursday", "who": "Ben" }] }), "changed", "Not entered: someone has changed that place since."),
+        (json!({ "days": [] }), "gone", "Not entered: that place no longer exists."),
         (json!({ "days": [{ "id": "thu", "name": "Thursday" }], "other": 2 }), "made", "Entered in the tile."),
     ] {
         let hub = with_rides().await;
@@ -433,7 +433,7 @@ async fn it_is_entered_with_the_right_that_the_asker_has_then() {
     answers(&hub, "anna", &id, 0).await;
     assert_eq!(seen(&hub, "ben", &id).await["entered"], "no_right");
     assert_eq!(holds(&hub).await, rides());
-    let said = "ben: Tile \"Rides\" of Anna: Anna said yes: Who can drive on Thursday? Not in the tile: you may no longer change the tile.";
+    let said = "ben: Tile \"Rides\" of Anna: Anna said yes: Who can drive on Thursday? Not entered: you can’t change this tile any more.";
     assert_eq!(hub.phones(), [said]);
     assert_eq!(refused(&hub, "ben", &["anna"], json!({})).await, "403 may_not_ask");
 }

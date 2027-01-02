@@ -380,28 +380,9 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
    && rm -rf /tmp/copilot /tmp/copilot.tar.gz; \
     fi
 
-# `age` encrypts and opens the archive of a workspace (scrypt and ChaCha20-Poly1305 in pieces;
-# https://age-encryption.org/v1), with its plugin batchpass, which takes the passphrase from a file
-# descriptor that AGE_PASSPHRASE_FD names, so that no passphrase is ever an argument, in the environment
-# or in a file. Only scripts/export-workspace and scripts/import-workspace run it, in short-lived
-# containers of this image; nothing in a workspace uses it. The release's own archives, fixed by
-# their SHA-256 as GitHub's release page gives them (v1.4.0, 2026-12-01).
-ARG AGE_VERSION=1.4.0
-ARG AGE_SHA256_AMD64=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
-ARG AGE_SHA256_ARM64=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
-RUN case "$(dpkg --print-architecture)" in \
-      amd64) arch=amd64; sum="${AGE_SHA256_AMD64}" ;; \
-      arm64) arch=arm64; sum="${AGE_SHA256_ARM64}" ;; \
-      *) echo "no age for $(dpkg --print-architecture)" >&2; exit 1 ;; \
-    esac \
- && curl -fsSL "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${arch}.tar.gz" -o /tmp/age.tar.gz \
- && echo "${sum}  /tmp/age.tar.gz" | sha256sum -c --quiet - \
- && mkdir /tmp/age && tar -xzf /tmp/age.tar.gz -C /tmp/age \
- && install -m 0755 -o root -g root /tmp/age/age/age /usr/local/bin/age \
- && install -m 0755 -o root -g root /tmp/age/age/age-plugin-batchpass /usr/local/bin/age-plugin-batchpass \
- && rm -rf /tmp/age /tmp/age.tar.gz \
- && age --version | grep -q "${AGE_VERSION}" \
- && printf 'x' | AGE_PASSPHRASE=build-check-only age -e -j batchpass | AGE_PASSPHRASE=build-check-only age -d -j batchpass | grep -qx x
+# `age`, for the archives of workspaces.
+COPY docker/age.sh /tmp/age.sh
+RUN sh /tmp/age.sh && rm /tmp/age.sh
 RUN if [ "${WITH_COPILOT}" = "1" ]; then \
       case "$(dpkg --print-architecture)" in \
         amd64) tree="${COPILOT_TREE_SHA256_AMD64}" ;; \

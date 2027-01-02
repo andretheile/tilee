@@ -2,27 +2,26 @@
 
 export const settings = {
   Advanced: 'Erweitert',
-  'The settings couldn’t be loaded. Check your connection, or reload the page.':
-    'Die Einstellungen konnten nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
+  'The settings couldn’t be loaded. Check your connection and reload the page.':
+    'Die Einstellungen ließen sich nicht laden. Prüf deine Verbindung und lade die Seite neu.',
   // --- The account menu and the settings' entries (entry/AccountMenu.tsx, settings-place.ts) ------------
-  'Space that your tiles’ data uses on this server':
-    'Platz, den die Daten deiner Kacheln auf diesem Server brauchen',
+  'Space for your tiles’ data': 'Platz für die Daten deiner Kacheln',
   'Tile data: {used} of {limit}': 'Kachel-Daten: {used} von {limit}',
-  'Space that your files and database use together': 'Platz, den deine Dateien und deine Datenbank zusammen brauchen',
+  'Space for your files and database': 'Platz für deine Dateien und deine Datenbank',
   'Files and database: {used} of {limit}': 'Dateien und Datenbank: {used} von {limit}',
   // The settings' headings, and the names of their entries.
   Data: 'Daten',
   // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
-  'With one, you can sign in and set a new password yourself if you forget yours. Other people on {app} never see it.':
-    'Füg eine hinzu, um dich mit ihr anzumelden und selbst ein neues Passwort festzulegen, falls du deins mal vergisst. Andere bei {app} sehen sie nie.',
+  'People on {app} never see it. You can sign in with it and replace a forgotten password.':
+    'Andere bei {app} sehen sie nie. Du kannst dich mit ihr anmelden und ein vergessenes Passwort ersetzen.',
   // --- Shared with me (sharing/) ----------------------------------------------------------------
   Admin: 'Admin',
   // --- History (History) ---------------------------------------------------------------------------
-  'Every saved version of your board. Restoring adds a new version; tile data stays as it is.':
-    'Jede gespeicherte Version deines Boards. Wiederherstellen legt eine neue Version an; die Daten der Kacheln bleiben, wie sie sind.',
+  'Every saved version of your board. Restoring one doesn’t change tile data.':
+    'Alle gespeicherten Versionen deines Boards. Kacheldaten ändern sich beim Wiederherstellen nicht.',
   // --- Agents: the panel ---------------------------------------------------------------------------
-  'You sign in with your own account on the vendor’s own site. This board never sees your password.':
-    'Du meldest dich mit deinem eigenen Konto auf der Website des Anbieters an: Dieses Board sieht dein Passwort nie.',
+  'You sign in on the provider’s website. Only the provider sees your password.':
+    'Du meldest dich auf der Website des Anbieters an. Dein Passwort sieht nur er.',
   // --- Settings: the window, its list and its search (settings/) --------------------------------------
   // Wo etwas ist, in einem Satz: „Einstellungen, Schlüssel und Passwörter“. Der Name des Eintrags genau wie in der Liste.
   'Search the settings': 'Einstellungen durchsuchen',
@@ -50,7 +49,7 @@ export const settings = {
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
   'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine',
-  'admin users people members delete mail address handle workspace terms#search':
+  'admin users people members delete mail address username handle workspace terms#search':
     'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
   'admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search':
     'Admin Server KI Modell offenes Computer Grafikkarte GPU Mac Ollama OpenRouter Schlüssel bezahlt Preis Grenze Limit',
@@ -66,96 +65,92 @@ export const settings = {
   'rename called display name#search': 'umbenennen heißen Anzeigename Name ändern',
   'login log in security#search': 'Login einloggen Anmeldung Sicherheit',
   'change new password security#search': 'ändern neues Passwort Kennwort Sicherheit',
-  'What other people see when you share something. Your handle stays as it is.': 'Was andere bei dem sehen, was du teilst. Dein Benutzername bleibt, wie er ist.',
-  'Your handle stays as it is.': 'Dein Benutzername bleibt, wie er ist.',
-  'Your account has no password yet. With one, you can also sign in without the other service. Your passkeys and sign-ins stay.':
-    'Dein Konto hat bisher kein Passwort. Mit einem kannst du dich auch ohne den anderen Dienst anmelden. Deine Passkeys und Anmeldungen bleiben.',
-  'A new password signs you out everywhere but here. Your passkeys and your sign-ins with other services stay. They go only when you set a new password after “Forgot your password?” on the sign-in page.':
-    'Ein neues Passwort meldet dich überall außer hier ab. Deine Passkeys und deine Anmeldungen über andere Dienste bleiben. Sie gehen nur, wenn du auf der Anmeldeseite nach „Passwort vergessen?“ ein neues festlegst.',
+  'Other people see this name when you share something.': 'Diesen Namen sehen andere, wenn du etwas teilst.',
+  'This doesn’t change your username.': 'Dein Benutzername ändert sich dadurch nicht.',
+  'Lets you sign in without the other service too.': 'Damit kannst du dich auch ohne den anderen Dienst anmelden.',
+  'A new password signs you out on all other devices.': 'Ein neues Passwort meldet dich auf allen anderen Geräten ab.',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
   'undo restore back version backup older earlier recover deleted removed tile changes#search':
     'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Kachel Änderungen',
   'Sprache Deutsch German English Englisch translate translation#search': 'language Deutsch German English Englisch übersetzen Übersetzung',
-  'Signs you out in this browser. Your board and your routines keep running, and your other devices stay signed in.':
-    'Meldet dich in diesem Browser ab. Dein Board und deine Routinen laufen weiter, und deine anderen Geräte bleiben angemeldet.',
-  'Signs you out in this browser. Your other devices stay signed in.': 'Meldet dich in diesem Browser ab. Deine anderen Geräte bleiben angemeldet.',
+  'Only in this browser. Your board and your routines keep running.': 'Nur in diesem Browser. Dein Board und deine Routinen laufen weiter.',
+  'Only in this browser. Other devices stay signed in.': 'Nur in diesem Browser. Andere Geräte bleiben angemeldet.',
   'log out logout log off sign off leave switch account#search': 'ausloggen Logout abmelden verlassen Konto wechseln',
-  'The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.':
-    'Der private Ort, an dem deine KI deine Kacheln baut und an dem ihre kleinen Skripte und deine Routinen laufen: auf diesem Server oder auf deinem eigenen Computer.',
+  'This is where your AI works and your tiles’ scripts run. It can be this server or your own computer.':
+    'Hier arbeitet deine KI und hier laufen die Skripte deiner Kacheln. Das kann dieser Server sein oder dein eigener Computer.',
   AI: 'KI',
-  'Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.':
-    'Schlüssel und Passwörter, die die Skripte deiner Kacheln brauchen. Ein Skript bekommt nur die, die seine Kachel nennt.',
-  'Data that is kept for you over time and that tiles can read. Scripts and your AI fill it. Tiles can only read it.':
-    'Daten, die über die Zeit für dich aufgehoben werden und die Kacheln lesen können. Skripte und deine KI füllen sie. Kacheln können sie nur lesen.',
-  'Your board as other people may see it, at an address of its own.': 'Dein Board, wie andere es sehen dürfen, unter einer eigenen Adresse.',
-  'Who can make an account here, the places left, and links for people you invite. Each link makes one account.':
-    'Wer hier ein Konto anlegen kann, die freien Plätze, und Links für Leute, die du einlädst. Jeder Link ergibt ein Konto.',
-  'Who can make an account here, and links for people you invite. Each link makes one account.':
-    'Wer hier ein Konto anlegen kann, und Links für Leute, die du einlädst. Jeder Link ergibt ein Konto.',
+  'Keys and passwords for your tiles. Each tile only gets its own.':
+    'Schlüssel und Passwörter für deine Kacheln. Jede Kachel bekommt nur ihre eigenen.',
+  'Data collected for your tiles. Scripts and your AI fill it.': 'Gesammelte Daten für deine Kacheln. Skripte und deine KI füllen sie.',
+  'A page of your own with tiles you show to others.': 'Eine eigene Seite mit Kacheln, die du anderen zeigst.',
+  'Decide who can create an account here. Each invitation makes one account.':
+    'Leg fest, wer hier ein Konto anlegen kann. Jede Einladung ergibt ein Konto.',
+  'Decide who may create an account here. Each invitation makes one account.':
+    'Leg fest, wer hier ein Konto anlegen darf. Jede Einladung ergibt ein Konto.',
   // --- Settings: Arrange each morning (day/ArrangeMorning.tsx) ---------------------------------------
-  'A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.':
-    'Eine Routine von dir, die dir jeden Morgen eine Nachricht zum Tag schickt und deine Kacheln danach ordnet, was heute zählt.',
+  'Sends you a message about the day every morning and orders your tiles to match.':
+    'Schickt dir jeden Morgen eine Nachricht zum Tag und ordnet deine Kacheln danach.',
   'morning day summary order arrange routine automatic sort#search': 'Morgen Tag Überblick Reihenfolge anordnen Routine automatisch sortieren',
   // --- The tiles' instructions for the assistant (Playbooks) --------------------------
-  'Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.':
-    'Kacheln können Anweisungen mitbringen, die dein Assistent befolgt, wenn er mit ihnen arbeitet. Hier stehen alle; jede lässt sich ausschalten.',
+  'Some tiles come with instructions for your assistant. You can switch them off here.':
+    'Manche Kacheln bringen Anweisungen für deinen Assistenten mit. Hier kannst du sie ausschalten.',
   // --- Settings: Notifications (Channels) --------------------------
-  'Besides the board, your assistant can reach you here. It only sends the answers to what you write from there, the results of the routines you choose, questions from people you share tiles with, and what the assistant wants to tell you, if you allow it below.': 'Außer auf dem Board kann dein Assistent dich hier erreichen. Gesendet wird immer nur das: die Antworten auf das, was du von dort schreibst, die Ergebnisse der Routinen, die du in der Routinen-Übersicht auswählst, Fragen von Leuten, mit denen du Kacheln teilst, und was der Assistent dir absichtlich schickt, wo du es unten erlaubst.',
+  'How your assistant reaches you outside the board. Choose here what it sends you.':
+    'So erreicht dich dein Assistent außerhalb des Boards. Was er dir dort schickt, legst du hier fest.',
   // --- Settings: Publishing (Sources) -----------------------------------------
-  'A project of your own, such as a website with its own build, can publish tiles and sites into this account. Each source gets a key that can only do that. It can’t read anything, and it replaces only what it published itself.':
-    'Ein eigenes Projekt, etwa eine Website mit eigenem Build, kann Kacheln und Websites in dieses Konto veröffentlichen. Jede Quelle bekommt einen Schlüssel, der genau das kann und sonst nichts: Er liest nichts, und er ersetzt nur, was die Quelle selbst veröffentlicht hat.',
+  'A project of yours can publish tiles and sites into this account. Its key can’t read anything.':
+    'Ein eigenes Projekt kann Kacheln und Websites in dieses Konto veröffentlichen. Sein Schlüssel kann nichts lesen.',
   // --- Passkeys: signing in, Settings, the notice (Passkeys.tsx) ---------------
-  'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before. A password set after “Forgot your password?” removes every passkey and every sign-in with another service.':
-    'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Passkeys und alle Anmeldungen über andere Dienste.',
+  'Sign in with your device’s fingerprint, face or PIN. Your password stays.':
+    'Melde dich mit Fingerabdruck, Gesicht oder der PIN deines Geräts an. Dein Passwort bleibt.',
   // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
-  'You sign in here with an account you have at another service. That service learns that you signed in here, and when. This server only keeps which service it is and the ID it gives you.':
-    'Du meldest dich hier mit einem Konto an, das du bei einem anderen Dienst hast. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieser Server speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt.',
-  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when. This server only keeps which service it is and the ID it gives you. Your password stays and works as before. A password set after “Forgot your password?” removes every sign-in with another service and every passkey.':
-    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieser Server speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher. Ein Passwort, das du nach „Passwort vergessen?“ festlegst, entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
+  'You sign in with your account at another service. That service learns when you sign in here.':
+    'Du meldest dich mit deinem Konto bei einem anderen Dienst an. Der Dienst erfährt, wann du dich hier anmeldest.',
+  'Sign in with your account at another service instead of typing your password. That service learns when you do.':
+    'Melde dich mit deinem Konto bei einem anderen Dienst an, statt dein Passwort zu tippen. Der Dienst erfährt, wann du das tust.',
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
   // --- Settings: Database --------------------------------------------------------------------------
-  'The number of rows is the database’s own estimate.': 'Die Zeilenzahl schätzt die Datenbank selbst.',
+  'The number of rows is an estimate.': 'Die Zeilenzahl ist geschätzt.',
   'Files: {used} of {limit} (no database yet)': 'Dateien: {used} von {limit} (noch keine Datenbank)',
   // --- Routines: a proposal and what changed -------------------------------------------------------
   'Discard your changes?': 'Änderungen verwerfen?',
   'Keep editing': 'Weiter bearbeiten',
   // --- Routines: the panel -------------------------------------------------------------------------
-  'Prompts that your assistant runs on a schedule. The answers appear in the assistant’s conversation.':
-    'Aufträge, die dein Assistent nach Zeitplan von selbst ausführt. Die Antworten erscheinen in der Unterhaltung mit dem Assistenten.',
+  'Tasks your assistant does on a schedule. The answers appear in your chat with it.':
+    'Aufträge, die dein Assistent nach Zeitplan erledigt. Die Antworten stehen im Chat mit ihm.',
   'Times are in {zone}.': 'Die Zeiten gelten für {zone}.',
   // --- Settings, Accounts: every account on the server (Accounts.tsx) -----------------------------
-  'Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.':
-    'Nur Admins sehen diese Liste und ihre E-Mail-Adressen. Einladungen und ihre Notizen findest du unter {place}.',
-  'AI models for the people on this server, who then need no subscription of their own. They run on computers of yours, or you pay for them with your key. You decide who may use which. One on a computer answers one question after another.':
-    'KI-Modelle, die dieser Server für die Leute hier hat, die dann kein eigenes Abo brauchen: auf Computern von dir oder bezahlte mit deinem Schlüssel. Du sagst, wer welches nutzen darf. Eins auf einem Computer beantwortet eine Frage nach der anderen.',
+  'Only admins see this list. Invitations are in {place}.': 'Nur Admins sehen diese Liste. Einladungen findest du unter {place}.',
+  'With these models, people here don’t need a subscription of their own. They run on your computers, or you pay for them. You choose who can use which.':
+    'Mit diesen Modellen brauchen die Leute hier kein eigenes Abo. Sie laufen auf deinen Computern, oder du bezahlst sie. Du wählst, wer welches nutzen darf.',
   // --- Page accounts -------------------------------------------------------------------------------
-  'An account for a thing rather than a person, such as a project, with its own board and page. Nobody signs in to it: the people who manage it switch into it.':
-    'Ein Konto für eine Sache statt für eine Person, etwa ein Projekt, mit eigenem Board und eigener Seite. Niemand meldet sich darin an: Wer es verwaltet, wechselt hinein.',
+  'An account for something shared, such as a project, with its own board and page. The people who manage it switch into it.':
+    'Ein Konto für etwas Gemeinsames, etwa ein Projekt, mit eigenem Board und eigener Seite. Wer es verwaltet, wechselt hinein.',
   // --- A tile that knows its people -------------------------------------
-  'When a tile wants to know the people it is shared with, it asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile saved while it showed your name stays there even if you change your mind.':
-    'Eine Kachel, die mit dir namentlich geteilt ist und deren Besitzerin oder Besitzer sie ihre Menschen kennen lässt, fragt dich einmal, ob sie deinen Namen zeigen darf. Hier sind deine Antworten und die Markierungen, die du dort gesetzt hast. Was eine Kachel in ihren Daten festgehalten hat, während sie deinen Namen zeigte, bleibt dort nach einem Nein.',
+  'Some shared tiles want to show your name and ask you first. You can change your answers here.':
+    'Manche geteilten Kacheln möchten deinen Namen zeigen und fragen dich vorher. Hier änderst du deine Antworten.',
   // --- Projects: repositories and packages from PyPI ---
-  'A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed until you allow it here. You can have up to {n} projects.':
-    'Ein Projekt ist ein Programm aus einem Repository oder als Pakete von PyPI, etwa deine eigene Synchronisierung oder das Open-Source-Werkzeug von jemandem, das Kacheln nutzen können. Jedes läuft als eigener Benutzer und erreicht nur die hier genannten Hosts. Es wird nichts hinzugefügt oder geändert, bevor du es hier erlaubst. Du kannst bis zu {n} Projekte haben.',
-  'Tiles and looks that people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.':
-    'Kacheln und Looks, die Leute dieses Servers für die Galerie vorschlagen, die mit allen geteilt wird. Sieh dir alles an, bevor du es schickst: Es wird dort öffentlich vorgeschlagen, mit dem Benutzernamen der Person, die es vorgeschlagen hat.',
+  'Programs your tiles can use, from a repository or PyPI. Each one only reaches the hosts you allow here. You can have up to {n}.':
+    'Programme, die deine Kacheln nutzen können, aus einem Repository oder von PyPI. Jedes erreicht nur die Hosts, die du hier erlaubst. Höchstens {n}.',
+  'Tiles and looks that people here suggest for the public gallery. Check them before you send them, because the username is shown.':
+    'Kacheln und Looks, die Leute dieses Servers für die öffentliche Galerie vorschlagen. Prüf sie vor dem Abschicken: Der Benutzername steht dabei.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
   'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät',
-  'A connector is a small program on a computer in your home, such as a Raspberry Pi. It runs the scripts of the tiles you allow there. Only the connector reaches your home network, for example a smart plug, and it runs nothing of a tile until you allow that tile on your board.':
-    'Ein Connector ist ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi, das die Skripte der Kacheln ausführt, die du dort erlaubst. Nur er erreicht dein Heimnetz, zum Beispiel eine smarte Steckdose, und er führt nichts von einer Kachel aus, bevor du diese Kachel auf deinem Board erlaubt hast.',
+  'A small program on a computer in your home, such as a Raspberry Pi. It lets tiles control devices on your home network. You allow each tile separately.':
+    'Ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi. Darüber steuern Kacheln Geräte in deinem Heimnetz. Jede Kachel erlaubst du einzeln.',
   // --- the mailbox (Settings, Mailbox) ---
-  'Your mail, for your assistant and its routines to read. They can only read. Nothing is sent, moved or deleted.':
-    'Deine E-Mail, damit dein Assistent und seine Routinen sie lesen. Nur lesen: Nichts wird gesendet, verschoben oder gelöscht.',
+  'Your assistant and its routines can read your mail, but not send or delete it.':
+    'Dein Assistent und seine Routinen können deine Mails lesen, aber nicht senden oder löschen.',
   'mail email inbox IMAP Gmail Outlook calendar#search': 'E-Mail Mail Posteingang IMAP Gmail Outlook Kalender',
-  'Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).':
-    'Dein Assistent liest es in seinem Chat und in Routinen, solange sein Internet auf „{off}“ oder „{search}“ steht ({place}).',
-  'For your calendar, put the Calendar tile from the gallery on your board.': 'Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.',
+  'Your assistant only reads it while its internet is set to “{off}” or “{search}” ({place}).':
+    'Dein Assistent liest sie nur, solange sein Internet auf „{off}“ oder „{search}“ steht ({place}).',
+  'For your calendar, use the Calendar tile from the gallery.': 'Für deinen Kalender gibt es die Kachel „Kalender“ in der Galerie.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
-  'AI apps of yours, such as Claude or ChatGPT, that you let use your board with your assistant’s rights. Each one keeps its access until you remove it here.':
-    'Deine KI-Apps, etwa Claude oder ChatGPT, die du mit den Rechten deines Assistenten auf dein Board lässt. Jede behält ihren Zugriff, bis du ihn hier entfernst.',
+  'Let AI apps such as Claude or ChatGPT use your board. They can do what your assistant can.':
+    'Lass KI-Apps wie Claude oder ChatGPT auf dein Board. Sie dürfen so viel wie dein Assistent.',
   'MCP Claude ChatGPT Gemini AI app phone access OAuth#search': 'MCP Claude ChatGPT Gemini KI App Handy Telefon Zugriff OAuth',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
-  'Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something doesn’t fit.':
-    'Regeln, die du deinem Assistenten gesagt hast, etwa „Jedes Spiel hat vier Autos“. {app} prüft sie selbst, ohne KI, und sagt in „Heute“, wenn etwas nicht passt.',
+  'Rules for your day, such as “every match has four cars”. {app} checks them without AI and tells you in Today when something doesn’t fit.':
+    'Regeln für deinen Tag, etwa „Jedes Spiel hat vier Autos“. {app} prüft sie ohne KI und meldet sich in „Heute“, wenn etwas nicht passt.',
 } as const satisfies Record<string, string>;

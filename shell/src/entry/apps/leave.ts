@@ -18,7 +18,7 @@ export function useLeave(): [boolean, string | null, (back: string, host: string
   const leave = (back: string, host: string | null) => {
     const address = backAddress(back, host);
     if (address === null) {
-      setRefused(t('This server answered with an address the page doesn’t go to, so it stays here. Start again in the app.'));
+      setRefused(t('The server sent an invalid address. Start again in the app.'));
       return false;
     }
     forgetAuthorization();

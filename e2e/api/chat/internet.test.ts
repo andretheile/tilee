@@ -287,7 +287,7 @@ describe('a routine\'s own level (refusals first)', () => {
     });
     expect(triggers('agent-run').filter((t) => t.origin === 'routine')).toEqual([]);
     const routines = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines as Routine[];
-    expect(routines.find((r) => r.id === routine.id)?.lastRun).toMatchObject({ ok: false, message: expect.stringContaining('waits for you to allow it') });
+    expect(routines.find((r) => r.id === routine.id)?.lastRun).toMatchObject({ ok: false, message: expect.stringContaining('you haven’t allowed the routine yet') });
     // Allowed, it runs with the level it was allowed with.
     await patchRoutine(routine.id, { approved: true });
     const ran = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
@@ -329,28 +329,28 @@ describe('what the workspace can give (refusals first)', () => {
     const said = async (level: string, internetLevels: string[]) => {
       await report({ internetLevels });
       const { text } = ((await send(`/web ${level}`)).body as ChatCommandResponse).notice;
-      return text.replace(`The assistant now has “${level}”. ${INTERNET_LEVEL_TEXT[level as 'off']}`, '').trim();
+      return text.replace(`The assistant’s internet access is now “${level}”. ${INTERNET_LEVEL_TEXT[level as 'off']}`, '').trim();
     };
-    expect(await said('sites', ['off', 'search'])).toBe('Claude can’t limit pages to your sites; it will search only.');
-    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude can’t open any page; it will search and open pages on your sites only.');
-    expect(await said('search', ['off', 'open'])).toBe('Claude can’t be kept to searching; it will have no web tools.');
-    expect(await said('sites', ['off', 'open'])).toBe('Claude can’t limit pages to your sites; it will have no web tools.');
+    expect(await said('sites', ['off', 'search'])).toBe('Claude can’t stick to your sites, so it will only search.');
+    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude can’t open just any page, so it will search and open your sites only.');
+    expect(await said('search', ['off', 'open'])).toBe('Claude can’t do search only, so it will have no internet.');
+    expect(await said('sites', ['off', 'open'])).toBe('Claude can’t stick to your sites, so it will have no internet.');
     // Never more than asked: an agent whose search has no switch does not start a run at "off".
     expect(await said('off', ['search', 'open'])).toBe(
-      'Claude can’t switch its web search off, so its runs won’t start at “off”: choose another AI, or one of the levels “search” or “open”.',
+      'Claude can’t switch its web search off, so its runs won’t start at “off”. Choose another AI or the level “search” or “open”.',
     );
     // An agent whose web tools have no switch at all.
-    expect(await said('search', ['open'])).toBe('Claude can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “open”.');
+    expect(await said('search', ['open'])).toBe('Claude can’t only search, so its runs won’t start at “search”. Choose another AI or the level “open”.');
     for (const level of ALL_LEVELS) expect(await said(level, ALL_LEVELS)).toBe('');
   });
 
   it('/web says what the agent gives instead of a level', async () => {
     const command = async (text: string) => ((await send(text)).body as ChatCommandResponse).notice.text;
-    expect(await command('/web')).toBe(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
+    expect(await command('/web')).toBe(`The assistant’s internet access is “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
     await report({ internetLevels: ['off', 'search'] });
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude can’t limit pages to your sites; it will search only.`);
-    expect(await command('/web search')).toBe(`The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search}`);
+    expect(await command('/web sites')).toBe(`The assistant’s internet access is now “sites”. ${INTERNET_LEVEL_TEXT.sites} Claude can’t stick to your sites, so it will only search.`);
+    expect(await command('/web search')).toBe(`The assistant’s internet access is now “search”. ${INTERNET_LEVEL_TEXT.search}`);
     // The setting is the user's all the same: the trigger carries what they chose.
     await command('/web sites');
     expect(await going('Look it up')).toMatchObject({ internet: 'sites', sites: ['example.org'] });
@@ -358,7 +358,7 @@ describe('what the workspace can give (refusals first)', () => {
     // An agent that cannot be as strict as asked: its runs will not start, and /web says what to do.
     await report({ internetLevels: ['open'] });
     expect(await command('/web search')).toBe(
-      `The assistant now has “search”. ${INTERNET_LEVEL_TEXT.search} Claude can’t be kept to searching, so its runs won’t start at “search”: choose another AI, or the level “open”.`,
+      `The assistant’s internet access is now “search”. ${INTERNET_LEVEL_TEXT.search} Claude can’t only search, so its runs won’t start at “search”. Choose another AI or the level “open”.`,
     );
   });
 });
@@ -371,7 +371,7 @@ describe('Codex with its environment', () => {
     const command = async (text: string) => ((await send(text)).body as ChatCommandResponse).notice.text;
     expect((await world.api<AgentsResponse>('GET', '/api/agents', { as: 'alice' })).body.agents.codex!.internetLevels).toEqual(['off', 'search', 'open']);
     for (const level of ['off', 'search', 'open'] as const) {
-      expect(await command(`/web ${level}`)).toBe(`The assistant now has “${level}”. ${INTERNET_LEVEL_TEXT[level]}`);
+      expect(await command(`/web ${level}`)).toBe(`The assistant’s internet access is now “${level}”. ${INTERNET_LEVEL_TEXT[level]}`);
       const run = await going(`At ${level}`);
       expect(run).toMatchObject({ agent: 'codex', internet: level });
       await events(run.run, [{ type: 'start', internet: { asked: level, given: level } }, endEvent()]);
@@ -380,11 +380,11 @@ describe('Codex with its environment', () => {
     // `sites` is not offered for Codex: the settings and /web say what it will get, and a run at
     // `sites` starts with search, which the chat says once, calmly.
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} ChatGPT can’t limit pages to your sites; it will search only.`);
+    expect(await command('/web sites')).toBe(`The assistant’s internet access is now “sites”. ${INTERNET_LEVEL_TEXT.sites} ChatGPT can’t stick to your sites, so it will only search.`);
     const run = await going('At sites');
     expect(run).toMatchObject({ agent: 'codex', internet: 'sites', sites: ['example.org'] });
     await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note: 'ChatGPT cannot limit pages to your sites' } }, endEvent()]);
-    expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual(['ChatGPT cannot limit pages to your sites; this run searched only.']);
+    expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual(['ChatGPT cannot limit pages to your sites. This run only searched.']);
   });
 });
 
@@ -396,21 +396,21 @@ describe('/web', () => {
   };
 
   it('shows and sets the assistant\'s level, says what it means, and is in /help', async () => {
-    expect(await command('/web')).toBe(`The assistant has “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
-    expect(await command('/web off')).toBe(`The assistant now has “off”. ${INTERNET_LEVEL_TEXT.off}`);
+    expect(await command('/web')).toBe(`The assistant’s internet access is “search” (the default). ${INTERNET_LEVEL_TEXT.search} Levels: off, search, sites, open.`);
+    expect(await command('/web off')).toBe(`The assistant’s internet access is now “off”. ${INTERNET_LEVEL_TEXT.off}`);
     expect((await models()).internet.assistant).toBe('off');
-    expect(await command('/web SITES')).toMatch(/^The assistant now has “sites”\. .+ Your list of sites is empty: add sites in Settings, Your AI\.$/);
+    expect(await command('/web SITES')).toMatch(/^The assistant’s internet access is now “sites”\. .+ Your list of sites is empty\. Add sites in Settings, Your AI\.$/);
     await setInternet({ sites: ['example.org'] });
-    expect(await command('/web')).toMatch(/^The assistant has “sites”\. .+ Levels: off, search, sites, open\.$/);
-    expect(await command('/web everything')).toBe('“everything” is not a level. Levels: off, search, sites, open.');
-    expect(await command('/web open')).toMatch(/^The assistant now has “open”\. /);
-    expect(await command('/web default')).toMatch(/^The assistant now has “search”\. /);
+    expect(await command('/web')).toMatch(/^The assistant’s internet access is “sites”\. .+ Levels: off, search, sites, open\.$/);
+    expect(await command('/web everything')).toBe('“everything” isn’t a level. Levels: off, search, sites, open.');
+    expect(await command('/web open')).toMatch(/^The assistant’s internet access is now “open”\. /);
+    expect(await command('/web default')).toMatch(/^The assistant’s internet access is now “search”\. /);
     expect((await models()).internet).toEqual({ assistant: 'search', routine: 'off', sites: ['example.org'] });
     expect(await command('/help')).toContain('`/web off|search|sites|open`');
   });
 
   it('in the builder\'s conversation changes nothing: the builder always has the internet', async () => {
-    expect(await command('/web off', 'builder')).toMatch(/^The builder always has the internet/);
+    expect(await command('/web off', 'builder')).toMatch(/^The builder always has internet access/);
     expect((await models()).internet.assistant).toBe('search');
     // The next assistant run has what /web set.
     await command('/web off');
@@ -432,7 +432,7 @@ describe('what the runner gave', () => {
     expect((await chat()).run?.internet).toEqual({ asked: 'sites', given: 'search', note });
     await events(run.run, [{ type: 'text', text: 'Here.' }, endEvent('Here.')]);
     const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
-    expect(notices).toEqual([expect.objectContaining({ role: 'notice', run: run.run, text: 'ChatGPT cannot keep page fetches to a list of sites; this run searched only.' })]);
+    expect(notices).toEqual([expect.objectContaining({ role: 'notice', run: run.run, text: 'ChatGPT cannot keep page fetches to a list of sites. This run only searched.' })]);
   });
 
   it('as asked, or without a start event, leaves no notice; more than asked is a warning', async () => {
@@ -447,7 +447,7 @@ describe('what the runner gave', () => {
     const more = await going('Last');
     await events(more.run, [{ type: 'start', internet: { asked: 'search', given: 'open' } }, endEvent()]);
     expect((await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text)).toEqual([
-      'This run had more internet than you chose: you chose “search”, and it could open any page. It was stopped at once. Tell the administrator of this server.',
+      'You chose “search”, but this run could open any page. It was stopped at once. Tell the admin of this server.',
     ]);
   });
 });
@@ -467,7 +467,7 @@ describe('more internet than chosen', () => {
     expect(after.messages.filter((m) => m.role === 'agent')).toEqual([]);
     const notices = after.messages.filter((m) => m.role === 'notice');
     expect(notices.map((m) => [m.notice, m.text])).toEqual([
-      ['internet', 'This run had more internet than you chose: you chose “off”, and it could open any page. It was stopped at once. Tell the administrator of this server.'],
+      ['internet', 'You chose “off”, but this run could open any page. It was stopped at once. Tell the admin of this server.'],
     ]);
     // What the runner reports later counts for nothing.
     expect((await events(run.run, [endEvent('Late.')])).status).toBe(409);
@@ -487,14 +487,14 @@ describe('more internet than chosen', () => {
     }
     const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
     expect(notices.map((m) => [m.routine?.title, m.text])).toEqual([
-      ['Quiet', expect.stringMatching(/^This run had more internet than you chose: you chose “off”, and it could open any page\. It was stopped at once\./)],
-      ['Loud', expect.stringMatching(/^This run had more internet than you chose: you chose “off”/)],
+      ['Quiet', expect.stringMatching(/^You chose “off”, but this run could open any page\. It was stopped at once\./)],
+      ['Loud', expect.stringMatching(/^You chose “off”, but this run/)],
     ]);
     // No answer of either reached the chat.
     expect((await chat()).messages.filter((m) => m.role === 'agent')).toEqual([]);
     const routines = (await world.api<{ routines: Routine[] }>('GET', '/api/routines', { as: 'alice' })).body.routines;
     for (const routine of routines) {
-      expect(routine.lastRun, routine.title).toMatchObject({ ok: false, internet: { asked: 'off', given: 'open' }, message: 'Stopped at once: this run had more internet than you chose.' });
+      expect(routine.lastRun, routine.title).toMatchObject({ ok: false, internet: { asked: 'off', given: 'open' }, message: 'Stopped: this run had more internet access than you chose.' });
     }
   });
 
@@ -525,8 +525,8 @@ describe('more internet than chosen', () => {
     expect([...kept].length).toBeLessThanOrEqual(200);
     await events(third.run, [endEvent()]);
     const texts = (await chat()).messages.filter((m) => m.notice === 'internet').map((m) => m.text);
-    expect(texts[0]).toBe('Claude cannot do “open”; this run searched and opened pages on your sites only.');
-    expect(texts[1]).toMatch(/^Line one x+; this run searched only\.$/);
+    expect(texts[0]).toBe('Claude can’t do “open”. This run only searched and opened pages on your sites.');
+    expect(texts[1]).toMatch(/^Line one x+\. This run only searched\.$/);
     expect(texts).toHaveLength(2);
   });
 
@@ -546,7 +546,7 @@ describe('more internet than chosen', () => {
       await events(trigger.run, [{ type: 'start', internet: { asked: 'search', given: 'off', note: 'no search tool here' } }, endEvent(answer)]);
     }
     const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
-    expect(notices).toEqual([expect.objectContaining({ routine: { id: loud.id, title: 'Loud' }, text: 'No search tool here; this run had no internet.' })]);
+    expect(notices).toEqual([expect.objectContaining({ routine: { id: loud.id, title: 'Loud' }, text: 'No search tool here. This run had no internet.' })]);
   });
 
   it('refuses a start event of the wrong shape', async () => {

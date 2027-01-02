@@ -35,7 +35,7 @@ const DOWNLOADS: Record<System, Download> = {
     file: 'Tilee-Server-Mac.dmg',
     needs: () => t('For one of the last three versions of macOS, with an Apple or an Intel processor and at least 8 GB of memory.'),
     open: () =>
-      tx('Open the file, then “Tilee Server” in it. macOS refuses the first time, because Apple doesn’t know this app. Open the System Settings, go to {place}, scroll down to “Security” and press {button}.', {
+      tx('Open the file, then “Tilee Server” in it. macOS refuses the first time, because Apple doesn’t know this app. Open the System Settings and go to {place}. Scroll down to “Security” and press {button}.', {
         place: <strong>{t('Privacy & Security#macos')}</strong>,
         button: <strong>{t('Open Anyway#macos')}</strong>,
       }),
@@ -54,7 +54,7 @@ const DOWNLOADS: Record<System, Download> = {
     name: 'Linux', // i18n-ignore: a name
     file: 'Tilee-Server-Linux-amd64.deb',
     needs: () => t('For Debian, Ubuntu and systems based on them, with at least 4 GB of memory. For any other Linux, use the command below.'),
-    open: () => t('Open the file, which installs it, then open “Tilee Server” among your apps.'),
+    open: () => t('Open the file to install Tilee Server. Then open “Tilee Server” among your apps.'),
   },
 };
 const SYSTEMS = Object.keys(DOWNLOADS) as System[];
@@ -106,7 +106,7 @@ export function SelfHostPage() {
       <main className="selfhost">
         <div>
           <h1 className="front-title">{title}</h1>
-          <p className="front-text">{t('It runs on a computer at your home. Your family opens it in the browser, on the phone too, and everything they put there stays on that computer.')}</p>
+          <p className="front-text">{t('It runs on a computer at your home. Your family opens it in the browser, on the phone too. Everything they put there stays on that computer.')}</p>
         </div>
 
         <Part title={t('Download Tilee Server')}>
@@ -137,11 +137,11 @@ export function SelfHostPage() {
           <ol className="selfhost-steps">
             <li>{open()}</li>
             <li>
-              {t('A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. It installs everything else by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.')}
+              {t('Tilee Server asks a few questions, such as how your family gets to your Tilee. It installs everything else by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer. Docker is free for private use.')}
             </li>
-            <li>{t('At the end it shows a link. If your Tilee gets a new address on the internet, this takes up to 20 minutes, and the page shows how far it is. Open the link, choose a password, and invite the others.')}</li>
+            <li>{t('At the end it shows a link. If your Tilee gets a new address on the internet, this takes up to 20 minutes. Open the link and choose a password. Then invite the others.')}</li>
           </ol>
-          <p>{t('Leave the computer on. Nobody can get in while it is off or asleep. Open “Tilee Server” again whenever you want to invite somebody, make a backup, update or remove it all.')}</p>
+          <p>{t('Leave the computer on. Nobody can open Tilee while it is off or asleep. Open “Tilee Server” again to invite somebody, make a backup or update.')}</p>
         </Part>
 
         <Part title={t('In a terminal')}>
@@ -157,7 +157,7 @@ export function SelfHostPage() {
         </Part>
 
         <Part title={t('More about it')}>
-          <p>{t('Tilee is open source, under the Apache License 2.0. The files here are built from the source on GitHub, where everybody can see how.')}</p>
+          <p>{t('Tilee is open source, under the Apache License 2.0. The files here are built from the source on GitHub, and everybody can check that there.')}</p>
           <p className="selfhost-links">
             <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer">
               {t('The guide, with every way to reach it')}

@@ -45,7 +45,7 @@ describe('a tile of a gallery with a project', () => {
     for (const left of ['broken-sync', 'missing-sync']) expect((await library.tryEntry('bob', here.stranger.entry(left))).status, left).toBe(404);
 
     const report = await here.report();
-    expect(report).toMatch(/broken_sync\/lock\.txt: This file is not the one the gallery's index names/);
+    expect(report).toMatch(/broken_sync\/lock\.txt: This file doesn’t match the gallery’s index/);
     for (const left of ['broken-sync', 'missing-sync']) expect(report).toContain(here.stranger.entry(left));
     expect(here.world.logged('gallery.project-failed')).toContainEqual(expect.stringMatching(new RegExp(`${here.stranger.id}.*broken_sync`)));
     const list = await here.world.admin('library', 'list');

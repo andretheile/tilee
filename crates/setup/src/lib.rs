@@ -1,6 +1,7 @@
 //! What the programs that set up a server of one's own say to each other. Three have a part in it: the ready server's
-//! (`scripts/server`), which asks and does everything about the server; the installer with a window (`crates/installer`), which
-//! runs that one and shows what it says; and `tilee-ai` (`crates/ai`), which knows what this computer can do as the server's AI.
+//! (`crates/ready`), which asks and does everything about the server;
+//! the installer with a window (`crates/installer`), which runs that one and shows what it says; and `tilee-ai` (`crates/ai`),
+//! which knows what this computer can do as the server's AI.
 //!
 //! They are not of one version: somebody opens the installer that they downloaded a year ago, and it runs the newest of the
 //! others. So a form that was released stays as it is, what is new in one may be missing, and whoever reads passes over what
@@ -9,7 +10,7 @@
 //!
 //! The two that run on somebody's own computer also find Windows' programs here ([`of_windows`]).
 //!
-//! `scripts/server` is no Rust. It is held to this by `docs/test-vectors/setup.json`, which has each form once.
+//! `docs/test-vectors/setup.json` has each form once, and what the programs say is held to it.
 
 mod windows;
 
@@ -97,14 +98,11 @@ pub struct State {
     /// Where people open it, and the same as a picture (SVG) for a phone's camera.
     pub url: String,
     pub picture: String,
-    /// How they get there: `tailscale`, `name`, `address` or `home`.
-    pub way: String,
-    /// `yes`, `starting`, `stopped`, or `no` when it is there and does not work.
-    pub runs: String,
+    pub way: Way,
+    pub runs: Runs,
     /// Workspaces are made by themselves.
     pub makes: bool,
-    /// Whether somebody outside gets in: `yes`, `no`, or `signed-out` when Tailscale no longer knows this computer.
-    pub reached: String,
+    pub reached: Reached,
     /// The day on which Tailscale ends the way in, if it does.
     pub ends: String,
     /// Who set it up and has no account yet.
@@ -128,6 +126,51 @@ pub struct State {
     pub cannot: Vec<String>,
     /// What there is to read: the names of containers, and `server.log` for what this program did.
     pub logs: Vec<String>,
+}
+
+/// How people get to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Way {
+    /// By a tunnel of Tailscale's.
+    Tailscale,
+    /// By a name of its own.
+    Name,
+    /// By its address on the internet.
+    Address,
+    /// Not at all from outside the home network.
+    Home,
+    /// Nobody can tell, or a newer program says something else.
+    #[default]
+    #[serde(rename = "", other)]
+    Untold,
+}
+
+/// Whether it runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Runs {
+    Yes,
+    Starting,
+    Stopped,
+    /// It is there and does not work.
+    No,
+    #[default]
+    #[serde(rename = "", other)]
+    Untold,
+}
+
+/// Whether somebody outside gets in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reached {
+    Yes,
+    No,
+    /// Tailscale no longer knows this computer.
+    SignedOut,
+    #[default]
+    #[serde(rename = "", other)]
+    Untold,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,6 +285,24 @@ pub enum Question {
     },
     /// Not for them either: the installer does this with `tilee-ai`.
     Ai(ForAi),
+    /// Nor this, where the server is in the small Linux that the installer made on a Windows (`TILEE_OWN_LINUX`): Windows lets
+    /// other devices in at these ports and at no others. Is answered with `y`, or with nothing when it did not work.
+    Open {
+        #[serde(rename = "text")]
+        ports: String,
+    },
+    /// Nor the next two. The installer copies these images into that Linux, while the server still runs. Is answered with `y`,
+    /// or with nothing when it did not work.
+    Bring {
+        #[serde(rename = "text")]
+        images: String,
+    },
+    /// Then it copies these volumes of the stopped server there, and has it `arrive`. Is answered with `y` once it runs there,
+    /// or with nothing.
+    Carry {
+        #[serde(rename = "text")]
+        volumes: String,
+    },
     /// One of a newer program, which cannot go on with this installer.
     #[serde(other)]
     Unknown,

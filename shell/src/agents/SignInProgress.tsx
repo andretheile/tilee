@@ -138,7 +138,7 @@ function CodeThereStep({ login, code }: { login: LoginView; code: string }) {
         </button>
       </div>
       <p className="signin-note" data-testid="signin-code-note">
-        {device?.codeNote ?? t('When you’re done there, come back here. {agent} goes on by itself.', { agent: AGENT_SERVICES[login.agent] })}
+        {device?.codeNote ?? t('Then come back here. {agent} continues by itself.', { agent: AGENT_SERVICES[login.agent] })}
       </p>
     </Step>
   );
@@ -201,7 +201,7 @@ function KeyStep({ login }: { login: LoginView }) {
         </select>
         {known ? (
           <a className="signin-keys" href={known.keys} target="_blank" rel="noopener noreferrer">
-            {t('Make a key at {host}', { host: hostOf(known.keys) })}
+            {t('Create a key at {host}', { host: hostOf(known.keys) })}
             <ExternalIcon size={13} />
           </a>
         ) : (
@@ -250,7 +250,7 @@ function KeyStep({ login }: { login: LoginView }) {
         {own.codeNote}
       </p>
       <p className="signin-note signin-where">
-        <LockIcon size={11} /> {t('Only your AI can read this key. It is encrypted in your browser and kept where your AI runs.')}
+        <LockIcon size={11} /> {t('Only your AI can read this key.')}
       </p>
     </Step>
   );
@@ -296,10 +296,6 @@ function PasteStep({ login, host }: { login: LoginView; host: string }) {
           {own.codeNote}
         </p>
       )}
-      <p className="signin-note signin-where">
-        <LockIcon size={11} />{' '}
-        {t('Only your AI can read this code.')}
-      </p>
     </Step>
   );
 }

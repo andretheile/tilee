@@ -50,7 +50,7 @@ async fn the_topics_that_it_replaces_are_called_removed() {
     hub.later(1000).await;
     let [morning, asked] = &world.telegram.said_to(BO)[said..] else { panic!("what waited, and a question") };
     assert_eq!((morning.text.as_str(), morning.topic), ("Good morning.", None));
-    assert!(asked.text.starts_with("Should your tile chat “Bins” get a topic"), "{asked:?}");
+    assert!(asked.text.starts_with("Create a topic here for your tile chat “Bins”?"), "{asked:?}");
     assert_eq!(world.telegram.topic(before).unwrap().name, "Ferns (removed)");
     world.presses(&hub, BO, "Yes").await;
     assert_ne!(topic(&hub.chat_about("bo", "bins").await), before);

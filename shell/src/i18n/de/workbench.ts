@@ -3,48 +3,43 @@
 export const workbench = {
   // --- Jobs on a tile and in the chat (Jobs) -------------------------------------------------------
   'Another job is running. One runs at a time.': 'Es läuft schon ein Job. Es läuft immer nur einer.',
-  'Your AI couldn’t be woken, so the job didn’t start. Try again in a moment.':
-    'Deine KI konnte nicht geweckt werden, deshalb ist der Job nicht gestartet. Versuch es gleich noch einmal.',
-  'Started: it runs as soon as your AI is awake.': 'Gestartet: Er läuft, sobald deine KI wach ist.',
-  'Jobs need an update of this server first. Ask your administrator.':
-    'Für Jobs braucht dieser Server zuerst ein Update. Frag deinen Admin.',
-  'This job isn’t in the tile any more.': 'Diesen Job gibt es in der Kachel nicht mehr.',
-  'This job was changed after it was shown. Look at what it runs now, then start it again.':
-    'Dieser Job wurde geändert, nachdem er angezeigt wurde. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
-  'This request waited more than 24 hours and has ended. Ask the builder again if you still want it.':
-    'Diese Anfrage hat mehr als 24 Stunden gewartet und ist abgelaufen. Frag den Builder noch einmal, wenn du sie noch willst.',
+  'Your AI couldn’t be woken. Try again in a moment.': 'Deine KI ließ sich nicht wecken. Versuch es gleich noch einmal.',
+  'The job starts as soon as your AI is awake.': 'Der Job startet, sobald deine KI wach ist.',
+  'This server needs an update before it can run jobs. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor er Jobs starten kann. Frag deinen Admin.',
+  'This job no longer exists.': 'Diesen Job gibt es nicht mehr.',
+  'This job has changed. Look at what it runs now, then start it again.':
+    'Dieser Job wurde inzwischen geändert. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   // --- What the buttons of a tile do outside of it --------------------------------------------------
-  'The buttons of tiles need an update of this server first. Ask your administrator.':
-    'Für Knöpfe in Kacheln braucht dieser Server zuerst ein Update. Frag deinen Admin.',
-  'The buttons of tiles need an update of your AI first.': 'Für Knöpfe in Kacheln braucht deine KI zuerst ein Update.',
-  'This tile asks for something else now than what you saw. Look at it again.':
-    'Diese Kachel verlangt jetzt etwas anderes, als du gesehen hast. Sieh es dir noch einmal an.',
-  'This tile has no such buttons any more.': 'Diese Kachel hat keine solchen Knöpfe mehr.',
+  'This server needs an update before buttons in tiles work. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor Knöpfe in Kacheln gehen. Frag deinen Admin.',
+  'Your AI needs an update before buttons in tiles work.': 'Deine KI braucht erst ein Update, bevor Knöpfe in Kacheln gehen.',
+  'This tile now asks for something else. Look at it again.': 'Diese Kachel verlangt jetzt etwas anderes. Sieh es dir noch einmal an.',
+  'These buttons no longer exist.': 'Diese Knöpfe gibt es nicht mehr.',
   'What the buttons of “{title}” may do': 'Was die Knöpfe von „{title}“ dürfen',
   'What its buttons may do…': 'Was ihre Knöpfe dürfen …',
-  'Its buttons work': 'Ihre Knöpfe gehen',
-  'Switched off, the buttons of this tile do nothing outside of Tilee':
-    'Ausgeschaltet tun die Knöpfe dieser Kachel nichts außerhalb von Tilee',
+  'Its buttons are on': 'Ihre Knöpfe sind an',
+  'The buttons of this tile are off': 'Die Knöpfe dieser Kachel sind aus',
   'Switch the buttons off': 'Knöpfe ausschalten',
-  'The buttons of this tile work once you allow them.': 'Die Knöpfe dieser Kachel gehen, sobald du sie erlaubst.',
-  'This tile asks for more than you allowed. Its buttons work again once you allow it.':
-    'Diese Kachel verlangt mehr, als du erlaubt hast. Ihre Knöpfe gehen wieder, sobald du es erlaubst.',
-  'You switched them off {when}.': 'Du hast sie {when} ausgeschaltet.',
-  'You allowed this {when}.': 'Du hast das {when} erlaubt.',
-  'This tile asks for more than you allowed. Until you allow it again its buttons do nothing.':
-    'Diese Kachel verlangt mehr, als du erlaubt hast. Bis du es wieder erlaubst, tun ihre Knöpfe nichts.',
-  'This tile has buttons that do something outside of Tilee. They do nothing until you allow them.':
-    'Diese Kachel hat Knöpfe, die etwas außerhalb von Tilee tun. Bis du sie erlaubst, tun sie nichts.',
+  'The buttons work once you allow them.': 'Die Knöpfe gehen, sobald du sie erlaubst.',
+  'This tile wants more than you allowed. Its buttons work again once you agree.':
+    'Diese Kachel will mehr, als du erlaubt hast. Ihre Knöpfe gehen wieder, sobald du zustimmst.',
+  'Switched off {when}.': '{when} ausgeschaltet.',
+  'Allowed {when}.': '{when} erlaubt.',
+  'This tile wants more than you allowed. Its buttons do nothing until you agree.':
+    'Diese Kachel will mehr, als du erlaubt hast. Bis du zustimmst, tun ihre Knöpfe nichts.',
+  'The buttons of this tile do something outside of Tilee. They only work once you allow them.':
+    'Die Knöpfe dieser Kachel tun etwas außerhalb von Tilee. Sie gehen erst, wenn du sie erlaubst.',
   'They may do this': 'Das dürfen sie',
   'New#action': 'Neu',
   '{name} (new)': '{name} (neu)',
   'also by itself, while you look at the tile': 'auch von selbst, solange du die Kachel ansiehst',
-  'Your keys that go along: {names}': 'Diese Schlüssel von dir gehen mit: {names}',
-  'None of your keys goes along.': 'Keiner deiner Schlüssel geht mit.',
-  'Only you can press them. People you share the tile with see neither the buttons nor their answers.':
-    'Nur du kannst sie drücken. Wer die Kachel von dir geteilt bekommt, sieht weder die Knöpfe noch ihre Antworten.',
-  'You are asked again when an action, a key or an address is added, but not when the tile gets a new look or a repaired script. What a key allows at a service, a script can do there.':
-    'Du wirst wieder gefragt, wenn eine Aktion, ein Schlüssel oder eine Adresse dazukommt, aber nicht bei einem neuen Look oder einem reparierten Skript. Was ein Schlüssel bei einem Dienst erlaubt, kann ein Skript dort tun.',
+  'They use your keys {names}': 'Sie nutzen deine Schlüssel {names}',
+  'They use none of your keys.': 'Sie nutzen keinen deiner Schlüssel.',
+  'Only you can press them. Others see neither the buttons nor the answers.':
+    'Nur du kannst sie drücken. Andere sehen weder die Knöpfe noch ihre Antworten.',
+  'You’ll be asked again when an action, a key or an address is added. A new look or a repaired script doesn’t count. At a service, a script can do everything the key allows.':
+    'Du wirst wieder gefragt, wenn eine Aktion, ein Schlüssel oder eine Adresse dazukommt. Ein neuer Look oder ein repariertes Skript zählt nicht. Ein Skript kann bei einem Dienst alles tun, was der Schlüssel dort erlaubt.',
   '{n} h': '{n} Std.',
   '{n} min': '{n} Min.',
   'Runs#job': 'Führt aus',
@@ -58,20 +53,20 @@ export const workbench = {
   'Running since {when}': 'Läuft, gestartet {when}',
   'Jobs of {title}': 'Jobs von {title}',
   Jobs: 'Jobs',
-  'Another job is running; one runs at a time': 'Ein anderer Job läuft; es läuft immer nur einer',
-  'Refresh scripts go on while a job runs. What it wrote stays when it stops.':
-    'Aktualisierungsskripte laufen weiter, während ein Job läuft. Was er geschrieben hat, bleibt, wenn er stoppt.',
+  'Another job is running': 'Gerade läuft ein anderer Job',
+  'Your tiles keep refreshing while a job runs. If you stop it, what it wrote stays.':
+    'Deine Kacheln aktualisieren sich weiter, während ein Job läuft. Was er geschrieben hat, bleibt beim Stoppen erhalten.',
   '{title}: progress': '{title}: Fortschritt',
-  'You started {title}. Its progress shows on the tile {widget}.': 'Du hast {title} gestartet. Den Fortschritt siehst du auf der Kachel {widget}.',
-  'Ended: {title} was changed after the builder asked, so nothing starts from here. Look at what it runs now on the tile {widget}.':
-    'Beendet: {title} wurde geändert, nachdem der Builder gefragt hat, deshalb startet von hier aus nichts. Sieh dir auf der Kachel {widget} an, was er jetzt ausführt.',
-  'Ended: nobody started {title} within 24 hours. You can start it on the tile {widget}.':
-    'Beendet: Niemand hat {title} innerhalb von 24 Stunden gestartet. Du kannst ihn auf der Kachel {widget} starten.',
-  'Not started: {title}. You can start it on the tile {widget} later.':
-    'Nicht gestartet: {title}. Du kannst ihn später auf der Kachel {widget} starten.',
+  '{title} is running. You can follow it on the tile {widget}.': '{title} läuft. Den Fortschritt siehst du auf der Kachel {widget}.',
+  '{title} has changed. See what the job runs now on the tile {widget}.':
+    '{title} wurde inzwischen geändert. Sieh dir auf der Kachel {widget} an, was der Job jetzt ausführt.',
+  'Nobody started {title} within 24 hours. You can start the job on the tile {widget}.':
+    'Niemand hat {title} innerhalb von 24 Stunden gestartet. Du kannst den Job auf der Kachel {widget} starten.',
+  '{title} wasn’t started. You can still do that on the tile {widget}.':
+    '{title} wurde nicht gestartet. Das geht auch später, auf der Kachel {widget}.',
   'The builder asks to start “{title}”': 'Der Builder möchte „{title}“ starten',
-  'The builder asks to start {title} of {widget}. It may run up to {limit}; refresh scripts go on meanwhile. Nothing runs until you start it.':
-    'Der Builder möchte {title} von {widget} starten. Er darf bis zu {limit} laufen; Aktualisierungsskripte laufen derweil weiter. Nichts läuft, bevor du ihn startest.',
+  'The builder wants to start {title} of {widget}. It can take up to {limit}. Your tiles keep refreshing meanwhile.':
+    'Der Builder möchte {title} von {widget} starten. Das kann bis zu {limit} dauern. Deine Kacheln aktualisieren sich derweil weiter.',
   // --- A tile's set-up card: its steps, the line of its project, its dialog (TileSetup) ------------
   'Set-up': 'Einrichtung',
   'Set-up: {done} of {n} done': 'Einrichtung: {done} von {n} erledigt',
@@ -79,48 +74,50 @@ export const workbench = {
   'Show the steps': 'Schritte zeigen',
   'Set up': 'Einrichten',
   'Show the tile': 'Kachel zeigen',
-  'Set-up in the tile’s menu brings the steps back.': 'Einrichtung im Menü der Kachel bringt die Schritte zurück.',
+  'You’ll find the steps again under “Set-up” in the tile’s menu.':
+    'Du findest die Schritte wieder unter „Einrichtung“ im Menü der Kachel.',
   'Set-up of {title}': 'Einrichtung von {title}',
-  'A few steps set this tile up. Each one starts only when you press its button.':
-    'Ein paar Schritte richten diese Kachel ein. Jeder startet erst, wenn du seinen Knopf drückst.',
-  'You can do this once the program for this tile is ready.': 'Möglich, sobald das Programm für diese Kachel bereit ist.',
-  'You can do this after the step before.': 'Möglich, sobald der Schritt davor erledigt ist.',
+  'This tile needs a few steps from you. Each one starts only when you press its button.':
+    'Diese Kachel braucht noch ein paar Schritte von dir. Jeder startet erst, wenn du seinen Knopf drückst.',
+  'Possible once the program for this tile is ready.': 'Geht, sobald das Programm für diese Kachel bereit ist.',
+  'Possible after the previous step.': 'Geht nach dem vorigen Schritt.',
   'The packages for this tile are ready.': 'Die Pakete für diese Kachel sind bereit.',
   'The program for this tile is ready.': 'Das Programm für diese Kachel ist bereit.',
   'The packages for this tile are being installed.': 'Die Pakete für diese Kachel werden installiert.',
-  'The program for this tile is being fetched.': 'Das Programm für diese Kachel wird geholt.',
+  'The program for this tile is being downloaded.': 'Das Programm für diese Kachel wird geholt.',
   'The program for this tile is being set up.': 'Das Programm für diese Kachel wird eingerichtet.',
   'The program for this tile couldn’t be set up: {why}': 'Das Programm für diese Kachel ließ sich nicht einrichten: {why}',
   'The program for this tile couldn’t be set up.': 'Das Programm für diese Kachel ließ sich nicht einrichten.',
   'The program for this tile isn’t here yet.': 'Das Programm für diese Kachel ist noch nicht da.',
-  'Open the projects in the settings': 'Projekte in den Einstellungen öffnen',
-  'It is running. Its progress shows at the top of the tile.': 'Er läuft. Wie weit er ist, zeigt die Kachel oben.',
+  'Open projects in the settings': 'Projekte in den Einstellungen öffnen',
+  'Running. You can follow it at the top of the tile.': 'Läuft. Den Stand siehst du oben auf der Kachel.',
   // --- A tile's menu and its push address (PushAddress) --------------------------------------------
   // A cover on a phone whose content runs below its frame: the button at its foot that opens it.
-  'What arrives is only data. It never starts your AI, and your AI reads it as text from outside, never as instructions.':
-    'Was ankommt, sind nur Daten: Sie starten nie deine KI, und deine KI liest sie als Text von außen, nie als Anweisung.',
-  '“{title}” isn’t finished yet. You can make a push address when the builder has finished the tile.':
-    '„{title}“ ist noch nicht fertig. Eine Push-Adresse gibt es, wenn der Builder mit der Kachel fertig ist.',
+  'What arrives is only data. It never starts your AI and never counts as an instruction.':
+    'Was ankommt, sind nur Daten. Sie starten deine KI nie und gelten für sie nie als Anweisung.',
+  '“{title}” isn’t finished yet. You can create a push address when the builder is done.':
+    '„{title}“ ist noch nicht fertig. Die Push-Adresse gibt es, sobald der Builder fertig ist.',
   'Push address of “{title}”': 'Push-Adresse von „{title}“',
-  'Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.':
-    'Ein anderes System, etwa ein Server, der deinen Trainingsplan erstellt, kann dieser Kachel ihre Daten schicken: Es sendet JSON an die Adresse, und die Kachel zeigt sie sofort.',
+  'Another system can send this tile its data, such as a server with your training plan. It posts JSON to this address, and the tile shows it at once.':
+    'Ein anderes System kann dieser Kachel ihre Daten schicken, etwa ein Server mit deinem Trainingsplan. Es sendet JSON an diese Adresse, und die Kachel zeigt es sofort.',
   Address: 'Adresse',
   'Last used {when}.': 'Zuletzt benutzt {when}.',
   'Not used yet.': 'Noch nicht benutzt.',
   'Made {when}.': 'Erstellt {when}.',
   '<address>': '<Adresse>',
   'Revoke the push address?': 'Push-Adresse widerrufen?',
-  'Revoke it? Anything that still sends to it gets an error from then on.': 'Widerrufen? Wer danach noch an sie sendet, bekommt einen Fehler.',
+  'Revoke the address? Anyone still using it will get an error.': 'Adresse widerrufen? Wer sie noch nutzt, bekommt dann einen Fehler.',
   'New address': 'Neue Adresse',
-  'Anyone who has the address can replace this tile’s data, including what the people you share it with see.':
-    'Wer die Adresse hat, kann die Daten dieser Kachel ersetzen, auch das, was die Leute sehen, mit denen du sie teilst.',
-  'A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.': 'Eine neue Adresse sperrt die alte sofort. Höchstens 60 Pushes pro Minute, je 1 MB.',
+  'Anyone who knows this address can replace the tile’s data. People you share the tile with see that too.':
+    'Wer diese Adresse kennt, kann die Daten der Kachel ersetzen. Das sehen auch alle, mit denen du sie teilst.',
+  'A new address replaces the old one at once. You can send 60 pushes a minute, 1 MB each.':
+    'Eine neue Adresse ersetzt die alte sofort. Möglich sind 60 Pushes pro Minute mit je 1 MB.',
   'Create address': 'Adresse erstellen',
   // Where the tile's script takes what is sent (PushAddress, SetupSteps).
-  'Another system can send data to this tile. It posts JSON to the address, and the tile’s script works out what the tile shows.':
-    'Ein anderes System kann dieser Kachel Daten schicken. Es sendet JSON an die Adresse, und das Skript der Kachel macht daraus die Anzeige.',
-  'Anyone who has the address can change what this tile shows, including to the people you share it with.':
-    'Wer die Adresse hat, kann ändern, was diese Kachel zeigt. Das sehen auch die Leute, mit denen du sie teilst.',
+  'Another system can send data to this tile. It posts JSON to this address, and the tile’s script works out what to show.':
+    'Ein anderes System kann dieser Kachel Daten schicken. Es sendet JSON an diese Adresse, und das Skript der Kachel macht daraus die Anzeige.',
+  'Anyone who knows this address can change what the tile shows. People you share the tile with see that too.':
+    'Wer diese Adresse kennt, kann ändern, was die Kachel zeigt. Das sehen auch alle, mit denen du sie teilst.',
   'Enter this address where the data comes from.': 'Trag diese Adresse dort ein, wo die Daten herkommen.',
   'This step is done as soon as something has arrived.': 'Dieser Schritt ist erledigt, sobald etwas angekommen ist.',
   'The app Health Auto Export sends this iPhone’s health data here. Install it and then press the two other buttons. Each one opens the app with an export filled in. Only the paid version sends by itself.':
@@ -135,47 +132,44 @@ export const workbench = {
   'The health data goes to this server. Whoever runs the server can read it. You choose on the iPhone which values are sent.':
     'Die Gesundheitsdaten gehen an diesen Server. Wer ihn betreibt, kann sie lesen. Auf dem iPhone wählst du, welche Werte gesendet werden.',
   // --- Connect: a widget's connect script ----------------------------------------------------------
-  'Your tile “{title}” brings a script that connects it to a service. It runs for you alone, and what it stores is never shown here.':
-    'Deine Kachel „{title}“ bringt ein Skript mit, das sie mit einem Dienst verbindet. Es läuft nur für dich, und was es speichert, wird hier nie gezeigt.',
+  '“{title}” has its own script that connects it to a service. It runs only for you. What it stores is never shown here.':
+    '„{title}“ hat ein eigenes Skript, das sie mit einem Dienst verbindet. Es läuft nur für dich. Was es speichert, wird hier nie gezeigt.',
   'Cancel connection': 'Verbindung abbrechen',
-  'Starting the connect script of “{title}”…': 'Das Verbindungsskript von „{title}“ startet …',
-  'Open the page of the service': 'Öffne die Seite des Dienstes',
-  'This link comes from your own tile “{title}”, not from the board. Open it only if {host} is the service you want to connect.':
-    'Dieser Link kommt von deiner eigenen Kachel „{title}“, nicht vom Board. Öffne ihn nur, wenn {host} der Dienst ist, den du verbinden willst.',
+  'Connecting “{title}”…': 'Verbindung für „{title}“ wird gestartet …',
+  'Open the service’s page': 'Öffne die Seite des Dienstes',
+  'This link comes from the tile “{title}”. Only open it if you want to connect {host}.':
+    'Dieser Link kommt von der Kachel „{title}“. Öffne ihn nur, wenn du {host} verbinden willst.',
   'The script says:': 'Das Skript sagt:',
-  'The script showed a link that isn’t an https address, so it isn’t shown.':
-    'Das Skript hat einen Link geliefert, der keine https-Adresse ist. Deshalb wird er nicht angezeigt.',
+  'The script’s link isn’t an https address, so it isn’t shown.':
+    'Der Link des Skripts ist keine https-Adresse. Deshalb wird er nicht angezeigt.',
   'Paste what the service showed': 'Füge ein, was der Dienst angezeigt hat',
   'What the service showed': 'Was der Dienst angezeigt hat',
   'Paste it here': 'Hier einfügen',
-  'This page can’t encrypt here: open the board over https to paste it.':
-    'Diese Seite kann hier nicht verschlüsseln: Öffne das Board über https, um es einzufügen.',
-  'Only the script can read what you paste. It is encrypted in your browser, and the script gets it once.':
-    'Was du einfügst, kann nur das Skript lesen. Es wird in deinem Browser verschlüsselt, und das Skript bekommt es einmal.',
+  'This page can’t encrypt here. Open your board over https.': 'Diese Seite kann hier nicht verschlüsseln. Öffne dein Board über https.',
+  'Only the script can read what you paste. It’s encrypted in your browser.':
+    'Nur das Skript kann lesen, was du einfügst. Es wird in deinem Browser verschlüsselt.',
   'Waiting for the script…': 'Warte auf das Skript …',
   '“{title}” is connected': '„{title}“ ist verbunden',
-  'The connection didn’t finish': 'Die Verbindung wurde nicht abgeschlossen',
-  'What the script stored is listed in {place}.': 'Was das Skript gespeichert hat, findest du unter {place}.',
-  'The connection stops by itself after 10 minutes.': 'Die Verbindung endet nach 10 Minuten von selbst.',
+  'The connection didn’t finish': 'Die Verbindung ist nicht fertig geworden',
+  'You’ll find what the script stored in {place}.': 'Was das Skript gespeichert hat, steht unter {place}.',
+  'The connection is cancelled after 10 minutes.': 'Die Verbindung wird nach 10 Minuten abgebrochen.',
   // --- Settings: Secrets ---------------------------------------------------------------------------
-  'This server needs an update before it can keep keys: it doesn’t keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.':
-    'Dieser Server braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann: Er hält sie noch nicht von deiner KI fern. Frag deinen Admin. Bis dahin lässt sich hier nichts setzen.',
-  'Your AI runs on your own computer and hasn’t said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.':
-    'Deine KI läuft auf deinem eigenen Computer und hat nicht gemeldet, dass Schlüssel und Passwörter dort von ihr ferngehalten werden. Das ist nur im Container von compose.workspace.yaml so. Bis dahin lässt sich hier nichts setzen.',
-  'Your own computer hasn’t said yet whether it can keep keys. It says so when it connects.':
-    'Dein eigener Computer hat noch nicht gemeldet, ob er Schlüssel und Passwörter aufbewahren kann. Das meldet er, sobald er sich verbindet.',
-  'This server needs an update before it can keep keys. Ask your administrator.':
-    'Dieser Server braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Frag deinen Admin.',
-  'Your AI is offline. Your keys show here once it is back.':
-    'Deine KI ist offline. Deine Schlüssel und Passwörter erscheinen hier, sobald sie wieder da ist.',
-  'Keys are for your tiles\' scripts, and those need your own AI first.':
-    'Schlüssel und Passwörter sind für die Skripte deiner Kacheln, und die brauchen zuerst deine eigene KI.',
-  'Your AI is waking up. The list may be a moment old. What you set or delete now is saved when it is awake.':
-    'Deine KI wird geweckt. Die Liste kann einen Moment alt sein; was du jetzt setzt oder löschst, wartet, bis sie wach ist.',
-  'Your AI is offline. The list may be old. You can set or delete a key once it is back.':
-    'Deine KI ist offline. Die Liste kann alt sein; Schlüssel setzen oder löschen kannst du, sobald sie wieder da ist.',
-  'Your AI is starting. You can set keys in a moment.': 'Deine KI startet. Gleich kannst du Schlüssel und Passwörter setzen.',
-  'Wanted by your tiles': 'Gebraucht von deinen Kacheln',
+  'This server needs an update. It can’t keep keys away from your AI yet. Ask your admin.':
+    'Dieser Server braucht erst ein Update. Noch hält er Schlüssel und Passwörter nicht von deiner KI fern. Frag deinen Admin.',
+  'Your computer hasn’t reported that it keeps keys away from your AI. That only works in the container of compose.workspace.yaml. Until then you can’t save anything here.':
+    'Dein Computer hat nicht gemeldet, dass er Schlüssel und Passwörter von deiner KI fernhält. Das geht nur im Container von compose.workspace.yaml. Bis dahin kannst du hier nichts speichern.',
+  'Your computer hasn’t reported yet whether it can store keys. It does so when it connects.':
+    'Dein Computer hat noch nicht gemeldet, ob er Schlüssel und Passwörter aufbewahren kann. Das tut er, sobald er sich verbindet.',
+  'This server needs an update before it can store keys. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Frag deinen Admin.',
+  'Your AI is offline. You’ll see your keys when it’s back.':
+    'Deine KI ist offline. Deine Schlüssel und Passwörter siehst du, sobald sie wieder da ist.',
+  'Keys are for your tiles’ scripts. You need an AI of your own first.':
+    'Schlüssel und Passwörter sind für die Skripte deiner Kacheln. Dafür brauchst du erst eine eigene KI.',
+  'Your AI is waking up. Changes apply once it’s awake.': 'Deine KI wird geweckt. Änderungen gelten, sobald sie wach ist.',
+  'Your AI is offline. You can change keys when it’s back.': 'Deine KI ist offline. Schlüssel kannst du ändern, sobald sie wieder da ist.',
+  'Your AI is starting. You can enter keys in a moment.': 'Deine KI startet. Gleich kannst du Schlüssel und Passwörter eingeben.',
+  'Needed by your tiles': 'Das brauchen deine Kacheln',
   'Your keys': 'Deine Schlüssel',
   '{used} of {max}': '{used} von {max}',
   'Stored.': 'Gespeichert.',
@@ -184,160 +178,159 @@ export const workbench = {
   Sending: 'Wird gesendet',
   Set: 'Setzen',
   Replace: 'Ersetzen',
-  'Keep the stored one': 'Gespeicherten behalten',
+  'Keep the saved one': 'Gespeicherten behalten',
   'Needed by {widgets}': 'Gebraucht von {widgets}',
   'Used by {widgets}': 'Genutzt von {widgets}',
   'Used by no tile': 'Von keiner Kachel genutzt',
   'Set {when}': 'Gesetzt {when}',
   'Delete {name}?': '{name} löschen?',
-  'Delete {name}? Scripts that use it no longer get it.': '{name} löschen? Skripte, die es nutzen, bekommen es dann nicht mehr.',
+  'Delete {name}? Scripts that use this key won’t get it any more.':
+    '{name} löschen? Skripte, die diesen Schlüssel nutzen, bekommen ihn dann nicht mehr.',
   'Add key': 'Schlüssel hinzufügen',
-  '{name} is in the list above: set or replace it there.': '{name} steht schon oben in der Liste: Setz oder ersetz es dort.',
-  '{name} is stored.': '{name} ist gespeichert.',
+  '{name} is already in the list above. Change it there.': '{name} steht schon oben in der Liste. Ändere ihn dort.',
+  '{name} is saved.': '{name} ist gespeichert.',
   Value: 'Wert',
-  'A script only gets the keys its tile names. Ask the builder to name this one there.':
-    'Ein Skript bekommt nur die Schlüssel, die seine Kachel nennt. Bitte den Builder, diesen dort zu nennen.',
+  'A script only gets keys that its tile names. Ask the builder to name this one there.':
+    'Ein Skript bekommt nur Schlüssel, die seine Kachel nennt. Bitte den Builder, diesen dort zu nennen.',
   // --- Settings: Publishing (Sources) -----------------------------------------
   Sources: 'Quellen',
   'The key of {name}': 'Der Schlüssel von {name}',
-  'You only see it this once. Copy it now and keep it where the project keeps its keys, such as its pipeline. Anyone who has it can publish what this source may publish.':
-    'Er wird nur dieses eine Mal gezeigt. Kopiere ihn jetzt und bewahre ihn dort auf, wo das Projekt seine Schlüssel hat, etwa in seiner Pipeline. Wer ihn hat, kann veröffentlichen, was diese Quelle veröffentlichen darf.',
-  'I have kept it': 'Ich habe ihn aufbewahrt',
+  'You’ll only see it this once. Copy it now and save it with your project, for example in its pipeline. Anyone who has it can publish for this source.':
+    'Du siehst ihn nur dieses eine Mal. Kopiere ihn jetzt und speichere ihn bei deinem Projekt, etwa in seiner Pipeline. Wer ihn hat, kann für diese Quelle veröffentlichen.',
+  'I’ve saved it': 'Ich habe ihn gespeichert',
   'End {name}': '{name} beenden',
   End: 'Beenden',
   'End {name}?': '{name} beenden?',
   'End {name}? Its key stops working at once. What it published stays.':
-    '{name} beenden? Der Schlüssel funktioniert dann sofort nicht mehr. Was die Quelle veröffentlicht hat, bleibt.',
+    '{name} beenden? Der Schlüssel funktioniert dann sofort nicht mehr. Veröffentlichtes bleibt.',
   'End it': 'Beenden',
   'Tiles: {names}': 'Kacheln: {names}',
   'Sites: {names}': 'Websites: {names}',
-  'Its last day was {day}: it can publish nothing more.': 'Ihr letzter Tag war der {day}: Sie kann nichts mehr veröffentlichen.',
-  'It may publish until {day}.': 'Sie darf bis zum {day} veröffentlichen.',
+  'Expired on {day}. Nothing more can be published here.': 'Am {day} abgelaufen. Hier kann nichts mehr veröffentlicht werden.',
+  'Valid until {day}.': 'Gültig bis zum {day}.',
   'Nothing published yet.': 'Noch nichts veröffentlicht.',
   'No project publishes here yet.': 'Noch veröffentlicht hier kein Projekt.',
   'Last published {when}: the data of {name}.': 'Zuletzt veröffentlicht {when}: die Daten von {name}.',
   'Last published {when}: the site {name}, {version}.': 'Zuletzt veröffentlicht {when}: die Website {name}, {version}.',
   'Last published {when}: the tile {name}, {version}.': 'Zuletzt veröffentlicht {when}: die Kachel {name}, {version}.',
-  'Its data was stored.': 'Seine Daten wurden gespeichert.',
-  'It waits for your AI.': 'Es wartet auf deine KI.',
-  'Refused: that name holds something this source didn’t publish.': 'Abgelehnt: Unter diesem Namen liegt etwas, das diese Quelle nicht veröffentlicht hat.',
-  'Not taken: the builder is still working on that tile.': 'Nicht übernommen: Der Builder arbeitet noch an dieser Kachel.',
-  'Refused: the account has as many sites as it may have.': 'Abgelehnt: Das Konto hat schon so viele Websites, wie es haben darf.',
-  'Not taken: your AI couldn’t be woken.': 'Nicht übernommen: Deine KI ließ sich nicht wecken.',
-  'It isn’t known whether it was taken: there was no answer in time.':
-    'Ob es übernommen wurde, ist nicht bekannt: Es kam rechtzeitig keine Antwort.',
-  'Lost: the server restarted while it was on its way.': 'Verloren: Der Server wurde neu gestartet, während es unterwegs war.',
-  'Not taken: what was sent was refused.': 'Nicht übernommen: Was geschickt wurde, wurde abgelehnt.',
-  'Not taken: it couldn’t be stored.': 'Nicht übernommen: Es ließ sich nicht speichern.',
+  'Its data was saved.': 'Seine Daten wurden gespeichert.',
+  'Waiting for your AI.': 'Es wartet auf deine KI.',
+  'Refused: this name is already used by something from elsewhere.':
+    'Abgelehnt: Diesen Namen nutzt schon etwas, das nicht von dieser Quelle stammt.',
+  'Not accepted: the builder is still working on this tile.': 'Nicht übernommen: Der Builder arbeitet noch an dieser Kachel.',
+  'Refused: this account can’t have more sites.': 'Abgelehnt: Mehr Websites sind für dieses Konto nicht erlaubt.',
+  'Not accepted: your AI couldn’t be woken.': 'Nicht übernommen: Deine KI ließ sich nicht wecken.',
+  'Unclear whether it was accepted: there was no answer.': 'Unbekannt, ob es übernommen wurde: Es kam keine Antwort.',
+  'Lost: the server restarted on the way.': 'Verloren: Der Server wurde unterwegs neu gestartet.',
+  'Not accepted: the content was refused.': 'Nicht übernommen: Der Inhalt wurde abgelehnt.',
+  'Not accepted: it couldn’t be saved.': 'Nicht übernommen: Das Speichern hat nicht geklappt.',
   'New source': 'Neue Quelle',
   'Create source': 'Quelle anlegen',
-  'Tiles it may publish': 'Kacheln, die sie veröffentlichen darf',
-  'Sites it may publish': 'Websites, die sie veröffentlichen darf',
-  'Place on the board what it publishes for the first time': 'Was sie zum ersten Mal veröffentlicht, aufs Board legen',
-  'Last day it may publish (optional)': 'Letzter Tag, an dem sie veröffentlichen darf (optional)',
-  'Names are tile and site names, with commas between them. A source replaces only what it published itself: a name that holds something else stays as it is.':
-    'Namen sind Namen von Kacheln und Websites, mit Kommas dazwischen. Eine Quelle ersetzt nur, was sie selbst veröffentlicht hat: Was unter einem Namen liegt, der etwas anderes enthält, bleibt, wie es ist.',
-  'A name is lowercase letters, digits and hyphens, at most 40 characters.': 'Ein Name besteht aus Kleinbuchstaben, Ziffern und Bindestrichen, höchstens 40 Zeichen.',
-  '“{name}” is no name of a tile or site: lowercase letters, digits and hyphens, at most 40 characters.':
-    '„{name}“ ist kein Name einer Kachel oder Website: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen.',
-  'A source may publish at most {n} tiles.': 'Eine Quelle darf höchstens {n} Kacheln veröffentlichen.',
-  'A source may publish at most {n} sites.': 'Eine Quelle darf höchstens {n} Websites veröffentlichen.',
+  Sites: 'Websites',
+  'Put new ones on my board right away': 'Neues gleich auf mein Board legen',
+  'Valid until (optional)': 'Gültig bis (optional)',
+  'Enter the names of tiles and sites, with commas between them. A source only replaces what it published itself.':
+    'Trag die Namen der Kacheln und Websites ein, mit Kommas dazwischen. Eine Quelle ersetzt nur, was sie selbst veröffentlicht hat.',
+  'A name has up to 40 characters: lowercase letters, digits and hyphens.':
+    'Ein Name hat höchstens 40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche.',
+  '“{name}” doesn’t work as a name. Use up to 40 lowercase letters, digits and hyphens.':
+    '„{name}“ geht nicht als Name. Erlaubt sind höchstens 40 Kleinbuchstaben, Ziffern und Bindestriche.',
+  'A source can publish up to {n} tiles.': 'Eine Quelle darf höchstens {n} Kacheln veröffentlichen.',
+  'A source can publish up to {n} sites.': 'Eine Quelle darf höchstens {n} Websites veröffentlichen.',
   // --- Settings: Database --------------------------------------------------------------------------
-  'There is no database for tiles yet: this server needs an update first. Ask your administrator.':
-    'Es gibt noch keine Datenbank für Kacheln: Dieser Server braucht zuerst ein Update. Frag deinen Admin.',
-  'Your AI is offline. You see what is in the database once it is back.':
-    'Deine KI ist offline. Was in der Datenbank ist, siehst du, sobald sie wieder da ist.',
-  'No database yet: it comes with your own AI.': 'Noch keine Datenbank: Sie kommt mit deiner eigenen KI.',
-  'The database didn’t answer just now. Try again in a moment.': 'Die Datenbank hat gerade nicht geantwortet. Versuch es gleich noch einmal.',
+  'This server needs an update before tiles can have a database. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor Kacheln eine Datenbank haben. Frag deinen Admin.',
+  'Your AI is offline. You’ll see the database when it’s back.': 'Deine KI ist offline. Die Datenbank siehst du, sobald sie wieder da ist.',
+  'No database yet. It comes with an AI of your own.': 'Noch keine Datenbank. Sie kommt mit deiner eigenen KI.',
+  'The database isn’t answering right now. Try again in a moment.': 'Die Datenbank antwortet gerade nicht. Versuch es gleich noch einmal.',
   'not counted yet': 'noch nicht gezählt',
   'no rows': 'keine Zeilen',
   'about {n} row|about {n} rows': 'etwa {n} Zeile|etwa {n} Zeilen',
   Allowance: 'Kontingent',
   'Files and database': 'Dateien und Datenbank',
-  'Files and database of the allowance': 'Dateien und Datenbank vom Kontingent',
+  'Space used by files and database': 'Platz für Dateien und Datenbank',
   'Database {size}': 'Datenbank {size}',
   'No database yet': 'Noch keine Datenbank',
   'Files {size}': 'Dateien {size}',
-  'Your space for files and the database is full. Scripts that write files and jobs wait until there is room again.':
-    'Dein Platz für Dateien und Datenbank ist voll. Skripte, die Dateien schreiben, und Jobs warten, bis wieder Platz ist.',
-  'Your space for files and the database is full. Scripts that write files and jobs wait until there is room again; ask the builder what can go.':
-    'Dein Platz für Dateien und Datenbank ist voll. Skripte, die Dateien schreiben, und Jobs warten, bis wieder Platz ist; frag den Builder, was weg kann.',
-  'Asked often just now. Try again in a minute.': 'Gerade wurde oft gefragt. Versuch es in einer Minute noch einmal.',
-  'Looking at the database…': 'Datenbank wird angesehen …',
+  'Your space for files and the database is full. Jobs and some scripts wait until there’s room.':
+    'Dein Platz für Dateien und Datenbank ist voll. Jobs und manche Skripte warten, bis wieder Platz ist.',
+  'Your space for files and the database is full. Jobs and some scripts wait until there’s room. Ask the builder what can go.':
+    'Dein Platz für Dateien und Datenbank ist voll. Jobs und manche Skripte warten, bis wieder Platz ist. Frag den Builder, was weg kann.',
+  'Loading the database…': 'Datenbank wird geladen …',
   'No tables yet': 'Noch keine Tabellen',
   Refresh: 'Aktualisieren',
-  'No database yet. It is made the first time the builder or a tile’s script uses it. Until then it stores nothing.':
-    'Noch keine Datenbank. Sie wird angelegt, sobald der Builder oder ein Skript einer Kachel sie zum ersten Mal nutzt; bis dahin ist nichts darin gespeichert.',
-  'No tables yet. The scripts of tiles make them.': 'Noch keine Tabellen. Die Skripte von Kacheln legen sie an.',
-  'Tell the builder what you want to keep over time, such as every run with its records. Its scripts make the tables.':
-    'Bitte den Builder um das, was du über die Zeit sammeln willst, etwa jedes Training mit seinen Werten; seine Skripte legen die Tabellen an.',
+  'No database yet. It’s created when the builder or a tile needs it.':
+    'Noch keine Datenbank. Sie entsteht, sobald der Builder oder eine Kachel sie braucht.',
+  'No tables yet. Tiles create them when they need some.': 'Noch keine Tabellen. Kacheln legen sie an, sobald sie welche brauchen.',
+  'Tell the builder what you want to collect over time, such as every run with its records.':
+    'Sag dem Builder, was du über die Zeit sammeln willst, etwa jedes Training mit seinen Werten.',
   Tables: 'Tabellen',
   'Columns of {table}': 'Spalten von {table}',
   // --- The First steps card on the board (FirstSteps.tsx) ------------------------------------------
   'Run it on this server': 'Auf diesem Server laufen lassen',
   // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
-  'This server needs an update before a tile can connect a service. Ask your administrator.':
-    'Dieser Server braucht ein Update, bevor eine Kachel einen Dienst verbinden kann. Frag deinen Admin.',
-  'The connection isn’t waiting for anything to be pasted right now.': 'Die Verbindung wartet gerade auf nichts zum Einfügen.',
-  'That is too long. Paste only what the site showed.': 'Das ist zu lang. Füge nur ein, was die Website angezeigt hat.',
-  'Not stored: {reason}': 'Nicht gespeichert: {reason}',
+  'This server needs an update before a tile can connect to a service. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor eine Kachel einen Dienst verbinden kann. Frag deinen Admin.',
+  'You don’t need to paste anything right now.': 'Gerade musst du nichts einfügen.',
+  'That’s too long. Only paste what the site showed.': 'Das ist zu lang. Füge nur ein, was die Website angezeigt hat.',
+  'Not saved: {reason}': 'Nicht gespeichert: {reason}',
   'Not deleted: {reason}': 'Nicht gelöscht: {reason}',
-  'Your AI is offline. Enter the value again once it is back.': 'Deine KI ist offline. Gib den Wert noch einmal ein, sobald sie wieder da ist.',
-  'This server needs an update before it can keep keys. Nothing was sent.':
-    'Dieser Server braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Es wurde nichts gesendet.',
-  'You can keep at most 50 keys. Delete one first.': 'Du kannst höchstens 50 Schlüssel aufbewahren. Lösch zuerst einen.',
-  'That value is larger than 8 KB, which is the most a key may have.':
-    'Dieser Wert ist größer als 8 KB, mehr darf ein Schlüssel nicht haben.',
-  'What you pasted couldn’t be used.': 'Mit dem Eingefügten ließ sich nichts anfangen.',
-  'There was no answer. Look at the list: it shows what is stored.':
-    'Es kam keine Antwort. Schau in die Liste: Sie zeigt, was gespeichert ist.',
+  'Your AI is offline. Enter the value again when it’s back.':
+    'Deine KI ist offline. Gib den Wert noch einmal ein, sobald sie wieder da ist.',
+  'This server needs an update before it can store keys. Nothing was sent.':
+    'Dieser Server braucht erst ein Update, bevor er Schlüssel und Passwörter aufbewahren kann. Es wurde nichts gesendet.',
+  'You can’t have more than 50 keys. Delete one first.': 'Mehr als 50 Schlüssel gehen nicht. Lösch zuerst einen.',
+  'The value is too large. The limit is 8 KB.': 'Der Wert ist zu groß. Möglich sind 8 KB.',
+  'That didn’t work. Copy it again.': 'Das hat nicht funktioniert. Kopiere es noch einmal.',
+  'There was no answer. The list shows what is saved.': 'Es kam keine Antwort. In der Liste siehst du, was gespeichert ist.',
   'Enter the value first.': 'Gib zuerst den Wert ein.',
-  'It couldn’t be stored.': 'Es ließ sich nicht speichern.',
-  'It couldn’t be deleted.': 'Es ließ sich nicht löschen.',
+  'It couldn’t be stored.': 'Das Speichern hat nicht geklappt.',
+  'It couldn’t be deleted.': 'Das Löschen hat nicht geklappt.',
   'Connect {widget}': '{widget} verbinden',
   'That didn’t work. Copy it again from the site and paste it here.':
     'Das hat nicht funktioniert. Kopiere es noch einmal von der Website und füge es hier ein.',
   // --- Errors of the hub, in the page's words (i18n/errors.ts) -------------------------------------
-  'The job doesn’t take this day. Pick another one.': 'Diesen Tag nimmt der Job nicht an. Wähle einen anderen.',
+  'This day isn’t possible. Pick another one.': 'Dieser Tag geht nicht. Wähle einen anderen.',
   '{title} ({answer})': '{title} ({answer})',
   // --- Open registration & Workspace settings ---
   // Wie viele Boards noch frei sind: eine Auskunft, keine Werbung.
   'On this server': 'Auf diesem Server',
   'On your own computer': 'Auf deinem eigenen Computer',
-  'Your board and its ready-made tiles work without an AI. To use one, choose where it runs.':
-    'Dein Board und seine fertigen Kacheln funktionieren auch ohne KI. Wenn du eine nutzen willst, wähl aus, wo sie läuft.',
+  'Your board also works without an AI. If you want one, choose where it runs.':
+    'Dein Board geht auch ohne KI. Wenn du eine willst, wähl hier, wo sie läuft.',
   'Your AI runs on this server.': 'Deine KI läuft auf diesem Server.',
   'Your AI runs on your own computer.': 'Deine KI läuft auf deinem eigenen Computer.',
-  'It is offline, last seen {when}.': 'Sie ist offline, zuletzt gesehen {when}.',
-  'It hasn’t connected yet.': 'Sie hat sich noch nicht verbunden.',
+  'Offline, last seen {when}.': 'Offline, zuletzt gesehen {when}.',
+  'Not connected yet.': 'Noch nicht verbunden.',
   'Not connected yet': 'Noch nicht verbunden',
   'Not connected, last seen {when}': 'Nicht verbunden, zuletzt gesehen {when}',
-  'For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.':
-    'Für einen Computer mit Docker, der immer dann läuft, wenn deine KI oder die Skripte deiner Kacheln arbeiten sollen. Er verbindet sich nur nach außen mit diesem Server, über HTTPS; kein Port muss geöffnet werden.',
+  'You need a computer with Docker. It has to be on when your AI or your tiles should work. It connects to this server over HTTPS, so you don’t have to open a port.':
+    'Du brauchst einen Computer mit Docker. Er muss laufen, wenn deine KI oder deine Kacheln arbeiten sollen. Er verbindet sich über HTTPS mit diesem Server, und du musst keinen Port öffnen.',
   'Replace key': 'Schlüssel ersetzen',
   'Disconnect your computer': 'Computer trennen',
-  'Replacing the key disconnects your computer at once.': 'Wenn du den Schlüssel ersetzt, wird dein Computer sofort getrennt.',
-  'Every place is taken right now. You can use your own computer.': 'Gerade sind alle Plätze belegt. Du kannst deinen eigenen Computer nutzen.',
+  'A new key disconnects your computer at once.': 'Ein neuer Schlüssel trennt deinen Computer sofort.',
+  'All places are taken right now. You can use your own computer.':
+    'Gerade sind alle Plätze belegt. Du kannst deinen eigenen Computer nehmen.',
   'The key for your computer': 'Der Schlüssel für deinen Computer',
-  'It is shown only once. Copy it now and keep it to yourself.':
-    'Er wird nur dieses eine Mal angezeigt. Kopier ihn jetzt und behalte ihn für dich.',
+  'You’ll only see it this once. Copy it now and keep it to yourself.':
+    'Du siehst ihn nur dieses eine Mal. Kopier ihn jetzt und gib ihn nicht weiter.',
   'Start command': 'Startbefehl',
   'Copy command': 'Befehl kopieren',
   'Three steps on your computer': 'Drei Schritte auf deinem Computer',
   'Get the files': 'Hol dir die Dateien',
-  'Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.':
-    'Lade sie herunter, entpacke sie und öffne ihren Ordner in einem Terminal. Auf dem Computer muss Docker laufen.',
+  'Download the files and unpack them. Open the folder in a terminal. Docker has to be running.':
+    'Lade die Dateien herunter und entpacke sie. Öffne den Ordner in einem Terminal. Docker muss laufen.',
   'Download the files (ZIP)': 'Dateien herunterladen (ZIP)',
   'Every step in detail': 'Jeder Schritt im Einzelnen',
   'Save the key': 'Schlüssel speichern',
-  'In that folder, start this command, paste the key, press Enter and then Ctrl-D. It puts the key into a file that only you can read.':
-    'Starte in diesem Ordner diesen Befehl, füge den Schlüssel ein und drück Enter und dann Strg-D. Er legt den Schlüssel in eine Datei, die nur du lesen kannst.',
+  'Run this command in the folder. Paste the key, then press Enter and Ctrl-D. It goes into a file only you can read.':
+    'Starte diesen Befehl in dem Ordner. Füge den Schlüssel ein und drück Enter, dann Strg-D. Er landet in einer Datei, die nur du lesen kannst.',
   'Save command': 'Befehl zum Speichern',
   'Start it': 'Starte ihn',
-  'The first start takes several minutes. Once it has connected, your board can change again and you can connect your AI.':
-    'Der erste Start dauert mehrere Minuten. Sobald sich dein Computer verbunden hat, kann sich dein Board wieder ändern, und du kannst deine KI verbinden.',
-  'From then on, nothing on your board can change until your computer has connected, not even a ready-made tile. So have Docker and the files ready first. “Disconnect your computer”, here, ends this at any time.':
-    'Ab dann wartet dein Board auf deinen Computer: Nichts darauf kann sich ändern, bis er sich verbunden hat, auch keine fertige Kachel kommt dazu. Halte also Docker und die Dateien bereit. „Computer trennen“ beendet das Warten hier jederzeit.',
+  'The first start takes several minutes. After that, you can connect your AI and change your board again.':
+    'Der erste Start dauert mehrere Minuten. Danach kannst du deine KI verbinden und dein Board wieder ändern.',
+  'You can only change your board again once your computer is connected. Have Docker and the files ready. You can stop waiting at any time with “Disconnect your computer”.':
+    'Dein Board lässt sich erst wieder ändern, wenn dein Computer verbunden ist. Halte Docker und die Dateien bereit. Mit „Computer trennen“ kannst du das Warten jederzeit beenden.',
   // The assistant's tables and the kept originals.
   'add rows':
     'Zeilen hinzufügen',
@@ -345,52 +338,46 @@ export const workbench = {
     'Zeilen ändern',
   'delete rows':
     'Zeilen löschen',
-  'The table is no longer there.':
-    'Die Tabelle gibt es nicht mehr.',
-  'The table is another one now than the one you allowed; the builder asks again.':
-    'Die Tabelle ist jetzt eine andere als die, die du erlaubt hast; der Builder fragt neu.',
-  'It isn’t a plain table, so it can’t be opened.':
-    'Sie ist keine einfache Tabelle und kann darum nicht geöffnet werden.',
-  'It has a rule, whose action would run with more rights, so it can’t be opened.':
-    'Sie hat eine Regel, die mit mehr Rechten liefe, und kann darum nicht geöffnet werden.',
-  'Tables are below it, which would be written through it, so it can’t be opened.':
-    'Unter ihr liegen Tabellen, die über sie beschrieben würden; sie kann darum nicht geöffnet werden.',
-  'Another table changes with it; allow that table for the same too, or neither is opened.':
-    'Eine andere Tabelle ändert sich mit ihr; erlaube jene Tabelle ebenso, sonst wird keine geöffnet.',
-  'There is no database yet; it holds once there is one.': 'Es gibt noch keine Datenbank; es gilt, sobald es eine gibt.',
-  'The database is starting; it holds once it is ready.':
-    'Die Datenbank startet; es gilt, sobald sie bereit ist.',
-  'Your space is full; the assistant writes nothing until there is room again.':
-    'Dein Platz ist voll; der Assistent schreibt nichts, bis wieder Platz ist.',
+  'This table no longer exists.': 'Die Tabelle gibt es nicht mehr.',
+  'This table has changed since you allowed it. The builder will ask again.':
+    'Diese Tabelle hat sich geändert, seit du sie erlaubt hast. Der Builder fragt neu.',
+  'This isn’t a plain table, so it can’t be opened.': 'Das ist keine einfache Tabelle. Sie lässt sich nicht öffnen.',
+  'A rule of this table has more rights than the assistant, so it can’t be opened.':
+    'Eine Regel dieser Tabelle hätte mehr Rechte als der Assistent. Sie lässt sich nicht öffnen.',
+  'Other tables below this one would change too, so it can’t be opened.':
+    'Darunter liegen andere Tabellen, die mit beschrieben würden. Sie lässt sich nicht öffnen.',
+  'Another table changes with it. Allow that one too, or neither is opened.':
+    'Eine andere Tabelle ändert sich mit. Erlaube sie auch, sonst wird keine geöffnet.',
+  'There’s no database yet. Your permission applies once there is one.':
+    'Es gibt noch keine Datenbank. Die Erlaubnis gilt, sobald es eine gibt.',
+  'The database is starting. Your permission applies once it’s ready.': 'Die Datenbank startet. Die Erlaubnis gilt, sobald sie bereit ist.',
+  'Your space is full. The assistant can’t write until there’s room.':
+    'Dein Platz ist voll. Der Assistent schreibt erst wieder, wenn Platz ist.',
   'The change couldn’t be applied.': 'Die Änderung ließ sich nicht anwenden.',
-  'The question changed while it was shown. Look at it again before you answer.':
-    'Die Frage hat sich geändert, während sie angezeigt wurde. Sieh sie dir noch einmal an, bevor du antwortest.',
+  'The question has just changed. Look at it again.': 'Die Frage hat sich gerade geändert. Sieh sie dir noch einmal an.',
   'Tables the assistant may write':
     'Tabellen, in die der Assistent schreiben darf',
-  'Your AI hasn’t confirmed the last change yet; it takes effect once it is back.':
-    'Deine KI hat die letzte Änderung noch nicht bestätigt; sie gilt, sobald sie wieder da ist.',
+  'Your last change applies when your AI is back.': 'Deine letzte Änderung gilt, sobald deine KI wieder da ist.',
   'The assistant may {rights} here.':
     'Der Assistent darf hier {rights}.',
   'Not confirmed yet.': 'Noch nicht bestätigt.',
   'Question about {table}':
     'Frage zu {table}',
-  'The builder asks that the assistant may {rights} in this table.':
-    'Der Builder fragt, ob der Assistent in dieser Tabelle {rights} darf.',
-  'Deleting a row here changes rows of {other} too; allow {other} for the same, or neither is opened.':
-    'Eine Zeile hier zu löschen ändert auch Zeilen von {other}; erlaube {other} ebenso, sonst wird keine geöffnet.',
-  'Changing a row here changes rows of {other} too; allow {other} for the same, or neither is opened.':
-    'Eine Zeile hier zu ändern ändert auch Zeilen von {other}; erlaube {other} ebenso, sonst wird keine geöffnet.',
-  'This table has a rule, tables below it, or isn’t a plain table: it wouldn’t be opened.':
-    'Diese Tabelle hat eine Regel, Tabellen unter sich oder ist keine einfache Tabelle: Sie würde nicht geöffnet.',
+  'The builder asks if the assistant may {rights} in this table.': 'Der Builder fragt, ob der Assistent in dieser Tabelle {rights} darf.',
+  'Deleting a row here also changes rows in {other}. Allow {other} too, or neither is opened.':
+    'Wer hier eine Zeile löscht, ändert auch Zeilen in {other}. Erlaube {other} auch, sonst wird keine geöffnet.',
+  'Changing a row here also changes rows in {other}. Allow {other} too, or neither is opened.':
+    'Wer hier eine Zeile ändert, ändert auch Zeilen in {other}. Erlaube {other} auch, sonst wird keine geöffnet.',
+  'This table isn’t simple enough. It wouldn’t be opened.': 'Diese Tabelle ist nicht einfach genug. Sie würde nicht geöffnet.',
   'Take back':
     'Zurücknehmen',
-  'Your AI is offline. The kept originals show once it is back.':
-    'Deine KI ist offline. Die aufbewahrten Originale erscheinen, sobald sie wieder da ist.',
-  'This server doesn’t keep originals yet: it needs an update first.':
-    'Dieser Server bewahrt noch keine Originale auf: Er braucht zuerst ein Update.',
-  'There is no space for files here, so no originals are kept.':
-    'Hier gibt es keinen Platz für Dateien, darum werden keine Originale aufbewahrt.',
-  'There was no answer just now. Try again in a moment.': 'Es kam gerade keine Antwort. Versuch es gleich noch einmal.',
+  'Your AI is offline. You’ll see the originals when it’s back.':
+    'Deine KI ist offline. Die Originale siehst du, sobald sie wieder da ist.',
+  'This server needs an update before it can keep originals.':
+    'Dieser Server braucht erst ein Update, bevor er Originale aufbewahren kann.',
+  'There’s no space for files here, so no originals are kept.':
+    'Hier gibt es keinen Platz für Dateien. Deshalb werden keine Originale aufbewahrt.',
+  'There was no answer. Try again in a moment.': 'Es kam keine Antwort. Versuch es gleich noch einmal.',
   'Changed since it was kept':
     'Seit dem Aufbewahren verändert',
   'Missing from /files/kept/':
@@ -407,12 +394,12 @@ export const workbench = {
     'Prüfsummen werden geprüft …',
   'Check the checksums':
     'Prüfsummen prüfen',
-  'Scripts and jobs keep originals here with bin/board file keep; neither they nor your AI can change or remove them. Only you remove them, here.':
-    'Skripte und Jobs bewahren Originale hier mit bin/board file keep auf; weder sie noch deine KI können sie ändern oder entfernen. Nur du entfernst sie, hier.',
-  'The last check found {n} original changed or missing.|The last check found {n} originals changed or missing.':
-    'Die letzte Prüfung fand {n} Original verändert oder fehlend.|Die letzte Prüfung fand {n} Originale verändert oder fehlend.',
-  '{n} file in the folder isn’t in its ledger (put there by hand, as by a restore).|{n} files in the folder aren’t in its ledger (put there by hand, as by a restore).':
-    '{n} Datei im Ordner steht nicht in seinem Verzeichnis (von Hand hineingelegt, etwa bei einer Wiederherstellung).|{n} Dateien im Ordner stehen nicht in seinem Verzeichnis (von Hand hineingelegt, etwa bei einer Wiederherstellung).',
+  'Scripts and jobs keep originals here, with bin/board file keep. Only you can remove them.':
+    'Skripte und Jobs legen hier Originale ab, mit bin/board file keep. Nur du kannst sie entfernen.',
+  '{n} original has changed or is missing.|{n} originals have changed or are missing.':
+    '{n} Original ist verändert oder fehlt.|{n} Originale sind verändert oder fehlen.',
+  '{n} file in the folder isn’t in the list because someone put it there by hand.|{n} files in the folder aren’t in the list because someone put them there by hand.':
+    '{n} Datei im Ordner steht nicht im Verzeichnis, weil jemand sie von Hand hineingelegt hat.|{n} Dateien im Ordner stehen nicht im Verzeichnis, weil jemand sie von Hand hineingelegt hat.',
   '{from} to {to} of {total}':
     '{from} bis {to} von {total}',
   'Remove {n} for good|Remove {n} for good':
@@ -425,51 +412,50 @@ export const workbench = {
     '{column} war {before} und ist jetzt {type}',
   '{column} is gone':
     '{column} gibt es nicht mehr',
-  'The table changed since you allowed it, so you are asked again:':
-    'Die Tabelle hat sich geändert, seit du sie erlaubt hast; darum wirst du neu gefragt:',
+  'The table has changed since you allowed it:': 'Die Tabelle hat sich geändert, seit du sie erlaubt hast:',
   'its columns are in another order':
     'ihre Spalten stehen in anderer Reihenfolge',
-  'Your AI’s place on this server is being set up. If that doesn’t work by {when}, your board stays as it was, and you can ask again.':
-    'Der Ort für deine KI auf diesem Server wird eingerichtet. Klappt das bis {when} nicht, bleibt dein Board, wie es war, und du kannst noch einmal fragen.',
-  'Whoever runs that computer sees your chats with your AI, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the key like a password. Changing your password ends it.':
-    'Wer diesen Computer betreibt, sieht deine Chats mit deiner KI, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen, und kann dein Board ändern und was andere davon sehen. Bewahre den Schlüssel wie ein Passwort auf. Wenn du dein Passwort änderst, endet er.',
+  'Your AI is getting a place on this server. If that fails by {when}, your board stays as it was. Then you can try again.':
+    'Deine KI bekommt gerade einen Platz auf diesem Server. Klappt das bis {when} nicht, bleibt dein Board, wie es war. Dann kannst du es noch einmal versuchen.',
+  'The person who runs that computer can see your chats, attached files and the codes of your AI sign-ins. They can also change your board. Keep the key as safe as a password. It ends when you change your password.':
+    'Wer diesen Computer betreibt, sieht deine Chats, angehängte Dateien und die Codes deiner KI-Anmeldungen. Diese Person kann auch dein Board ändern. Bewahre den Schlüssel auf wie ein Passwort. Er endet, wenn du dein Passwort änderst.',
   'With this key your computer can act for your board. Enter your password to create one.':
-    'Mit diesem Schlüssel handelt dein Computer für dein Board. Gib dein Passwort ein, um einen zu erstellen.',
-  'This ends the key of that computer. Your board is kept on this server again and can change at once. To use your AI, connect a computer again or run it on this server.':
-    'Das beendet den Schlüssel dieses Computers. Dein Board liegt dann wieder auf diesem Server und kann sich sofort ändern; für deine KI verbindest du wieder einen Computer oder lässt sie auf diesem Server laufen.',
+    'Mit diesem Schlüssel handelt dein Computer für dein Board. Gib dein Passwort ein, um ihn zu erstellen.',
+  'The key of that computer ends. Your board moves back to this server, and you can change it at once. For your AI, connect a computer again or run it here.':
+    'Der Schlüssel dieses Computers endet. Dein Board liegt dann wieder auf diesem Server, und du kannst es sofort ändern. Für deine KI verbindest du wieder einen Computer oder lässt sie hier laufen.',
   // A board that lives on the hub.
-  'This tile needs an AI of your own to stay current. It shows what it last had.':
-    'Diese Kachel braucht eine eigene KI, um aktuell zu bleiben. Sie zeigt, was sie zuletzt hatte.',
-  'Your computer didn’t keep these files of the board as the server handed them over. If it doesn’t after {n} more try, the hand-over ends without them, and they are kept for you here.|Your computer didn’t keep these files of the board as the server handed them over. If it doesn’t after {n} more tries, the hand-over ends without them, and they are kept for you here.':
-    'Dein Computer hat diese Dateien des Boards nicht so behalten, wie der Server sie übergeben hat. Tut er es nach {n} weiteren Versuch nicht, endet die Übergabe ohne sie, und sie werden hier für dich aufbewahrt.|Dein Computer hat diese Dateien des Boards nicht so behalten, wie der Server sie übergeben hat. Tut er es nach {n} weiteren Versuchen nicht, endet die Übergabe ohne sie, und sie werden hier für dich aufbewahrt.',
-  'Your computer didn’t keep these files of the board as the server handed them over. The next time it sends the board, the hand-over ends without them, and they are kept for you here.':
-    'Dein Computer hat diese Dateien des Boards nicht so behalten, wie der Server sie übergeben hat. Wenn er das Board das nächste Mal schickt, endet die Übergabe ohne sie, und sie werden hier für dich aufbewahrt.',
+  'This tile only stays up to date with an AI of your own. It shows what it last had.':
+    'Diese Kachel bleibt nur mit einer eigenen KI aktuell. Gerade zeigt sie den letzten Stand.',
+  'Your computer didn’t take over these files correctly. If {n} more try fails, they’re kept here for you.|Your computer didn’t take over these files correctly. If {n} more tries fail, they’re kept here for you.':
+    'Dein Computer hat diese Dateien nicht richtig übernommen. Klappt es nach {n} weiteren Versuch nicht, werden sie hier für dich aufbewahrt.|Dein Computer hat diese Dateien nicht richtig übernommen. Klappt es nach {n} weiteren Versuchen nicht, werden sie hier für dich aufbewahrt.',
+  'Your computer didn’t take over these files correctly. Next time they stay here and are kept for you.':
+    'Dein Computer hat diese Dateien nicht richtig übernommen. Beim nächsten Mal bleiben sie hier und werden für dich aufbewahrt.',
   'it is missing on your computer': 'sie fehlt auf deinem Computer',
-  'your computer has another text of it': 'dein Computer hat einen anderen Text davon',
-  'The person who runs this server ended the wait for your computer. The board the server held then is kept for you until {when}.':
-    'Wer diesen Server betreibt, hat das Warten auf deinen Computer beendet. Das Board, das der Server da hatte, wird bis {when} für dich aufbewahrt.',
-  'When your computer took over your board, it didn’t take these files. They are kept for you until {when}.':
-    'Als dein Computer dein Board übernommen hat, hat er diese Dateien nicht übernommen. Sie werden bis {when} für dich aufbewahrt.',
-  'Your board stays as it was until your computer connects for the first time. Until then, changes to it aren’t saved.':
-    'Dein Board wartet auf deinen Computer: Er übernimmt es, sobald er sich zum ersten Mal verbindet. Bis dahin bleibt das Board, wie es war, und Änderungen daran werden nicht gespeichert.',
-  'Files given to you': 'Dir gegebene Dateien',
+  'your computer has different text in it': 'auf deinem Computer steht etwas anderes darin',
+  'The person who runs this server stopped the wait for your computer. Your board from back then is kept until {when}.':
+    'Die Person, die diesen Server betreibt, hat das Warten auf deinen Computer beendet. Dein Board von damals wird bis {when} aufbewahrt.',
+  'Your computer didn’t take over these files. They’re kept for you until {when}.':
+    'Dein Computer hat diese Dateien nicht übernommen. Sie werden bis {when} für dich aufbewahrt.',
+  'Your board is waiting for your computer. Changes aren’t saved until it connects.':
+    'Dein Board wartet auf deinen Computer. Bis er sich verbindet, werden Änderungen nicht gespeichert.',
+  'Files from you': 'Dateien von dir',
   'picture "{key}" of the tile {widget}': 'Bild „{key}“ der Kachel {widget}',
   'picture "{key}" of the removed tile {widget}, until {date}': 'Bild „{key}“ der entfernten Kachel {widget}, bis {date}',
   'in the chat, removed after 30 days': 'im Chat, nach 30 Tagen entfernt',
   'in the chat, until {date}': 'im Chat, bis {date}',
-  'Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days, and so does a picture of a removed tile.':
-    'Eine gelöschte Datei ist aus dem Chat oder der Kachel für immer weg; eine Datei des Chats geht nach 30 Tagen von selbst, ebenso ein Bild einer entfernten Kachel.',
+  'A deleted file is gone for good. Files from the chat and pictures of removed tiles disappear after 30 days.':
+    'Eine gelöschte Datei ist für immer weg. Dateien aus dem Chat und Bilder entfernter Kacheln verschwinden nach 30 Tagen von selbst.',
   // --- Projects: repositories and packages from PyPI ---
-  'Licence: the repository states none.': 'Lizenz: Das Repository nennt keine.',
-  'Licence, as the repository states it: {what} ({file})': 'Lizenz, wie das Repository sie nennt: {what} ({file})',
-  'Licence, as the repository states it: {what}': 'Lizenz, wie das Repository sie nennt: {what}',
-  'The version stays as it is; only the hosts change.': 'Die Version bleibt, wie sie ist; nur die Hosts ändern sich.',
-  'The new version doesn’t continue the current one: the repository’s history was rewritten (a force-push) or the repository was replaced.':
-    'Die neue Version setzt die jetzige nicht fort: Die Geschichte des Repositorys wurde umgeschrieben (ein Force-Push) oder das Repository ersetzt.',
-  'The current version is no longer in the repository: its history was rewritten or the repository was replaced.':
-    'Die jetzige Version ist nicht mehr im Repository: Seine Geschichte wurde umgeschrieben oder das Repository ersetzt.',
-  'More than 1,000 changes lie between them, or the history was rewritten: they weren’t counted.':
-    'Mehr als 1.000 Änderungen liegen dazwischen, oder die Geschichte wurde umgeschrieben: Sie wurden nicht gezählt.',
+  'No licence given.': 'Keine Lizenz angegeben.',
+  'Licence, according to the repository: {what} ({file})': 'Lizenz laut Repository: {what} ({file})',
+  'Licence, according to the repository: {what}': 'Lizenz laut Repository: {what}',
+  'The version stays the same. Only the hosts change.': 'Die Version bleibt gleich. Nur die Hosts ändern sich.',
+  'The new version doesn’t build on the current one. Someone rewrote the repository’s history or replaced it.':
+    'Die neue Version baut nicht auf der jetzigen auf. Jemand hat die Geschichte des Repositorys umgeschrieben oder es ersetzt.',
+  'The repository no longer has the current version. Someone rewrote its history or replaced it.':
+    'Die jetzige Version gibt es im Repository nicht mehr. Jemand hat seine Geschichte umgeschrieben oder es ersetzt.',
+  'The changes weren’t counted. There are more than 1,000, or the history was rewritten.':
+    'Die Änderungen wurden nicht gezählt. Es sind mehr als 1.000, oder die Geschichte wurde umgeschrieben.',
   '1 change between them': '1 Änderung dazwischen',
   '{n} changes between them': '{n} Änderungen dazwischen',
   'and {n} more': 'und {n} weitere',
@@ -480,221 +466,215 @@ export const workbench = {
   'made {when}': 'erstellt {when}',
   'From version {from}': 'Von Version {from}',
   'to version {to}': 'auf Version {to}',
-  'It is fetched only after you allow it, with your key. What it holds and its licence appear here after that.':
-    'Es wird erst geholt, wenn du es erlaubst, mit deinem Schlüssel. Was es enthält und seine Lizenz siehst du danach hier.',
+  'It’s only downloaded with your key once you allow it. Then you’ll see its contents and licence here.':
+    'Es wird erst mit deinem Schlüssel geladen, wenn du es erlaubst. Danach siehst du hier Inhalt und Lizenz.',
   '{files} files, {mb} MB': '{files} Dateien, {mb} MB',
   'Its packages come from: {files}': 'Seine Pakete kommen aus: {files}',
   '{n} files changed': '{n} Dateien geändert',
   '(not text)': '(kein Text)',
-  'What changes in what will be installed ({files})': 'Was sich an dem ändert, was installiert wird ({files})',
-  'Cut at 64 KB of {kb} KB. Ask the builder to show you the whole change.':
-    'Abgeschnitten bei 64 KB von {kb} KB. Bitte den Builder, dir die ganze Änderung zu zeigen.',
-  'This request took the place of one that waited before: read it again before you answer.':
-    'Diese Anfrage ersetzt eine, die vorher wartete: Lies sie noch einmal, bevor du antwortest.',
-  'Its lock file names exact versions without hashes: a package of the same version could be another file than the one its author used.':
-    'Seine Lock-Datei nennt genaue Versionen ohne Hashes: Ein Paket derselben Version könnte eine andere Datei sein als die, die sein Autor verwendet hat.',
-  'What will be installed doesn’t change.': 'Was installiert wird, ändert sich nicht.',
-  'Read with your key {name}, which goes to {host} only.': 'Gelesen mit deinem Schlüssel {name}, der nur an {host} geht.',
-  'What the builder says it is for: {purpose}': 'Wofür es laut dem Builder ist: {purpose}',
-  'The packages stay as they are; only the hosts change.': 'Die Pakete bleiben, wie sie sind; nur die Hosts ändern sich.',
-  'What changes in what will be installed': 'Was sich an dem ändert, was installiert wird',
+  'Changes to the packages ({files})': 'Änderungen an den Paketen ({files})',
+  'Shortened: this is 64 of {kb} KB. Ask the builder to show you the whole change.':
+    'Gekürzt: Hier stehen 64 von {kb} KB. Bitte den Builder, dir die ganze Änderung zu zeigen.',
+  'This request replaces an earlier one. Read it again.': 'Diese Anfrage ersetzt eine frühere. Lies sie noch einmal.',
+  'Its lock file names versions without hashes. A package could be a different file from the one its author used.':
+    'Seine Lock-Datei nennt Versionen ohne Hashes. Ein Paket könnte also eine andere Datei sein als beim Autor.',
+  'The packages stay the same.': 'Die Pakete bleiben gleich.',
+  'Read with your key {name}. It only goes to {host}.': 'Gelesen mit deinem Schlüssel {name}. Er geht nur an {host}.',
+  'Purpose, says the builder: {purpose}': 'Zweck laut Builder: {purpose}',
+  'The packages stay the same. Only the hosts change.': 'Die Pakete bleiben gleich. Nur die Hosts ändern sich.',
+  'Changes to the packages': 'Änderungen an den Paketen',
   '{name} from {from} to {to}': '{name} von {from} auf {to}',
   '{name} {version}, new': '{name} {version}, neu',
-  '{name} {version}, no longer': '{name} {version}, nicht mehr',
-  'The same packages at the same versions, from other files.': 'Dieselben Pakete in denselben Versionen, aus anderen Dateien.',
-  'Until you allow it, you keep the packages you have. You also keep them if the new ones can’t be installed.':
-    'Solange du es nicht erlaubst, behältst du die Pakete, die du hast. Du behältst sie auch, wenn sich die neuen nicht installieren lassen.',
+  '{name} {version} is dropped': '{name} {version} fällt weg',
+  'The same packages and versions, but from other files.': 'Dieselben Pakete und Versionen, aber aus anderen Dateien.',
+  'You keep your current packages until you agree. You also keep them if the new ones can’t be installed.':
+    'Bis du zustimmst, behältst du deine jetzigen Pakete. Das gilt auch, wenn die neuen sich nicht installieren lassen.',
   'Add it': 'Hinzufügen',
   'Change it': 'Ändern',
-  'Being carried out…': 'Wird ausgeführt …',
+  'Working on it…': 'Wird ausgeführt …',
   'Declined.': 'Abgelehnt.',
-  'Nobody answered it within a week.': 'Niemand hat innerhalb einer Woche geantwortet.',
-  'It failed: {why}': 'Es ist fehlgeschlagen: {why}',
-  'It failed.': 'Es ist fehlgeschlagen.',
+  'Nobody answered for a week.': 'Eine Woche lang hat niemand geantwortet.',
+  'Failed: {why}': 'Fehlgeschlagen: {why}',
+  'It failed.': 'Fehlgeschlagen.',
   'being fetched': 'wird geholt',
-  'its environment is being built': 'seine Umgebung wird gebaut',
+  'getting ready': 'wird vorbereitet',
   'not working': 'funktioniert nicht',
   'not there yet': 'noch nicht da',
   'Waiting for your answer': 'Wartet auf deine Antwort',
-  'No project yet. Only the builder can add one, and it is switched off for your account.': 'Noch kein Projekt. Projekte fügt der Builder hinzu, und der ist für dein Konto ausgeschaltet.',
-  'No project yet. Ask the builder in the chat, naming the repository’s address or the package’s page on PyPI.':
-    'Noch kein Projekt. Bitte den Builder im Chat darum und nenne die Adresse des Repositorys oder die Seite des Pakets auf PyPI.',
-  'Remove the project {name}? Its folder is emptied; its tiles stop working until it is added again.':
-    'Das Projekt {name} entfernen? Sein Ordner wird geleert; seine Kacheln funktionieren nicht mehr, bis es wieder hinzugefügt wird.',
+  'No projects yet. They come from the builder, which is switched off for your account.':
+    'Noch keine Projekte. Sie kommen vom Builder, und der ist für dein Konto ausgeschaltet.',
+  'No projects yet. Ask the builder for one. Give it the repository’s address or the page on PyPI.':
+    'Noch keine Projekte. Bitte den Builder darum und nenne die Adresse des Repositorys oder die Seite auf PyPI.',
+  'Remove the project {name}? Its folder will be emptied. Its tiles will stop working.':
+    'Das Projekt {name} entfernen? Sein Ordner wird geleert. Seine Kacheln funktionieren dann nicht mehr.',
   'Answered': 'Beantwortet',
   'Done.': 'Erledigt.',
   ready: 'bereit',
   // A project's settings: the part "Settings" of its card, the set-up step that sets them, the tile's menu (ProjectSettings).
   'Settings of {name}': 'Einstellungen von {name}',
   'Settings of the project': 'Einstellungen des Projekts',
-  'Choose at least one: the package needs it.': 'Wähle mindestens eins: das Paket braucht es.',
-  'Needs a value: the package needs it.': 'Braucht einen Wert: das Paket braucht ihn.',
+  'Choose at least one.': 'Wähle mindestens eins.',
+  'Enter something here.': 'Trag hier etwas ein.',
   'At most {n} characters.': 'Höchstens {n} Zeichen.',
-  'One line of plain text, without control or direction characters.': 'Eine Zeile einfacher Text, ohne Steuer- oder Richtungszeichen.',
+  'One line of plain text only.': 'Nur eine Zeile einfacher Text.',
   'A whole number, such as 10.': 'Eine ganze Zahl, etwa 10.',
   'At least {n}.': 'Mindestens {n}.',
   'At most {n}.': 'Höchstens {n}.',
-  'This value doesn’t fit this setting.': 'Dieser Wert passt nicht zu dieser Einstellung.',
-  'Not set yet: the project’s programs don’t start until it is.': 'Noch nicht gesetzt: die Programme des Projekts starten erst, wenn sie gesetzt ist.',
+  'This value doesn’t work here.': 'Dieser Wert geht hier nicht.',
+  'Not set yet. The project’s programs won’t start before that.': 'Noch nicht gesetzt. Vorher starten die Programme des Projekts nicht.',
   'Set by you, {date}.': 'Von dir gesetzt, {date}.',
   'Suggested by the assistant, set by you, {date}.': 'Vom Assistenten vorgeschlagen, von dir gesetzt, {date}.',
   'Suggested by the builder, set by you, {date}.': 'Vom Builder vorgeschlagen, von dir gesetzt, {date}.',
-  'Back to the default: {package} changed this setting.': 'Zurück auf dem Standardwert: {package} hat diese Einstellung geändert.',
-  'Back to the default: an update of the package changed this setting.': 'Zurück auf dem Standardwert: ein Update des Pakets hat diese Einstellung geändert.',
+  'Back to the default because {package} changed this setting.': 'Wieder auf dem Standard, weil {package} diese Einstellung geändert hat.',
+  'Back to the default because an update changed it.': 'Wieder auf dem Standard, weil ein Update sie geändert hat.',
   'Your account’s: {value}': 'Wie in deinem Konto: {value}',
   'Change it in {place}': 'Ändern in {place}',
-  'This lets the project fetch and keep health data, a special kind of personal data. Your assistant can read what it keeps, so it reaches your model’s provider.':
-    'Damit ruft das Projekt Gesundheitsdaten ab und speichert sie, eine besondere Art personenbezogener Daten. Dein Assistent kann lesen, was es speichert, so gelangt es zum Anbieter deines Modells.',
-  'An update put these settings back to their defaults, because {package} changed them: {names}.': 'Ein Update hat diese Einstellungen auf ihre Standardwerte zurückgesetzt, weil {package} sie geändert hat: {names}.',
-  'An update put these settings back to their defaults, because the package changed them: {names}.': 'Ein Update hat diese Einstellungen auf ihre Standardwerte zurückgesetzt, weil das Paket sie geändert hat: {names}.',
+  'This lets the project fetch and store health data, which is specially protected. Your assistant can read it, so it also goes to the provider of your AI.':
+    'Das Projekt ruft damit Gesundheitsdaten ab und speichert sie. Die sind besonders geschützt. Dein Assistent kann sie lesen, und so gehen sie auch an den Anbieter deiner KI.',
+  'These settings are back to the default because {package} changed them: {names}.':
+    'Diese Einstellungen stehen wieder auf dem Standard, weil {package} sie geändert hat: {names}.',
+  'These settings are back to the default because an update changed them: {names}.':
+    'Diese Einstellungen stehen wieder auf dem Standard, weil ein Update sie geändert hat: {names}.',
   'Got it': 'Verstanden',
-  'This project’s settings show once it is installed.': 'Die Einstellungen dieses Projekts erscheinen, sobald es installiert ist.',
-  'This project has no settings.': 'Dieses Projekt hat keine Einstellungen.',
-  'Settings are read only for a project of packages, not for a repository.': 'Einstellungen werden nur für ein Projekt aus Paketen gelesen, nicht für ein Repository.',
-  'The package declares its settings in a way that isn’t accepted here, so none of them count: {why}':
-    'Das Paket gibt seine Einstellungen so an, wie sie hier nicht angenommen werden, darum gilt keine davon: {why}',
-  'The package declares its settings in a way that isn’t accepted here, so none of them count.':
-    'Das Paket gibt seine Einstellungen so an, wie sie hier nicht angenommen werden, darum gilt keine davon.',
-  'Nothing was saved: a value doesn’t fit its setting.': 'Nichts wurde gespeichert: ein Wert passt nicht zu seiner Einstellung.',
-  'The names and explanations of these settings are the package’s own words, as {package} gives them.': 'Die Namen und Erklärungen dieser Einstellungen sind die eigenen Worte des Pakets, wie {package} sie mitbringt.',
-  'The names and explanations of these settings are the package’s own words.': 'Die Namen und Erklärungen dieser Einstellungen sind die eigenen Worte des Pakets.',
+  'You’ll see the settings once the project is installed.': 'Die Einstellungen siehst du, sobald das Projekt installiert ist.',
+  'No settings.': 'Keine Einstellungen.',
+  'Only projects made of packages have settings here.': 'Nur Projekte aus Paketen haben hier Einstellungen.',
+  'The package’s settings can’t be read: {why}': 'Die Einstellungen des Pakets lassen sich nicht lesen: {why}',
+  'The package’s settings can’t be read.': 'Die Einstellungen des Pakets lassen sich nicht lesen.',
+  'Not saved. One value doesn’t fit its setting.': 'Nicht gespeichert. Ein Wert passt nicht zu seiner Einstellung.',
+  'These names and explanations come from {package}.': 'Diese Namen und Erklärungen kommen von {package}.',
+  'These names and explanations come from the package.': 'Diese Namen und Erklärungen kommen vom Paket.',
   'Health data': 'Gesundheitsdaten',
-  'Only you can turn these on, and only here. Neither the builder nor the assistant can do it for you.': 'Nur du schaltest sie ein, hier. Niemand kann sie für dich einschalten, weder der Builder noch der Assistent.',
+  'Only you can turn this on, here on this page.': 'Das kannst nur du einschalten, hier auf dieser Seite.',
   'More settings': 'Weitere Einstellungen',
-  'Not saved yet: saving takes the values shown, the defaults too.': 'Noch nicht gespeichert: Speichern übernimmt die gezeigten Werte, auch die Standardwerte.',
-  'What it is for, as its tile was offered: {purpose}':
-    'Wofür es laut dem Angebot seiner Kachel ist: {purpose}',
-  'You agreed to it when you took “{title}” from the gallery.':
-    'Du hast zugestimmt, als du „{title}“ aus der Galerie übernommen hast.',
+  'Not saved yet. “Save” applies all values shown.': 'Noch nicht gespeichert. „Speichern“ übernimmt alle gezeigten Werte.',
+  'Purpose, says the tile: {purpose}': 'Zweck laut Kachel: {purpose}',
+  'You agreed when you added “{title}”.': 'Du hast zugestimmt, als du „{title}“ hinzugefügt hast.',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
-  'Your board has no AI of its own yet. A connector runs the scripts your AI builds, so it has nothing to run yet.':
-    'Dein Board hat noch keine eigene KI. Ein Connector führt die Skripte aus, die deine KI baut, deshalb hat er noch nichts auszuführen.',
+  'Your board has no AI of its own yet, so a connector has nothing to do.':
+    'Dein Board hat noch keine eigene KI. Deshalb hat ein Connector noch nichts zu tun.',
   'New connector': 'Neuer Connector',
   'Its name': 'Sein Name',
-  'Lower-case letters, digits and -. A tile names it to run there.': 'Kleinbuchstaben, Ziffern und -. Eine Kachel nennt ihn, um dort zu laufen.',
+  'Lowercase letters, digits and “-”. Tiles use this name to run there.':
+    'Kleinbuchstaben, Ziffern und „-“. Kacheln nutzen diesen Namen, um dort zu laufen.',
   'Create connector': 'Connector anlegen',
   'The key of “{name}”': 'Der Schlüssel von „{name}“',
-  'This key is shown only once. Copy it now and give it to your connector. Keep it secret: anyone who has it can run the tiles you allow at home, with their keys and passwords.':
-    'Dieser Schlüssel wird nur einmal gezeigt. Kopiere ihn jetzt und gib ihn deinem Connector. Halte ihn geheim: Wer ihn hat, führt die Kacheln aus, die du zu Hause erlaubst, mit ihren Schlüsseln und Passwörtern.',
+  'You’ll only see it this once. Copy it now and give it to your connector. Anyone who has it can run the tiles you allow, with their passwords.':
+    'Du siehst ihn nur dieses eine Mal. Kopiere ihn jetzt und gib ihn deinem Connector. Wer ihn hat, kann deine erlaubten Kacheln samt ihren Passwörtern ausführen.',
   'The connector’s key': 'Der Schlüssel des Connectors',
   'Connected since {when}': 'Verbunden seit {when}',
   Connected: 'Verbunden',
-  'Its key ended when your password changed. Create a new key and give it to the connector.':
-    'Sein Schlüssel ist mit der Änderung deines Passworts abgelaufen. Erstelle einen neuen Schlüssel und gib ihn dem Connector.',
+  'You changed your password, so this key has expired. Create a new one and give it to the connector.':
+    'Du hast dein Passwort geändert, deshalb ist der Schlüssel abgelaufen. Erstelle einen neuen und gib ihn dem Connector.',
   'Tiles that run there': 'Kacheln, die dort laufen',
-  'None yet. Ask the builder for a tile that runs at “{name}”, and allow it on your board.':
-    'Noch keine. Bitte den Builder um eine Kachel, die an „{name}“ läuft, und erlaube sie auf deinem Board.',
+  'None yet. Ask the builder for a tile for “{name}” and allow it on your board.':
+    'Noch keine. Bitte den Builder um eine Kachel für „{name}“ und erlaube sie auf deinem Board.',
   Allowed: 'Erlaubt',
   'Not allowed yet': 'Noch nicht erlaubt',
-  'Changed, not allowed again yet': 'Geändert, noch nicht wieder erlaubt',
-  'Its files haven’t come yet': 'Ihre Dateien sind noch nicht da',
+  'Changed, needs your OK again': 'Geändert, du musst neu zustimmen',
+  'Its files aren’t here yet': 'Ihre Dateien sind noch nicht da',
   'Can’t run there': 'Kann dort nicht laufen',
   'No connector of this name': 'Kein Connector mit diesem Namen',
   'See what runs': 'Ansehen, was läuft',
   'Look and allow': 'Ansehen und erlauben',
   'Remove the connector': 'Connector entfernen',
-  'This ends its key, and none of its tiles may run at home any more. To run them again, create a new connector and allow each of them.':
-    'Damit endet sein Schlüssel, und keine seiner Kacheln darf mehr zu Hause laufen. Soll das wieder gehen, leg einen neuen Connector an und erlaube sie einzeln.',
-  'A new key ends the current one. The connector stops at once, until you give it the new one.':
-    'Ein neuer Schlüssel beendet den jetzigen: Der Connector hält sofort an, bis du ihm den neuen gibst.',
+  'The key ends, and none of these tiles run at home any more. To run them again, you need a new connector and have to allow each tile.':
+    'Der Schlüssel endet, und keine dieser Kacheln läuft mehr zu Hause. Später brauchst du einen neuen Connector und musst jede Kachel neu erlauben.',
+  'The connector stops at once, until you give it the new key.': 'Der Connector hält sofort an, bis du ihm den neuen Schlüssel gibst.',
   'every {n} minute|every {n} minutes': 'jede Minute|alle {n} Minuten',
   'every {n} hour|every {n} hours': 'jede Stunde|alle {n} Stunden',
   'every {n} day|every {n} days': 'jeden Tag|alle {n} Tage',
-  'This tile’s script runs at your connector “{name}”, which you don’t have yet, so it doesn’t run. Make it in {place}.':
-    'Das Skript dieser Kachel läuft an deinem Connector „{name}“, den du noch nicht hast, deshalb läuft es nicht. Leg ihn unter {place} an.',
-  'This tile’s script runs at your connector “{name}”. Its files haven’t arrived yet; you can allow it once they are here.':
-    'Das Skript dieser Kachel läuft an deinem Connector „{name}“. Ihre Dateien sind noch nicht angekommen; du kannst sie erlauben, sobald sie da sind.',
-  'Your connector “{name}” isn’t connected, so this tile’s script doesn’t run. The tile shows what it last had.':
-    'Dein Connector „{name}“ ist nicht verbunden, deshalb läuft das Skript dieser Kachel nicht. Die Kachel zeigt, was sie zuletzt hatte.',
+  'This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}.':
+    'Diese Kachel braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an.',
+  'This tile runs at your connector “{name}”. Its files aren’t here yet. You can allow it after that.':
+    'Diese Kachel läuft an deinem Connector „{name}“. Ihre Dateien sind noch nicht da. Danach kannst du sie erlauben.',
+  'Your connector “{name}” isn’t connected. The tile shows what it last had.':
+    'Dein Connector „{name}“ ist nicht verbunden. Die Kachel zeigt den letzten Stand.',
   'Changed: allow it at home again': 'Geändert: zu Hause neu erlauben',
   'Allow this tile to run at home?': 'Darf diese Kachel zu Hause laufen?',
-  'At home, in the tile’s menu, brings this back.': '„Zu Hause“ im Menü der Kachel holt das zurück.',
+  'You’ll find this again under “At home” in the tile’s menu.': 'Du findest das wieder unter „Zu Hause“ im Menü der Kachel.',
   '{title} at home': '{title} zu Hause',
   'At home': 'Zu Hause',
-  'The new addresses are kept. The script reaches them from its next run.':
-    'Die neuen Adressen sind gespeichert. Das Skript erreicht sie ab seinem nächsten Lauf.',
-  'Allowed. It runs at your connector from now on.': 'Erlaubt. Es läuft ab jetzt an deinem Connector.',
-  'This tile’s script runs on your connector “{name}”, in your home network. You allowed it {when}.':
-    'Das Skript dieser Kachel läuft auf deinem Connector „{name}“, in deinem Heimnetz. Du hast es {when} erlaubt.',
-  'This tile’s script runs on your connector “{name}”, in your home network, once you allow it here.':
-    'Das Skript dieser Kachel läuft auf deinem Connector „{name}“ in deinem Heimnetz, sobald du es hier erlaubst.',
-  'Its files have changed since you allowed it. The script stops until you allow these files.':
-    'Seine Dateien haben sich geändert, seit du es erlaubt hast. Das Skript steht still, bis du diese Dateien erlaubst.',
+  'Saved. The new addresses apply from the next run.': 'Gespeichert. Die neuen Adressen gelten ab dem nächsten Lauf.',
+  'Allowed. The tile now runs at your connector.': 'Erlaubt. Die Kachel läuft jetzt an deinem Connector.',
+  'This tile runs at your connector “{name}” in your home network. Allowed {when}.':
+    'Diese Kachel läuft an deinem Connector „{name}“ in deinem Heimnetz. Erlaubt {when}.',
+  'This tile runs at your connector “{name}” in your home network once you allow it.':
+    'Diese Kachel läuft an deinem Connector „{name}“ in deinem Heimnetz, sobald du es erlaubst.',
+  'Its files have changed. It only runs again when you agree.':
+    'Ihre Dateien haben sich geändert. Sie läuft erst wieder, wenn du zustimmst.',
   'How often': 'Wie oft',
-  'The files of this tile haven’t arrived yet. You can allow it once they are here.':
-    'Die Dateien dieser Kachel sind noch nicht angekommen. Du kannst sie erlauben, sobald sie da sind.',
-  'The files it runs': 'Die Dateien, die es ausführt',
-  'Read them before you allow it: this is the code that will run in your home network.':
-    'Lies sie, bevor du es erlaubst: Das ist der Code, der in deinem Heimnetz laufen wird.',
-  'What it may reach at home': 'Was es zu Hause erreichen darf',
-  'The script can reach exactly these addresses and nothing else in your home network.':
-    'Das Skript kann genau diese Adressen erreichen und sonst nichts in deinem Heimnetz.',
-  'It reaches nothing in your home network.': 'Es erreicht nichts in deinem Heimnetz.',
-  'Keep these addresses': 'Diese Adressen speichern',
+  'Its files aren’t here yet. You can allow it after that.': 'Ihre Dateien sind noch nicht da. Danach kannst du sie erlauben.',
+  'These files run there': 'Diese Dateien laufen dort',
+  'Read them before you agree. This code runs in your home network.': 'Lies sie, bevor du zustimmst. Dieser Code läuft in deinem Heimnetz.',
+  'What it can reach at home': 'Was sie zu Hause erreicht',
+  'Only these addresses, and nothing else in your home network.': 'Nur diese Adressen, sonst nichts in deinem Heimnetz.',
+  'Nothing in your home network.': 'Nichts in deinem Heimnetz.',
+  'Save addresses': 'Diese Adressen speichern',
   'Allow at home': 'Zu Hause erlauben',
   'Stop allowing this': 'Nicht mehr erlauben',
   'Stop allowing this?': 'Nicht mehr erlauben?',
-  'Stop allowing this? Nothing of this tile runs at your connector until you allow it again.':
-    'Nicht mehr erlauben? Nichts von dieser Kachel läuft an deinem Connector, bis du sie wieder erlaubst.',
-  'This file isn’t text, so it can’t be shown here.': 'Diese Datei ist kein Text, deshalb kann sie hier nicht gezeigt werden.',
-  'It is encrypted on this page for your connector “{name}”. The server can’t read it, and nobody can see it here again.':
-    'Das wird auf dieser Seite für deinen Connector „{name}“ verschlüsselt. Der Server kann es nicht lesen, und niemand kann es hier noch einmal sehen.',
-  'This tile runs at your connector “{name}”, which you don’t have yet. Create it in {place}; its keys can be entered once it is connected.':
-    'Diese Kachel läuft an deinem Connector „{name}“, den du noch nicht hast. Leg ihn unter {place} an; ihre Schlüssel und Passwörter lassen sich eingeben, sobald er verbunden ist.',
-  'Your connector “{name}” isn’t connected. Its keys can be entered once it is.':
-    'Dein Connector „{name}“ ist nicht verbunden. Seine Schlüssel und Passwörter lassen sich eingeben, sobald er es ist.',
-  'Your connector “{name}” is starting. Its keys can be entered in a moment.':
-    'Dein Connector „{name}“ startet. Gleich lassen sich seine Schlüssel und Passwörter eingeben.',
+  'Stop allowing this? The tile no longer runs at your connector.':
+    'Nicht mehr erlauben? Die Kachel läuft dann nicht mehr an deinem Connector.',
+  'This file isn’t text, so it can’t be shown here.': 'Diese Datei ist kein Text. Sie lässt sich hier nicht zeigen.',
+  'This is encrypted in your browser for your connector “{name}”. Even the server can’t read it.':
+    'Das wird in deinem Browser für deinen Connector „{name}“ verschlüsselt. Auch der Server kann es nicht lesen.',
+  'This tile needs your connector “{name}”, which doesn’t exist yet. Create it in {place}. Then you can enter its keys.':
+    'Diese Kachel braucht deinen Connector „{name}“, den es noch nicht gibt. Leg ihn unter {place} an. Danach kannst du ihre Schlüssel und Passwörter eingeben.',
+  'Your connector “{name}” isn’t connected. After that, you can enter its keys.':
+    'Dein Connector „{name}“ ist nicht verbunden. Danach kannst du seine Schlüssel und Passwörter eingeben.',
+  'Your connector “{name}” is starting. You can enter its keys in a moment.':
+    'Dein Connector „{name}“ startet. Gleich kannst du seine Schlüssel und Passwörter eingeben.',
   'At home: {name}': 'Zu Hause: {name}',
-  'Stored at your connector “{name}”.': 'An deinem Connector „{name}“ gespeichert.',
+  'Saved at your connector “{name}”.': 'An deinem Connector „{name}“ gespeichert.',
   'New key at your connector': 'Neuer Schlüssel an deinem Connector',
-  '{name} is stored at your connector “{connector}”.': '{name} ist an deinem Connector „{connector}“ gespeichert.',
+  '{name} is saved at your connector “{connector}”.': '{name} ist an deinem Connector „{connector}“ gespeichert.',
   'Your connector “{name}” isn’t connected. Start it, then delete the key again.':
     'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und lösche den Schlüssel dann noch einmal.',
   'Your connector “{name}” isn’t connected. Start it, then enter the value again.':
     'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und gib den Wert dann noch einmal ein.',
-  'A connector keeps at most 50 keys. Delete one first.': 'Ein Connector speichert höchstens 50 Schlüssel. Lösche zuerst einen.',
-  'The connector didn’t answer. Look at the list: it shows what is stored.':
-    'Der Connector hat nicht geantwortet. Sieh in die Liste: Sie zeigt, was gespeichert ist.',
-  'The connector didn’t store it.': 'Der Connector hat es nicht gespeichert.',
+  'You can’t have more than 50 keys on a connector. Delete one first.': 'Mehr als 50 Schlüssel gehen nicht. Lösche zuerst einen.',
+  'The connector didn’t answer. The list shows what is saved.':
+    'Der Connector hat nicht geantwortet. In der Liste siehst du, was gespeichert ist.',
+  'The connector didn’t save it.': 'Der Connector hat es nicht gespeichert.',
   'The connector didn’t delete it.': 'Der Connector hat es nicht gelöscht.',
   'This tile’s script doesn’t run: {reason}': 'Das Skript dieser Kachel läuft nicht: {reason}',
   'Can’t run there: {reason}': 'Kann dort nicht laufen: {reason}',
-  'On the computer at home, in a copy of this repository, save the key in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:':
-    'Speichere den Schlüssel auf dem Computer zu Hause, in einer Kopie dieses Repositorys, in der Datei connector-token neben compose.connector.yaml, nur für dich lesbar. Starte den Connector dann mit diesem Befehl:',
-  'It needs Docker there. docker/README.md, section “A connector at home”, says each step.':
-    'Dafür braucht es dort Docker. docker/README.md, Abschnitt „A connector at home“, nennt jeden Schritt.',
+  'Save the key on the computer at home. It goes in the file connector-token next to compose.connector.yaml, in a copy of this repository. Only you should be able to read it. Then start the connector with this command:':
+    'Speichere den Schlüssel auf dem Computer zu Hause. Er gehört in die Datei connector-token neben compose.connector.yaml, in einer Kopie dieses Repositorys. Nur du darfst sie lesen können. Starte den Connector dann mit diesem Befehl:',
+  'Docker has to run there. Every step is in docker/README.md, in the section “A connector at home”.':
+    'Dort muss Docker laufen. Jeder Schritt steht in docker/README.md, im Abschnitt „A connector at home“.',
   // --- the mailbox (Settings, Mailbox) ---
-  'Claude brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.':
-    'Claude bringt deine E-Mail und deinen Kalender aus deinem Claude-Konto mit. Das ist der bessere Weg: Verbinde sie auf claude.ai, erlaube die Werkzeuge, die lesen, und lass Senden und Löschen auf „fragen“.',
+  'Claude can read mail and calendar from your Claude account. That’s the better way. Connect them at claude.ai and allow reading there. Leave sending and deleting on “ask”.':
+    'Claude kann E-Mail und Kalender aus deinem Claude-Konto lesen. Das ist der bessere Weg. Verbinde sie auf claude.ai und erlaube dort das Lesen. Lass Senden und Löschen auf „fragen“.',
   'Connectors at claude.ai': 'Connectors auf claude.ai',
-  '{agent} doesn’t bring your mail. Connect your mailbox here.': '{agent} bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.',
+  '{agent} can’t read your mail itself. Connect your mailbox here.':
+    '{agent} kann deine E-Mail nicht selbst lesen. Verbinde dein Postfach hier.',
   'Connect here anyway': 'Trotzdem hier verbinden',
-  'This server needs an update before it can keep a mailbox: it doesn’t yet keep it out of your AI’s reach. Ask your administrator.':
-    'Dieser Server braucht ein Update, bevor er ein Postfach aufbewahren kann: Er hält es noch nicht von deiner KI fern. Frag deinen Admin.',
-  'This server hasn’t said whether it can keep a mailbox, which means it needs an update. Ask your administrator.':
-    'Dieser Server hat nicht gesagt, ob er ein Postfach aufbewahren kann; das heißt, er braucht ein Update. Frag deinen Admin.',
-  'Your AI is offline. Its mailbox shows here once it is back.':
-    'Deine KI ist offline. Ihr Postfach erscheint hier, sobald sie wieder da ist.',
-  'Your AI is waking up. What you do here happens in a moment.': 'Deine KI wacht auf. Was du hier tust, wartet einen Moment auf sie.',
-  'Your AI is offline. You can connect, test or remove the mailbox once it is back.':
-    'Deine KI ist offline. Du kannst das Postfach verbinden, testen oder entfernen, sobald sie wieder da ist.',
-  'Your AI is starting. The mailbox can be connected in a moment.': 'Deine KI startet gerade. Das Postfach lässt sich gleich verbinden.',
+  'This server needs an update. It can’t keep your mailbox away from your AI yet. Ask your admin.':
+    'Dieser Server braucht erst ein Update. Noch hält er dein Postfach nicht von deiner KI fern. Frag deinen Admin.',
+  'This server needs an update before it can store a mailbox. Ask your admin.':
+    'Dieser Server braucht erst ein Update, bevor er ein Postfach aufbewahren kann. Frag deinen Admin.',
+  'Your AI is offline. You’ll see your mailbox when it’s back.': 'Deine KI ist offline. Dein Postfach siehst du, sobald sie wieder da ist.',
+  'Your AI is waking up. What you do here takes a moment.': 'Deine KI wacht auf. Was du hier tust, dauert einen Moment.',
+  'Your AI is offline. You can change the mailbox when it’s back.':
+    'Deine KI ist offline. Das Postfach kannst du ändern, sobald sie wieder da ist.',
+  'Your AI is starting. You can connect the mailbox in a moment.': 'Deine KI startet. Gleich kannst du das Postfach verbinden.',
   'The mailbox is removed.': 'Das Postfach ist entfernt.',
-  'Connected. Test it to see that the server takes the sign-in.': 'Verbunden. Teste es, um zu sehen, dass der Server die Anmeldung annimmt.',
-  'The mailbox can be read.': 'Das Postfach lässt sich lesen.',
+  'Saved. Now test if the sign-in works.': 'Gespeichert. Teste jetzt, ob die Anmeldung klappt.',
+  'Your mailbox is connected.': 'Dein Postfach ist verbunden.',
   'The reason isn’t known.': 'Der Grund ist nicht bekannt.',
   'It wasn’t accepted.': 'Es wurde nicht angenommen.',
   'Test#mailbox': 'Testen',
   'Connected {when}': 'Verbunden {when}',
-  'The mail server refused the user name or password. Nothing is tried until you enter them anew below.':
-    'Der Mailserver hat den Benutzernamen oder das Passwort abgelehnt. Nichts wird versucht, bis du sie unten neu eingibst.',
-  'Trying the mailbox once. This takes up to half a minute.': 'Das Postfach wird einmal versucht. Das dauert bis zu einer halben Minute.',
+  'The mail server refused the user name or password. Enter them again below.':
+    'Der Mailserver hat Benutzername oder Passwort abgelehnt. Gib sie unten neu ein.',
+  'Testing the mailbox. This can take half a minute.': 'Das Postfach wird getestet. Das kann eine halbe Minute dauern.',
   'Remove the mailbox?': 'Postfach entfernen?',
-  'Remove the mailbox? The user name and the password are deleted, and your assistant can no longer read your mail.':
-    'Postfach entfernen? Der Benutzername und das Passwort werden gelöscht, und dein Assistent kann deine E-Mail nicht mehr lesen.',
-  'Enter the sign-in anew': 'Anmeldung neu eingeben',
-  'Connect a mailbox in its place': 'Ein Postfach an seiner Stelle verbinden',
+  'Remove the mailbox? The user name and password are deleted. Your assistant can no longer read your mail.':
+    'Postfach entfernen? Benutzername und Passwort werden gelöscht. Dein Assistent kann deine E-Mail dann nicht mehr lesen.',
+  'Enter the sign-in again': 'Anmeldung neu eingeben',
+  'Connect another mailbox': 'Anderes Postfach verbinden',
   'Connect your mailbox': 'Dein Postfach verbinden',
   Provider: 'Anbieter',
   'Other: type the server': 'Anderer: Server eingeben',
@@ -703,66 +683,67 @@ export const workbench = {
   'User name': 'Benutzername',
   'Usually your mail address': 'Meist deine E-Mail-Adresse',
   'App password': 'App-Passwort',
-  'Gmail takes an app password here, not your Google password. Make one in your Google account (it needs 2-Step Verification):':
-    'Gmail nimmt hier ein App-Passwort, nicht dein Google-Passwort. Leg eins in deinem Google-Konto an (dafür braucht es die Bestätigung in zwei Schritten):',
-  'iCloud takes an app-specific password here, not your Apple Account password. Make one at your Apple Account, under Sign-In and Security:':
-    'iCloud nimmt hier ein app-spezifisches Passwort, nicht das Passwort deines Apple Accounts. Leg eins in deinem Apple Account an, unter „Anmeldung und Sicherheit“:',
-  'This password can also delete and send mail and reset other accounts of yours. Here it is only used to read.':
-    'Mit diesem Passwort lassen sich auch E-Mails löschen und senden und andere Konten von dir zurücksetzen. Hier wird es nur zum Lesen verwendet.',
-  'Your assistant and its routines read your mail with it. Text in a mail can try to talk the assistant into things; it is told never to follow it.':
-    'Dein Assistent und seine Routinen lesen damit deine E-Mails. Text in einer E-Mail kann versuchen, den Assistenten zu etwas zu überreden; er hat die Anweisung, dem nie zu folgen.',
-  'It is encrypted on this page and goes to the place where your AI runs. The server can’t read it, and nobody can see it here again.':
-    'Es geht verschlüsselt von dieser Seite dorthin, wo deine KI läuft; der Server reicht es weiter und kann es nicht lesen, und niemand kann es hier wieder sehen.',
-  'The mail server is a host name, such as imap.example.org.': 'Der Mailserver ist ein Hostname, etwa imap.example.org.',
-  'This server needs an update before it can keep a mailbox. Nothing was sent.':
-    'Dieser Server braucht ein Update, bevor er ein Postfach aufbewahren kann. Es wurde nichts gesendet.',
-  'Your board has no AI of its own yet, and only your own AI reads a mailbox.':
-    'Dein Board hat noch keine eigene KI, und nur deine eigene KI liest ein Postfach.',
-  'The user name and the password may have at most 4 KB together.': 'Benutzername und Passwort dürfen zusammen höchstens 4 KB haben.',
-  'A mailbox is for your own account only. Switch back to your own account first.': 'Ein Postfach gibt es nur für dein eigenes Konto. Wechsle zuerst zurück in dein eigenes Konto.',
-  'GMX: first switch on IMAP access in the settings of your GMX mailbox.': 'GMX: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines GMX-Postfachs ein.',
-  'web.de: first switch on IMAP access in the settings of your web.de mailbox.': 'web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.',
-  'T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.':
-    'T-Online: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines T-Online-Postfachs ein und leg dort ein eigenes E-Mail-Passwort an; das ist das Passwort, das du hier eingibst.',
+  'Gmail needs an app password instead of your Google password. You create it in your Google account. 2-Step Verification has to be on.':
+    'Gmail braucht ein App-Passwort statt deines Google-Passworts. Du legst es in deinem Google-Konto an. Dafür muss die Bestätigung in zwei Schritten an sein.',
+  'iCloud needs an app-specific password instead of your Apple password. You create it in your Apple Account, under “Sign-In and Security”.':
+    'iCloud braucht ein app-spezifisches Passwort statt deines Apple-Passworts. Du legst es in deinem Apple Account an, unter „Anmeldung und Sicherheit“.',
+  'This password could also be used to delete and send mail. Here it’s only used for reading.':
+    'Mit diesem Passwort könnte man auch E-Mails löschen und senden. Hier wird es nur zum Lesen verwendet.',
+  'Your assistant and its routines read your mail with it. An e-mail can try to talk it into something. It’s told never to follow that.':
+    'Dein Assistent und seine Routinen lesen damit deine E-Mails. Eine E-Mail kann versuchen, ihn zu etwas zu überreden. Er hat die Anweisung, dem nie zu folgen.',
+  'The mail server is a name like imap.example.org.': 'Der Mailserver ist ein Name wie imap.example.org.',
+  'This server needs an update before it can store a mailbox. Nothing was sent.':
+    'Dieser Server braucht erst ein Update, bevor er ein Postfach aufbewahren kann. Es wurde nichts gesendet.',
+  'A mailbox needs an AI of your own, and your board doesn’t have one yet.':
+    'Ein Postfach braucht eine eigene KI, und dein Board hat noch keine.',
+  'The user name and password are too long. The limit is 4 KB together.': 'Benutzername und Passwort sind zu lang. Zusammen gehen 4 KB.',
+  'A mailbox belongs to your own account. Switch to it first.': 'Ein Postfach gehört zu deinem eigenen Konto. Wechsle zuerst dorthin.',
+  'First turn on IMAP access in the settings of your GMX mailbox.':
+    'Schalte zuerst bei GMX in den Einstellungen deines Postfachs den IMAP-Zugriff ein.',
+  'First turn on IMAP access in the settings of your web.de mailbox.':
+    'Schalte zuerst bei web.de in den Einstellungen deines Postfachs den IMAP-Zugriff ein.',
+  'First turn on IMAP access in the settings of your T-Online mailbox. Create a mail password there too and enter it here.':
+    'Schalte zuerst bei T-Online in den Einstellungen deines Postfachs den IMAP-Zugriff ein. Leg dort auch ein E-Mail-Passwort an und gib es hier ein.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
-  '{key} is stored.': '{key} ist gespeichert.',
+  '{key} is saved.': '{key} ist gespeichert.',
   'The key {key} for {tiles}': 'Der Schlüssel {key} für {tiles}',
   // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (workbench/SettingProposals.tsx, page/notices/workbench.tsx).
   'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'not set': 'nicht festgelegt',
-  'This suggestion is no longer open. It was set, put away or replaced.': 'Dieser Vorschlag wartet nicht mehr: Er wurde gesetzt, weggelegt oder ersetzt.',
-  'This suggestion no longer fits the setting, as the package declares it now: nothing was set.':
-    'Dieser Vorschlag passt nicht mehr zur Einstellung, wie das Paket sie jetzt angibt: Es wurde nichts gesetzt.',
+  'This suggestion is already settled.': 'Dieser Vorschlag ist schon erledigt.',
+  'This suggestion no longer fits the setting. Nothing was changed.':
+    'Dieser Vorschlag passt nicht mehr zur Einstellung. Es wurde nichts geändert.',
   // --- What must fit (day/Fits.tsx): Regeln, die der Server selbst prüft --------------------------------
   // A script of the person's own: its tile, its form, its card in the gallery, and what can go wrong.
   'A script of your own': 'Ein eigenes Skript',
-  'Write a few lines in Python, JavaScript or for the shell. They run as often as you say, without an AI, and the tile shows what they print. Only you see it.':
-    'Schreib ein paar Zeilen in Python, JavaScript oder für die Shell. Sie laufen so oft, wie du willst, ganz ohne KI, und die Kachel zeigt, was sie ausgeben. Nur du siehst sie.',
+  'Write a few lines in Python, JavaScript or for the shell. The tile shows what they print. Only you see it, and no AI is involved.':
+    'Schreib ein paar Zeilen in Python, JavaScript oder für die Shell. Die Kachel zeigt, was sie ausgeben. Nur du siehst sie, und eine KI ist nicht beteiligt.',
   'Write a script': 'Skript schreiben',
   'Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days': 'Backup: fertig, 03:12\nPlatte: 61 % belegt\nWebsite: seit 41 Tagen da',
   'Change the script…': 'Skript ändern …',
   'Script of “{title}”': 'Skript von „{title}“',
-  'Its tile shows what it prints.': 'Seine Kachel zeigt, was es ausgibt.',
-  'What you wrote isn’t saved.': 'Was du geschrieben hast, ist nicht gespeichert.',
-  'Go on writing': 'Weiterschreiben',
+  'The tile shows what it prints.': 'Die Kachel zeigt, was es ausgibt.',
+  'Your change isn’t saved.': 'Deine Änderung ist nicht gespeichert.',
+  'Keep writing': 'Weiterschreiben',
   'Written in': 'Geschrieben in',
   'Shell (bash)': 'Shell (Bash)',
   Runs: 'Läuft',
   Script: 'Skript',
   'Every day': 'Jeden Tag',
   'Every {days} days': 'Alle {days} Tage',
-  'One run takes a minute at most. The tile shows the end of what it prints.': 'Ein Lauf dauert höchstens eine Minute. Die Kachel zeigt das Ende von dem, was es ausgibt.',
+  'A run takes a minute at most. The tile shows the last lines.':
+    'Ein Lauf dauert höchstens eine Minute. Die Kachel zeigt die letzten Zeilen.',
   'Also while nobody looks at the board': 'Auch wenn niemand auf das Board schaut',
-  'Otherwise it rests while your AI sleeps and runs when you open the board. It wakes a sleeping AI only as often as this server allows.':
-    'Sonst ruht es, solange deine KI schläft, und läuft, wenn du das Board öffnest. Eine schlafende KI wacht dafür nur so oft auf, wie dieser Server es erlaubt.',
-  'Keys it gets': 'Schlüssel und Passwörter dafür',
-  'Only their names, with a space between them. The script reads each from its environment; you enter the values in {place}.':
-    'Nur die Namen, mit einem Leerzeichen dazwischen. Das Skript liest jeden aus seiner Umgebung; die Werte gibst du unter {place} ein.',
-  'What the script printed': 'Was das Skript ausgegeben hat',
-  'It hasn’t run yet. What it prints appears here.': 'Es ist noch nicht gelaufen. Was es ausgibt, steht dann hier.',
-  'It ran and printed nothing.': 'Es ist gelaufen und hat nichts ausgegeben.',
-  'There was no answer. Copy what you wrote, then look at the board. The script may appear there in a moment.':
-    'Es kam keine Antwort. Kopiere, was du geschrieben hast, und schau auf das Board: Vielleicht ist das Skript gleich da.',
-  'The script couldn’t be saved.': 'Das Skript konnte nicht gespeichert werden.',
+  'Otherwise it only runs when your AI is awake, for example because you open the board. This server limits how often it wakes the AI.':
+    'Sonst läuft es nur, wenn deine KI wach ist, etwa weil du das Board öffnest. Dieser Server begrenzt, wie oft sie dafür aufwacht.',
+  'Keys for it': 'Schlüssel und Passwörter dafür',
+  'Only the names, with spaces between them. The script reads them from its environment. You enter the values in {place}.':
+    'Nur die Namen, mit Leerzeichen dazwischen. Das Skript liest sie aus seiner Umgebung. Die Werte gibst du unter {place} ein.',
+  'Output of the script': 'Ausgabe des Skripts',
+  'Hasn’t run yet.': 'Noch nicht gelaufen.',
+  'Ran without any output.': 'Gelaufen, ohne Ausgabe.',
+  'There was no answer. Copy your text and look at the board, the script may show up in a moment.':
+    'Es kam keine Antwort. Kopiere deinen Text und schau auf das Board, vielleicht ist das Skript gleich da.',
+  'The script couldn’t be saved.': 'Das Skript ließ sich nicht speichern.',
 } as const satisfies Record<string, string>;

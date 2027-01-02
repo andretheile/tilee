@@ -195,7 +195,7 @@ async function send({ name, data, base, now }: Parameters<WritesAround['send']>[
       if (body?.error?.code === 'changed') return { as: 'changed', error: new ChangedError(body.error.message, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null }) };
     }
     const error = await errorFrom(res);
-    return { as: 'refused', error: error.code === 'read_only' ? new HubError(t('You can only read this tile. Its owner no longer lets you change it.'), error.code, error.status, true) : error };
+    return { as: 'refused', error: error.code === 'read_only' ? new HubError(t('You can only look at this tile now. Its owner no longer lets you change it.'), error.code, error.status, true) : error };
   } catch (error) {
     if (error instanceof UnreachableError) return null;
     throw error;
@@ -220,7 +220,7 @@ export function changeLost(key: string, error: unknown): void {
   const unshared = parseWidgetRef(key) !== null && error instanceof HubError && error.status === 404;
   around().say(() =>
     changed
-      ? t('Your last changes in “{title}” weren’t saved, because somebody else changed it and the tile was closed. Look at it again.', { title })
+      ? t('Your last changes in “{title}” weren’t saved because somebody else changed it in the meantime. Take another look.', { title })
       : t('Your last changes in “{title}” weren’t saved. {reason}', { title, reason: unshared ? t('The tile is no longer shared with you.') : errorSentence(error) }),
   );
 }
@@ -268,7 +268,7 @@ export const changesWait = (): boolean => waitingTiles.get().length > 0;
 async function changesSent(): Promise<void> {
   if (!changesWait()) return;
   // That can take as long as the network is away, so the page says what it waits for.
-  around().say(() => t('Your last changes haven’t been saved yet because the network is down. This continues as soon as they are.'), 'info');
+  around().say(() => t('You’re offline. Your last changes will be saved when you’re back online.'), 'info');
   while (changesWait()) await new Promise((resolve) => window.setTimeout(resolve, 100));
 }
 // Signing out, or going on with another account, lets the changes go first: afterwards they could be sent for nobody.
@@ -284,5 +284,5 @@ whenSignedOut(() => {
   inflight.clear();
 });
 onceForgotten(() => {
-  if (lost) around().say(() => t('Your last changes in a tile weren’t saved, because this browser was signed out first.'));
+  if (lost) around().say(() => t('Your last changes in a tile weren’t saved because this browser was signed out first.'));
 });

@@ -23,7 +23,7 @@ fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
 
 /// The mail to Anna, who waited.
 fn is_ready() -> [String; 3] {
-    ["anna@example.org", "Your Tilee board is ready", "Your board on Tilee is ready now. Sign in at https://tilee.example to connect your AI and start."].map(str::to_owned)
+    ["anna@example.org", "Your Tilee board is ready", "Your board on Tilee is ready. Sign in at https://tilee.example and connect your AI."].map(str::to_owned)
 }
 
 impl Hub {
@@ -241,7 +241,7 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     assert_eq!(hub.mails().await, [not_made("anna", "timeout", "the provisioner reported no end within 10 minutes after it accepted the job")]);
     assert!(runner.ends().await, "the token that it was made with ends");
     let setup = hub.setup("anna").await;
-    let sentence = "Your board couldn't be set up. The person who runs Tilee has been told and will fix it.";
+    let sentence = "Your board couldn’t be set up. The person who runs Tilee knows and will fix it.";
     assert_eq!((&setup["state"], &setup["message"], &setup["messageSaid"]["code"]), (&json!("failed"), &json!(sentence), &json!("workspace.failed")), "and no more than that");
 
     // An administrator has it tried again.
@@ -370,9 +370,7 @@ async fn a_machine_without_room_leaves_it_to_the_next() {
 
 /// The mail to whoever runs the server, when a workspace waits and none did before.
 fn waits(handle: &str) -> [String; 3] {
-    let text = "what went wrong: memory_budget It is made as soon as another workspace sleeps, and the person is told that it takes longer. So are any more that come \
-                meanwhile, of which you get no mail. If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET), as far as the machine has it, or offer \
-                fewer of them (MAX_WORKSPACES).";
+    let text = "what went wrong: memory_budget It is made as soon as another workspace sleeps. The person knows that it takes longer. You get no mail about others that wait meanwhile. If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET) or offer fewer of them (MAX_WORKSPACES).";
     ["ops@example.org".to_owned(), format!("Tilee: the workspace of @{handle} waits for memory"), text.to_owned()]
 }
 

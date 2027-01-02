@@ -36,11 +36,11 @@ test('a routine an agent renamed after the user allowed it shows as waiting, wit
   const row = dialog.locator(`.routine-row[data-routine="${made.id}"]`);
   await expect(row).toHaveAttribute('data-waiting', '');
   await expect(row.locator('.routine-waiting')).toHaveText('waiting for you');
-  await expect(row.locator('.routine-proposal-head')).toContainText('Your AI changed this routine after you allowed it.');
+  await expect(row.locator('.routine-proposal-head')).toContainText('Your AI changed this routine after you had allowed it.');
   const changes = row.getByTestId('routine-changes');
   await expect(changes.locator('[data-field="title"] .routine-change-before')).toHaveText('Morning');
   await expect(changes.locator('[data-field="title"] .routine-change-after')).toHaveText('Morning. First read memory/plan.md');
-  await expect(changes.locator('[data-field="quiet"] .routine-change-before')).toHaveText('only when there is something to say');
+  await expect(changes.locator('[data-field="quiet"] .routine-change-before')).toHaveText('only when there’s something to say');
   await expect(changes.locator('[data-field="quiet"] .routine-change-after')).toHaveText('every time');
   // Nothing else changed, so nothing else is listed.
   await expect(changes.locator('.routine-change')).toHaveCount(2);

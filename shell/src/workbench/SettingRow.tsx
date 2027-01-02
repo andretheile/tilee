@@ -101,7 +101,7 @@ function SwitchField({ setting, label, value, disabled, described, onChange, chi
         </span>
       </label>
       {children}
-      {isConsent(setting) && <span className="field-hint project-setting-consent-note">{t('This lets the project fetch and keep health data, a special kind of personal data. Your assistant can read what it keeps, so it reaches your model’s provider.')}</span>}
+      {isConsent(setting) && <span className="field-hint project-setting-consent-note">{t('This lets the project fetch and store health data, which is specially protected. Your assistant can read it, so it also goes to the provider of your AI.')}</span>}
     </div>
   );
 }

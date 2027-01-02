@@ -14,13 +14,13 @@ export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 
     const setting = (notice.label && (notice.label[language()] ?? notice.label.en)) || notice.setting;
     return {
       title: notice.by === 'builder' ? t('The builder suggests a value for “{setting}”', { setting }) : t('The assistant suggests a value for “{setting}”', { setting }),
-      sentence: t('A setting of the project {project}. Nothing changes until you set it.', { project: notice.projectTitle }),
+      sentence: t('A setting of the project {project}. Nothing changes until you save it.', { project: notice.projectTitle }),
       action: { label: t('Open Projects'), run: () => openSettings('projects', `[data-project="${CSS.escape(notice.project)}"] .project-proposals`) },
     };
   },
   'table-grant': (notice) => ({
-    title: t('The assistant asks to write to the table {table}', { table: notice.table }),
-    sentence: t('You can decide in the database settings.'),
+    title: t('The assistant wants to write to the table {table}', { table: notice.table }),
+    sentence: t('You decide this in the database settings.'),
     action: { label: t('Open Database'), run: () => openSettings('database', '[data-testid="assistant-tables"]') },
   }),
   'tile-run': ({ tile, connector, state }, { board, opens }) => {
@@ -41,7 +41,7 @@ export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 
   },
   'storage-over': () => ({
     title: t('Your space is full'),
-    sentence: t('Scripts that write files and jobs wait until you make room.'),
+    sentence: t('Jobs and scripts that write files wait until you free up some space.'),
     action: { label: t('Open Database'), run: () => openSettings('database', '[data-testid="allowance"]') },
   }),
 };

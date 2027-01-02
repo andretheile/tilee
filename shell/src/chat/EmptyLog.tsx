@@ -32,8 +32,8 @@ export function EmptyLog({ mode, tileTitle, status, onSuggest }: Props) {
         ? says(t('What the builder does'), <p>{t('It builds and changes your tiles and how your board looks.')}</p>)
         : says(t('Ask the builder for something'), suggests(t('A list of what’s in the freezer'), t('Whose turn it is to bring cake'), t('Make the colours warmer')));
     }
-    if (onHub) return says(t('What the assistant does'), <p>{t('It answers questions about your tiles and your day, and changes what is in them.')}</p>);
-    return says(t('Ask about your day'), noBuilder ? <p data-testid="no-builder">{noBuilderSentence()}</p> : suggests(t('What is on my list today?'), t('Put the weather into Today until tonight')));
+    if (onHub) return says(t('What the assistant does'), <p>{t('It answers questions about your tiles and your day, and fills things in for you.')}</p>);
+    return says(t('Ask about your day'), noBuilder ? <p data-testid="no-builder">{noBuilderSentence()}</p> : suggests(t('What is on my list today?'), t('Show the weather in Today until this evening')));
   };
   return (
     <div className="chat-empty">

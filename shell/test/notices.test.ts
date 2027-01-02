@@ -22,7 +22,7 @@ describe('an entry behind the bell', () => {
   it('is put away as the hub allows, or in its own way', () => {
     expect(hub({}).putAway?.name).toBe('Dismiss “Coffee”');
     expect(hub({ dismissable: false }).putAway).toBeNull();
-    const putAway = { label: 'Put this result away', name: 'its own', run: vi.fn() };
+    const putAway = { label: 'Clear this result', name: 'its own', run: vi.fn() };
     expect(hub({ dismissable: false }, { putAway }).putAway).toBe(putAway);
   });
 
@@ -71,7 +71,7 @@ describe('the problems that only the page knows', () => {
       problem('widgets/notes/index.html', 'missing'),
       problem('widgets/plants/data.json', 'too long'),
     ]);
-    expect(titles(at)).toEqual(['Your board couldn’t be read', 'Something is wrong in “Plants”', 'The tile “notes” can’t be shown']);
+    expect(titles(at)).toEqual(['Your board won’t open', 'Something’s wrong in “Plants”', '“notes” can’t be shown']);
   });
 
   it('say nothing of a workspace that never came', () => {

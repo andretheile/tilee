@@ -89,8 +89,8 @@ function FitProposal({ info }: { info: FitRuleInfo }) {
           <CheckIcon size={12} />
           <span>
             {info.on
-              ? tx('{app} watches this: {rule}. You find it in {place}.', { app, rule: <strong>{rule.say}</strong>, place: settingsPlace('fits') })
-              : tx('You switched this off: {rule}. You find it in {place}.', { rule: <strong>{rule.say}</strong>, place: settingsPlace('fits') })}
+              ? tx('{app} is watching this now: {rule}. You’ll find it in {place}.', { app, rule: <strong>{rule.say}</strong>, place: settingsPlace('fits') })
+              : tx('Switched off: {rule}. You’ll find it in {place}.', { rule: <strong>{rule.say}</strong>, place: settingsPlace('fits') })}
           </span>
         </p>
       </div>
@@ -104,8 +104,8 @@ function FitProposal({ info }: { info: FitRuleInfo }) {
           <strong>{rule.say}</strong>
           <br />
           {replaced
-            ? t('{app} can check this by itself, without AI, instead of your rule “{rule}”.', { app, rule: replaced.rule.say })
-            : t('{app} can check this by itself, without AI, and tell you in Today when something doesn’t fit.', { app })}
+            ? t('{app} then checks this without AI. It replaces your rule “{rule}”.', { app, rule: replaced.rule.say })
+            : t('{app} then checks this without AI and tells you in Today when something doesn’t fit.', { app })}
         </span>
       </p>
       <Reading info={info} />
@@ -153,7 +153,7 @@ export function FitsPanel() {
     <div className="settings-body routines-panel">
       {rules && onHub && (
         <p className="dialog-notice" role="status">
-          {t("You have no AI yet. To make a rule, you tell it to your assistant, which needs your AI.")}
+          {t('You need an AI for rules, because you tell them to your assistant.')}
         </p>
       )}
       {!rules ? (
@@ -165,7 +165,7 @@ export function FitsPanel() {
       ) : rules.length === 0 ? (
         <div className="routines-empty">
           <p className="chat-empty-title">{t('No rules yet')}</p>
-          <p>{t('Tell your assistant in the chat what has to fit, for example that every match has four cars. Its answer shows what the rule reads and what it finds today. Press “Watch this” there to switch it on.')}</p>
+          <p>{t('Tell your assistant in the chat what has to fit. For example: every match has four cars.')}</p>
         </div>
       ) : (
         <ul className="routine-list" aria-label={t('Your rules')}>
@@ -222,7 +222,7 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
         <p className="routine-given" data-testid="rule-result" data-state={last} data-more={last === 'failed' || last === 'skipped' ? '' : undefined}>
           {last === 'ok' ? <CheckIcon size={11} /> : last === 'none' ? null : <AlertIcon size={11} />}
           <span>
-            <Lines texts={!on ? [t('Switched off: it isn’t checked.')] : result ? resultTexts(result, rule, tiles) : [t('It hasn’t been checked yet.')]} />
+            <Lines texts={!on ? [t('Switched off.')] : result ? resultTexts(result, rule, tiles) : [t('Not checked yet.')]} />
           </span>
         </p>
         <Doubts info={info} />
@@ -251,13 +251,13 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
           </button>
           {confirming && (
             <AskFirst about={t('Delete {title}?', { title: rule.say })} yes={t('Delete')} busy={busy} onYes={() => void act(() => deleteRule(id))} onNo={() => setConfirming(false)}>
-              {t('Delete “{title}”? This can’t be undone. To stop it for a while, switch it off.', { title: rule.say })}
+              {t('Delete “{title}”? This can’t be undone.', { title: rule.say })}
             </AskFirst>
           )}
         </div>
       </div>
       <div className="routine-actions">
-        <label className="switch" title={on ? t('On: it is checked whenever something changes') : t('Off: it isn’t checked')}>
+        <label className="switch" title={on ? t('On: checked whenever something changes') : t('Off: not checked')}>
           <input type="checkbox" role="switch" aria-label={t('Watch “{rule}”', { rule: rule.say })} checked={on} disabled={busy} onChange={() => void act(() => switchRule(id, !on))} />
           <span aria-hidden="true" />
         </label>

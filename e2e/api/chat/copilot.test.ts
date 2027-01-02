@@ -61,10 +61,10 @@ describe('one of the agents everywhere', () => {
     expect(models.choices.copilot.efforts).toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
     expect(models.defaults.copilot).toEqual({ builder: { model: null, effort: null }, assistant: { model: null, effort: null }, routine: { model: null, effort: null } });
     const command = async (text: string) => ((await send(text)).body as ChatCommandResponse).notice.text;
-    expect(await command('/model')).toMatch(/^The builder uses GitHub Copilot's own default \(the default\)\. Choices: auto, claude-sonnet-5\.5, /);
+    expect(await command('/model')).toMatch(/^The builder uses GitHub Copilot’s own default\. Choices: auto, claude-sonnet-5\.5, /);
     expect(await command('/model claude-opus-5.5')).toBe('The builder now uses “claude-opus-5.5”. A larger model uses more of your allowance.');
-    expect(await command('/effort none')).toBe('The builder now thinks at “none”. A higher level uses more of your allowance.');
-    expect(await command('/effort ultra')).toBe('“ultra” is not a thinking level of GitHub Copilot. Levels: none, minimal, low, medium, high, xhigh, max.');
+    expect(await command('/effort none')).toBe('The builder’s thinking level is now “none”. A higher level uses more of your allowance.');
+    expect(await command('/effort ultra')).toBe('“ultra” isn’t a thinking level of GitHub Copilot. Levels: none, minimal, low, medium, high, xhigh, max.');
     const put = await world.api('PUT', '/api/agents/models', { as: 'alice', body: { agent: 'copilot', routine: { model: 'auto', effort: null } } });
     expect(put.status).toBe(200);
     // A run carries them, to the agent copilot.
@@ -105,7 +105,7 @@ describe('signing in, and a run', () => {
     });
     const notices = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.filter((m) => m.role === 'notice');
     expect(notices.map((m) => [m.notice, m.text])).toEqual([
-      ['failed', 'The organisation that pays for your subscription has switched GitHub Copilot off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another AI in Settings, Your AI.'],
+      ['failed', 'The organisation that pays for your subscription has switched GitHub Copilot off for you. Ask its admins to allow it, or choose another AI in Settings, Your AI.'],
     ]);
     // An ended login still asks for a sign-in, as for every agent.
     expect((await send('Again', 'assistant')).status).toBe(202);

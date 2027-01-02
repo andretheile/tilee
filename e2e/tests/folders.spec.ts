@@ -405,7 +405,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
 
   // Echo is the cover: its menu gives the cover back to the page; Version's makes Version the cover.
   const echo = await tileMenu(page, 'echo', 'Echo');
-  await expect(echo.locator('[data-entry="take-out"], [data-entry="cover"], [data-entry="page-cover"]')).toHaveText(['Take out of Plan', 'Let the page make the cover']);
+  await expect(echo.locator('[data-entry="take-out"], [data-entry="cover"], [data-entry="page-cover"]')).toHaveText(['Take out of Plan', 'Make the cover from its tiles']);
   await page.keyboard.press('Escape');
   await (await tileMenuEntry(tileOf(page, 'version'), 'Show on the cover')).click();
   let pinned = await sentLayout(runner, (p) => folderIn(p, 'plan')?.cover === 'version');
@@ -413,7 +413,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
 
   // By keyboard, Version's menu now gives the cover back to the page; the name stays.
   const keys = await tileMenuByKeys(page, 'version', 'Version');
-  await chooseByKeys(page, keys, 'Let the page make the cover');
+  await chooseByKeys(page, keys, 'Make the cover from its tiles');
   pinned = await sentLayout(runner, (p) => Boolean(folderIn(p, 'plan')) && folderIn(p, 'plan')!.cover === undefined);
   expect(folderIn(pinned, 'plan')).toMatchObject({ folder: 'plan', groupTitle: 'Plan' });
 
@@ -423,7 +423,7 @@ test('inside a folder, by mouse and by keyboard: a tile shown on the cover, the 
   pinned = await sentLayout(runner, (p) => p.some((e) => e.widget === 'echo'));
   expect(folderIn(pinned, 'plan')!.subTiles!.map((t) => t.widget)).toEqual(['version']);
   expect(pinned.find((e) => e.widget === 'echo')).toEqual({ widget: 'echo', x: 8, y: 0, w: 4, h: 2 });
-  await expect(page.locator('.board-page [aria-live]').filter({ hasText: 'Echo is on the board again.' })).toHaveCount(1);
+  await expect(page.locator('.board-page [aria-live]').filter({ hasText: 'Echo is back on the board.' })).toHaveCount(1);
 
   // The last one out by mouse: the folder goes, without a question, and the page is the board.
   await (await tileMenuEntry(tileOf(page, 'version'), 'Take out of Plan')).click();
@@ -469,10 +469,10 @@ test("the folder's menu beside its name: renamed by mouse, dissolved by keyboard
   await expect(more.getByRole('menuitem')).toHaveText(['Chat about Plan', 'What “Plan” knows', 'Share', 'Rename…', 'Arrange', 'Dissolve folder']);
   await chooseByKeys(page, more, 'Dissolve folder');
   const ask = page.getByTestId('dissolve-folder');
-  await expect(ask.getByRole('heading')).toHaveText('Dissolve the folder “Plan”?');
+  await expect(ask.getByRole('heading')).toHaveText('Break up the folder “Plan”?');
   await openDialogs(page, 1);
-  await expect(ask).toContainText('No tile is removed.');
-  await expect(ask).toContainText('Its chat stays in the list of chats, marked as not on the board.');
+  await expect(ask).toContainText('You won’t lose any.');
+  await expect(ask).toContainText('Its chat stays in the list of chats.');
   // Escape asks no more and changes nothing.
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
@@ -517,11 +517,11 @@ test("a problem of a tile in a folder: one mark on the folder's cover and the ti
   await runner.connect();
   await page.goto('/');
   // The cover the page makes has the mark in its head; the other folder has none.
-  await expect(coverOf(page, 'misc').getByRole('img', { name: /^Something is wrong with Misc/ })).toBeVisible();
+  await expect(coverOf(page, 'misc').getByRole('img', { name: /^Something’s wrong with Misc/ })).toBeVisible();
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // A mark, not a button: the notices say what.
   const panel = await openNotices(page);
-  const notice = panel.locator('.notice').filter({ hasText: 'Something is wrong in “Extra (Misc)”' });
+  const notice = panel.locator('.notice').filter({ hasText: 'Something’s wrong in “Extra (Misc)”' });
   await expect(notice).toHaveCount(1);
   await notice.getByRole('button', { name: 'Show' }).click();
   await expect(page).toHaveURL(/\/folder\/misc\/extra$/);
@@ -577,14 +577,14 @@ test("a tile of a folder whose file is broken: its line on the cover the page ma
   // The broken tile's line: its name and the sign, nothing of a page; the other lines have none.
   const owes = family.locator('.folder-line[data-line="owes"]');
   await expect(owes.locator('.folder-line-title')).toHaveText('owes');
-  await expect(owes.getByRole('img', { name: 'Something is wrong with owes. Look in the notifications.' })).toBeVisible();
+  await expect(owes.getByRole('img', { name: 'Something’s wrong with owes. Check your notifications.' })).toBeVisible();
   await expect(family.locator('.folder-line[data-line="weather"] .folder-line-mark, .folder-line[data-line="linker"] .folder-line-mark')).toHaveCount(0);
   // The folder's bar carries the one mark; the other folder none.
-  await expect(family.getByRole('img', { name: 'Something is wrong with Family. Look in the notifications.' })).toBeVisible();
+  await expect(family.getByRole('img', { name: 'Something’s wrong with Family. Check your notifications.' })).toBeVisible();
   await expect(coverOf(page, 'plan').locator('.tile-mark')).toHaveCount(0);
   // The notice says what.
   const panel = await openNotices(page);
-  await expect(panel.locator('.notice-title').filter({ hasText: 'can’t be shown' })).toHaveText('The tile “owes (Family)” can’t be shown');
+  await expect(panel.locator('.notice-title').filter({ hasText: 'can’t be shown' })).toHaveText('“owes (Family)” can’t be shown');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(owes.locator('.folder-line-mark')).toBeVisible();
@@ -730,13 +730,13 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   const dialog = page.getByTestId('folder-share');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Share the tiles of “Family”');
   await expect(dialog.getByTestId('folder-share-own').locator('li')).toHaveText(['Echo', 'Version']);
-  await expect(dialog.getByTestId('folder-share-left').locator('li')).toHaveText(['Linker Bob Example shares this one themself.']);
-  expect(await readHint(dialog, 'Share the tiles of “Family”')).toContain('To stop sharing a tile, open its own Share.');
+  await expect(dialog.getByTestId('folder-share-left').locator('li')).toHaveText(['Linker This tile belongs to Bob Example.']);
+  expect(await readHint(dialog, 'Share the tiles of “Family”')).toContain('You can end it in each tile.');
   const button = dialog.getByRole('button', { name: 'Share 2 tiles' });
   await expect(button).toBeDisabled();
   await dialog.locator('.who-row[data-list="Family"]').getByRole('checkbox').check();
   await button.click();
-  await expect(dialog.getByRole('status')).toHaveText('2 tiles are shared with them now.');
+  await expect(dialog.getByRole('status')).toHaveText('2 tiles shared.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   const shares = (await call('GET', '/api/shares')).body.widgets;
   expect(Object.keys(shares).sort()).toEqual(['echo', 'version']);
@@ -760,8 +760,8 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   await (await tileMenuEntry(tileOf(page, 'weather'), 'Put into folder…')).click();
   await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
   const ask = page.getByTestId('share-like-folder');
-  await expect(ask.getByRole('heading', { level: 2 })).toHaveText('Share “Weather” with the same people as the rest of “Family”?');
-  await expect(ask).toContainText('That is Family.');
+  await expect(ask.getByRole('heading', { level: 2 })).toHaveText('Share “Weather” too, like the rest of “Family”?');
+  await expect(ask).toContainText('With Family.');
   await ask.getByRole('button', { name: 'Share it' }).click();
   await expect(ask).toHaveCount(0);
   expect((await call('GET', '/api/shares')).body.widgets.weather.lists).toEqual([{ id: list, name: 'Family', access: 'view' }]);
@@ -784,9 +784,9 @@ test('a folder’s Share in German at a phone’s width: the dialog fits, and sh
   await (await tileMenuEntry(headOf(page), G('Share'), { exact: true })).click();
   const dialog = page.getByTestId('folder-share');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(G('Share the tiles of “{folder}”', { folder: 'Family' }));
-  await expect(dialog.getByTestId('folder-share-left')).toContainText(G('{name} shares this one themself.', { name: 'Bob Example' }));
+  await expect(dialog.getByTestId('folder-share-left')).toContainText(G('This tile belongs to {name}.', { name: 'Bob Example' }));
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await dialog.locator('.who-row[data-list="Family"]').getByRole('checkbox').check();
   await dialog.getByRole('button', { name: G('Share {n} tile|Share {n} tiles', { n: 2 }) }).click();
-  await expect(dialog.getByRole('status')).toHaveText(G('{n} tile is shared with them now.|{n} tiles are shared with them now.', { n: 2 }));
+  await expect(dialog.getByRole('status')).toHaveText(G('{n} tile shared.|{n} tiles shared.', { n: 2 }));
 });

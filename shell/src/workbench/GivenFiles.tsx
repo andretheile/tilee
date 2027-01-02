@@ -32,10 +32,10 @@ export function GivenFiles() {
     await givenFiles.load();
   };
   return (
-    <section className="given-files" data-testid="given-files" aria-label={t('Files given to you')}>
+    <section className="given-files" data-testid="given-files" aria-label={t('Files from you')}>
       <div className="database-summary">
-        <WithHint about={t('Files given to you')} hint={t('Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days, and so does a picture of a removed tile.')}>
-          <strong>{t('Files given to you')}</strong>
+        <WithHint about={t('Files from you')} hint={t('A deleted file is gone for good. Files from the chat and pictures of removed tiles disappear after 30 days.')}>
+          <strong>{t('Files from you')}</strong>
         </WithHint>
         {given && littleLeft(given.kept, given.limit) && <span className="database-table-size">{t('{used} of {max}', { used: sizeText(given.kept), max: sizeText(given.limit) })}</span>}
       </div>

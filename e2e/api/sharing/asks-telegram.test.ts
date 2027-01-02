@@ -33,7 +33,7 @@ const labels = ({ buttons }: SentMessage) => buttons.map((row) => row.map(({ tex
 /** A press, once it was answered: what is said on the screen. */
 const pressed = (chat: number, at: Pick<SentMessage, 'message_id' | 'buttons'>, label: string, data?: string) => telegram.saidAfter(telegram.press(chat, at, label, data));
 const counts = async (id: string) => (await asking.seen('alice', id))!.counts;
-const GONE = 'This question is no longer there.';
+const GONE = 'This question no longer exists.';
 
 describe('a question to somebody whose chat is paired', () => {
   it('comes there with a button for each answer; a press counts, is said, and can be changed until it is settled', async () => {
@@ -99,7 +99,7 @@ describe('a question to somebody whose chat is paired', () => {
   it('is in the language of the one who is asked, and says when the first yes is entered in the tile', async () => {
     await world.api('PUT', '/api/me', { as: 'bob', body: { language: 'de' } });
     await asking.ask('alice', ['bob', 'carol'], { answers: ['Ja', 'Nein'], change: DRIVES });
-    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Wenn du als Erstes Ja sagst, kommt dein Name in die Kachel.');
+    expect((await message(CHATS.bob, 'Alice fragt')).text).toBe('Alice fragt: Who can drive on Thursday?\n\nKachel „Fahrten“ von Alice. Alice sieht deine Antwort. Sagst du als Erstes Ja, kommt dein Name in die Kachel.');
   });
 });
 
@@ -284,7 +284,7 @@ describe('a prepared question in the chat of the person for whom it was prepared
   it('that cannot go any more says why, and keeps its buttons', async () => {
     const { got } = await preparedThere({ until: '2027-01-04T18:00' });
     await world.pass(8 * HOUR);
-    expect(await pressed(CHATS.alice, got, 'Ask 2 people')).toBe('Its time is over. Change it on your board.');
+    expect(await pressed(CHATS.alice, got, 'Ask 2 people')).toBe('It has ended. Change it on your board.');
     expect(labels(got)).toEqual([['Ask 2 people', 'No']]);
     expect((await asking.all('bob')).asks).toEqual([]);
   });

@@ -83,14 +83,14 @@ const SENT_BY = {
 function Again({ of: { again, elsewhere, elsewhereName, changed, busy } }: { of: SendAgain }) {
   return (
     <div className="chat-notice-actions chat-again">
-      {changed && <p className="chat-again-note">{t('Anything the builder had already changed is still there.')}</p>}
+      {changed && <p className="chat-again-note">{t('What the builder changed before that stays.')}</p>}
       {again && (
         <button type="button" className="button button-small button-primary" disabled={busy} onClick={again}>
           {t('Send again')}
         </button>
       )}
       {elsewhere && (
-        <button type="button" className="button button-small" disabled={busy} title={elsewhereName ? t('Sends it again to {agent}, which answers from now on', { agent: elsewhereName }) : undefined} onClick={elsewhere}>
+        <button type="button" className="button button-small" disabled={busy} title={elsewhereName ? t('Send it again to {agent}. From then on, {agent} answers.', { agent: elsewhereName }) : undefined} onClick={elsewhere}>
           {t('Use another AI')}
         </button>
       )}

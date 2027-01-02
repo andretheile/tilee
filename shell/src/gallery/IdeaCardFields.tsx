@@ -29,7 +29,7 @@ export function WordsFields({ value, onChange, titleMax }: { value: WordsText; o
         <span className="field-label">{t('Description in German (optional)')}</span>
         <textarea className="input" aria-label={t('Description in German (optional)')} value={value.deDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={set('deDescription')} />
       </label>
-      {halfGerman(value) && <small className="field-hint copy-fields-wide">{t('In German it needs both, a title and a description, or neither.')}</small>}
+      {halfGerman(value) && <small className="field-hint copy-fields-wide">{t('For German you need a title and a description.')}</small>}
     </>
   );
 }
@@ -43,17 +43,17 @@ export function IdeaCardFields({ value, onChange, nameFixed }: { value: CardText
         <label className="field">
           <span className="field-label">{t('Name of the idea')}</span>
           <input className="input" value={value.name} maxLength={NAME_MAX} spellCheck={false} readOnly={nameFixed} onChange={set('name')} aria-invalid={!nameFits(value.name)} />
-          <small className="field-hint">{nameFixed ? t('The gallery has the idea under this name, so it stays.') : t('Its folder in the gallery: lowercase letters, digits and hyphens.')}</small>
+          <small className="field-hint">{nameFixed ? t('The idea already has this name in the gallery.') : t('Use lowercase letters, digits and hyphens.')}</small>
         </label>
         <label className="field">
           <span className="field-label">{t('Credit me as (optional)')}</span>
           <input className="input" value={value.credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={set('credit')} />
-          <small className="field-hint">{t('Exactly as you type it, or no name at all. Nothing else of you goes with the idea: not your handle, your address or this server’s.')}</small>
+          <small className="field-hint">{t('Shown publicly. You can leave this empty.')}</small>
         </label>
         <WordsFields value={value} onChange={(change) => onChange({ ...value, ...change })} titleMax={TITLE_MAX} />
       </div>
       <small className="field-hint" data-testid="contribute-english-hint">
-        {t('The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.')}
+        {t('Write the title and description in English.')}
       </small>
     </>
   );

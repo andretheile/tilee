@@ -60,7 +60,7 @@ export function endedSentence(ended: EndedShare): string {
 
 /** What follows from it for the person who had it on their board. */
 export function endedText(ended: EndedShare): string {
-  return ended.waits ? t('It is on another server, which hasn’t sent it. It comes back by itself.') : t('It is empty now. If they share it again, it comes back.');
+  return ended.waits ? t('It’s on another server, which isn’t sending it right now. It will come back by itself.') : t('It’s empty now. If they share it again, it will come back.');
 }
 
 /**

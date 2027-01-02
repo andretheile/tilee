@@ -47,12 +47,12 @@ export function TidyOffer({ offer }: { offer: boolean }) {
       <h4 id={heading}>{t('Tidy notes once a month?')}</h4>
       <p className="field-hint" role={said === null ? undefined : 'status'}>
         {said === null
-          ? t('Your assistant has a lot of pages by now. Once a month it can look for notes that disagree, are over or appear twice. It changes nothing. You find the results under “To check”.')
+          ? t('Your assistant then looks for notes that disagree, are out of date or appear twice. It changes nothing. You’ll find the results under “To check”.')
           : said === 'no'
-            ? t('You won’t be asked again. You can still add such a routine in {place}.', { place })
+            ? t('All right. You can add such a routine at any time in {place}.', { place })
             : said === 'runs'
-              ? t('It is looking through your notes. When it is done, you find the results under “To check”.')
-              : t('It looks through your notes every month from now on. You can change that in {place}.', { place })}
+              ? t('Your assistant is checking your notes. You’ll find the results under “To check”.')
+              : t('Your notes are now checked every month. You can change that in {place}.', { place })}
       </p>
       {error && (
         <p className="form-error" role="alert">

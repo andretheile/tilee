@@ -129,7 +129,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
         entry={entry}
         title={titleOf(entry)}
         size={drag?.index === index && drag.mode === 'resize' ? drag.target : sized === index ? entry : null}
-        over={over && drag?.index === index ? (isFolder(entry) ? t('A folder can’t go into another folder.') : t('Into “{folder}”', { folder: titleOf(over) })) : null}
+        over={over && drag?.index === index ? (isFolder(entry) ? t('You can’t put a folder inside another folder.') : t('Into “{folder}”', { folder: titleOf(over) })) : null}
         onRemove={removes ? () => remove(index) : undefined}
         corner={handlers(index, 'resize')}
         {...handlers(index, 'move')}

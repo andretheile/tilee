@@ -20,7 +20,7 @@ function Name({ name, confirmedHost }: Asking['app']) {
             </>
           ) : (
             <>
-              <WarningIcon size={12} /> {t('It gave this name itself: nothing confirms it.')}
+              <WarningIcon size={12} /> {t('The app chose this name itself.')}
             </>
           )}
         </span>

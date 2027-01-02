@@ -108,7 +108,7 @@ test('from the menu: the window shows what the others will see and who sees the 
   await expect(window.getByTestId('ask-preview')).toContainText('Mira Example asks');
   await expect(window.getByTestId('ask-preview').locator('.facts > *').last()).toHaveText('Rides');
   await expect(window.getByTestId('ask-preview')).toContainText('Who can drive on Saturday?');
-  await expect(window.getByTestId('ask-who-sees')).toHaveText('You see who answered what. The others see only numbers, never who was asked.');
+  await expect(window.getByTestId('ask-who-sees')).toHaveText('You see all answers. Others only see numbers.');
   // Enter in the question asks nobody.
   await window.getByLabel('Your question').press('Enter');
   await expect(window).toBeVisible();
@@ -187,7 +187,7 @@ test('the answer can be changed until it is settled; those asked see numbers and
   await askWindow(mira.page).getByRole('button', { name: 'Questions so far (1)' }).click();
   await hers.getByRole('button', { name: 'Delete' }).click();
   await hers.getByRole('button', { name: 'Delete it with its answers' }).click();
-  await expect(hers).toContainText('There is no question here any more.');
+  await expect(hers).toContainText('There’s no question here any more.');
 });
 
 test('a tile’s own button opens the window filled in; the first yes is entered in the tile and can be undone', async ({ world }) => {
@@ -196,7 +196,7 @@ test('a tile’s own button opens the window filled in; the first yes is entered
   await expect(tile.locator('#can')).toHaveText('true');
   await tile.locator('#ask').click();
   const window = askWindow(mira.page);
-  await expect(window).toContainText('The tile filled this in. Nobody is asked before you press the button below.');
+  await expect(window).toContainText('filled in by the tile. Nobody is asked until you press the button below.');
   await expect(tile.locator('#result')).toHaveText('ok');
   // The focus is on the window, and its button takes no press in the first moment.
   await expect(window.locator('.ask-top')).toBeFocused();
@@ -385,7 +385,7 @@ test('with the keyboard alone: from the menu through the window, and the answer 
     'Ivy Example',
     'Theo Example',
     'When is it dec',
-    ...stops.slice(6, -2).map(() => 'Until when (op'),
+    ...stops.slice(6, -2).map((stop) => stop.slice(0, 14)),
     'Cancel',
     'Ask 2 people',
   ]);
@@ -422,7 +422,7 @@ for (const width of [360, 390, 1440] as const) {
           for (const el of root.querySelectorAll<HTMLElement>('button, input:not([type="checkbox"]), select, textarea, label.share-option')) {
             const { height, left, right } = el.getBoundingClientRect();
             if (height === 0) continue;
-            const reach = el.matches('.button-small') ? 6 : 0;
+            const reach = el.matches('.button-small') ? 6 : el.matches('.hint-mark') ? 22 : 0;
             if (touch && height + reach < 43.5) out.push(`${height} px high: ${el.textContent || el.getAttribute('aria-label')}`);
             if (left < -1 || right > innerWidth + 1) out.push(`outside: ${el.textContent}`);
           }

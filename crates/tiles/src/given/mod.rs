@@ -185,7 +185,7 @@ impl Given {
         let says = format!(
             "what this workspace keeps on the hub (its snapshots, sites and history, and the files and pictures it gave) may take {most} ({used} used, {needed} more needed); make room with \
              `bin/board file list` and `bin/board file remove <file:id>`, by replacing a widget picture under its key, by making a site or the board smaller, or ask the person to delete some \
-             in Settings, Database, \"Files given to you\"; a file of the chat also goes by itself after 30 days, and so does a picture of a removed widget"
+             in Settings, Database, \"Files from you\"; a file of the chat also goes by itself after 30 days, and so does a picture of a removed widget"
         );
         Err(Refusal::new(refusal.status(), "workspace_uploads_full", says))
     }

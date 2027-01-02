@@ -31,7 +31,7 @@ export function SetupCard(props: Omit<SettingUp, 'level' | 'headingRef' | 'onCon
     <>
       <SetupSteps {...props} level={level} headingRef={headingRef} onConnect={() => setDialog(false)} />
       <p className="tile-setup-foot">
-        <button type="button" className="link-button" onClick={setup.showTile} title={t('Set-up in the tile’s menu brings the steps back.')}>
+        <button type="button" className="link-button" onClick={setup.showTile} title={t('You’ll find the steps again under “Set-up” in the tile’s menu.')}>
           {t('Show the tile')}
         </button>
       </p>

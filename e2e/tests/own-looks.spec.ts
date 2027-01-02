@@ -72,11 +72,11 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   // Removing asks, and leaves everything when the answer is no.
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   const question = again.getByRole('group', { name: 'Remove Old cookbook' });
-  await expect(question).toContainText('Your board then has the look Calm. History can bring yours back.');
+  await expect(question).toContainText('Your board then gets the look Calm. You can get yours back in the history.');
   await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(question).toHaveCount(0);
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
-  await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? History can bring it back.');
+  await expect(again.getByRole('group', { name: 'Remove Kiosk' })).toContainText('Remove “Kiosk”? You can get it back in the history.');
   await again.getByRole('button', { name: 'Remove Old cookbook' }).click();
   await question.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(names).toHaveText(['Kiosk']);
@@ -89,7 +89,7 @@ test('a look of the person\'s own is chosen like the others, adjusted and given 
   await again.getByRole('button', { name: 'Remove Kiosk' }).click();
   await again.getByRole('group', { name: 'Remove Kiosk' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(again.getByRole('list', { name: 'Your looks' })).toHaveCount(0);
-  await expect(again.getByText('Say what your board should feel like, and the builder makes a look from it.')).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Make a look with the builder' })).toBeVisible();
 });
 
 test('on a phone the looks of the person\'s own fit, in German too, and text on a gradient of Tilee\'s gets a plate over one', async ({ world, server }) => {
@@ -111,7 +111,7 @@ test('on a phone the looks of the person\'s own fit, in German too, and text on 
   const builder = await tapArea(page.getByRole('button', { name: 'Look vom Builder machen lassen' }));
   expect(Math.min(builder.width, builder.height)).toBeGreaterThanOrEqual(44);
   await remove.tap();
-  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board hat dann den Look Ruhig.');
+  await expect(page.getByRole('group', { name: 'Altes Kochbuch entfernen' })).toContainText('Dein Board bekommt dann den Look Ruhig.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

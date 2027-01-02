@@ -10,7 +10,7 @@ export function FolderNameField({ value, onChange, label, optional = false }: { 
       <span className="field-label">{label}</span>
       <input className="input" name="folder-name" autoFocus required={!optional} maxLength={GROUP_TITLE_MAX * 2} aria-describedby={hint} value={value} onChange={(event) => onChange(event.target.value)} />
       <span className="field-hint" id={hint}>
-        {optional ? t('At most {max} characters. Left empty, the folder has its cover tile’s name.', { max: GROUP_TITLE_MAX }) : t('1 to {max} characters.', { max: GROUP_TITLE_MAX })}
+        {optional ? t('Up to {max} characters. Without a name, the folder is named after its cover tile.', { max: GROUP_TITLE_MAX }) : t('1 to {max} characters.', { max: GROUP_TITLE_MAX })}
       </span>
     </label>
   );

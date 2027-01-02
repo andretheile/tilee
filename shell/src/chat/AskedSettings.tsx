@@ -45,7 +45,7 @@ function changeLabel({ name, agent }: AskedChange, active: AgentName | null): st
 
 /** Refusals that say it stands otherwise than the page showed: the list was just read again and says how. */
 function askedError(failure: unknown): string {
-  if (failure instanceof HubError && ['already_answered', 'unknown_proposal', 'not_set'].includes(failure.code)) return t('This has changed. Look at it again.');
+  if (failure instanceof HubError && ['already_answered', 'unknown_proposal', 'not_set'].includes(failure.code)) return t('This has changed in the meantime. Take another look.');
   return errorSentence(failure);
 }
 
@@ -142,14 +142,14 @@ function SettingsCard({ run }: { run: string }) {
   const isGone = changes.some(({ name, now }) => now === null && !(name === 'mail.assistant' && changes.some((other) => other.name === 'mail.on')));
   return (
     <ChangeCard
-      name={t('Proposed change of your settings')}
+      name={t('Suggested change to your settings')}
       rows={changes.map((change) => ({
         key: change.name,
         label: changeLabel(change, active),
         before: change.now === null ? t('off') : valueText(change, change.now, serverAi),
         after: valueText(change, change.value, serverAi),
       }))}
-      blocked={isGone ? t('This can no longer be changed.') : null}
+      blocked={isGone ? t('You can’t change this any more.') : null}
       onChange={async () => {
         await answer(run, changes, true);
         // A switch that could not be changed yet was off.

@@ -86,5 +86,5 @@ export function whenText({ at, kind }: Topic): string {
 }
 
 export function jumpLabel({ kind, title }: Topic): string {
-  return kind === 'routine' ? t('Jump to the routine’s report: {title}', { title }) : t('Jump to: {title}', { title });
+  return kind === 'routine' ? t('Go to the report of “{title}”', { title }) : t('Jump to: {title}', { title });
 }

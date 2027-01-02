@@ -18,7 +18,7 @@ import { SIGN_IN_TEXT } from './words.ts';
 /** Where the login is kept, beside "Stay signed in"; an element, so that it is in the page's language wherever it is shown. */
 function StayNote() {
   useLanguage();
-  return t('Your sign-in is kept where your AI runs. If you set a time limit, it is removed when the time is up.');
+  return t('The sign-in here is removed after this time.');
 }
 
 export const STAY_NOTE = <StayNote />;
@@ -56,7 +56,7 @@ export function SignInDialog({ login, waking }: Shown) {
             about={t('Connect {agent}', { agent: label })}
             hint={
               SIGN_IN_TEXT[login.agent]?.lead ??
-              t("You sign in on {vendor}'s own site, in a new tab. This server never sees your password.", {
+              t('You sign in at {vendor} in a new tab. This server never sees your password.', {
                 vendor: AGENT_VENDORS[login.agent],
               })
             }

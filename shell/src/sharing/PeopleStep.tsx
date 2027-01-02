@@ -22,11 +22,11 @@ import { answerPeople } from '../tile/index.ts';
 function authorSentence(author: PageAuthor): string {
   switch (author.kind) {
     case 'source':
-      return t('Its page is published by the source {name}, which so learns the names, and a tile’s page can pass on what it knows.', { name: author.name });
+      return t('{name} gets your name too, because the tile’s page comes from there. It can pass the name on.', { name: author.name });
     case 'gallery':
-      return t('Its page was written by {name}: their code learns the names, and a tile’s page can pass on what it knows.', { name: author.name });
+      return t('{name} wrote this tile’s page. It can pass your name on.', { name: author.name });
     case 'unknown':
-      return t('This server has no record of where its page came from: whoever wrote it, that code learns the names, and a tile’s page can pass on what it knows.');
+      return t('It isn’t known who wrote this tile’s page. It can pass your name on.');
   }
 }
 
@@ -61,24 +61,24 @@ export function PeopleStep({ tile, title, owner, info }: StepProps) {
           <p className="people-step-text">
             {owner
               ? rest > 0
-                ? t('This tile is {owner}’s (@{handle}). It would show your name to {owner} and the other person it is shared with.|This tile is {owner}’s (@{handle}). It would show your name to {owner} and the {n} others it is shared with.', { owner: owner.name, handle: owner.handle, n: rest })
-                : t('This tile is {owner}’s (@{handle}). It would show your name to {owner}.', { owner: owner.name, handle: owner.handle })
+                ? t('This tile belongs to {owner} (@{handle}). {owner} and one other person will see your name.|This tile belongs to {owner} (@{handle}). {owner} and {n} others will see your name.', { owner: owner.name, handle: owner.handle, n: rest })
+                : t('This tile belongs to {owner} (@{handle}). {owner} will see your name.', { owner: owner.name, handle: owner.handle })
               : rest > 0
-                ? t('This is your tile. It would show your name to the one person you share it with.|This is your tile. It would show your name to the {n} people you share it with.', { n: rest })
-                : t('This is your tile. It would show your name to the people you share it with by name.')}{' '}
+                ? t('The person you share it with will see your name.|The {n} people you share it with will see your name.', { n: rest })
+                : t('Everyone you share it with will see your name.')}{' '}
             {myName
-              ? t('It would be given the name you chose, “{name}”, and an id of this tile alone, never your handle.', { name: myName })
-              : t('It would be given the name you chose, and an id of this tile alone, never your handle.')}{' '}
-            {t('With your name, it can also keep marks that only you set, such as a to-do you ticked off. Without it, it only shows that someone is looking.')}
+              ? t('It gets the name “{name}”, but not your username.', { name: myName })
+              : t('It gets the name you chose, but not your username.')}{' '}
+            {t('It can then remember what you ticked off.')}
           </p>
           {info.alsoShown && info.alsoShown.length > 0 && (
             <p className="people-step-text" data-testid="people-also-shown">
-              {t('It is also shown on a page or by a public link: there without names, but with whatever it keeps in its data.')}
+              {t('It can also be seen publicly. Names are left out there, but not what the tile has saved.')}
             </p>
           )}
           {info.author && <p className="people-step-text">{authorSentence(info.author)}</p>}
           <p className="people-step-text people-step-later">
-            {t('You can change your answer at any time in {place}. What the tile has saved by then stays there.', { place: settingsPlace('people') })}
+            {t('You can change this in {place}. What the tile has already saved stays.', { place: settingsPlace('people') })}
           </p>
         </div>
       </div>
@@ -124,10 +124,10 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
           <>
             <p>
               {t(
-                'It then knows the people who agreed by the name they chose and an ID for this tile only, and which of them is looking. It also keeps marks that each person sets for themself, such as a to-do they ticked off. Your page and a public link show it without names, but with everything it keeps in its data.',
+                'The tile learns the names of everyone who agrees and who is looking right now. It also remembers what each person ticks off. In public it shows no names.',
               )}
             </p>
-            <p>{t('Only the people you share it with by name, alone or on a list, and you.')}</p>
+            <p>{t('Only you and the people you share it with directly or through a list.')}</p>
           </>
         }
       >
@@ -140,18 +140,18 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
           <label className="share-option">
             <input type="checkbox" checked={on} disabled={disabled || (!on && (!listed || tooMany || everyone))} onChange={() => onChange(!on)} />
             <span className="share-option-text">
-              <span className="share-option-name">{t('Let this tile know the people it is shared with')}</span>
+              <span className="share-option-name">{t('This tile can show names')}</span>
             </span>
           </label>
         </li>
       </ul>
-      <p className="share-hint">{t('Each of them is asked once whether it may show their name, and can change that in their settings.')}</p>
+      <p className="share-hint">{t('Each person is asked once and can change their answer later.')}</p>
       <p className="share-hint" data-testid="people-author">
-        {author ? authorSentence(author) : t('Your own builder wrote its page. A tile’s page can pass on what it knows.')}
+        {author ? authorSentence(author) : t('Your builder wrote this tile. It can pass names on.')}
       </p>
-      {!on && !listed && <p className="share-hint">{t('Share it with someone first: it knows only people it is shared with by name.')}</p>}
-      {everyone && <p className="share-hint">{t('It is shared with everyone on this server. A tile that knows its people is shared with people by name only.')}</p>}
-      {tooMany && <p className="share-hint">{t('It is shared with {n} people by name; a tile knows at most 30 people, you included.', { n: people })}</p>}
+      {!on && !listed && <p className="share-hint">{t('Share it with someone first.')}</p>}
+      {everyone && <p className="share-hint">{t('This only works if you share it with individual people, not with everyone.')}</p>}
+      {tooMany && <p className="share-hint">{t('This works with up to 30 people, including you. It’s shared with {n}.', { n: people })}</p>}
     </section>
   );
 }

@@ -106,22 +106,22 @@ test('signed out, the page signs in in place, shows the app and where it returns
   await catchTheApp(page);
 
   await page.goto(path);
-  await page.getByLabel('Handle').fill(handle);
+  await page.getByLabel('Username').fill(handle);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Let Claude use your board?' })).toBeVisible();
   // A registered app named itself; the page says that nothing confirms the name.
   await expect(page.getByTestId('authorize-name')).toContainText('Claude');
-  await expect(page.getByTestId('authorize-name')).toContainText('It gave this name itself: nothing confirms it.');
+  await expect(page.getByTestId('authorize-name')).toContainText('The app chose this name itself.');
   await expect(page.getByTestId('authorize-name')).not.toHaveAttribute('data-confirmed', '');
   await expect(page.getByTestId('authorize-returns')).toContainText('claude.ai');
-  await expect(page.getByTestId('authorize-warning')).toContainText('Go on only if you just started this yourself');
+  await expect(page.getByTestId('authorize-warning')).toContainText('Only allow this if you just started it in the app yourself');
 
   // Reading is fixed on; what the app asked for is ticked, and a right it did not ask for is not offered.
   const read = page.getByRole('checkbox', { name: /^Read your tiles/ });
-  const write = page.getByRole('checkbox', { name: /^Change the data of your tiles/ });
-  const assistant = page.getByRole('checkbox', { name: /^Send messages to your assistant/ });
+  const write = page.getByRole('checkbox', { name: /^Change tile data/ });
+  const assistant = page.getByRole('checkbox', { name: /^Write to your assistant/ });
   await expect(read).toBeChecked();
   await expect(read).toBeDisabled();
   await expect(write).toBeChecked();
@@ -197,7 +197,7 @@ test('an app the server does not know is shown, and the page offers no way to it
   const handle = await account(world, server);
   const page = await world.page(handle);
   await page.goto(authorizeAddress(server, 'mc_nobodyregisteredthis').path);
-  await expect(page.getByTestId('authorize-problem')).toHaveText('This server doesn’t know this app: it didn’t register here, or its address names no app.');
+  await expect(page.getByTestId('authorize-problem')).toHaveText('This app is unknown here.');
   await expect(page.getByRole('button', { name: 'Back to the app' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to the board' }).click();
   await expect(page.getByRole('button', { name: `Account: ${handle}` })).toBeVisible();
@@ -243,8 +243,8 @@ test('the page in German, at a phone’s width: every word from the catalog, not
   await page.goto(authorizeAddress(server, client, 'board:read board:write board:assistant').path);
 
   await expect(page.getByRole('heading', { name: G('Let {app} use your board?', { app: 'Claude' }) })).toBeVisible();
-  await expect(page.getByTestId('authorize-name')).toContainText(G('It gave this name itself: nothing confirms it.'));
-  await expect(page.getByRole('checkbox', { name: new RegExp(`^${G('Send messages to your assistant and read its answers')}`) })).toBeChecked();
+  await expect(page.getByTestId('authorize-name')).toContainText(G('The app chose this name itself.'));
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^${G('Write to your assistant and read its answers')}`) })).toBeChecked();
   await expect(page.getByTestId('authorize-warning')).toContainText(G('Settings, {entry}', { entry: G('Apps with access') }));
   for (const name of ['Allow', 'Don’t allow', 'Not now']) await expect(page.getByRole('button', { name: G(name), exact: true })).toBeVisible();
   await expect(page.getByLabel(G('Current password'))).toBeVisible();

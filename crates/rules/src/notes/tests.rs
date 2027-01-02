@@ -547,7 +547,7 @@ fn the_person_answers_a_suggestion() {
     assert_eq!(short(&folder.checks())[0].0, Reason::Clash);
     assert_eq!(refusal(folder.change(json!({ "do": "keep", "id": "c-nobody00", "kept": true }))), Some(Refusal::Gone));
 
-    // "That is right" to what somebody else wrote: it keeps its words, day and source, and is no question any more.
+    // "That’s right" to what somebody else wrote: it keeps its words, day and source, and is no question any more.
     let fact = folder.fact("emil.md", "f-emil0002");
     let page = page_of(folder.change(json!({ "do": "confirm", "path": "emil.md", "fact": fact })));
     let cold = shown(&page, "f-emil0002");

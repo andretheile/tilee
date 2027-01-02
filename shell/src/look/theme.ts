@@ -95,7 +95,7 @@ export async function removeLook(name: string): Promise<void> {
   const { trigger, outcome: done } = await askOnce('DELETE /api/looks/{name}', { name });
   const outcome = done ?? (await outcomeOf(trigger));
   // i18n-ignore: the workspace's sentence is shown as it says it
-  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('It couldn’t be removed.'), (outcome?.message && outcome.messageSaid) || null);
+  if (!outcome?.ok) throw new RefusedError(outcome?.message || t('Couldn’t remove it.'), (outcome?.message && outcome.messageSaid) || null);
   await boardAgain();
 }
 

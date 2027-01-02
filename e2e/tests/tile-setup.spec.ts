@@ -79,7 +79,7 @@ test('two steps: data that is not as described is nothing done; the first done t
   await expect(steps(card(page)).nth(0)).toHaveAttribute('data-next', '');
   await expect(steps(card(page)).nth(0)).toContainText('Next step');
   await expect(steps(card(page)).nth(1)).toHaveAttribute('data-state', 'blocked');
-  await expect(steps(card(page)).nth(1)).toContainText('You can do this after the step before.');
+  await expect(steps(card(page)).nth(1)).toContainText('Possible after the previous step.');
   await expect(steps(card(page)).nth(1).getByRole('button')).toHaveCount(0);
   for (const bad of ['setup', [{ signin: true }], { setup: ['signin'] }, { setup: { signin: true, import: 1 } }]) {
     await runner.putData('sync', bad);
@@ -177,7 +177,7 @@ test('a step that waits for an iPhone: the address, what the iPhone does with it
   });
   await page.goto('/');
   const step = steps(card(page)).nth(0);
-  await expect(step).toContainText('Anyone who has the address can change what this tile shows');
+  await expect(step).toContainText('Anyone who knows this address can change what the tile shows');
   await step.getByRole('button', { name: 'Create address' }).click();
   const url = await step.getByLabel('Push address').inputValue();
   expect(url).toMatch(/\/api\/push\/[A-Za-z0-9_-]{43}$/);
@@ -227,13 +227,13 @@ test('a tile that names a project: being set up, failed with the runner\'s sente
   const line = card(page).locator('.tile-setup-project');
   await expect(line).toHaveText(/The packages for this tile are being installed\./);
   await expect(steps(card(page)).nth(0)).toHaveAttribute('data-state', 'blocked');
-  await expect(steps(card(page)).nth(0)).toContainText('You can do this once the program for this tile is ready.');
+  await expect(steps(card(page)).nth(0)).toContainText('Possible once the program for this tile is ready.');
   await expect(steps(card(page)).nth(0).getByRole('button')).toHaveCount(0);
 
   expect((await report('failed', 'pip could not install example-sync 1.0.0')).status).toBe(200);
   await expect(line).toHaveText(/The program for this tile couldn’t be set up: pip could not install example-sync 1\.0\.0/);
   await inBoth(page, 'setup-project-failed', tile(page));
-  await line.getByRole('button', { name: 'Open the projects in the settings' }).click();
+  await line.getByRole('button', { name: 'Open projects in the settings' }).click();
   const settings = page.locator('dialog.settings-dialog');
   await expect(settings.locator('nav.settings-nav').getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   await settings.getByRole('button', { name: 'Close' }).first().click();
@@ -285,7 +285,7 @@ test('a step that sets the project\'s settings: the form in the card, the requir
   if (SHOTS) await tile(page).screenshot({ path: path.join(SHOTS, 'settings3-setup-step-desktop.png'), animations: 'disabled' });
   // Saved without the required value: refused under its field, the step stays open.
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(form.locator('[data-setting="EXAMPLE_HOME"] .project-setting-problem')).toHaveText('Needs a value: the package needs it.');
+  await expect(form.locator('[data-setting="EXAMPLE_HOME"] .project-setting-problem')).toHaveText('Enter something here.');
   await expect(first).toHaveAttribute('data-next', '');
   await form.getByLabel('Where you usually train').fill('Lisbon');
   await form.getByRole('button', { name: 'Save' }).click();
@@ -337,7 +337,7 @@ test('a set-up of one step is that step alone: no count, and its button says wha
   await page.goto('/');
   await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
   await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
-  await expect(card(page)).not.toContainText(/done|A few steps|Next step/);
+  await expect(card(page)).not.toContainText(/done|a few steps|Next step/);
   await inBoth(page, 'setup-one', tile(page));
 });
 
@@ -352,7 +352,7 @@ test('in German', async ({ world, server }) => {
   await page.reload();
   const german = card(page);
   await expect(german.getByRole('heading', { name: new RegExp(`^${G('Set-up')}`) })).toContainText(G('{done} of {n} done', { done: '1', n: '2' }));
-  await expect(german).toContainText(G('A few steps set this tile up. Each one starts only when you press its button.'));
+  await expect(german).toContainText(G('This tile needs a few steps from you. Each one starts only when you press its button.'));
   const list = german.getByRole('list', { name: G('Steps') }).getByRole('listitem');
   await expect(list.nth(0)).toContainText(G('Done#step'));
   await expect(list.nth(1)).toContainText(G('Next step'));

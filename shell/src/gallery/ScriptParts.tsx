@@ -15,12 +15,12 @@ export function scriptSentence({ by, gallery, contacts }: Source): string {
   const hosts = joinAnd(contacts);
   if (gallery && !by.name) {
     return contacts.length > 0
-      ? t('This tile brings a script by someone outside this server. It runs for you and contacts {hosts}.', { hosts })
-      : t('This tile brings a script by someone outside this server. It runs for you, and we can’t tell which addresses it contacts.');
+      ? t('This tile contains a script from outside this server. It runs for you and connects to {hosts}.', { hosts })
+      : t('This tile contains a script from outside this server. It runs for you. What it connects to is unclear.');
   }
   return contacts.length > 0
-    ? t('This tile brings a script by {name}. It runs for you and contacts {hosts}.', { name: by.name, hosts })
-    : t('This tile brings a script by {name}. It runs for you, and we can’t tell which addresses it contacts.', { name: by.name });
+    ? t('This tile contains a script by {name}. It runs for you and connects to {hosts}.', { name: by.name, hosts })
+    : t('This tile contains a script by {name}. It runs for you. What it connects to is unclear.', { name: by.name });
 }
 
 /** `gets`: the secrets it asks for that the person has set; null when the page could not learn which. */
@@ -29,18 +29,18 @@ export function ScriptNotes({ of: { contacts, wantsSecrets }, gets }: { of: Sour
     <ul className="script-notes" data-testid="script-notes">
       <li>
         {contacts.length > 0
-          ? t('These are the addresses in the script’s text. While it runs, it can put together others and contact them too.')
-          : t('While it runs, it can put addresses together and contact them.')}
+          ? t('These addresses are in the script. It can use others too.')
+          : t('It can use other addresses too.')}
       </li>
-      <li>{t('Like every script of your tiles, it can also read and change your database and your files, and read the code of your tiles.')}</li>
+      <li>{t('It can also read and change your database and your files.')}</li>
       {gets !== null && gets.length > 0 && (
         <li data-testid="script-secrets">
-          <KeyIcon size={12} /> {t('It will get your {names} from its first run.', { names: joinAnd(gets) })}
+          <KeyIcon size={12} /> {t('It gets your keys {names} right away.', { names: joinAnd(gets) })}
         </li>
       )}
       {gets === null && wantsSecrets.length > 0 && (
         <li data-testid="script-secrets">
-          <KeyIcon size={12} /> {t('It will get your {names} if you have set them.', { names: joinAnd(wantsSecrets) })}
+          <KeyIcon size={12} /> {t('It gets your keys {names} once you enter them.', { names: joinAnd(wantsSecrets) })}
         </li>
       )}
     </ul>

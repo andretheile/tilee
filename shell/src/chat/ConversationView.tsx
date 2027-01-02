@@ -174,7 +174,7 @@ export function ConversationView({ conversation, tileTitle, attachments, lateSin
       {isOver && (
         <div className="chat-drop" aria-hidden="true">
           <PaperclipIcon size={18} />
-          <span>{t('Drop to attach to your message')}</span>
+          <span>{t('Drop files here to attach them')}</span>
         </div>
       )}
       <ChatTopics follow={follow} messages={messages} onNewest={field.focus} show={toShow?.conversation === conversation ? toShow.id : null} onShown={isInView}>

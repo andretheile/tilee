@@ -108,7 +108,7 @@ test('two notes disagree: the one that is not right goes with a press, and comes
   expect(new Map(runner.notes.files)).toEqual(before);
 
   await row(page, 'clash').getByRole('button', { name: /^Somebody has to be back/ }).click();
-  await expect(done(page)).toContainText('It no longer finds this in its notes.');
+  await expect(done(page)).toContainText('It’s deleted from the notes.');
   expect(runner.notes.files.get('memory/board/lindau.md')).not.toContain('15:04');
   expect(runner.notes.files.get('memory/board/swimming.md')).toBe(before.get('memory/board/swimming.md'));
   // It stays where it was, with the focus, and the way back is the next stop.
@@ -124,7 +124,7 @@ test('two notes disagree: the one that is not right goes with a press, and comes
 
   // Both stay, and nobody asks again; that can be taken back too.
   await row(page, 'clash').getByRole('button', { name: 'Both are right' }).click();
-  await expect(done(page)).toHaveText(/^It stays\. You won’t be asked about it again\.\s*Undo$/);
+  await expect(done(page)).toHaveText(/^It stays\.\s*Undo$/);
   await expect(page.getByTestId('memory-check')).toHaveText('To check 4');
   await done(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByTestId('memory-check')).toHaveText('To check 5');
@@ -148,7 +148,7 @@ test('what is over goes or stays, what somebody else wrote is confirmed, and eve
   expect(text('board/party')).toContain('Is outside');
 
   // A whole page of another assistant's; only the last answer can be taken back, and it stays to be read.
-  const page2 = row(page, 'over').filter({ hasText: 'This page seems to be over.' });
+  const page2 = row(page, 'over').filter({ hasText: 'This page seems to be out of date.' });
   await expect(page2).toContainText('Coach');
   await page2.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => text('tiles/coach/shoes')).toBeUndefined();
@@ -162,7 +162,7 @@ test('what is over goes or stays, what somebody else wrote is confirmed, and eve
   // From a mail: with "That is right" the note keeps its words, and who wrote them.
   await expect(row(page, 'other')).toContainText('The parents’ evening is on the 14th.');
   await expect(row(page, 'other')).toContainText('From a mail');
-  await row(page, 'other').getByRole('button', { name: 'That is right' }).click();
+  await row(page, 'other').getByRole('button', { name: 'That’s right' }).click();
   await expect(row(page, 'other').getByTestId('knows-done')).toContainText('It stays.');
   expect(text('board/nora')).toMatch(/The parents’ evening is on the 14th\. \[\[school\|third year\]\] <!-- f-nora0001 mail - ok:[0-9a-f]{8} -->/);
   await done(page).getByRole('button', { name: 'Undo' }).click();
@@ -191,10 +191,10 @@ test('two pages about the same thing: the assistant is asked in the chat to put 
     },
   });
   await openChecks(page);
-  await row(page, 'same').getByRole('button', { name: 'Put them together' }).click();
+  await row(page, 'same').getByRole('button', { name: 'Merge them' }).click();
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.locator('.chat-msg[data-role="user"]')).toContainText('Please put your pages “school” and “kindergarten” together');
-  await expect(done(page)).toHaveText('Your assistant is working on it. You can see in the chat what it does.');
+  await expect(done(page)).toHaveText('Your assistant is working on it. You can watch in the chat.');
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toContainText('They are one page now.');
   expect(prompts[0]).toContain('then delete the empty page');
   await expect(page.getByTestId('memory-check')).toHaveText('To check 4');
@@ -214,7 +214,7 @@ test('in the window of one assistant: while it works nothing is written, and a q
   const before = runner.notes.files.get(file)!;
   runner.notes.working = true;
   await row(page, 'over').getByRole('button', { name: 'Delete' }).click();
-  await expect(row(page, 'over').getByRole('alert')).toHaveText('Your assistant is working. Try again when it has answered.');
+  await expect(row(page, 'over').getByRole('alert')).toHaveText('Your assistant is answering right now. Try again after that.');
   expect(runner.notes.files.get(file)).toBe(before);
 
   // The page is another one: what the question was about is not there any more, and nothing is deleted.
@@ -250,7 +250,7 @@ test('with more than thirty pages "Tidy notes" is offered: once a month, at once
   });
   await page.getByTestId('memory-rest').click();
   const offer = page.getByTestId('tidy-offer');
-  await expect(offer).toContainText('It changes nothing. You find the results under “To check”.');
+  await expect(offer).toContainText('It changes nothing. You’ll find the results under “To check”.');
   await shot(page, 'tidy-offer-1440');
   expect(await routines(page)).toEqual([]);
   // The box stays the one it is while the routine is made, so that the focus is not lost with it.
@@ -258,11 +258,11 @@ test('with more than thirty pages "Tidy notes" is offered: once a month, at once
   await offer.getByRole('button', { name: 'Yes, once a month' }).click();
   await expect(offer).toBeFocused();
   await expect(offer).toHaveAttribute('data-same', '');
-  await expect(offer).toContainText('It looks through your notes every month from now on. You can change that in Settings, Routines.');
+  await expect(offer).toContainText('Your notes are now checked every month. You can change that in Settings, Routines.');
   const [made] = await routines(page);
   expect(made).toMatchObject({ title: 'Tidy notes', schedule: { kind: 'monthly', day: Math.min(new Date().getDate(), 28), time: '10:00' }, quiet: true, tidies: true, approved: true, enabled: true, widget: null });
   await offer.getByRole('button', { name: 'Look now' }).click();
-  await expect(offer).toContainText('It is looking through your notes.');
+  await expect(offer).toContainText('Your assistant is checking your notes.');
   await expect(page.getByTestId('memory-check')).toHaveText('To check 1');
   expect(prompts[0]).toContain('This routine goes through the notes and suggests what the user could tidy; it changes, adds and deletes none.');
   expect(runner.received.find((trigger) => trigger.type === 'agent-run')).toMatchObject({ notes: { own: null, read: 'all', look: true } });
@@ -282,7 +282,7 @@ test('it is not offered with thirty pages, and never again after "No, thanks"; t
   for (const [file, text] of Object.entries(many(32))) runner.notes.files.set(file, text);
   await page.reload();
   await offer.getByRole('button', { name: 'No, thanks' }).click();
-  await expect(offer).toContainText('You won’t be asked again. You can still add such a routine in Settings, Routines.');
+  await expect(offer).toContainText('All right. You can add such a routine at any time in Settings, Routines.');
   await page.reload();
   await expect(page.getByTestId('memory-picture')).toBeVisible();
   await expect(offer).toHaveCount(0);

@@ -215,7 +215,7 @@ describe('a file is what its name says', () => {
     await world.restart();
     const damaged = await board('ann');
     expect(Object.keys(damaged.widgets)).toEqual(['notes']);
-    expect(damaged.problems).toContainEqual({ level: 'error', file: PAGE, message: expect.stringMatching(/damaged on the server's disk/), messageSaid: { code: 'problem.damaged' } });
+    expect(damaged.problems).toContainEqual({ level: 'error', file: PAGE, message: expect.stringMatching(/damaged on the server, so it’s left out/), messageSaid: { code: 'problem.damaged' } });
     expect(world.logged('snapshots.damaged')).toEqual([expect.stringMatching(/@ann.*draft.*widgets\/todo\/index\.html/)]);
     // Ann's runner uploads again: the page is written anew, and the next round shares her good copy.
     await put('ann', 'draft', files);
@@ -365,7 +365,7 @@ describe('an edit of a board on the server', () => {
     await world.restart();
     const refused = await retheme();
     expect([refused.status, refused.body.error.code]).toEqual([409, 'board_damaged']);
-    expect(refused.body.error.message).toMatch(/widgets\/todo\/index\.html.*not saved.*History, or remove those tiles/);
+    expect(refused.body.error.message).toMatch(/widgets\/todo\/index\.html.*wasn’t saved.*History, or remove those tiles/);
     expect(storedFiles(world, 'alice', 'published')).toEqual({ ...original, [PAGE]: '\0'.repeat(10) });
     expect((await world.api('DELETE', '/api/widgets/todo', { as: 'alice' })).status).toBe(202);
     expect(fs.existsSync(viewFile('widgets/todo'))).toBe(false);

@@ -1,5 +1,5 @@
 // The offer cards under a builder's answer: what the builder found in the library or among the starters instead of
-// building, each with its preview, the builder's sentence (shown as text, never as markup), "Take it as it is" and "Start
+// building, each with its preview, the builder's sentence (shown as text, never as markup), "Add it as it is" and "Start
 // from this"; below them "Build something new anyway". Starting from one takes it and then sends the request the person
 // made, after a line that names the copy; building anew sends it after a line that says not to search. Those lines are
 // prompts for the builder and stay English (rules.ts).
@@ -187,7 +187,7 @@ function OfferFacts({ entry }: { entry: LibraryEntryFull }) {
     <ul className="gallery-facts">
       {entry.hasScript && entry.contacts.length > 0 && (
         <li>
-          <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
+          <PlugIcon size={11} /> {t('Data from {hosts}', { hosts: joinAnd(entry.contacts) })}
         </li>
       )}
       {entry.wantsSecrets.map((name) => (
@@ -209,7 +209,7 @@ function Taken({ action, card }: { action: TakeAction; card: React.RefObject<HTM
   }, [card]);
   return (
     <p ref={said} className="chat-suggestion-sent" role="status" tabIndex={-1}>
-      <CheckIcon size={12} /> {action === 'add' ? t('It is on your board now.') : t('It is on your board now, and the builder starts from it.')}
+      <CheckIcon size={12} /> {action === 'add' ? t('It’s on your board now.') : t('It’s on your board. The builder continues from there.')}
     </p>
   );
 }

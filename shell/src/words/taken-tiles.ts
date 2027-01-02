@@ -19,5 +19,5 @@ export function changeRequest(tile: string): string {
  * and what an editor writes into a shared tile is its owner's data.
  */
 export function othersPageSentence(name: string): string {
-  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
+  return t('This tile comes from {name}, who may be able to see what you type into it. Only add it if you trust them.', { name });
 }
