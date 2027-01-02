@@ -4,7 +4,7 @@
 #
 #   docker build -f docker/link.Dockerfile -t board-link .
 #
-# compose.link.yaml builds and starts it beside the hub, scripts/join-hub on another machine. It
+# compose/link.yaml builds and starts it beside the hub, scripts/join-hub on another machine. It
 # builds with Docker's classic builder, as every image here (e2e/scripts/dockerfiles.test.ts).
 
 # Rust 1.97.0 on Alpine, whose C library is linked into the program (rust-toolchain.toml has the same).

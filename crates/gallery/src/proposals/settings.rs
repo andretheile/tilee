@@ -37,12 +37,12 @@ pub fn read(env: &Env) -> Result<Option<AppSettings>, Wrong> {
     let (app, key_file) = match (env.get(APP), env.get(KEY_FILE)) {
         (Some(app), Some(key_file)) => (app, key_file),
         (None, None) if env.get(REPOSITORY).is_some() => {
-            return Err(Wrong(format!("{REPOSITORY} is set without the gallery App: the hub proposes tiles only through its App (compose.gallery.yaml)")));
+            return Err(Wrong(format!("{REPOSITORY} is set without the gallery App: the hub proposes tiles only through its App (compose/gallery.yaml)")));
         }
         (None, None) => return Ok(None),
-        (None, Some(_)) => return Err(Wrong(format!("{KEY_FILE} is set and {APP} is not: with compose.gallery.yaml, .env names the App's id {MANUAL}"))),
+        (None, Some(_)) => return Err(Wrong(format!("{KEY_FILE} is set and {APP} is not: with compose/gallery.yaml, .env names the App's id {MANUAL}"))),
         (Some(_), None) => {
-            let mounted = "the App's private key is mounted by compose.gallery.yaml, which COMPOSE_FILE names";
+            let mounted = "the App's private key is mounted by compose/gallery.yaml, which COMPOSE_FILE names";
             return Err(Wrong(format!("{APP} is set and {KEY_FILE} is not: {mounted} {MANUAL}")));
         }
     };

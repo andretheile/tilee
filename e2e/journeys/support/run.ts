@@ -107,10 +107,10 @@ async function connect(id: string, network: string): Promise<void> {
   }
 }
 
-/** Caddy's image as compose.proxy.yaml names it. */
+/** Caddy's image as compose/proxy.yaml names it. */
 async function caddyImage(): Promise<string> {
-  const image = /image: (caddy:\S+)/.exec(fs.readFileSync(path.join(ROOT, 'compose.proxy.yaml'), 'utf8'))?.[1];
-  if (!image) throw new Error('compose.proxy.yaml names no image of Caddy');
+  const image = /image: (caddy:\S+)/.exec(fs.readFileSync(path.join(ROOT, 'compose/proxy.yaml'), 'utf8'))?.[1];
+  if (!image) throw new Error('compose/proxy.yaml names no image of Caddy');
   await docker(['pull', '--quiet', image]);
   return image;
 }

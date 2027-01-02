@@ -7,7 +7,7 @@
 # The operator needs a free account at Tailscale. The ready server (crates/ready) sets everything up;
 # by hand, see docker/README.md, "Through Tailscale". In .env:
 #
-#   COMPOSE_FILE=compose.yaml:compose.tailscale.yaml
+#   COMPOSE_FILE=compose.yaml:compose/tailscale.yaml
 #   BOARD_HOST=tilee.example.ts.net
 #   WIDGET_HOST=tilee.example.ts.net:8443
 
@@ -49,7 +49,7 @@ services:
       - no-new-privileges:true
 
 networks:
-  # As in compose.proxy.yaml: a fixed subnet, so that the address can be fixed.
+  # As in compose/proxy.yaml: a fixed subnet, so that the address can be fixed.
   default:
     enable_ipv6: false
     ipam:

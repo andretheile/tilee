@@ -127,7 +127,7 @@ Commands for a person, on the stage's machine, as the account that runs the stac
    */5 * * * * $HOME/.local/lib/tilee-deploy/deploy --config $HOME/.config/tilee-deploy/prod.env run >/dev/null 2>&1
    ```
 
-5. Afterwards `deploy status` and the log say what it did. An update of the deployer itself is step 1 again with a newer commit you read; a deployment never changes it.
+5. Afterwards `deploy status` and the log say what it did. An update of the deployer itself is step 1 again with a newer commit you read; a deployment never changes it. A deployer from before 0.7.2 knows the compose files of search and speech only by their old names, so install the newer one before you change `COMPOSE_FILE` in `.env` ([docker/README.md, Updating](../docker/README.md#updating)).
 
 The machine needs bash 4 or later, git, Python 3, curl, flock (util-linux), Docker as for a hub, and reach to `github.com` and `api.github.com`.
 

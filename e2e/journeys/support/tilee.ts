@@ -2,7 +2,6 @@
 // only file here that knows how Tilee is installed and what its parts are called: when a part moves to
 // another program, its command changes here and the journeys stay as they are.
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../../support/hub.ts';
 import { command } from './docker.ts';
@@ -11,11 +10,11 @@ import { Machine } from './machine.ts';
 import { currentRun } from './run.ts';
 
 /** What an operator gets with the repository and the commands need. */
-const CHECKOUT = ['scripts', 'docker', 'package.json', ...fs.readdirSync(ROOT).filter((file) => /^compose.*\.yaml$/.test(file))];
+const CHECKOUT = ['scripts', 'docker', 'compose', 'compose.yaml', 'package.json'];
 
 /** How a Tilee is set up differently from the others. */
 export interface Setup {
-  /** Compose files beside those every one has, such as compose.link.yaml. */
+  /** Compose files beside those every one has, such as compose/link.yaml. */
   compose?: string[];
   /** Lines of its .env beside those every one has. */
   env?: Record<string, string>;
@@ -65,7 +64,7 @@ export class Tilee {
     try {
       await machine.bring('/srv/tilee', [...CHECKOUT.map((part) => path.join(ROOT, part)), path.join(ROOT, 'e2e', 'journeys', 'support', 'compose.journeys.yaml')]);
       const lines = {
-        COMPOSE_FILE: ['compose.yaml', 'compose.proxy.yaml', ...compose, 'compose.journeys.yaml'].join(':'),
+        COMPOSE_FILE: ['compose.yaml', 'compose/proxy.yaml', ...compose, 'compose.journeys.yaml'].join(':'),
         BOARD_HOST: host,
         WIDGET_HOST: tilesHost,
         ACME_EMAIL: `operator@${host}`,
@@ -119,7 +118,7 @@ export class Tilee {
   /**
    * One more machine that runs workspaces for this Tilee, joined as docker/README.md says ("Workspaces on
    * other machines"); `env` are lines of that machine's own .env. This Tilee was set up with
-   * compose.link.yaml.
+   * compose/link.yaml.
    */
   async withMachine(name: string, env: Record<string, string> = {}): Promise<Machine> {
     const machine = await Machine.rent(name);

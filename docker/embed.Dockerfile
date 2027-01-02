@@ -4,7 +4,7 @@
 #
 #   docker build -f docker/embed.Dockerfile -t board-embed .
 #
-# compose.embed.yaml runs it; docker/README.md ("Finding widgets by meaning") says how to switch it
+# compose/embed.yaml runs it; docker/README.md ("Finding widgets by meaning") says how to switch it
 # on. It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing
 # in it is BuildKit's alone, which e2e/scripts/dockerfiles.test.ts checks. It builds on amd64 and on
 # arm64 alike.
@@ -14,7 +14,7 @@
 # no token is used. The ONNX Runtime, which computes the model, is Microsoft's own build of it, taken out
 # of their package for Python (embed/requirements.txt). Then the model is run on the model card's own
 # example and compared with the vectors of Google's checkpoint (embed/reference.json): a build whose
-# vectors differ fails. The running container fetches nothing and has no way out (compose.embed.yaml).
+# vectors differ fails. The running container fetches nothing and has no way out (compose/embed.yaml).
 
 # Debian 13 (trixie), slim, the same as in hub.Dockerfile.
 ARG DEBIAN_IMAGE=debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979

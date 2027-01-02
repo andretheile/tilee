@@ -238,13 +238,15 @@ env_value() {
     | sed -E "s/\r$//; s/^\"([^\"]*)\".*$/\1/; t; s/^'([^']*)'.*$/\1/; t; s/[[:space:]]+#.*$//; s/[[:space:]]+$//"
 }
 # The images this installation runs: the hub and the workspace always, the provisioner when .env
-# switches it on, the embedding service when COMPOSE_FILE names compose.embed.yaml, the speech
-# service when it names compose.speech.yaml.
+# switches it on, the embedding service when COMPOSE_FILE names compose/embed.yaml, the speech
+# service when it names compose/speech.yaml. Until 0.7.1 these were compose.embed.yaml and
+# compose.speech.yaml, and .env may still name them so.
 images_used() {
-  local list="hub workspace"
+  local list="hub workspace" files
+  files=":$(env_value COMPOSE_FILE):"
   if [[ -n "$(env_value PROVISIONER_SOCKET)" ]]; then list+=" provisioner"; fi
-  if [[ ":$(env_value COMPOSE_FILE):" == *":compose.embed.yaml:"* ]]; then list+=" embed"; fi
-  if [[ ":$(env_value COMPOSE_FILE):" == *":compose.speech.yaml:"* ]]; then list+=" speech"; fi
+  if [[ "$files" == *":compose"[./]"embed.yaml:"* ]]; then list+=" embed"; fi
+  if [[ "$files" == *":compose"[./]"speech.yaml:"* ]]; then list+=" speech"; fi
   echo "$list"
 }
 

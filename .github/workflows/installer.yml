@@ -14,7 +14,7 @@ on:
     branches: [main, dev]
     paths:
       - '.github/workflows/installer.yml'
-      - 'compose.ipv6.yaml'
+      - 'compose/ipv6.yaml'
       - 'crates/installer/**'
       - 'crates/ready/**'
       - 'crates/setup/**'

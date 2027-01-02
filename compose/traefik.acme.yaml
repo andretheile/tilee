@@ -1,4 +1,4 @@
-# With compose.traefik.yaml: certificates for BOARD_HOST and WIDGET_HOST from Traefik's certificate
+# With compose/traefik.yaml: certificates for BOARD_HOST and WIDGET_HOST from Traefik's certificate
 # resolver TRAEFIK_CERTRESOLVER (ACME, such as Let's Encrypt), not behind Cloudflare's proxy.
 # docker/README.md, "Behind an existing Traefik".
 

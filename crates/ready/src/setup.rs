@@ -14,22 +14,13 @@ use crate::people::{is_handle, last_line};
 use crate::reach::says_whether;
 use crate::server::Server;
 use crate::talk::{Done, Ended, Words, stop, words};
-use crate::way::{cannot, clean_name, is_name, tiles_url, url, way};
+use crate::way::{cannot, clean_name, is_name, part, tiles_url, url, way};
 
 /// Below so many MB of memory it can get tight with boards.
 const TIGHT: u64 = 3500;
 
-/// The compose files of every way to the server. What the operator added beside them stays.
-const OF_WAYS: [&str; 8] = [
-    "compose.yaml",
-    "compose.proxy.yaml",
-    "compose.one-name.yaml",
-    "compose.address.yaml",
-    "compose.ipv6.yaml",
-    "compose.tailscale.yaml",
-    "compose.traefik.yaml",
-    "compose.traefik.acme.yaml",
-];
+/// The optional compose files of every way to the server. What the operator added beside them stays.
+const OF_WAYS: [&str; 7] = ["proxy", "one-name", "address", "ipv6", "tailscale", "traefik", "traefik.acme"];
 
 /// How people are to get to it, and by which name or address.
 pub struct Wanted {
@@ -64,8 +55,15 @@ impl Server {
     /// The setting that names the compose files: these of a way in place of those of another.
     pub fn compose_files(&self, of_way: &[&str]) -> String {
         let now = self.settings().get("COMPOSE_FILE");
-        let added = now.split(':').filter(|file| !file.is_empty() && !OF_WAYS.contains(file));
-        ["compose.yaml"].into_iter().chain(of_way.iter().copied()).chain(added).collect::<Vec<_>>().join(":")
+        let is_added = |file: &&str| !file.is_empty() && *file != "compose.yaml" && !part(file).is_some_and(|part| OF_WAYS.contains(&part));
+        let added = now.split(':').filter(is_added).map(str::to_owned);
+        ["compose.yaml".to_owned()].into_iter().chain(of_way.iter().map(|part| self.compose_file(part))).chain(added).collect::<Vec<_>>().join(":")
+    }
+
+    /// Where the optional compose file of this part is in the folder, which may be of a release from before 0.7.2.
+    pub fn compose_file(&self, part: &str) -> String {
+        let before = format!("compose.{part}.yaml");
+        if self.folder.join(&before).exists() { before } else { format!("compose/{part}.yaml") }
     }
 }
 
@@ -423,12 +421,12 @@ impl Keeper {
     fn writes_way(&self, wanted: &Wanted) -> Done {
         let Wanted { way, name, tiles } = wanted;
         let files = match way {
-            Way::Tailscale => &["compose.tailscale.yaml"][..],
-            Way::Name if tiles.ends_with(":8443") => &["compose.proxy.yaml", "compose.one-name.yaml"],
-            Way::Name => &["compose.proxy.yaml"],
-            Way::Address => &["compose.proxy.yaml", "compose.one-name.yaml", "compose.address.yaml"],
+            Way::Tailscale => &["tailscale"][..],
+            Way::Name if tiles.ends_with(":8443") => &["proxy", "one-name"],
+            Way::Name => &["proxy"],
+            Way::Address => &["proxy", "one-name", "address"],
             // Windows leads to its Linux over IPv6.
-            Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["compose.ipv6.yaml"],
+            Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["ipv6"],
             Way::Home | Way::Untold => &[],
         };
         let at_home = |value: String| if *way == Way::Home { value } else { String::new() };

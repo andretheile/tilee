@@ -116,7 +116,7 @@ describe('compose.workspace.yaml', () => {
 
 describe('every compose file', () => {
   it('lets the log of a container that goes on running grow to 3 files of 10 MB, no further', () => {
-    const files = fs.readdirSync(ROOT).filter((name) => /^compose(\.[\w.-]+)?\.yaml$/.test(name));
+    const files = [...fs.readdirSync(ROOT).filter((name) => /^compose\b.*\.yaml$/.test(name)), ...fs.readdirSync(path.join(ROOT, 'compose')).map((name) => `compose/${name}`)];
     let lasting = 0;
     for (const file of files) {
       const compose = read(file);
@@ -130,6 +130,13 @@ describe('every compose file', () => {
       }
     }
     expect(lasting).toBeGreaterThan(5);
+  });
+
+  it('is there under each name that the instructions give it', () => {
+    const pages = ['.env.example', 'README.md', 'CONTRIBUTING.md', 'docker/README.md', ...fs.readdirSync(path.join(ROOT, 'docs'), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)];
+    const named = pages.flatMap((page) => [...read(page).matchAll(/(?<![\w-])compose[./][\w.-]+\.yaml/g)].map(([file]) => ({ page, file })));
+    expect(named.length).toBeGreaterThan(100);
+    expect(named.filter(({ file }) => !fs.existsSync(path.join(ROOT, file)))).toEqual([]);
   });
 });
 

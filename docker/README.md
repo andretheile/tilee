@@ -9,8 +9,8 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | Container | What it is | Its volumes and networks |
 |---|---|---|
 | `board-hub` | The hub: accounts, boards, tile data, the page (port 4400) and the tiles' origin (port 4401) | `board-hub-data` (all its data), `board-provision`; network `board-hub-net`, and every workspace's network |
-| `board-caddy` | Caddy, the TLS proxy (only with `compose.proxy.yaml`) | `board-caddy-data`, `board-caddy-config`; `board-hub-net` |
-| `board-tailscale` | Tailscale's program, which brings visitors to the hub through a tunnel (only with `compose.tailscale.yaml`) | `board-tailscale`; `board-hub-net` |
+| `board-caddy` | Caddy, the TLS proxy (only with `compose/proxy.yaml`) | `board-caddy-data`, `board-caddy-config`; `board-hub-net` |
+| `board-tailscale` | Tailscale's program, which brings visitors to the hub through a tunnel (only with `compose/tailscale.yaml`) | `board-tailscale`; `board-hub-net` |
 | `board-ws-<handle>` | One person's workspace: the runner, the agent CLIs, the database | `board-ws-<handle>-repo` (the board's files and history), `-home` (the agents' sign-ins, the secrets), `-db` (the database), `-files` (the file space); network `board-ws-<handle>` |
 | `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
 | `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
@@ -136,9 +136,9 @@ By hand, from a copy of this repository. [The ready server](#the-ready-server) d
 
 You need a 64-bit Linux server, x86-64 or arm64 ([How much a server needs](#how-much-a-server-needs) says how much memory and disk), with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.26 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of these, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has the lines):
 
-- **Caddy** (`compose.proxy.yaml`), when nothing else on the server uses ports 80 and 443. Caddy binds them and gets its own certificates. See [First start with Caddy](#first-start-with-caddy).
-- **An existing Traefik** (`compose.traefik.yaml`), when Traefik already owns ports 80 and 443. See [Behind an existing Traefik](#behind-an-existing-traefik).
-- **Tailscale** (`compose.tailscale.yaml`), when nobody can call the machine from the internet. See [Through Tailscale](#through-tailscale).
+- **Caddy** (`compose/proxy.yaml`), when nothing else on the server uses ports 80 and 443. Caddy binds them and gets its own certificates. See [First start with Caddy](#first-start-with-caddy).
+- **An existing Traefik** (`compose/traefik.yaml`), when Traefik already owns ports 80 and 443. See [Behind an existing Traefik](#behind-an-existing-traefik).
+- **Tailscale** (`compose/tailscale.yaml`), when nobody can call the machine from the internet. See [Through Tailscale](#through-tailscale).
 
 Start and update the hub with `scripts/up`, always. It builds and starts the hub (with Caddy and the optional parts that `COMPOSE_FILE` names), waits until the hub is healthy, connects it to every workspace's network again (`scripts/connect-hub`), and starts or stops the provisioner as `.env` says. A plain `docker compose up` makes a new hub container that no workspace can reach. `scripts/up --no-build` starts the images as they are.
 
@@ -170,7 +170,7 @@ scripts/up                  # the hub and Caddy
 curl https://board.example.org/api/health      # {"ok":true}
 ```
 
-`compose.proxy.yaml` puts Caddy on ports 80 and 443 with automatic certificates, gives the hub its two `https://` origins and `TRUSTED_PROXIES`, and publishes no port of the hub.
+`compose/proxy.yaml` puts Caddy on ports 80 and 443 with automatic certificates, gives the hub its two `https://` origins and `TRUSTED_PROXIES`, and publishes no port of the hub.
 
 ### With only one name
 
@@ -178,7 +178,7 @@ A DynDNS or MyFRITZ! name is one name, without others below it. Then the board i
 
 ```sh
 # .env
-COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.one-name.yaml
+COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml
 BOARD_HOST=home.example.org
 WIDGET_HOST=home.example.org:8443
 ```
@@ -193,7 +193,7 @@ A server with a public address needs no name. Let's Encrypt gives certificates f
 
 ```sh
 # .env
-COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.address.yaml
+COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml:compose/address.yaml
 BOARD_HOST=203.0.113.10
 WIDGET_HOST=203.0.113.10:8443
 ```
@@ -206,7 +206,7 @@ For a machine that nobody can call from the internet: at home, behind DS-Lite or
 
 ```sh
 # .env: a name to begin with, until Tailscale has said the right one
-COMPOSE_FILE=compose.yaml:compose.tailscale.yaml
+COMPOSE_FILE=compose.yaml:compose/tailscale.yaml
 BOARD_HOST=not-yet.invalid
 WIDGET_HOST=not-yet.invalid:8443
 ```
@@ -228,7 +228,7 @@ scripts/up
 
 The hub limits sign-in attempts per client address. Behind a proxy it learns the client's address from `X-Forwarded-For`, and it believes that header only from the addresses in `TRUSTED_PROXIES`: workspaces call the hub directly at `hub:4400`, and an agent in one must not be able to choose a new address for every password guess. So the proxy's address is one fixed address, never a range.
 
-`compose.proxy.yaml` gives the hub's network `board-hub-net` a fixed subnet, `HUB_NETWORK_SUBNET` (default `192.168.240.0/24`, in the part of Docker's address pool it hands out last), and Caddy a fixed address in it, `CADDY_ADDRESS` (default `192.168.240.250`), which is also the hub's `TRUSTED_PROXIES`.
+`compose/proxy.yaml` gives the hub's network `board-hub-net` a fixed subnet, `HUB_NETWORK_SUBNET` (default `192.168.240.0/24`, in the part of Docker's address pool it hands out last), and Caddy a fixed address in it, `CADDY_ADDRESS` (default `192.168.240.250`), which is also the hub's `TRUSTED_PROXIES`.
 
 If `scripts/up` stops with `Pool overlaps with other one on this address space`, another network on the server uses part of that subnet. List the subnets in use:
 
@@ -247,9 +247,9 @@ A new subnet for an existing installation means making the network anew, which w
 
 ### Behind an existing Traefik
 
-`compose.traefik.yaml` replaces `compose.proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https. Traefik keeps the original `Host` header and passes event streams on as they are written: add no buffering middleware to these routers. Add no `compress` middleware to the board's router either: it would compress the answers of `/api/` and the page's HTML, which can hold a secret beside text someone else chose and which the hub never compresses. The hub compresses the page's build and tile documents itself (zstd, Brotli, gzip); a tile document of more than 64 KB goes out as it is until the hub's worker has compressed it.
+`compose/traefik.yaml` replaces `compose/proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https. Traefik keeps the original `Host` header and passes event streams on as they are written: add no buffering middleware to these routers. Add no `compress` middleware to the board's router either: it would compress the answers of `/api/` and the page's HTML, which can hold a secret beside text someone else chose and which the hub never compresses. The hub compresses the page's build and tile documents itself (zstd, Brotli, gzip); a tile document of more than 64 KB goes out as it is until the hub's worker has compressed it.
 
-The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy, which shows visitors the public certificate and through which a TLS-ALPN challenge cannot pass anyway. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name in Traefik's own configuration (`letsencrypt` when not set).
+The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy, which shows visitors the public certificate and through which a TLS-ALPN challenge cannot pass anyway. Where Traefik gets certificates itself, add `compose/traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose/traefik.yaml:compose/traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name in Traefik's own configuration (`letsencrypt` when not set).
 
 First start:
 
@@ -290,7 +290,7 @@ With Cloudflare's proxy in front of Traefik, Traefik puts the Cloudflare edge it
 - `CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the hub counts a request from Traefik under the visitor's address that Cloudflare puts in that header (when it holds exactly one address).
 - `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare. The range is matched against the address Traefik's connection comes from. Unset or empty, it allows everyone (`0.0.0.0/0,::/0`).
 
-Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. (The other way is a proxy in front that overwrites the header itself on every request.) Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose.traefik.yaml`. The hub counts an IPv6 visitor by its /64.
+Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. (The other way is a proxy in front that overwrites the header itself on every request.) Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose/traefik.yaml`. The hub counts an IPv6 visitor by its /64.
 
 **Cloudflare's compression.** Cloudflare compresses text on its way to the browser, including the answers of `/api/` and the page's HTML, which the hub never compresses: an answer that holds a secret beside text someone else chose can give the secret away by its compressed size. Switch it off for the board's host with a Compression Rule (Rules, Compression Rules): when `http.host eq "<BOARD_HOST>" and not starts_with(http.request.uri.path, "/assets/")`, then "Disable compression". The tiles' host may stay as it is.
 
@@ -301,9 +301,9 @@ Never set the header without the range: anyone who reaches port 443 directly cou
 ```sh
 docker build -f docker/hub.Dockerfile -t board-hub:latest .
 docker build -f docker/workspace.Dockerfile -t board-workspace .
-docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml only
-docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml only
-docker build -f docker/link.Dockerfile -t board-link .            # with compose.link.yaml only
+docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose/embed.yaml only
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose/speech.yaml only
+docker build -f docker/link.Dockerfile -t board-link .            # with compose/link.yaml only
 scripts/up --no-build
 ```
 
@@ -403,7 +403,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `HUB_IMAGE` | The published image the hub runs, with its checksum, for the hub to name to other servers. `scripts/up` sets it itself, whatever `.env` says | set by `scripts/up` |
 | `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
 | `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
-| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant. `compose.ipv6.yaml` publishes them on every IPv6 address as well, for a home network | `127.0.0.1` |
+| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant. `compose/ipv6.yaml` publishes them on every IPv6 address as well, for a home network | `127.0.0.1` |
 | `TRUSTED_PROXIES` | Your own reverse proxy's address, only without a proxy variant (Caddy and Traefik set it themselves): the only address whose `X-Forwarded-For` the hub believes. Never a range that covers a workspace's network | none: believed from nobody |
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 
@@ -455,9 +455,9 @@ sudo chown 1000 smtp-password      # the hub's user in its container; skip if `i
 ls -l smtp-password                # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASSWORD_FILE`, set by `compose.mail.yaml`). The hub reads it at its start and at every connection to the relay, so a new password needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, the hub refuses to start and its log names the file. `.gitignore` and `.dockerignore` keep it out of git and out of every image.
+It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASSWORD_FILE`, set by `compose/mail.yaml`). The hub reads it at its start and at every connection to the relay, so a new password needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, the hub refuses to start and its log names the file. `.gitignore` and `.dockerignore` keep it out of git and out of every image.
 
-**The privacy notice.** Put it into `privacy.md` next to `compose.yaml` (Markdown, at most 256 KB) and add `compose.privacy.yaml` to `COMPOSE_FILE`, which sets `PRIVACY_FILE`. The hub shows it at `/privacy`, linked at the foot of every page and in the account's menu on the board, beside the imprint ([The imprint](#the-imprint)), and from every page that asks for an address. It reads it at its start: after a change, `scripts/up --no-build`. Without it there is no link, and the hub's log says so at every start while mail is set up. `REGISTRATION=open` needs it. A file the hub's user cannot read, or one of more than 256 KB, stops the start, and the log names the file.
+**The privacy notice.** Put it into `privacy.md` next to `compose.yaml` (Markdown, at most 256 KB) and add `compose/privacy.yaml` to `COMPOSE_FILE`, which sets `PRIVACY_FILE`. The hub shows it at `/privacy`, linked at the foot of every page and in the account's menu on the board, beside the imprint ([The imprint](#the-imprint)), and from every page that asks for an address. It reads it at its start: after a change, `scripts/up --no-build`. Without it there is no link, and the hub's log says so at every start while mail is set up. `REGISTRATION=open` needs it. A file the hub's user cannot read, or one of more than 256 KB, stops the start, and the log names the file.
 
 What it must say is yours to check. Of what people do with each other, this is easy to forget: the notes of their assistant that a person shows to others are kept on the server, as copies in that person's data ([`docs/operator-guide.md`](../docs/operator-guide.md#notes-shown-to-others)), while every other note stays in the person's workspace and only passes through when they look. They can be about people who have no account here.
 
@@ -465,7 +465,7 @@ What it must say is yours to check. Of what people do with each other, this is e
 
 ```sh
 # .env:
-#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml:compose.privacy.yaml
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/mail.yaml:compose/privacy.yaml
 #   MAIL_FROM="Tilee <no-reply@example.org>"
 #   SMTP_HOST=smtp.example.org
 #   SMTP_USER=…
@@ -473,7 +473,7 @@ What it must say is yours to check. Of what people do with each other, this is e
 scripts/up --no-build
 ```
 
-| Setting (read only with `compose.mail.yaml`) | What it does | When not set |
+| Setting (read only with `compose/mail.yaml`) | What it does | When not set |
 |---|---|---|
 | `MAIL_FROM` | The sender, as `Name <address>`: `Tilee <no-reply@example.org>` | required |
 | `SMTP_HOST` | The relay's host name | required |
@@ -506,17 +506,17 @@ docker exec board-hub tilee-hub admin mail-status
 
 **An account's address.** The page cannot remove an address; `remove-address <handle>` in the admin CLI does, and the account then signs in with its handle and gets a new password from `reset-password`.
 
-**Switching it off.** Take `compose.mail.yaml` (and `compose.privacy.yaml`) out of `COMPOSE_FILE` and run `scripts/up --no-build`. Invitations ask for a name, a handle and a password again; stored addresses stay, and their accounts still sign in with them.
+**Switching it off.** Take `compose/mail.yaml` (and `compose/privacy.yaml`) out of `COMPOSE_FILE` and run `scripts/up --no-build`. Invitations ask for a name, a handle and a password again; stored addresses stay, and their accounts still sign in with them.
 
 ### The imprint
 
 In some countries the law asks whoever offers a service on the web to say who they are, within reach of every page (in Germany: the "Impressum"). The hub can show such a text of yours, the imprint, beside the privacy notice. It needs no mail. The product carries no imprint of its own: what the law of your country asks an imprint to hold, and whether your server needs one, is yours to check.
 
-**Switching it on.** Put the text into `imprint.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose.imprint.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/imprint.md` and sets `IMPRINT_FILE` to it:
+**Switching it on.** Put the text into `imprint.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose/imprint.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/imprint.md` and sets `IMPRINT_FILE` to it:
 
 ```sh
 # .env:
-#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml:compose.privacy.yaml:compose.imprint.yaml
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/mail.yaml:compose/privacy.yaml:compose/imprint.yaml
 scripts/up --no-build
 ```
 
@@ -535,27 +535,27 @@ E-mail: you@example.org
 
 Each line of the file stays a line. The hub shows the text as written at `/imprint` and `/impressum` (the same page), through the page's renderer for text it does not trust: markup in it is shown as text, a link opens in a tab of its own. Anyone can read it, signed in or not. Every page links it by its name in the page's language ("Imprint", "Impressum"), at its foot, and the board in the account's menu; so does the privacy notice where there is one. A tile and a site get no link from the hub: what must stand on an account's site is its person's to put there.
 
-| Setting (read only with `compose.imprint.yaml`) | What it does | When not set |
+| Setting (read only with `compose/imprint.yaml`) | What it does | When not set |
 |---|---|---|
-| `IMPRINT_FILE` | The imprint's file, set by `compose.imprint.yaml` to `/run/board/imprint.md`; never set it in `.env` | none: no imprint and no link |
+| `IMPRINT_FILE` | The imprint's file, set by `compose/imprint.yaml` to `/run/board/imprint.md`; never set it in `.env` | none: no imprint and no link |
 
 **What the hub says at its start.** The hub reads the file once, when it starts: after a change, `scripts/up --no-build`. Its start lists `Imprint    /run/board/imprint.md`. While the file is missing, Compose refuses to start the hub; a file the hub's user cannot read (`IMPRINT_FILE … cannot be read by the hub's user (EACCES)`) or one of more than 256 KB (`IMPRINT_FILE … has more than 256 KB`) stops the start, and the log names the file. A server on which anyone may register (`REGISTRATION=open`) and that has no imprint starts, and logs `imprint.none` at every start. The addresses `/imprint` and `/impressum` are the imprint's: no new account can take either as its handle, and an account made before that keeps its handle, has no page there, gets no workspace from the provisioner (as with the other reserved handles, [Its settings](#its-settings): make that one with `scripts/add-workspace`), and is named at every start by `imprint.handle: the account "<handle>" …`.
 
-**Switching it off.** Take `compose.imprint.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`; `/imprint` then says that this server has no imprint, and no page links one.
+**Switching it off.** Take `compose/imprint.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`; `/imprint` then says that this server has no imprint, and no page links one.
 
 ### The terms of use
 
 The hub can show terms of use of yours, which whoever makes an account here accepts. The product ships no text of its own: what your terms say, and whether your server needs them, is yours to write and to check.
 
-**Switching them on.** Put the text into `terms.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose.terms.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/terms.md` and sets `TERMS_FILE` to it; then `scripts/up --no-build`. The hub shows it as written at `/terms` and `/nutzungsbedingungen`, as it shows the imprint, and every page links it beside the imprint and the privacy notice ("Terms of use", "Nutzungsbedingungen"). Every way a person makes an account in the page (an open sign-up, an invitation with or without mail) then has a box, not ticked, beside "I accept the terms of use"; without it the hub makes no account. Your own ways (the admin CLI) and page accounts ask for nothing.
+**Switching them on.** Put the text into `terms.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose/terms.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/terms.md` and sets `TERMS_FILE` to it; then `scripts/up --no-build`. The hub shows it as written at `/terms` and `/nutzungsbedingungen`, as it shows the imprint, and every page links it beside the imprint and the privacy notice ("Terms of use", "Nutzungsbedingungen"). Every way a person makes an account in the page (an open sign-up, an invitation with or without mail) then has a box, not ticked, beside "I accept the terms of use"; without it the hub makes no account. Your own ways (the admin CLI) and page accounts ask for nothing.
 
 **What is kept.** With each account, when its person accepted and which text: the SHA-256 of the file's bytes as they were then. It goes when the account goes, and is in no log.
 
 **When the text changes.** The hub reads the file once, when it starts: after a change, `scripts/up --no-build`. From then on everyone who has not accepted the new text (and everyone whose account is older than the terms) is told on their board, with the link and "Accept", until they accept; nothing of their board waits for it. Settings, Admin, "Accounts", lists who has not accepted the current text; what you do about them is yours to decide.
 
-| Setting (read only with `compose.terms.yaml`) | What it does | When not set |
+| Setting (read only with `compose/terms.yaml`) | What it does | When not set |
 |---|---|---|
-| `TERMS_FILE` | The terms' file, set by `compose.terms.yaml` to `/run/board/terms.md`; never set it in `.env` | none: no terms, no link and no box |
+| `TERMS_FILE` | The terms' file, set by `compose/terms.yaml` to `/run/board/terms.md`; never set it in `.env` | none: no terms, no link and no box |
 
 **What the hub says at its start.** It lists `Terms      /run/board/terms.md`. A file the hub's user cannot read, or one of more than 256 KB, stops the start, as for the imprint. A server on which anyone may register (`REGISTRATION=open`) and that has no terms starts, and logs `terms.none` at every start. The addresses `/terms` and `/nutzungsbedingungen` are the terms': no new account can take either as its handle, and an account made before that keeps its handle and is named at every start by `terms.handle: the account "<handle>" …`.
 
@@ -577,13 +577,13 @@ sudo chown 1000 telegram-token     # the hub's user in its container; skip if `i
 ls -l telegram-token               # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM_TOKEN_FILE`, set by `compose.telegram.yaml`). The hub reads it at its start and at every request to Telegram, so a new token (BotFather's `/revoke`) needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, or it holds no token, the hub refuses to start and its log names the file, never its content. A token in the environment (`TELEGRAM_TOKEN`, `TELEGRAM_BOT_TOKEN`) also stops the start. `TELEGRAM_API_URL` is for the tests; a server never sets it.
+It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM_TOKEN_FILE`, set by `compose/telegram.yaml`). The hub reads it at its start and at every request to Telegram, so a new token (BotFather's `/revoke`) needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, or it holds no token, the hub refuses to start and its log names the file, never its content. A token in the environment (`TELEGRAM_TOKEN`, `TELEGRAM_BOT_TOKEN`) also stops the start. `TELEGRAM_API_URL` is for the tests; a server never sets it.
 
-**Switching it on.** Add `compose.telegram.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`.
+**Switching it on.** Add `compose/telegram.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`.
 
 **What the log shows.** `docker logs board-hub 2>&1 | grep -E '^telegram\.'`: `telegram.ready @<bot>` once the hub reached Telegram; `telegram.poll-failed <kind> <status> …` when Telegram cannot be reached or refuses (`refused 401` is a wrong token, after which the hub waits 5 minutes between tries; `refused 409` means something else polls this bot or a webhook is set: remove it with BotFather or `deleteWebhook`); `telegram.paired @<handle>`, `telegram.unpaired @<handle>`, `telegram.not-sent @<handle>: <reason>`. It never holds a token, a chat's number, a code or what anyone wrote. A message the hub could not send is shown on the person's board, with why.
 
-**Switching it off.** Take `compose.telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. Settings then shows no Telegram; the pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
+**Switching it off.** Take `compose/telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. Settings then shows no Telegram; the pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
 
 ### Notifications on devices
 
@@ -638,11 +638,11 @@ with the `id` you give the provider in the file below. It asks for the scopes `o
 
 Anything else in the file, a field it does not know, or a file that cannot be read or parsed stops the hub's start with a sentence that names the fix, never a secret.
 
-**Switching it on.** It needs `PUBLIC_ORIGIN` on https: on plain http the cookies of a sign-in cannot be kept from other hosts, and the hub does not start (plain http only on `localhost` or `127.0.0.1`, for a trial on one's own computer). Add `compose.oidc.yaml` to `COMPOSE_FILE`, which mounts the file read-only at `/run/secrets/oidc.json` and sets `OIDC_FILE` to it, and run `scripts/up --no-build`. The hub reads the file at its start: after a change, `scripts/up --no-build` again. A provider taken out of the file, or whose `id` or `issuer` changed, keeps its people's sign-ins stored; Settings lists them as not available, and they do not sign in. People whose account has no password then cannot get in at all until the provider is back as it was, or you give them a link from `reset-password <handle>` (or they set a password by a mail code where the account has an address); the log says how many at each start.
+**Switching it on.** It needs `PUBLIC_ORIGIN` on https: on plain http the cookies of a sign-in cannot be kept from other hosts, and the hub does not start (plain http only on `localhost` or `127.0.0.1`, for a trial on one's own computer). Add `compose/oidc.yaml` to `COMPOSE_FILE`, which mounts the file read-only at `/run/secrets/oidc.json` and sets `OIDC_FILE` to it, and run `scripts/up --no-build`. The hub reads the file at its start: after a change, `scripts/up --no-build` again. A provider taken out of the file, or whose `id` or `issuer` changed, keeps its people's sign-ins stored; Settings lists them as not available, and they do not sign in. People whose account has no password then cannot get in at all until the provider is back as it was, or you give them a link from `reset-password <handle>` (or they set a password by a mail code where the account has an address); the log says how many at each start.
 
-| Setting (read only with `compose.oidc.yaml`) | What it does | When not set |
+| Setting (read only with `compose/oidc.yaml`) | What it does | When not set |
 |---|---|---|
-| `OIDC_FILE` | The providers' file, set by `compose.oidc.yaml` to `/run/secrets/oidc.json`; never set it in `.env` | none: no provider, and the sign-in page offers none |
+| `OIDC_FILE` | The providers' file, set by `compose/oidc.yaml` to `/run/secrets/oidc.json`; never set it in `.env` | none: no provider, and the sign-in page offers none |
 
 **What the log shows.** A provider that cannot be reached does not stop the hub: its discovery document is fetched at the first sign-in and kept a day, then fetched again; while that fails, the kept one stays in use. The same for its keys, kept an hour. `oidc.ready provider=<id>` and `oidc.unreachable provider=<id> reason=<reason>` once per change; `oidc.refused provider=<id> reason=<reason>` when a provider's answer was refused (`discovery_issuer`: the issuer in the file differs from the document's; `aud`: a wrong client id; `alg`: an algorithm other than RS256, PS256, ES256 and EdDSA; `token_answer`: the token endpoint refused a code, as it does for a made-up or used one, which anybody can send). `oidc.stranded accounts=<n>` at start: so many accounts without a password have no sign-in that is available (see above). It never holds a secret, a code, a token or anything the provider said of a person.
 
@@ -716,7 +716,7 @@ Before the builder makes a new tile, it asks whether one of the person's own til
 **Switching it on.**
 
 ```sh
-# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.embed.yaml
+# .env: COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/embed.yaml
 docker build -f docker/embed.Dockerfile -t board-embed:latest .    # once, and after a change of embed/ or crates/embed/
 scripts/up --no-build
 ```
@@ -725,17 +725,17 @@ The build downloads the model's files from Hugging Face (about 350 MB, no accoun
 
 **What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 445 MB on disk. The service holds about 240 MB of memory, and for a batch of long texts, with what the system keeps of its files, up to about 1 GB. A search takes about 40 ms, a part of a tile as the hub sends it about 1 second. `docker logs board-embed` shows the time of each request on your server.
 
-| Setting (read only with `compose.embed.yaml`) | What it does | When not set |
+| Setting (read only with `compose/embed.yaml`) | What it does | When not set |
 |---|---|---|
 | `EMBED_MEMORY` | The service's memory limit, as Docker writes it | `3g` |
 | `EMBED_CPUS` | How many processors it may use (`2`, `1.5`); a search takes longer with fewer | `2` |
 | `EMBED_BACKEND` | `model`. `hash` (vectors from the words, without the model) is for the tests; the hub embeds everything again after a switch | `model` |
 
-The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`) and never written into `.env`; without it the hub searches by words.
+The hub's `EMBED_URL` is set by `compose/embed.yaml` (`http://board-embed:8080`) and never written into `.env`; without it the hub searches by words.
 
 **What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds counts and times, never a text. Its network `board-embed` is internal (no way out of the server) and holds only the hub and the service.
 
-**Switching it off.** Take `compose.embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
+**Switching it off.** Take `compose/embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
 
 ### Speaking to Tilee
 
@@ -746,7 +746,7 @@ With the speech service a chat has a microphone beside its field: somebody speak
 **Switching it on.**
 
 ```sh
-# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.speech.yaml
+# .env: COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/speech.yaml
 docker build -f docker/speech.Dockerfile -t board-speech:latest .    # once, and after a change of speech/
 scripts/up --no-build
 ```
@@ -755,17 +755,17 @@ The build downloads the model's files from Hugging Face (about 670 MB, no accoun
 
 **What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 900 MB on disk. The service holds about 780 MB of memory, of which 630 MB are the model's file, which the system may drop and read again when memory is short; while it listens to the longest phrase it is up to about 1.1 GB. A sentence of 4 seconds takes about half a second, the longest phrase (28 seconds) about 3. Of 150 recordings each of the public test set [FLEURS](https://huggingface.co/datasets/google/fleurs), it got 5.5 % of the words wrong in German and 5.4 % in English, a number written in another way than expected counted as wrong. The service listens to one phrase after the other. `docker logs board-speech` shows the time of each on your server.
 
-| Setting (read only with `compose.speech.yaml`) | What it does | When not set |
+| Setting (read only with `compose/speech.yaml`) | What it does | When not set |
 |---|---|---|
 | `SPEECH_MEMORY` | The service's memory limit, as Docker writes it | `2g` |
 | `SPEECH_CPUS` | How many processors it may use (`2`, `1.5`); words take longer with fewer | `2` |
 | `SPEECH_BACKEND` | `model`. `length` (says how long a sound was, without the model) is for the tests | `model` |
 
-The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:8080`) and never written into `.env`; without it no chat has a microphone. An account may send 150 seconds of speech a minute.
+The hub's `SPEECH_URL` is set by `compose/speech.yaml` (`http://board-speech:8080`) and never written into `.env`; without it no chat has a microphone. An account may send 150 seconds of speech a minute.
 
 **What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds lengths and times, never a word. Its network `board-speech` is internal (no way out of the server) and holds only the hub and the service.
 
-**Switching it off.** Take `compose.speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
+**Switching it off.** Take `compose/speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
 
 ### The server's own AI
 
@@ -839,7 +839,7 @@ The program that has the model is llama.cpp's server, in a container of its own.
 
    ```sh
    # .env:
-   #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.model.yaml:compose.model.nvidia.yaml
+   #   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/model.yaml:compose/model.nvidia.yaml
    #   MODEL_FILE=model.gguf
    #   MODEL_NAME=qwen3.5:32b      # what people read on the page
    scripts/up
@@ -849,8 +849,8 @@ The last compose file is for the graphics card; leave it out to use the processo
 
 | Graphics card | Compose file | What the server needs |
 |---|---|---|
-| NVIDIA | `compose.model.nvidia.yaml` | NVIDIA's driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The image is 2.7 GB to download |
-| AMD, Intel | `compose.model.vulkan.yaml` | The driver that Linux itself has, and `MODEL_CARD_GROUP` in `.env`: the number of the group that may use the card, which `getent group render \| cut -d: -f3` prints |
+| NVIDIA | `compose/model.nvidia.yaml` | NVIDIA's driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The image is 2.7 GB to download |
+| AMD, Intel | `compose/model.vulkan.yaml` | The driver that Linux itself has, and `MODEL_CARD_GROUP` in `.env`: the number of the group that may use the card, which `getent group render \| cut -d: -f3` prints |
 
 These two files have not been tried on such a card yet. The measurements above were made with the same program on an AMD card, outside a container. `docker logs board-model` says after each answer how many tokens a second the model read and wrote, by which you see whether the card does the work: that AMD card read about 250 and wrote about 35, 4 processors with the small model 16 and 5.
 
@@ -861,10 +861,10 @@ These two files have not been tried on such a card yet. The measurements above w
 | `MODEL_NAME` | The name of the model on the page, which the hub also gives to the program at `MODEL_URL`: letters, digits and `. _ : -`, with at most two `/`. In the chat with it, a model with `muse` or `gpt-oss` in its name is asked to think little or much, as it cannot be asked not to; every other one is told whether to think | needed with a model |
 | `MODEL_CONTEXT` | How many tokens the model reads at once, a conversation with all that was read and done in it. At least 32768; more takes more of the card's memory | `65536` |
 | `MODEL_AT_ONCE` | How many answers it gives at once; the others wait. Two at once take the memory of two conversations and are each slower | `1` |
-| `MODEL_BESIDE` | How many short chat questions it answers beside those, so that nobody waits for a long answer to end. The program needs a place for each. `compose.model.yaml` sets it to 1 and gives the program that place; write it into `.env` only for a model on another machine | `0` |
-| `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: a computer may be connected on the page |
+| `MODEL_BESIDE` | How many short chat questions it answers beside those, so that nobody waits for a long answer to end. The program needs a place for each. `compose/model.yaml` sets it to 1 and gives the program that place; write it into `.env` only for a model on another machine | `0` |
+| `MODEL_URL` | Where the program is that has the model. `compose/model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: a computer may be connected on the page |
 
-These are read only with `compose.model.yaml`:
+These are read only with `compose/model.yaml`:
 
 | Setting | What it does | When not set |
 |---|---|---|
@@ -889,7 +889,7 @@ Whoever waits reads how many people are before them, in both chats, and never wh
 
 #### The model on another machine that the server reaches
 
-Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose.model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
+Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose/model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
 
 ```sh
 # .env:
@@ -898,7 +898,7 @@ Any program that answers as OpenAI's chat completions do can have the model: lla
 #   MODEL_CONTEXT=65536                # what the program there gives one conversation
 ```
 
-What people write goes over that way, and http hides none of it: use https, or a VPN such as WireGuard between the two machines, and never a port that is open to the internet. When the program asks for a key, put it into the file `model-key` next to `compose.yaml`, as [the relay's password](#mail) is put into its file (`chown 1000`, `chmod 600`), and add `compose.model-key.yaml`, which mounts it and sets the hub's `MODEL_KEY_FILE`. After a new key, `docker restart board-hub`.
+What people write goes over that way, and http hides none of it: use https, or a VPN such as WireGuard between the two machines, and never a port that is open to the internet. When the program asks for a key, put it into the file `model-key` next to `compose.yaml`, as [the relay's password](#mail) is put into its file (`chown 1000`, `chmod 600`), and add `compose/model-key.yaml`, which mounts it and sets the hub's `MODEL_KEY_FILE`. After a new key, `docker restart board-hub`.
 
 #### What is reachable, and what is kept
 
@@ -910,7 +910,7 @@ No workspace reaches the model's program. On the server it is on the network `bo
 
 The hub can give a [Prometheus](https://prometheus.io) its numbers: how late its own work runs and how long the storage takes, open streams, connected runners, waiting triggers, boards held in memory, its answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
 
-They are served on a listener of their own, never on the board's or the tiles' address. **The one supported way** to let a Prometheus container read them is `compose.metrics.yaml`: the hub joins the internal network `board-metrics` with a fixed address (`METRICS_ADDRESS`, `192.168.241.14` in `METRICS_NETWORK_SUBNET`, `192.168.241.0/28`) and listens there alone, on `METRICS_PORT` (`9464`), and every request needs the token. Never set `METRICS_HOST=0.0.0.0`: the hub's container is on every workspace's network, so the listener would be reachable from every workspace. With `METRICS_PORT` alone and without the file, the hub listens on 127.0.0.1 inside its own container, which no other container reaches. No port of it is ever published.
+They are served on a listener of their own, never on the board's or the tiles' address. **The one supported way** to let a Prometheus container read them is `compose/metrics.yaml`: the hub joins the internal network `board-metrics` with a fixed address (`METRICS_ADDRESS`, `192.168.241.14` in `METRICS_NETWORK_SUBNET`, `192.168.241.0/28`) and listens there alone, on `METRICS_PORT` (`9464`), and every request needs the token. Never set `METRICS_HOST=0.0.0.0`: the hub's container is on every workspace's network, so the listener would be reachable from every workspace. With `METRICS_PORT` alone and without the file, the hub listens on 127.0.0.1 inside its own container, which no other container reaches. No port of it is ever published.
 
 **The token file.** Put a token of 32 to 512 printable characters without spaces into `metrics-token` next to `compose.yaml`; your Prometheus reads the same file:
 
@@ -920,12 +920,12 @@ sudo chown 1000 metrics-token     # the hub's user in its container; skip if `id
 ls -l metrics-token               # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/metrics-token` (`METRICS_TOKEN_FILE`, set by `compose.metrics.yaml`). The hub reads it at its start and keeps only its SHA-256, so a new token needs `scripts/up --no-build`. While the file is missing, Compose refuses to start the hub; an unreadable or empty one stops the hub's start, and a token in the environment (`METRICS_TOKEN`) does too. A request without `Authorization: Bearer <the token>` is answered 401 with no body.
+It is mounted read-only into the hub at `/run/secrets/metrics-token` (`METRICS_TOKEN_FILE`, set by `compose/metrics.yaml`). The hub reads it at its start and keeps only its SHA-256, so a new token needs `scripts/up --no-build`. While the file is missing, Compose refuses to start the hub; an unreadable or empty one stops the hub's start, and a token in the environment (`METRICS_TOKEN`) does too. A request without `Authorization: Bearer <the token>` is answered 401 with no body.
 
 **Switching it on.**
 
 ```sh
-# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.metrics.yaml
+# .env: COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/metrics.yaml
 scripts/up --no-build
 docker run --rm --network board-metrics curlimages/curl -s -o /dev/null -w '%{http_code}\n' http://192.168.241.14:9464/metrics   # 401
 ```
@@ -958,11 +958,11 @@ Join nothing else to `board-metrics`: whatever is on it can try the listener. It
 
 A scrape reads only memory. The workspaces' sleep states are read from the database every 10 seconds, so they can be up to 10 seconds old.
 
-**Switching it off.** Take `compose.metrics.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and remove the network once your Prometheus has left it: `docker network rm board-metrics`.
+**Switching it off.** Take `compose/metrics.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and remove the network once your Prometheus has left it: `docker network rm board-metrics`.
 
 ### What happens on the server, for a monitoring program
 
-The numbers above say how much happens; the events say what: accounts, sign-ins, shares, other servers, and runs that ended, each as a fixed word with the account under a made-up name, and never what is in a tile or a message. A program of your own can read them to draw charts, raise an alarm or notice misuse. [`compose.events.yaml`](../compose.events.yaml) switches this on beside `compose.metrics.yaml`, with a token of its own in the file `events-token` (`EVENTS_TOKEN_FILE`). **[What happens on a server](../docs/events.md)** lists every event and field, and says how to switch it on, read it and switch it off.
+The numbers above say how much happens; the events say what: accounts, sign-ins, shares, other servers, and runs that ended, each as a fixed word with the account under a made-up name, and never what is in a tile or a message. A program of your own can read them to draw charts, raise an alarm or notice misuse. [`compose/events.yaml`](../compose/events.yaml) switches this on beside `compose/metrics.yaml`, with a token of its own in the file `events-token` (`EVENTS_TOKEN_FILE`). **[What happens on a server](../docs/events.md)** lists every event and field, and says how to switch it on, read it and switch it off.
 
 ### A site at a host name of its own
 
@@ -978,7 +978,7 @@ A public site of an account (`sites/<name>/` in its workspace, with its tile on 
 
    The command writes `site-hosts.json` into the hub's data; the running hub reads it again within a second. The board's and the tiles' host names are refused.
 
-2. **The proxy's side**, which brings the host's requests to the hub's port 4401 with the original `Host` header. Behind Traefik, add `compose.sites.yaml` to `COMPOSE_FILE` and set `SITE_HOSTS_RULE` in `.env` (``Host(`notes.example.org`)``, several joined with `||`), then `scripts/up`; its router has the same source range and `Strict-Transport-Security` header as the hub's two; with `compose.traefik.acme.yaml`, uncomment the `certresolver` line in `compose.sites.yaml`. With Caddy, add a block per host to `docker/Caddyfile` and run `scripts/up`:
+2. **The proxy's side**, which brings the host's requests to the hub's port 4401 with the original `Host` header. Behind Traefik, add `compose/sites.yaml` to `COMPOSE_FILE` and set `SITE_HOSTS_RULE` in `.env` (``Host(`notes.example.org`)``, several joined with `||`), then `scripts/up`; its router has the same source range and `Strict-Transport-Security` header as the hub's two; with `compose/traefik.acme.yaml`, uncomment the `certresolver` line in `compose/sites.yaml`. With Caddy, add a block per host to `docker/Caddyfile` and run `scripts/up`:
 
    ```
    notes.example.org {
@@ -1029,13 +1029,13 @@ sudo chown 1000 gallery-app-key.pem   # the hub's user in its container; skip if
 ls -l gallery-app-key.pem          # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GALLERY_APP_KEY_FILE`, set by `compose.gallery.yaml`); the App's id goes into `.env` as `GALLERY_APP_ID`. With the key the hub signs a short token (a JWT, ten minutes at most), asks GitHub for the App's installation on the repository and for an installation token limited to that repository, contents and pull requests. That token lives an hour; the hub keeps it in memory only and asks for a new one five minutes before it ends, or when GitHub refuses it. It reads the key when it signs, so a new key needs no restart; it talks to `api.github.com` only, in the `Authorization` header, following no redirect. While the file is missing, Compose refuses to start the hub; without `GALLERY_APP_ID`, or when the hub's user cannot read the file, or it holds no RSA private key, the hub refuses to start and its log says which, never the key. A key or token in the environment (`GALLERY_APP_KEY`, `GALLERY_TOKEN`, `GITHUB_TOKEN`) also stops the start. `GALLERY_API_URL` is for the tests; a server never sets it. A key that leaked is deleted under "Private keys" in the App's settings after a new one is in the file.
+It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GALLERY_APP_KEY_FILE`, set by `compose/gallery.yaml`); the App's id goes into `.env` as `GALLERY_APP_ID`. With the key the hub signs a short token (a JWT, ten minutes at most), asks GitHub for the App's installation on the repository and for an installation token limited to that repository, contents and pull requests. That token lives an hour; the hub keeps it in memory only and asks for a new one five minutes before it ends, or when GitHub refuses it. It reads the key when it signs, so a new key needs no restart; it talks to `api.github.com` only, in the `Authorization` header, following no redirect. While the file is missing, Compose refuses to start the hub; without `GALLERY_APP_ID`, or when the hub's user cannot read the file, or it holds no RSA private key, the hub refuses to start and its log says which, never the key. A key or token in the environment (`GALLERY_APP_KEY`, `GALLERY_TOKEN`, `GITHUB_TOKEN`) also stops the start. `GALLERY_API_URL` is for the tests; a server never sets it. A key that leaked is deleted under "Private keys" in the App's settings after a new one is in the file.
 
 **The repository.** The product's gallery, unless `GALLERY_PROPOSE_REPOSITORY` in `.env` names another as `<owner>/<name>`, for a server that keeps a gallery of its own.
 
-**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub tilee-hub admin galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Suggested for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.proposal-replaced <old> <new>` (a new version took the place of a proposal that had not ended), `gallery.proposal-replaced-closed <id>` or `gallery.proposal-not-closed <id> <kind>` (its pull request closed at the gallery after the new one was sent, or not), `gallery.account-failed <kind> <status>`, never a key or token.
+**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose/gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub tilee-hub admin galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Suggested for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.proposal-replaced <old> <new>` (a new version took the place of a proposal that had not ended), `gallery.proposal-replaced-closed <id>` or `gallery.proposal-not-closed <id> <kind>` (its pull request closed at the gallery after the new one was sent, or not), `gallery.account-failed <kind> <status>`, never a key or token.
 
-**Switching it off.** Take `compose.gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: the Share dialog then ends at this server's gallery, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
+**Switching it off.** Take `compose/gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: the Share dialog then ends at this server's gallery, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
 
 ## Workspaces
 
@@ -1350,7 +1350,7 @@ On each further machine two containers run: the provisioner, as on the hub's mac
 
 On the hub's machine, once:
 
-1. Set `PROVISIONER_SOCKET` in `.env` ([The provisioner](#the-provisioner)), and add `compose.link.yaml` to `COMPOSE_FILE`.
+1. Set `PROVISIONER_SOCKET` in `.env` ([The provisioner](#the-provisioner)), and add `compose/link.yaml` to `COMPOSE_FILE`.
 2. Open port 4443 (TCP) for the other machines in the firewall. Behind Cloudflare or another proxy of web pages the page's name does not lead to this port: set `LINK_ADDRESS` to a name or address that reaches the machine itself, such as `link.example.org:4443`.
 3. `scripts/up`
 
@@ -1451,7 +1451,7 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 ### Logs
 
 - `docker logs board-hub`: one line per event; `docker logs board-ws-<handle>`: the runner's. Neither holds a password, a token, a code or what people wrote.
-- **Each container keeps at most 30 MB of its log**, as three files of 10 MB; the oldest lines go first. The compose files and the scripts say so for each container of Tilee's, and one that was made before they did gets the limit when it is made again: the hub and its services at the next `scripts/up`, a workspace at the next `scripts/update-workspaces` that brings a new image, or at once with `scripts/add-workspace <handle> --recreate`. A Traefik of your own (`compose.traefik.yaml`) is not among them: limit its log where you start it, or for every new container in `/etc/docker/daemon.json` (`log-opts`).
+- **Each container keeps at most 30 MB of its log**, as three files of 10 MB; the oldest lines go first. The compose files and the scripts say so for each container of Tilee's, and one that was made before they did gets the limit when it is made again: the hub and its services at the next `scripts/up`, a workspace at the next `scripts/update-workspaces` that brings a new image, or at once with `scripts/add-workspace <handle> --recreate`. A Traefik of your own (`compose/traefik.yaml`) is not among them: limit its log where you start it, or for every new container in `/etc/docker/daemon.json` (`log-opts`).
 - **Never edit a file under `/data/users/*/snapshots/` in place.** Board files with the same content are one file on disk (hard links into `/data/snapshots/blobs/`), so an editor that writes into one changes it for every board that has it. A file found damaged is named in the log (`snapshots.damaged @<handle> <view>`) and written again by that board's next upload.
 
 ## Updating
@@ -1465,9 +1465,11 @@ docker tag board-workspace:latest board-workspace:before          # keep the ima
 docker build -f docker/workspace.Dockerfile -t board-workspace .  # when the workspace image changed
 scripts/update-workspaces --dry-run                               # what it will do for each workspace
 scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
-docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ or crates/embed/ changed; then scripts/up --no-build
-docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml, when speech/ changed; then scripts/up --no-build
+docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose/embed.yaml, when embed/ or crates/embed/ changed; then scripts/up --no-build
+docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose/speech.yaml, when speech/ changed; then scripts/up --no-build
 ```
+
+**From 0.7.1 or earlier.** The optional compose files lay beside `compose.yaml` then, each as `compose.<part>.yaml`. Now they are in `compose/`. `scripts/up` still finds them by the old names in `.env`, leaves `.env` as it is, and prints the line that belongs there now. Change that line once the new version runs well: `docker compose` by itself does not find the old names, and an older release does not find the new ones. The ready server does all of this by itself.
 
 To have the hub's health address name the commit it runs (`/api/health` answers `{"ok":true,"revision":"<commit>"}`), build it with the commit as a build argument and start it without building: `docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub:latest .`, then `scripts/up --no-build`. A deployer on the server can do all of this by itself for each new commit of a branch, once the repository's workflow passed: [`docs/deployments.md`](../docs/deployments.md).
 
@@ -1521,7 +1523,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | Rust | `RUST_IMAGE` in `hub.Dockerfile`, `link.Dockerfile`, `provisioner.Dockerfile`, `server.Dockerfile`, `workspace.Dockerfile` and `embed.Dockerfile`, and in the job `older-linux` of `.github/workflows/test.yml`, the same value, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base images. The libraries in Rust are fixed by `Cargo.lock` |
 | pnpm | `PNPM_VERSION` in `hub.Dockerfile`, and `packageManager` in `package.json` | `npm view pnpm version` |
 | The Docker client of the provisioner and of the ready server, there with Compose | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` and `server.Dockerfile`, the same value; both check its version | `docker buildx imagetools inspect docker:<version>-cli`, as for the base images |
-| Tailscale's program | `image` in `compose.tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `crates/ready` uses |
+| Tailscale's program | `image` in `compose/tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `crates/ready` uses |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
 | cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build`, and `COSIGN` in `crates/installer/src/official.rs`, the same value | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
 | rclone, which brings copies of the backups to another place | `RCLONE_IMAGE` in `scripts/copies` | `docker buildx imagetools inspect rclone/rclone:<version>`: the first `Digest`; write the version in the comment above it |
@@ -1539,7 +1541,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | age (the encryption of archives and of copies) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` in `docker/age.sh` | The release and its files at `github.com/FiloSottile/age`; `sigsum-verify` says whether they are its maker's, with the keys and the command in that repository's `SIGSUM.md`. Then see that the old and the new `age` open each other's archives |
 | The embedding service | The ONNX Runtime and its hashes in `embed/requirements.txt`, and `ort` in `crates/embed/Cargo.toml`, which must know that version; `PYTHON_IMAGE` in `docker/embed.Dockerfile`, which only fetches; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | The runtime: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/onnxruntime/<version>/json`. Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. The build compares the model's vectors with the reference, and `e2e/scripts/embed-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
 | The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`; the rest as for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
-| llama.cpp's server, for a model of the server's own | `image` in `compose.model.yaml`, `compose.model.nvidia.yaml` and `compose.model.vulkan.yaml`, the same release in all three | `docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server-b<release>`, and the same for `server-cuda-b<release>` and `server-vulkan-b<release>`: the first `Digest`. Not every release has images. Then try a chat with the model |
+| llama.cpp's server, for a model of the server's own | `image` in `compose/model.yaml`, `compose/model.nvidia.yaml` and `compose/model.vulkan.yaml`, the same release in all three | `docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server-b<release>`, and the same for `server-cuda-b<release>` and `server-vulkan-b<release>`: the first `Digest`. Not every release has images. Then try a chat with the model |
 | llama.cpp and the models of the program for a computer at home | `RELEASE` and `ARCHIVE` in `crates/ai/src/engine.rs`, the release of the row above, and the list in `crates/ai/src/models.rs` | For each of the four archives the size and `digest` that `gh api repos/ggml-org/llama.cpp/releases/tags/b<number>` gives. For a model, a file at a commit of its repository on Hugging Face: `curl -sI https://huggingface.co/<owner>/<repository>/resolve/<commit>/<file>` answers with `x-linked-size` and, as its SHA-256, `x-linked-etag`. Its need of memory is what llama.cpp says at its start with that context, and some 5 % more. Look in its chat template whether it can be told not to think (`enable_thinking`); if it only knows how much (`reasoning_effort`), add it to `ALWAYS_THINK` in `crates/model/src/spoken.rs`. The workflow "AI at home" starts the new release on Windows, macOS and Linux |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.

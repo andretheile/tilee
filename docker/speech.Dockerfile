@@ -3,7 +3,7 @@
 #
 #   docker build -f docker/speech.Dockerfile -t board-speech .
 #
-# compose.speech.yaml runs it; docker/README.md ("Speaking to Tilee") says how to switch it on. It
+# compose/speech.yaml runs it; docker/README.md ("Speaking to Tilee") says how to switch it on. It
 # builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in it
 # is BuildKit's alone, which e2e/scripts/dockerfiles.test.ts checks. It builds on amd64 and on arm64
 # alike: every package is a wheel for both, fixed with its hashes in speech/requirements.txt.
@@ -12,7 +12,7 @@
 # revision and checked against its SHA-256 (speech/model.json, embed/fetch_model.py); no account and
 # no token is used. Its weights get a file of their own (speech/split_weights.py). Then the model hears speech/reference.wav: a build that understands anything but
 # the sentence in it fails. The running container fetches nothing and has no way out
-# (compose.speech.yaml).
+# (compose/speech.yaml).
 
 # Python 3.13.18 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and
 # arm64), read from Docker Hub for python:3.13.18-slim-trixie.

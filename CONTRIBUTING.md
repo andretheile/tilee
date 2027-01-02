@@ -17,7 +17,7 @@ Tilee needs people who work on the program itself: the server and the workspaces
 | What the server does, keeps or answers | The crate of that area in `crates/`, such as `entry` for signing in or `day` for routines | `cargo test -p tilee-<crate>`, then `pnpm api:test <file>` |
 | How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
 | What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |
-| Installing, updating and backing up a server | `scripts/`, `docker/`, `compose*.yaml` | `pnpm scripts:test <file>` |
+| Installing, updating and backing up a server | `scripts/`, `docker/`, `compose.yaml`, `compose/` | `pnpm scripts:test <file>` |
 | The ready server, which sets one up with a few questions | `crates/ready` | `cargo test -p tilee-ready`, `pnpm scripts:test` |
 | Tilee Server, which shows those questions without a terminal | `crates/installer` | `cargo test -p tilee-installer` |
 | Open models at home and the chat at `/chat` | `crates/ai` (the program on that computer), `crates/model` (who may ask which model) and `crates/talk`; the page of the chat in `shell/src/talk/` | `cargo test -p tilee-ai -p tilee-model -p tilee-talk`, and `e2e/tests/plain-chat.spec.ts` and `server-ai.spec.ts` |

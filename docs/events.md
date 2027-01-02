@@ -44,13 +44,13 @@ The events are read where [Prometheus reads the numbers](../docker/README.md#met
 ```sh
 ( umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > events-token )
 sudo chown 1000 events-token     # the hub's user in its container; skip if `id -u` prints 1000
-# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.metrics.yaml:compose.events.yaml
+# .env: COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/metrics.yaml:compose/events.yaml
 scripts/up --no-build
 ```
 
 Say in your privacy notice that you do this and why. The names of accounts in the events lead back to people, on your server at least, so what your program keeps is personal data.
 
-**Switching it off**: take `compose.events.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and delete `events.sqlite` from the hub's data (`docker exec board-hub sh -c 'rm -f /data/events.sqlite*'`), or the last week stays there.
+**Switching it off**: take `compose/events.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and delete `events.sqlite` from the hub's data (`docker exec board-hub sh -c 'rm -f /data/events.sqlite*'`), or the last week stays there.
 
 ## Reading them
 

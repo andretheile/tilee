@@ -10,9 +10,9 @@
 # pair of volumes per user, and connects this hub to that network under the name `hub`.
 #
 # On its own, this file publishes the hub's ports on 127.0.0.1 only. On a server, add one proxy
-# variant through COMPOSE_FILE in .env, either compose.proxy.yaml (Caddy with TLS on ports 80 and
-# 443) or compose.traefik.yaml (labels for a Traefik that already runs on the server, optionally
-# with compose.traefik.acme.yaml); neither publishes hub ports. .env.example lists every setting.
+# variant through COMPOSE_FILE in .env, either compose/proxy.yaml (Caddy with TLS on ports 80 and
+# 443) or compose/traefik.yaml (labels for a Traefik that already runs on the server, optionally
+# with compose/traefik.acme.yaml); neither publishes hub ports. .env.example lists every setting.
 
 name: board
 
@@ -89,7 +89,7 @@ services:
       SERVERS: ${SERVERS:-}
       # Notifications on people's own devices (web push): on unless switched off.
       DEVICE_NOTIFICATIONS: ${DEVICE_NOTIFICATIONS:-}
-      # An open model for the AI in the workspaces: where the program is that has it (compose.model.yaml
+      # An open model for the AI in the workspaces: where the program is that has it (compose/model.yaml
       # sets it to the one beside the hub), what the model is called, how many tokens it reads at once,
       # how many answers it gives at once, and how many short ones beside them.
       MODEL_URL: ${MODEL_URL:-}
@@ -114,7 +114,7 @@ services:
       # in the volume below.
       PROVISIONER_SOCKET: ${PROVISIONER_SOCKET:-}
       # The listener for Prometheus: empty, there is none. With a port alone it listens
-      # on 127.0.0.1 of this container, which nothing outside it reaches; compose.metrics.yaml is the
+      # on 127.0.0.1 of this container, which nothing outside it reaches; compose/metrics.yaml is the
       # way to let a Prometheus container read it. No port of it is ever published.
       METRICS_PORT: ${METRICS_PORT:-}
       METRICS_HOST: ${METRICS_HOST:-}

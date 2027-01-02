@@ -1,4 +1,4 @@
-# The privacy notice at /privacy, with compose.mail.yaml. Needs the file ./privacy.md, mounted
+# The privacy notice at /privacy, with compose/mail.yaml. Needs the file ./privacy.md, mounted
 # read-only. docker/README.md, "Mail".
 
 services:

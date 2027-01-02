@@ -2,7 +2,7 @@
 // the model in crates/embed/tests/service.rs.
 //
 // This is opt-in, because it builds the real image (about 0.45 GB, with the model) with the classic builder, as the
-// server has it, and starts it as compose.embed.yaml does:
+// server has it, and starts it as compose/embed.yaml does:
 //
 //   BOARD_CONTAINER_TEST=1 pnpm scripts:test embed-service
 //
@@ -52,7 +52,7 @@ const MEMORY = 'cd /sys/fs/cgroup; cat memory.current memory.peak 2>/dev/null ||
 
 let loaded = '';
 
-describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', () => {
+describe.skipIf(!ON)('the real image, started as compose/embed.yaml starts it', () => {
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       // The classic builder, as the server has it (no BuildKit): DOCKER_BUILDKIT=0.
@@ -65,7 +65,7 @@ describe.skipIf(!ON)('the real image, started as compose.embed.yaml starts it', 
       if (r.status !== 0) throw new Error(`docker build failed: ${(r.stderr || r.stdout).slice(-3000)}`);
     }
     must(['network', 'create', '--internal', NET]);
-    // compose.embed.yaml's settings, one for one.
+    // compose/embed.yaml's settings, one for one.
     must([
       'run', '-d', '--name', C, '--network', NET, '--network-alias', 'board-embed', '--init',
       '--user', '10001:10001', '--read-only', '--tmpfs', '/tmp:size=64m,mode=1777,noexec,nosuid,nodev',

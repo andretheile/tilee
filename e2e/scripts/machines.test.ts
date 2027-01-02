@@ -75,7 +75,7 @@ describe('scripts/machines', () => {
   it('says what is missing before it makes a token: the provisioner, the link, a name that is free', () => {
     const cases: [string, (m: ReturnType<typeof hubMachine>) => void, string][] = [
       ['PUBLIC_ORIGIN=https://tilee.example\n', () => {}, 'PROVISIONER_SOCKET is not set'],
-      [HUB_ENV, ({ docker }) => docker.update((s) => delete s.containers[LINK]), 'add compose.link.yaml to COMPOSE_FILE'],
+      [HUB_ENV, ({ docker }) => docker.update((s) => delete s.containers[LINK]), 'add compose/link.yaml to COMPOSE_FILE'],
       [`${HUB_ENV}PROVISION_MACHINE=two\n`, () => {}, '"two" is this machine\'s own name'],
     ];
     for (const [env, change, says] of cases) {

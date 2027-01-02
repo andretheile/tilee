@@ -5,7 +5,7 @@
 // at most 16 waiting, and a log with neither sound nor words.
 //
 // The second part is opt-in, because it builds the real image (about 1 GB, with the model) with the
-// classic builder, as the server has it, and starts it as compose.speech.yaml does:
+// classic builder, as the server has it, and starts it as compose/speech.yaml does:
 //
 //   BOARD_CONTAINER_TEST=1 pnpm scripts:test speech-service
 //
@@ -178,7 +178,7 @@ function must(args: string[], input?: Buffer): string {
 const words = (body: Buffer) =>
   JSON.parse(must(['exec', '-i', PROBE, 'python3', '-I', '-c', "import sys, urllib.request; print(urllib.request.urlopen('http://board-speech:8080/v1/words', data=sys.stdin.buffer.read(), timeout=120).read().decode())"], body)) as { model: string; text: string };
 
-describe.skipIf(!ON)('the real image, started as compose.speech.yaml starts it', () => {
+describe.skipIf(!ON)('the real image, started as compose/speech.yaml starts it', () => {
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       const r = spawnSync('docker', ['build', '-q', '-f', path.join(ROOT, 'docker/speech.Dockerfile'), '-t', IMAGE, ROOT], {
@@ -190,7 +190,7 @@ describe.skipIf(!ON)('the real image, started as compose.speech.yaml starts it',
       if (r.status !== 0) throw new Error(`docker build failed: ${(r.stderr || r.stdout).slice(-3000)}`);
     }
     must(['network', 'create', '--internal', NET]);
-    // compose.speech.yaml's settings, one for one.
+    // compose/speech.yaml's settings, one for one.
     must([
       'run', '-d', '--name', C, '--network', NET, '--network-alias', 'board-speech', '--init',
       '--user', '10001:10001', '--read-only', '--tmpfs', '/tmp:size=64m,mode=1777,noexec,nosuid,nodev',

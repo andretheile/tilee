@@ -57,7 +57,7 @@ Beside the programs:
 | `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
 | `gallery/` | The starters, ideas in words, the copy of the shared gallery |
 | `docs/test-vectors/` | Cases of the rules that exist in two languages, which both are held to |
-| `docker/`, `compose*.yaml`, `scripts/` | Images, how they are put together, an operator's commands |
+| `docker/`, `compose.yaml`, `compose/`, `scripts/` | Images, how they are put together, an operator's commands |
 | `tools/` | Publishing from another repository, the deployer of a stage, checks by hand |
 | `e2e/` | Tests from outside: the API, the browser, whole Tilees, the operator's scripts |
 | `eval/` | The benchmark for agents, and the hub under load |

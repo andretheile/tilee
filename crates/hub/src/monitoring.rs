@@ -80,9 +80,9 @@ impl Monitoring {
         };
         if env.get("METRICS_PORT").is_none() {
             return match &tokens {
-                Tokens { numbers: Some(_), .. } => Err(Wrong("METRICS_TOKEN_FILE is set without METRICS_PORT: set both, or neither (compose.metrics.yaml sets both)".into())),
+                Tokens { numbers: Some(_), .. } => Err(Wrong("METRICS_TOKEN_FILE is set without METRICS_PORT: set both, or neither (compose/metrics.yaml sets both)".into())),
                 Tokens { events: Some(_), .. } => Err(Wrong(
-                    "EVENTS_TOKEN_FILE is set without METRICS_PORT: the events are read at the listener for Prometheus (compose.events.yaml goes with compose.metrics.yaml)".into(),
+                    "EVENTS_TOKEN_FILE is set without METRICS_PORT: the events are read at the listener for Prometheus (compose/events.yaml goes with compose/metrics.yaml)".into(),
                 )),
                 _ => Ok(Self { at: None, tokens }),
             };
@@ -98,7 +98,7 @@ impl Monitoring {
         if tokens.numbers.is_none() && !host.is_loopback() {
             return Err(Wrong(format!(
                 "METRICS_HOST {host} is not a loopback address: the listener for Prometheus is reachable there only with a token, so set METRICS_TOKEN_FILE \
-                 (compose.metrics.yaml; docker/README.md, \"Metrics for Prometheus\")"
+                 (compose/metrics.yaml; docker/README.md, \"Metrics for Prometheus\")"
             )));
         }
         if tokens.events.is_some() && tokens.events == tokens.numbers {

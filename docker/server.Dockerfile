@@ -50,6 +50,7 @@ RUN set -eu; \
     docker compose version
 # What a checkout has at the same places, and only what running a server needs of it.
 COPY package.json LICENSE NOTICE THIRD-PARTY-NOTICES.md .env.example compose*.yaml /opt/tilee/
+COPY compose/ /opt/tilee/compose/
 COPY docker/Caddyfile docker/README.md /opt/tilee/docker/
 COPY scripts/ /opt/tilee/scripts/
 WORKDIR /opt/tilee

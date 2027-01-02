@@ -1,7 +1,7 @@
-# With compose.proxy.yaml, for a server that has only one name (a DynDNS or MyFRITZ! name, say): the board
+# With compose/proxy.yaml, for a server that has only one name (a DynDNS or MyFRITZ! name, say): the board
 # at https://<name>, the tiles at https://<name>:8443. In .env:
 #
-#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.one-name.yaml
+#   COMPOSE_FILE=compose.yaml:compose/proxy.yaml:compose/one-name.yaml
 #   BOARD_HOST=home.example.org
 #   WIDGET_HOST=home.example.org:8443
 #
