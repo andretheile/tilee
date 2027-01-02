@@ -405,6 +405,8 @@ impl Docker {
     pub(crate) async fn answers(&self) -> Result<(), String> {
         let asked = tokio::time::timeout(Duration::from_secs(20), said(&mut self.command(&["version", "--format", "{{.Server.Version}}"]))).await;
         match asked {
+            // The small Linux of Tilee Server 0.7 says nothing when it is asked as it is now.
+            Ok(Ok(version)) if version.trim().is_empty() => Err("no version".to_owned()),
             Ok(Ok(_)) => Ok(()),
             Ok(Err(why)) => Err(format!("{why:#}")),
             Err(_) => Err("no answer".to_owned()),

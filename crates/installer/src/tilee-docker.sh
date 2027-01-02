@@ -5,14 +5,22 @@
 # stands in /tilee/one. So that one is renewed as a whole: the other is made while it runs, and then takes over the volumes.
 # What does not work in the new one works in the old one again.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-mkdir -p /tilee/volumes /run/tilee
+mkdir -p /tilee /run/tilee
 
 named() { # <one or other>
-  one=$(cat /tilee/one 2>/dev/null || echo a)
-  case "$1" in one) echo "$one" ;; other) if [ "$one" = a ]; then echo b; else echo a; fi ;; *) exit 64 ;; esac
+  if [ "$(cat /tilee/one 2>/dev/null)" = b ]; then one=b other=a; else one=a other=b; fi
+  case "$1" in one) echo $one ;; other) echo $other ;; esac
 }
 says() { # <a file> <what it says>: whole, also when the power goes meanwhile.
   echo "$2" >"$1.new" && sync && mv "$1.new" "$1" && sync
+}
+# A system goes only by its name, as everybody's data lies beside it, and only when nothing is mounted in it: what is in a drive of
+# Windows' would go too.
+deletes() { # <system>
+  root=/tilee/${1:?}
+  grep -q " $root[ /]" /proc/mounts
+  [ $? -eq 1 ] || { echo "something is mounted in $root" >&2; return 1; }
+  rm -rf "$root" "$root.log" "$root.log.1"
 }
 # The number out here of a system's first program, which is 1 in there. As long as that runs, the system does.
 first() {
@@ -40,6 +48,8 @@ runs() { # <system> <which of its ports are open> <with or without the volumes>
   echo "$(date -u +%FT%TZ) begins"
   # Before anything runs in it, and without a connection on another day.
   [ "$3" = without ] || timeout 300 apk upgrade --root "/tilee/$1" --no-cache --available || echo "not brought up to date"
+  # Meanwhile the other may have become the one.
+  [ "$3" = without ] || [ "$(named one)" = "$1" ] || return 0
   echo "$(date -u +%FT%TZ) starts Docker"
   # Namespaces of its own: with its first program all goes that it started, mounted and opened.
   rm -f "/run/tilee/$1"
@@ -53,7 +63,6 @@ runs_the_one() {
     now=$(named one)
     if [ -e /tilee/trial ]; then "$0" gives_up </dev/null >/dev/null 2>&1 & fi
     (runs "$now" auto with)
-    # Meanwhile the other may have become the one.
     [ "$(named one)" != "$now" ] || return 0
   done
 }
@@ -84,15 +93,31 @@ goes_back() {
   rm -f /tilee/trial; sync
 }
 
+# With Tilee Server 0.7 Docker ran in this Linux itself. Its folder goes into the first system as it is, with every image and
+# container, and the volumes go beside that. Each is moved at once, and whatever breaks it off, the next start goes on with it.
+takes_over() {
+  before=/var/lib/tilee-docker/used
+  [ -e $before ] || return 0
+  changes_alone -n && ! pgrep dockerd >/dev/null || return 1
+  if [ -d /var/lib/docker ]; then
+    if [ -d /var/lib/docker/volumes ]; then [ ! -e /tilee/volumes ] && mv /var/lib/docker/volumes /tilee/volumes || return 1; fi
+    "$0" makes one || return 1
+    docker=/tilee/$(named one)/var/lib/docker; mkdir -p "$docker"
+    rmdir "$docker" && mv /var/lib/docker "$docker" || return 1
+  fi
+  touch /tilee/used && sync && rm $before
+}
+
 case "${1:-task}" in
   # Windows starts this with the computer, and every few minutes: then it ends at once. The computer may have gone off in the
   # middle of a change.
   task)
+    (takes_over) || exit 1
     [ -e /tilee/used ] || exit 0
     (changes_alone -n && if is_given_up; then goes_back; fi)
     runs_the_one
     ;;
-  now) runs_the_one ;;
+  now) (takes_over) || exit 1; runs_the_one ;;
   # From now on Windows starts it.
   used) touch /tilee/used ;;
   log) tail -n 12 "/tilee/$(named one).log" ;;
@@ -104,9 +129,9 @@ case "${1:-task}" in
 
   # A new system from Alpine's packages, with their signatures: the first one, or the other one beside the one that runs.
   makes) # <one or other>
-    it=$(named "$2"); root=/tilee/$it
-    ends "$it" || exit 1
-    rm -rf "${root:?}" "$root.log"; mkdir -p "$root/etc/apk"; cp -r /etc/apk/keys "$root/etc/apk/"
+    it=$(named "$2"); root=/tilee/${it:?}
+    ends "$it" && deletes "$it" || exit 1
+    mkdir -p /tilee/volumes "$root/etc/apk"; cp -r /etc/apk/keys "$root/etc/apk/"
     for part in main community; do echo "https://cdn.alpinelinux.org/{branch}/$part"; done | tee /etc/apk/repositories >"$root/etc/apk/repositories"
     apk upgrade --no-cache --available && apk add --root "$root" --initdb --no-cache alpine-base docker docker-cli-compose passt
     ;;
@@ -125,11 +150,12 @@ case "${1:-task}" in
   # Nobody said anything for half an hour: whoever made the change is gone.
   gives_up) sleep 1800; changes_alone; if is_given_up; then goes_back; fi ;;
   # The one stays, and the other goes.
-  stays) rm -f /tilee/trial; it=$(named other); ends "$it" && rm -rf "/tilee/${it:?}" "/tilee/$it.log" ;;
+  stays) rm -f /tilee/trial; it=$(named other); ends "$it" && deletes "$it" ;;
 
   first) # <system> <with or without the volumes>: the first program in its namespaces.
     root=/tilee/$2
-    mount --make-rprivate /; mount --bind "$root" "$root"
+    # What is mounted in here stays in here.
+    mount --make-rprivate / && mount --bind "$root" "$root" || exit 1
     mount -t proc proc "$root/proc"; mount --rbind /sys "$root/sys"; mount --rbind /dev "$root/dev"
     mount -t tmpfs run "$root/run"; mount -t tmpfs tmp "$root/tmp"
     touch "$root/run/network"; mount --bind /proc/self/ns/net "$root/run/network"

@@ -375,9 +375,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **A Mac keeps Docker Desktop.** It has no such place for a Linux. We would have to bring and care for a virtual machine.
 
-**It costs** a Linux that we answer for: a newer Tilee Server has to take it to each newer Alpine, which corrects one for two years. And Windows leads other devices into it only with rules that an administrator has to allow.
+**It costs** a Linux that we answer for. Alpine corrects each of its versions for two years, and only a renewal goes on to the next one: done in place that could not be taken back, and a renewal that fails would find the old system changed too. So before this is there for everybody, a renewal has to come by itself. And Windows leads other devices into it only with rules that an administrator has to allow.
 
-**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too.
+**Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before. Whoever has their Tilee in there keeps it, without that too. With 0.7 Docker ran in the outer Linux itself. The next Tilee Server moves its folder into the first system and the volumes beside it, so every container is there as before.
 
 ## 31. A new standard look comes to every board once
 

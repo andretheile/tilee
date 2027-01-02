@@ -27,7 +27,8 @@ use crate::talk::Talk;
 const NAME: &str = "Tilee";
 const TASK: &str = "Tilee Server";
 
-/// The Alpine it begins with. From then on it follows `BRANCH`, which a newer Tilee Server moves on.
+/// The Alpine that it is, and the one whose packages each system in it is made of. A system stays with its branch until it is
+/// renewed: going on to the next one in place could not be taken back.
 const ROOT: &str = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz";
 const ROOT_SUM: &str = "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53";
 const BRANCH: &str = "v3.25";
@@ -189,6 +190,7 @@ impl OwnLinux {
     }
     /// The same where nobody knows whether one is, without waiting for its Docker.
     pub async fn ends_trial(&self) -> Result<()> {
+        self.follows_program().await?;
         self.has_done("back").await
     }
     /// The one stays, and the other is deleted.
@@ -209,7 +211,13 @@ impl OwnLinux {
     async fn follows_program(&self) -> Result<()> {
         let there = said(&mut self.inside(&["/bin/cat", STARTS])).await.unwrap_or_default();
         let of = there.lines().find_map(|line| line.strip_prefix(OF)).unwrap_or_default();
-        if there == starts() || is_newer(of, VERSION) { Ok(()) } else { self.writes(STARTS, &starts()).await }
+        // That of 0.7 knows of no system in it. What it runs ends here, and the one of now takes that over (`takes_over`).
+        if !there.is_empty() && !there.contains("/tilee/one") {
+            said(&mut self.wsl(&["--terminate", NAME])).await?;
+        } else if there == starts() || is_newer(of, VERSION) {
+            return Ok(());
+        }
+        self.writes(STARTS, &starts()).await
     }
 
     /// In place of the file, which may be running.
@@ -398,8 +406,130 @@ mod tests {
         assert!(!["{of}", "{branch}"].iter().any(|gap| starts.contains(gap)) && starts.contains(&format!("\n{OF}{VERSION}\n")), "{starts}");
         let read = std::process::Command::new("sh").args(["-n", "-c", &starts]).status();
         assert!(cfg!(windows) || read.unwrap().success());
-        // It begins with an Alpine of the branch that it follows.
+        // Both are the same Alpine.
         assert!(ROOT.contains(&format!("/alpine/{BRANCH}/releases/")));
+    }
+
+    /// The small Linux as a folder, with the script in it. Of its programs there is only what moves and deletes files.
+    #[cfg(unix)]
+    struct Inside(tempfile::TempDir);
+
+    #[cfg(unix)]
+    impl Inside {
+        fn new() -> Self {
+            use std::os::unix::fs::PermissionsExt as _;
+            let inside = Self(tempfile::tempdir().unwrap());
+            let at = inside.0.path().to_str().unwrap();
+            let here = |script: String| {
+                let places = [
+                    ("=/var/lib/tilee-docker", "=/its/before"),
+                    (" /var/lib/docker", " /its/docker"),
+                    ("/run/tilee", "/its/run"),
+                    ("/tilee", "/its/disk"),
+                    ("/proc/mounts", "/its/mounts"),
+                    (" /etc/apk", " /its/apk"),
+                    ("PATH=", "PATH=/its/programs:"),
+                    ("/its/", &format!("{at}/")),
+                ];
+                places.iter().fold(script, |script, (there, here)| script.replace(there, here))
+            };
+            for folder in ["programs", "apk/keys", "before", "disk/volumes/ann"] {
+                std::fs::create_dir_all(inside.at(folder)).unwrap();
+            }
+            inside.writes("disk/volumes/ann/file", "everybody's");
+            inside.writes("mounts", "/dev/sdc / ext4 rw 0 0\n");
+            let nothing = |code| format!("#!/bin/sh\nexit {code}\n");
+            for (name, program) in [
+                ("script", here(starts())),
+                ("programs/apk", nothing(0)),
+                ("programs/flock", nothing(0)),
+                ("programs/pgrep", nothing(1)),
+                ("programs/unshare", nothing(0)),
+                ("programs/sleep", nothing(0)),
+            ] {
+                inside.writes(name, &program);
+                std::fs::set_permissions(inside.at(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            inside
+        }
+        fn at(&self, name: &str) -> PathBuf {
+            self.0.path().join(name)
+        }
+        fn writes(&self, name: &str, text: &str) {
+            std::fs::create_dir_all(self.at(name).parent().unwrap()).unwrap();
+            std::fs::write(self.at(name), text).unwrap();
+        }
+        fn reads(&self, name: &str) -> String {
+            std::fs::read_to_string(self.at(name)).unwrap_or_default()
+        }
+        fn does(&self, words: &[&str]) -> bool {
+            let ended = std::process::Command::new(self.at("script")).args(words).output().unwrap();
+            assert_eq!(self.reads("disk/volumes/ann/file"), "everybody's", "{words:?}: {}", String::from_utf8_lossy(&ended.stderr));
+            ended.status.success()
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_system_goes_alone_and_never_with_what_is_mounted_in_it() {
+        let inside = Inside::new();
+        for (one, wants, gone, stays) in
+            [(None, "one", "a", "b"), (Some("b\n"), "other", "a", "b"), (Some("a\n"), "other", "b", "a"), (Some(""), "one", "a", "b"), (Some(" "), "other", "b", "a")]
+        {
+            inside.writes("disk/a/old", "");
+            inside.writes("disk/b/old", "");
+            if let Some(one) = one {
+                inside.writes("disk/one", one);
+            }
+            assert!(inside.does(&["makes", wants]), "{one:?}");
+            assert!(!inside.at(&format!("disk/{gone}/old")).exists() && inside.at(&format!("disk/{stays}/old")).exists(), "{one:?}");
+        }
+        inside.writes("disk/one", "a\n");
+        inside.writes("disk/b/old", "");
+        for words in [&["makes"][..], &["makes", "both"]] {
+            assert!(!inside.does(words) && inside.at("disk/a/old").exists() && inside.at("disk/b/old").exists(), "{words:?}");
+        }
+
+        let disk = inside.at("disk").display().to_string();
+        for mounted in [format!("C:\\134 {disk}/b/mnt/c 9p rw 0 0\n"), format!("/dev/sdc {disk}/b ext4 rw 0 0\n")] {
+            inside.writes("mounts", &mounted);
+            assert!(!inside.does(&["makes", "other"]) && !inside.does(&["stays"]) && inside.at("disk/b/old").exists(), "{mounted}");
+        }
+        std::fs::remove_file(inside.at("mounts")).unwrap();
+        assert!(!inside.does(&["stays"]) && inside.at("disk/b/old").exists(), "nobody knows what is mounted");
+        inside.writes("mounts", &format!("/dev/sdc {disk}/a/mnt ext4 rw 0 0\n"));
+        assert!(inside.does(&["stays"]) && !inside.at("disk/b").exists() && inside.at("disk/a/old").exists());
+    }
+
+    /// Of 0.7, with Docker in this Linux itself. The power may go at any time, and there may be no connection for a while.
+    #[cfg(unix)]
+    #[test]
+    fn one_from_before_is_taken_over_with_all_that_its_docker_had() {
+        let inside = Inside::new();
+        std::fs::rename(inside.at("disk/volumes"), inside.at("volumes")).unwrap();
+        let of_before = || {
+            inside.writes("before/used", "");
+            inside.writes("docker/image", "its images");
+            std::fs::rename(inside.at("volumes"), inside.at("docker/volumes")).unwrap();
+        };
+        of_before();
+        let task = || std::process::Command::new(inside.at("script")).status().unwrap().success();
+        // While its Docker still runs, nothing is touched.
+        inside.writes("programs/pgrep", "#!/bin/sh\n[ \"$1\" = dockerd ]\n");
+        assert!(!task() && inside.reads("docker/volumes/ann/file") == "everybody's");
+        inside.writes("programs/pgrep", "#!/bin/sh\nexit 1\n");
+
+        inside.writes("programs/apk", "#!/bin/sh\nexit 1\n");
+        assert!(!inside.does(&[]) && inside.reads("docker/image") == "its images");
+        inside.writes("programs/apk", "#!/bin/sh\n");
+        assert!(inside.does(&[]));
+        assert_eq!(inside.reads("disk/a/var/lib/docker/image"), "its images");
+        assert!(inside.at("disk/used").exists() && !inside.at("docker").exists() && !inside.at("before/used").exists());
+
+        // Broken off at the end.
+        inside.writes("before/used", "");
+        assert!(inside.does(&[]) && !inside.at("before/used").exists());
+        assert_eq!(inside.reads("disk/a/var/lib/docker/image"), "its images");
     }
 
     #[tokio::test]

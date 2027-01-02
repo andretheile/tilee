@@ -877,8 +877,16 @@ case "$1" in
   --list) if [ -e linux ]; then echo Tilee; fi ;;
   --import) mkdir -p linux/has; cp docker linux/docker; touch linux/rests "$3/ext4.vhdx"; cp ports linux/ports; if [ -e fails ]; then touch linux/fails; fi ;;
   --unregister) rm -r linux ;;
+  --terminate) touch linux/rests ;;
   -d)
     shift 5
+    if [ -e of-before ]; then
+      case "$*" in
+        "/bin/cat "*) cat of-before; exit ;;
+        /bin/sh*) cat > /dev/null; rm of-before; exit ;;
+        *) exit ;;
+      esac
+    fi
     case "$*" in
       *"/tilee-docker in one docker "*) shift 4; exec linux/docker "$@" ;;
       *"/tilee-docker in other docker "*) shift 4; exec next/docker "$@" ;;
@@ -1082,4 +1090,21 @@ async fn a_new_linux_takes_the_place_of_the_one_that_is_there() {
         // One whose end nobody saw goes back before anything else is done.
         assert!(calls[..began].contains("/tilee-docker back\n"), "{calls}");
     }
+}
+
+/// Tilee Server 0.7 had its Docker in the small Linux itself, and its script says nothing when it is asked as it is now.
+#[tokio::test]
+async fn a_small_linux_from_before_is_taken_over() {
+    let page = on_windows(&[]).await;
+    assert_eq!(page.begin("", &[]).await, 204);
+    assert_eq!(page.ends().await.0, 0);
+    std::fs::write(page.there().join("of-before"), "#!/bin/sh\n# Written by Tilee Server 0.7.1\nexec dockerd\n").unwrap();
+    assert_eq!(page.begin("setup", &[]).await, 204);
+    let (code, words) = page.ends().await;
+    assert_eq!(code, 0, "{words:?}");
+    let calls = page.calls("");
+    let after = &calls[calls.rfind("--terminate Tilee\n").unwrap()..];
+    let [written, asked, runs] = [" /bin/sh -c cat > ", "/tilee-docker back\n", "/tilee-docker now\n"].map(|call| after.find(call).unwrap());
+    assert!(written < asked && asked < runs && !page.there().join("of-before").exists(), "{after}");
+    assert!(page.there().join("linux/has/tilee").exists());
 }
