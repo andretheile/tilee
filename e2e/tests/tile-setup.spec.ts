@@ -347,6 +347,8 @@ test('a set-up of one step is that step alone: no count, and its button says wha
   await expect(card(page).getByRole('heading')).toHaveText(['Your runs come from Example']);
   await expect(card(page).getByRole('button', { name: 'Connect Example' })).toBeVisible();
   await expect(card(page)).not.toContainText(/done|a few steps|Next step/);
+  // It has the whole width, where a step of several has its number beside it.
+  expect(await card(page).locator('.first-step').evaluate((step) => step.querySelector('.first-step-main')!.clientWidth / step.clientWidth)).toBeGreaterThan(0.95);
   await inBoth(page, 'setup-one', tile(page));
 });
 
