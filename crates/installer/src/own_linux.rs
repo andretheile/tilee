@@ -213,6 +213,8 @@ impl OwnLinux {
         let of = there.lines().find_map(|line| line.strip_prefix(OF)).unwrap_or_default();
         // That of 0.7 knows of no system in it. What it runs ends here, and the one of now takes that over (`takes_over`).
         if !there.is_empty() && !there.contains("/tilee/one") {
+            // Without that the task would be taken for one that runs for a moment more, and not be started again.
+            let _ = said(&mut self.task(&["/end"])).await;
             said(&mut self.wsl(&["--terminate", NAME])).await?;
         } else if there == starts() || is_newer(of, VERSION) {
             return Ok(());

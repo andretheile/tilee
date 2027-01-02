@@ -522,6 +522,9 @@ async function dockerGoesToTheBackground(page: Page, file: string): Promise<void
 /** As after a restart of the computer: Windows starts the small Linux, and with that Tilee does, before anybody has signed in. */
 async function comesBackWithTheComputer(page: Page, board: Page, home: string, ends = ['--shutdown']): Promise<void> {
   execFileSync('wsl.exe', ends, { timeout: 60_000 });
+  // What ran there ends a moment later, and until then Windows starts no second one.
+  const task = () => execFileSync('powershell.exe', ['-NoProfile', '-Command', "(Get-ScheduledTask 'Tilee Server').State"], { encoding: 'utf8', timeout: 60_000 }).trim();
+  await expect.poll(task, minutes(1)).toBe('Ready');
   execFileSync('schtasks.exe', ['/run', '/tn', 'Tilee Server'], { timeout: 60_000 });
   await isThere(board, home);
   await noOtherWindow();
