@@ -30,6 +30,14 @@ export const whoeverHasIt = (receives: WidgetReceives | undefined) =>
     ? t('Anyone who knows this address can change what the tile shows. People you share the tile with see that too.')
     : t('Anyone who knows this address can replace the tile’s data. People you share the tile with see that too.');
 
+/** What somebody agrees to who makes an address for health data. It stands before the button: afterwards would be too late. */
+export const AgreesToHealth = ({ receives }: { receives: WidgetReceives | undefined }) =>
+  receives === 'apple-health' ? (
+    <p className="share-hint" data-testid="health-consent">
+      {t('Health data is specially protected. Yours goes to this server, and whoever runs it can read it. If your assistant reads it, it also goes to the provider of your AI. By pressing “Create address” you agree to that. You can revoke the address at any time.')}
+    </p>
+  ) : null;
+
 /** The button that makes the first address of a tile. */
 export function CreateAddress({ tile, act: { busy, run }, small }: { tile: string; act: Action; small?: boolean }) {
   return (
