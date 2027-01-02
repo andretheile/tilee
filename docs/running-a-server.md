@@ -1490,7 +1490,7 @@ A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSIST
 `scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
 
 ```sh
-git fetch --tags && git checkout v0.7.1    # the release's own scripts and compose files
+git fetch --tags && git checkout v0.7.2    # the release's own scripts and compose files
 scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
 scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
 scripts/official-build show                # which build the hub runs
@@ -1498,13 +1498,13 @@ scripts/official-build show                # which build the hub runs
 
 Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, fetch it too (`scripts/official-build get hub provisioner`); when you use search by meaning or speaking to Tilee, build their images first (`docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
 
-**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.7.1`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
+**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.7.2`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
 
 **What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. [Tilee Server](#tilee-server-without-a-terminal) does the same with the image that it starts, before it starts it, and takes none that is older than itself. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
 
 ```sh
-gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.7.1 --repo andretheile/tilee \
-  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.7.1
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.7.2 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.7.2
 ```
 
 **What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
