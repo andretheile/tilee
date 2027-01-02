@@ -223,6 +223,12 @@ WIDGET_HOST=server.fritz.box:8443
 
 The ports 80, 443 and 8443 have to be free on the server, and open in its firewall for the home network. The hub learns of the authority by `OWN_AUTHORITY_FILE`, which that compose file sets.
 
+**No answer from a Windows with Docker Desktop.** Where its WSL is set to mirrored networking (`networkingMode=mirrored` in `.wslconfig`), WSL has a firewall of its own, which keeps other devices out although Windows lets Docker Desktop through. An administrator opens the ports there in PowerShell. Where Tilee isn't encrypted at home, they are 4400 and 4401 instead.
+
+```powershell
+New-NetFirewallHyperVRule -Name Tilee -DisplayName Tilee -Direction Inbound -Action Allow -Protocol TCP -LocalPorts 80,443,8443 -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
+```
+
 ### Through Tailscale
 
 For a machine that nobody can call from the internet: at home, behind DS-Lite or a router you do not want to change. Tailscale's program, in its own container, calls Tailscale's servers, and they pass on to it what arrives for the machine's name (their name for that is [Funnel](https://tailscale.com/kb/1223/funnel)). Whoever opens the board needs neither an account nor a program. [The ready server](#the-ready-server) does all of the following by itself; by hand:
