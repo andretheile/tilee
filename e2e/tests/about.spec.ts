@@ -47,6 +47,14 @@ test('the front page leads to what Tilee is, with all that an open server offers
     await bar.getByRole('link', { name: 'What is Example?' }).click();
     await page.getByRole('link', { name: 'Create a board' }).click();
     await expect(page).toHaveURL(`${mail.server.url}/signup`);
+
+    // The narrowest phone has no room for the link with a name as long as this one, least of all in German: it gives way.
+    const narrow = await newBrowserContext(browser, mail.server, { viewport: { width: 320, height: 640 }, locale: 'de-DE' });
+    const phone = await narrow.newPage();
+    await phone.goto('/');
+    await expect(phone.getByRole('link', { name: 'Was ist Example?' })).toBeVisible();
+    await fitsWidth(phone);
+    await narrow.close();
   } finally {
     await context.close();
     await mail.stop();
