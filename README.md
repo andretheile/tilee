@@ -4,7 +4,7 @@
 
 **Personal apps you can change until they fit. Your own AI coding agent builds and changes them, Tilee runs them, and the people you share them with just use them.**
 
-**The AI can also be your own PC.** An open model on your graphics card builds the apps and chats with the whole family, without a subscription or a key. Or connect Claude Code, Codex and others.
+**The AI can run on your own PC, too.** An open model on your graphics card builds the apps and chats with the whole family, without a subscription or a key. Or connect Claude Code, Codex and others.
 
 Download Tilee Server for [**Windows**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Windows.exe), [**Mac**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Mac.dmg) or [**Linux**](https://github.com/andretheile/tilee/releases/latest/download/Tilee-Server-Linux-amd64.deb). It asks a few questions and sets up everything, also the AI. You need no terminal.
 
