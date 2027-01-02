@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -61,6 +61,15 @@ case "$1 $2" in
 esac
 "#;
 
+/// A program in this folder. Another process writes it: what this one has open for writing, a program that another test
+/// starts at that moment holds open too, and until that one runs Linux refuses this file as busy.
+fn program(folder: &Path, name: &str, text: &str) -> PathBuf {
+    let file = folder.join(name);
+    let written = std::process::Command::new("sh").args(["-c", r#"printf %s "$1" > "$0" && chmod 755 "$0""#]).arg(&file).arg(text).status();
+    assert!(written.unwrap().success());
+    file
+}
+
 struct Page {
     address: SocketAddr,
     token: String,
@@ -75,14 +84,8 @@ impl Page {
     /// With these programs in place of Docker's and of `tilee-ai`.
     async fn with(docker: &str, ai: Option<&str>) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let place = |name: &str, program: &str| {
-            let file = folder.path().join(name);
-            std::fs::write(&file, program).unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-            file
-        };
-        let docker = place("docker", docker);
-        let ai = ai.map(|program| place("tilee-ai", program));
+        let docker = program(folder.path(), "docker", docker);
+        let ai = ai.map(|ai| program(folder.path(), "tilee-ai", ai));
         Self::of(Computer::this(folder.path().to_owned(), Some(docker), ai), folder).await
     }
 
@@ -475,9 +478,8 @@ echo "$*" > "$(dirname "$0")/allowed"
 "#;
     let docker = DOCKER.replace("  version*) echo 28.5.2 ;;", "  version*) if [ -e allowed ]; then echo 28.5.2; else echo 'permission denied' >&2; exit 1; fi ;;");
     let folder = tempfile::tempdir().unwrap();
-    for (name, program) in [("docker", &*docker), ("asks", PKEXEC)] {
-        std::fs::write(folder.path().join(name), program).unwrap();
-        std::fs::set_permissions(folder.path().join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, text) in [("docker", &*docker), ("asks", PKEXEC)] {
+        program(folder.path(), name, text);
     }
     // What the programs here need, and nothing else that this computer may have.
     for name in ["sh", "dirname", "id", "uname", "cat"] {
@@ -542,9 +544,8 @@ cp "$here/brings" "$2"
     // The server was updated meanwhile.
     let docker = setting_up().replace(r#""version":"0.6.9"}'"#, r#""version":"'"$(cat server)"'"}'"#);
     let folder = tempfile::tempdir().unwrap();
-    for (name, program) in [("curl", curl), ("docker", &docker), ("brings", AI)] {
-        std::fs::write(folder.path().join(name), program).unwrap();
-        std::fs::set_permissions(folder.path().join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, text) in [("curl", curl), ("docker", &docker), ("brings", AI)] {
+        program(folder.path(), name, text);
     }
     let computer = Computer::this(folder.path().to_owned(), None, None);
     let Some(name) = computer.ai() else { return };
@@ -830,9 +831,7 @@ async fn docker_is_left_alone_while_the_first_setting_up_goes_on() {
 async fn an_image_of_ones_own_is_never_fetched_once_it_is_here() {
     let docker = setting_up().replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if [ -e loaded ]; then echo sha256:5; else exit 1; fi ;;"#);
     let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("docker");
-    std::fs::write(&file, docker).unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    program(folder.path(), "docker", &docker);
     std::fs::write(folder.path().join("offline"), "").unwrap();
     let (_program, page) = Page::of_program(folder, |program| program.env("TILEE_SERVER_IMAGE", "my-own:latest")).await;
 
@@ -944,12 +943,7 @@ esac
 /// A computer with Windows, and in Docker Desktop what these files say.
 async fn on_windows(files: &[&str]) -> Page {
     let folder = tempfile::tempdir().unwrap();
-    let place = |name: &str, program: &str| {
-        let file = folder.path().join(name);
-        std::fs::write(&file, program).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        file
-    };
+    let place = |name: &str, text: &str| program(folder.path(), name, text);
     std::fs::create_dir(folder.path().join("has")).unwrap();
     for file in files {
         std::fs::write(folder.path().join(file), "").unwrap();
