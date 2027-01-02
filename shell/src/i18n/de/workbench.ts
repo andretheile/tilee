@@ -128,6 +128,8 @@ export const workbench = {
   'Send workouts': 'Trainings senden',
   'Open your board on the iPhone that has the health data. You’ll find the next steps there.':
     'Öffne dein Board auf dem iPhone mit den Gesundheitsdaten. Dort findest du die nächsten Schritte.',
+  'Health data is specially protected. Yours goes to this server, and whoever runs it can read it. If your assistant reads it, it also goes to the provider of your AI. By pressing “Create address” you agree to that. You can revoke the address at any time.':
+    'Gesundheitsdaten sind besonders geschützt. Deine gehen an diesen Server, und wer ihn betreibt, kann sie lesen. Liest dein Assistent sie, gehen sie auch an den Anbieter deiner KI. Mit „Adresse erstellen“ stimmst du dem zu. Du kannst die Adresse jederzeit widerrufen.',
   'The health data goes to this server. Whoever runs the server can read it. You choose on the iPhone which values are sent.':
     'Die Gesundheitsdaten gehen an diesen Server. Wer ihn betreibt, kann sie lesen. Auf dem iPhone wählst du, welche Werte gesendet werden.',
   // --- Connect: a widget's connect script ----------------------------------------------------------

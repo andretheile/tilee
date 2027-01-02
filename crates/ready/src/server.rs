@@ -174,7 +174,7 @@ impl Server {
     }
 
     /// What does not work here, as the hub finds when it tries itself: a line each, which begins with whose or what it is. A hub
-    /// from before 0.7.1 does not know the question, and ends with 2.
+    /// from before 0.7.2 does not know the question, and ends with 2.
     pub async fn faults(&self) -> Result<Vec<String>, Failed> {
         match self.admin(&["try-itself"]).says_however_it_ends().await {
             (Err(Failed { code: Some(1), .. }), said) if !said.is_empty() => Ok(said.lines().map(str::to_owned).collect()),

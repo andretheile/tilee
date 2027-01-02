@@ -49,7 +49,7 @@ const FRESH = {
   typed: '',
   link: 'https://tilee.example.org',
   log: '',
-  /** Which version the hub has that runs, and what each finds when it tries itself; one from before 0.7.1 cannot say. */
+  /** Which version the hub has that runs, and what each finds when it tries itself; one from before 0.7.2 cannot say. */
   runs: '0.7.0',
   finds: {} as Record<string, string[] | 'cannot say'>,
   newest: '9.9.9',
