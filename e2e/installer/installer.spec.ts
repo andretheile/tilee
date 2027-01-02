@@ -227,7 +227,8 @@ test('a Tilee in Docker Desktop stays in the background there, and moves out of 
   let home = '';
   try {
     await press(before.page, 'Go on');
-    await docker(before.page, 'How do people get to your Tilee?', '');
+    await docker(before.page, undefined, '');
+    await choose(before.page, 'What do you want to set up?', /^Chat and boards/);
     await choose(before.page, 'How do people get to your Tilee?', /^Only in your home network/);
     await fill(before.page, /^Your own user name here/, 'mira');
     const open = before.page.getByRole('link', { name: 'Open' });
