@@ -4585,7 +4585,7 @@ const LOCAL_SECRETS = 'This board is local: secrets and the runner that runs scr
 /**
  * Text from outside, such as what a script printed of a service's answer: one line, nothing in it
  * that is not shown, plain quotation marks, and quoted as JSON, so that nothing in it can end the
- * quotation or start a line of its own (shell/src/shared/refresh-trouble.ts does the same).
+ * quotation or start a line of its own (page/src/shared/refresh-trouble.ts does the same).
  */
 function quoteOutside(text) {
   return JSON.stringify(String(text == null ? '' : text)
@@ -5954,7 +5954,7 @@ async function mailCommand(args) {
 // ---------------------------------------------------------------- notes
 // The assistant's notes as linked pages, in the folder of its chat's notes ($BOARD_NOTES). The rules of a
 // page, between the two marks below, are the server's too (crates/rules/src/notes) and, for what a tile says
-// of a thing, the page's (shell/src/rules/note-tiles.ts): e2e/template/note-pages.test.ts holds them equal. Which folders
+// of a thing, the page's (page/src/rules/note-tiles.ts): e2e/template/note-pages.test.ts holds them equal. Which folders
 // are open to a run is the workspace's to say, not this command's: it only says so in a sentence.
 
 const NOTES_HELP = `Usage: bin/board notes <command>   (in an assistant's run)

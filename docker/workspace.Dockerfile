@@ -61,7 +61,7 @@ COPY --from=outline /outline/ ./
 RUN sh rust.sh libraries tilee-runner tilee-workspace
 COPY crates/ crates/
 # The runner gives them to the browser that draws a tile, as the board does (crates/runner/src/see).
-COPY shell/src/looks/fonts/ shell/src/looks/fonts/
+COPY page/src/looks/fonts/ page/src/looks/fonts/
 RUN sh rust.sh programs tilee-runner tilee-workspace
 
 # ---------------------------------------------------------------- the workspace

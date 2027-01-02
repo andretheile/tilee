@@ -1,4 +1,4 @@
-// The page in the oldest browsers that it names (shell/index.html), as far as the test's new one can be made one: without
+// The page in the oldest browsers that it names (page/index.html), as far as the test's new one can be made one: without
 // what came after Safari 16.4 and Firefox 121. And what stands there when something of the page cannot be drawn after all.
 
 import type { Page } from '@playwright/test';

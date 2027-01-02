@@ -8,7 +8,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { stampOf } from '../../shell/src/rules/note-tiles.ts';
+import { stampOf } from '../../page/src/rules/note-tiles.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { family, notedPage } from '../support/known-pages.ts';
 import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';

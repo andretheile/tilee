@@ -5,7 +5,7 @@
 // panel says that the routine also runs when its widget asks, how often it did today against its
 // limit, and of each run what asked for it, the note as plain text; in both languages.
 
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';

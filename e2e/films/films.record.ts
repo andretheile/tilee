@@ -6,14 +6,14 @@
 //   DRAFT=1 pnpm films              only a sheet of pictures of each, to look at
 //
 // They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small files of those in the
-// documentation pages (/help/tiles) and at /about (minute) to shell/src/clips/. It needs ffmpeg and qrencode. The people and their boards are made
+// documentation pages (/help/tiles) and at /about (minute) to page/src/clips/. It needs ffmpeg and qrencode. The people and their boards are made
 // up, stand-ins play the AI, the computer at home and Telegram, and nothing is installed.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
 import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
 import { day, notedPage } from '../support/known-pages.ts';
@@ -56,7 +56,7 @@ function runs(days: number): { runs: Record<string, number> } {
 }
 const RUNNING = { html: tile('running.html'), title: 'Running', data: runs(41) };
 
-/** The week of the front page (shell/src/entry/signing-in/FamilyWeek.tsx), as a tile. */
+/** The week of the front page (page/src/entry/signing-in/FamilyWeek.tsx), as a tile. */
 const WEEK = {
   child: 'Emil',
   days: [
@@ -452,7 +452,7 @@ test('telegram', async ({ browser }, testInfo) => {
         telegram.text(chat, code);
         await telegram.waitFor(() => telegram.to(chat).some((message) => message.text.includes('connected to @')));
       }
-      const icon = fs.readFileSync(new URL('../../shell/public/favicon.svg', import.meta.url), 'utf8');
+      const icon = fs.readFileSync(new URL('../../page/public/favicon.svg', import.meta.url), 'utf8');
       const [hers, grans] = [await TelegramChat.open(browser, telegram, KIM, icon), await TelegramChat.open(browser, telegram, GRAN, icon)];
       await open(kim.page);
       await filmed(browser, 'telegram', both(kim.page, hers.page), async (film) => {

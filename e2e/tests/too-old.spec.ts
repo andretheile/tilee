@@ -1,4 +1,4 @@
-// A browser too old for the page (shell/index.html): its own code never runs there, so the document
+// A browser too old for the page (page/index.html): its own code never runs there, so the document
 // itself says it, in both languages, by its style alone. The test's browser is new: for it to pass for an old one,
 // the style's question is turned into one that no browser answers with yes, and the script is kept away.
 

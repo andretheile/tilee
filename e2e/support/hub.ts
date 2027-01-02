@@ -72,7 +72,7 @@ async function waitForHealth(url: string, hub: AtWork): Promise<void> {
 const HUB = built('tilee-hub');
 
 function requireBuild(): void {
-  const missing = [HUB, path.join(ROOT, 'shell', 'dist', 'index.html')].filter((file) => !fs.existsSync(file));
+  const missing = [HUB, path.join(ROOT, 'page', 'dist', 'index.html')].filter((file) => !fs.existsSync(file));
   if (missing.length > 0) throw new Error(`The end-to-end tests run against what is built: \`pnpm e2e\` builds it first. Missing: ${missing.join(', ')}`);
 }
 
@@ -225,7 +225,7 @@ async function spawnHub(
   const settings = { PORT: String(port), WIDGET_PORT: String(widgetPort), PUBLIC_ORIGIN: url, WIDGET_ORIGIN: widgetOrigin, ...extraEnv };
   // Nothing else of the environment here is a setting of the hub's.
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, TZ: process.env.TZ, ...settings };
-  const atWork = trial ? await inTrial({ SHELL_DIST_DIR: path.join(ROOT, 'shell', 'dist'), ...settings }, trial) : asProcess(env);
+  const atWork = trial ? await inTrial({ PAGE_DIST_DIR: path.join(ROOT, 'page', 'dist'), ...settings }, trial) : asProcess(env);
   const stop = async () => {
     forget();
     await atWork.kill();

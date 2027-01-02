@@ -2,9 +2,9 @@
 // or a folder has. In Settings, Look for all of them; in a tile's menu for that one.
 
 import type { Locator, Page } from '@playwright/test';
-import { READY_MIXES } from '../../shell/src/look/mix.ts';
-import { DEFAULT_THEME, resolveTheme, themeBase, tileTokens } from '../../shell/src/shared/theme.ts';
-import type { ThemeFile, ThemePaints } from '../../shell/src/shared/theme-file.ts';
+import { READY_MIXES } from '../../page/src/look/mix.ts';
+import { DEFAULT_THEME, resolveTheme, themeBase, tileTokens } from '../../page/src/shared/theme.ts';
+import type { ThemeFile, ThemePaints } from '../../page/src/shared/theme-file.ts';
 import { openSetting, tapArea, tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
 

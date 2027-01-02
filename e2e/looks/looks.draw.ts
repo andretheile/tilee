@@ -9,9 +9,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
-import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
-import { THEME_STYLES, type ThemeFile, type ThemeStyle } from '../../shell/src/shared/theme-file.ts';
+import { STYLE_LOOKS } from '../../page/src/shared/looks.ts';
+import { DEFAULT_THEME, themeBase } from '../../page/src/shared/theme.ts';
+import { THEME_STYLES, type ThemeFile, type ThemeStyle } from '../../page/src/shared/theme-file.ts';
 import { apiCall, claudeReady, expect, test } from '../support/server.ts';
 import { ownLook, ownLooks, sampleBoard, type Lang } from './board.ts';
 import { measure } from './measure.ts';

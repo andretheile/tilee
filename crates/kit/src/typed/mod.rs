@@ -1,6 +1,6 @@
 //! Routes that the page asks: made with [`get`] and the others here instead of those of `axum::routing`, a route says in
 //! TypeScript what it takes and gives. That is read from the signature of its handler, so there is no second place to say
-//! it. `shell/src/server/api.ts` is made of all such routes ([`crate::Routes::as_typescript`]).
+//! it. `page/src/server/api.ts` is made of all such routes ([`crate::Routes::as_typescript`]).
 //!
 //! A handler takes its body as a [`Body`] of the type that the page sends, and gives a `Json` of the one that it gets.
 //! Both derive `JsonSchema`, and `#[schemars(rename = "…")]` says what the page calls one whose name says too little there.

@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../api/support/github-stand-in.ts';
-import { de } from '../../shell/src/i18n/de.ts';
+import { de } from '../../page/src/i18n/de.ts';
 import { GALLERY_PROJECT_CONSENT_TEXT } from '../support/hub-says.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { FakeRunner as Runner } from '../support/fake-runner.ts';

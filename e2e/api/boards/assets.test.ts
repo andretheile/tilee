@@ -172,7 +172,7 @@ describe('the background picture through the API', () => {
   });
 
   it('lets the page load pictures from the widget origin only', async () => {
-    await world.restart(undefined, { SHELL_DIST_DIR: await builtPage() });
+    await world.restart(undefined, { PAGE_DIST_DIR: await builtPage() });
     const policy = (await world.request('GET', '/')).headers.get('content-security-policy');
     expect(policy).toContain(`img-src 'self' data: ${world.widgetOrigin}`);
   });

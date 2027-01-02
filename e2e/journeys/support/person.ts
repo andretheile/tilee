@@ -3,7 +3,7 @@
 // (e2e/fixtures/fake-cli) does what a marker in the message says instead of thinking about it.
 
 import { expect, type Browser, type BrowserContextOptions, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import type { AgentName } from '../../../shell/src/rules/agent-words.ts';
+import type { AgentName } from '../../../page/src/rules/agent-words.ts';
 import { accountMenu, agentChecks, noticeOf, openAgents, openNotices, tileMenuEntry } from '../../support/menu.ts';
 import { Line } from './internet.ts';
 import type { Tilee } from './tilee.ts';
@@ -230,7 +230,7 @@ export class Person extends Visitor {
 
   /**
    * Types into a field of a tile and presses Enter. With a press into it first, as a person has to: the
-   * page stops a tile that takes the keyboard by itself (shell/src/parts/focus-guard.ts), which is what
+   * page stops a tile that takes the keyboard by itself (page/src/parts/focus-guard.ts), which is what
    * Playwright's fill() looks like to it.
    */
   async type(field: Locator, text: string): Promise<void> {

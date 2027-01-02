@@ -21,7 +21,7 @@ const aliceFiles = () =>
   });
 
 beforeEach(async () => {
-  world = await createWorld({ env: { SHELL_DIST_DIR: await builtPage({ 'index.html': '<!doctype html><html><head><meta name="robots" content="noindex, nofollow" /></head><body></body></html>' }) } });
+  world = await createWorld({ env: { PAGE_DIST_DIR: await builtPage({ 'index.html': '<!doctype html><html><head><meta name="robots" content="noindex, nofollow" /></head><body></body></html>' }) } });
   await world.addUsers('alice', 'bob', 'carol');
   await publish(world, 'alice', aliceFiles());
   await publish(world, 'bob', boardFiles({ 'widgets/maps/widget.json': embed('https://maps.example.net:8443/', 'Maps') }));

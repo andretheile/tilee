@@ -10,8 +10,8 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
-import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
+import { DEFAULT_THEME } from '../../page/src/shared/theme.ts';
+import { firstStepsKey } from '../../page/src/entry/first-visit/marks.ts';
 import { FakeRunner, type AgentState, type Trigger } from '../support/fake-runner.ts';
 import { closeOpened, openCard } from '../support/gallery.ts';
 import { G } from '../support/german.ts';

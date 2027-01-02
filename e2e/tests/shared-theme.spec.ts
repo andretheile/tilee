@@ -4,8 +4,8 @@
 // chose cannot tell its owner who looks. The person's own widgets get their whole look.
 
 import type { Page } from '@playwright/test';
-import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import type { ThemeFile } from '../../shell/src/shared/theme-file.ts';
+import { resolveTheme, themeBase } from '../../page/src/shared/theme.ts';
+import type { ThemeFile } from '../../page/src/shared/theme-file.ts';
 import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
 
 /** A CSS variable as a widget's own document sees it. */

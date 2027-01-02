@@ -1,5 +1,5 @@
 //! The fonts that the board hands to its tiles in the looks that bring some, as a frame may load none itself. The page has
-//! the same in `shell/src/shared/looks.ts`.
+//! the same in `page/src/shared/looks.ts`.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -10,7 +10,7 @@ type Font = (&'static str, &'static str, &'static [u8]);
 
 macro_rules! fonts {
     ($($family:literal $weight:literal $file:literal),+) => {
-        &[$(($family, $weight, include_bytes!(concat!("../../../../shell/src/looks/fonts/", $file)))),+]
+        &[$(($family, $weight, include_bytes!(concat!("../../../../page/src/looks/fonts/", $file)))),+]
     };
 }
 
@@ -55,15 +55,15 @@ mod tests {
 
     #[test]
     fn they_are_the_ones_of_the_page() {
-        const PAGE: &str = include_str!("../../../../shell/src/shared/looks.ts");
+        const PAGE: &str = include_str!("../../../../page/src/shared/looks.ts");
         const FONTS: [(&str, &str); 5] = [
-            ("tilee", include_str!("../../../../shell/src/shared/looks/tilee.ts")),
-            ("glaze", include_str!("../../../../shell/src/shared/looks/glaze.ts")),
-            ("leaf", include_str!("../../../../shell/src/shared/looks/leaf.ts")),
-            ("lines", include_str!("../../../../shell/src/shared/looks/lines.ts")),
-            ("terminal", include_str!("../../../../shell/src/shared/looks/terminal.ts")),
+            ("tilee", include_str!("../../../../page/src/shared/looks/tilee.ts")),
+            ("glaze", include_str!("../../../../page/src/shared/looks/glaze.ts")),
+            ("leaf", include_str!("../../../../page/src/shared/looks/leaf.ts")),
+            ("lines", include_str!("../../../../page/src/shared/looks/lines.ts")),
+            ("terminal", include_str!("../../../../page/src/shared/looks/terminal.ts")),
         ];
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/looks/fonts/");
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../page/src/looks/fonts/");
         let font = Regex::new(r"family: '([^']+)', file: '([^']+)', weight: '([^']+)'").unwrap();
         for (style, page) in FONTS {
             let has: Vec<_> = of(style).iter().map(|(family, weight, file)| (*family, *weight, file.to_vec())).collect();

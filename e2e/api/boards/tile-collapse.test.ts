@@ -1,7 +1,7 @@
 // A tile collapsed to its bar: `collapsed` on a tile of `pinned` and on a tile of a folder, the person's
 // choice (true collapsed, false open, none by itself). The check of board.json and what it ignores, and
 // the layout through PUT /api/layout to the runner. Where the page draws the tiles while some are
-// collapsed, and what its own edits keep, are in shell/test/tile-collapse.test.ts.
+// collapsed, and what its own edits keep, are in page/test/tile-collapse.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkedBoard, publish } from '../support/board.ts';

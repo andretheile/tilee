@@ -24,7 +24,7 @@ importers:
         specifier: ^5.1.1
         version: 5.1.2(@types/node@25.9.13)(vite@8.4.6(@types/node@25.9.13))
 
-  shell:
+  page:
     dependencies:
       '@simplewebauthn/browser':
         specifier: 14.2.0

@@ -173,7 +173,7 @@ impl Routes {
         call.map_or(Ok(()), |call| typed::answer(call, answer))
     }
 
-    /// Those of them that say what they take and give ([`crate::typed`]), as the page's `shell/src/server/api.ts`.
+    /// Those of them that say what they take and give ([`crate::typed`]), as the page's `page/src/server/api.ts`.
     #[must_use]
     pub fn as_typescript(&self) -> String {
         typed::written(self.routes.iter().flat_map(|Route { path, calls, .. }| calls.iter().map(|call| (path.as_str(), call))))

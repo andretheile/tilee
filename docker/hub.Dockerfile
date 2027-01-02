@@ -49,10 +49,10 @@ ARG PNPM_VERSION
 RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY shell/package.json shell/
-RUN pnpm install --frozen-lockfile --filter @tilee/shell
-COPY shell/ shell/
-RUN pnpm --filter @tilee/shell build
+COPY page/package.json page/
+RUN pnpm install --frozen-lockfile --filter @tilee/page
+COPY page/ page/
+RUN pnpm --filter @tilee/page build
 
 # ---------------------------------------------------------------- age
 # It encrypts the copies of the backups (scripts/copies), for which every server has this image.
@@ -77,7 +77,7 @@ ENV HOST=0.0.0.0 \
     PORT=4400 \
     WIDGET_PORT=4401 \
     DATA_DIR=/data \
-    SHELL_DIST_DIR=/usr/share/tilee/page \
+    PAGE_DIST_DIR=/usr/share/tilee/page \
     GALLERY_DIR=/usr/share/tilee/gallery \
     REVISION=${REVISION} \
     BUILD_RELEASE=${BUILD_RELEASE} \
@@ -96,7 +96,7 @@ RUN set -eu; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY --from=programs /src/target/release/tilee-hub /src/target/release/tilee-picture /usr/local/bin/
 COPY --from=age /usr/local/bin/age /usr/local/bin/age-plugin-batchpass /usr/local/bin/
-COPY --from=page /src/shell/dist /usr/share/tilee/page
+COPY --from=page /src/page/dist /usr/share/tilee/page
 # The licences of the scripts that the hub brings along for tiles.
 COPY crates/scripts/carried/LICENSE.md /usr/share/tilee/libraries/
 # The gallery's starters and ideas, and the copy of the product's gallery of shared ideas, which every

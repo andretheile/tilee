@@ -19,7 +19,7 @@ TILEE_VERSION="$version" cargo build --locked --release -p tilee-installer --tar
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 install -D -m 0755 "target/$target/release/tilee-server" "$work/usr/bin/tilee-server"
-install -D -m 0644 shell/public/favicon.svg "$work/usr/share/icons/hicolor/scalable/apps/tilee-server.svg"
+install -D -m 0644 page/public/favicon.svg "$work/usr/share/icons/hicolor/scalable/apps/tilee-server.svg"
 install -D -m 0644 LICENSE "$work/usr/share/doc/tilee-server/copyright"
 install -D -m 0644 THIRD-PARTY-NOTICES.md "$work/usr/share/doc/tilee-server/THIRD-PARTY-NOTICES.md"
 install -D -m 0644 /dev/stdin "$work/usr/share/applications/app.tilee.server.desktop" <<'DESKTOP'

@@ -10,9 +10,9 @@ const ROOT = new URL('../../', import.meta.url);
 const FILES: Record<string, [type: string, file: string]> = {
   '/': ['text/html; charset=utf-8', 'crates/installer/page/index.html'],
   '/style.css': ['text/css; charset=utf-8', 'crates/installer/page/style.css'],
-  '/icon.svg': ['image/svg+xml', 'shell/public/favicon.svg'],
-  '/rubik.woff2': ['font/woff2', 'shell/src/looks/fonts/rubik-tilee.woff2'],
-  '/rubik-ext.woff2': ['font/woff2', 'shell/src/looks/fonts/rubik-tilee-ext.woff2'],
+  '/icon.svg': ['image/svg+xml', 'page/public/favicon.svg'],
+  '/rubik.woff2': ['font/woff2', 'page/src/looks/fonts/rubik-tilee.woff2'],
+  '/rubik-ext.woff2': ['font/woff2', 'page/src/looks/fonts/rubik-tilee-ext.woff2'],
   ...Object.fromEntries(['page', 'conversation', 'setup', 'panels', 'kit'].map((name) => [`/${name}.js`, ['text/javascript; charset=utf-8', `crates/installer/page/${name}.js`]])),
 };
 

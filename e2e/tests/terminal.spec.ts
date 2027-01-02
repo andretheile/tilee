@@ -3,7 +3,7 @@
 // fonts in the tiles, and the settings it brings itself.
 
 import type { Page } from '@playwright/test';
-import { themeBase } from '../../shell/src/shared/theme.ts';
+import { themeBase } from '../../page/src/shared/theme.ts';
 import { adjustLook, openSetting, takeOff, tileMenu, useLook } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type World } from '../support/server.ts';

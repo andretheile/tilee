@@ -3,7 +3,7 @@
 
 import { expect, type Frame, type Page } from '@playwright/test';
 import { tileeGallery } from '../../gallery/starters.mjs';
-import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
+import { themeBase, themeTokenSet } from '../../page/src/shared/theme.ts';
 
 export const BOARD = 'http://board.test';
 export const TILES = 'http://tiles.test';

@@ -12,15 +12,15 @@ Tilee needs people who work on the program itself: the server and the workspaces
 
 | What you want to change | Where it is | Tests while you work |
 |---|---|---|
-| What people see and press | `shell/src/`, one folder for each area of the page ([which there are](docs/architecture/05-building-blocks.md#the-page)) | `pnpm shell:test`, and the browser test of that part in `e2e/tests/` |
-| A sentence on the page | In `t('…')` where it is shown, in English; its German in its area's file in `shell/src/i18n/de/` | `pnpm shell:test`, which also finds a sentence without its German |
+| What people see and press | `page/src/`, one folder for each area of the page ([which there are](docs/architecture/05-building-blocks.md#the-page)) | `pnpm page:test`, and the browser test of that part in `e2e/tests/` |
+| A sentence on the page | In `t('…')` where it is shown, in English; its German in its area's file in `page/src/i18n/de/` | `pnpm page:test`, which also finds a sentence without its German |
 | What the server does, keeps or answers | The crate of that area in `crates/`, such as `entry` for signing in or `day` for routines | `cargo test -p tilee-<crate>`, then `pnpm api:test <file>` |
 | How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
 | What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |
 | Installing, updating and backing up a server | `scripts/`, `docker/`, `compose.yaml`, `compose/` | `pnpm scripts:test <file>` |
 | The ready server, which sets one up with a few questions | `crates/ready` | `cargo test -p tilee-ready`, `pnpm scripts:test` |
 | Tilee Server, which shows those questions without a terminal | `crates/installer` | `cargo test -p tilee-installer` |
-| Open models at home and the chat at `/chat` | `crates/ai` (the program on that computer), `crates/model` (who may ask which model) and `crates/talk`; the page of the chat in `shell/src/talk/` | `cargo test -p tilee-ai -p tilee-model -p tilee-talk`, and `e2e/tests/plain-chat.spec.ts` and `server-ai.spec.ts` |
+| Open models at home and the chat at `/chat` | `crates/ai` (the program on that computer), `crates/model` (who may ask which model) and `crates/talk`; the page of the chat in `page/src/talk/` | `cargo test -p tilee-ai -p tilee-model -p tilee-talk`, and `e2e/tests/plain-chat.spec.ts` and `server-ai.spec.ts` |
 
 Every sentence that a person sees is there in English and in German. If you speak only one of them, write the other as well as you can and say so in the pull request.
 
@@ -31,7 +31,7 @@ For something larger, look at the [open ideas](https://github.com/andretheile/ti
 | Folder | What is in it |
 |---|---|
 | [`crates/`](crates/README.md) | Everything written in Rust: the server, a workspace's side of it, and the programs for a computer at home. A line for each crate is there |
-| `shell/` | The page, in TypeScript with React |
+| `page/` | The page, in TypeScript with React |
 | `workspace-template/` | What a new workspace's repository starts from: the agents' manuals, `bin/board` with which agents and scripts talk to the runner, example tiles |
 | [`gallery/`](gallery/README.md) | The tiles to start from, ideas in words, the copy of the shared gallery |
 | `compose/` | What can be added to a server. `compose.yaml` beside it is the server itself, and `compose.workspace.yaml` and `compose.connector.yaml` are for a person's own computer |
@@ -53,7 +53,7 @@ pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a
 pnpm dev         # the hub in local mode, with the page changing as you save
 ```
 
-The first start compiles the hub, which takes a few minutes; later ones compile what changed. Open http://localhost:4400. There Vite serves the page as it is in `shell/src` and asks the hub, which is behind it on port 4403, for everything else (`tools/dev/start.mjs`; the tiles have port 4401 and the hot reload 4402). After a change to the hub, start `pnpm dev` again. After a change to what a route takes or answers, `pnpm api:types` writes the page's types of it anew (`shell/src/server/api.ts`). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs both as they are shipped instead.
+The first start compiles the hub, which takes a few minutes; later ones compile what changed. Open http://localhost:4400. There Vite serves the page as it is in `page/src` and asks the hub, which is behind it on port 4403, for everything else (`tools/dev/start.mjs`; the tiles have port 4401 and the hot reload 4402). After a change to the hub, start `pnpm dev` again. After a change to what a route takes or answers, `pnpm api:types` writes the page's types of it anew (`page/src/server/api.ts`). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs both as they are shipped instead.
 
 Server mode, with accounts, runs the same way with a data folder of its own:
 
@@ -79,15 +79,15 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm api:test` | The hub from outside, over HTTP, as the page, a workspace, a stranger and an operator meet it ([e2e/api](e2e/api/README.md)); `pnpm api:test <file>` is one file | Node, Rust |
 | `pnpm workspace:test` | A workspace on a real hub, in its container but without Docker ([e2e/workspace](e2e/workspace/README.md)); `pnpm workspace:test <file>` is one file | Linux with root; Node, Rust, git, Python, `tini`, `nftables` and PostgreSQL 17 |
 | `pnpm template:test` | What every workspace gets from `workspace-template/`: `bin/board`, asked as an agent asks it, the manuals and the examples ([e2e/template](e2e/template/README.md)) | Node, Rust, git, Python; Playwright's Chromium |
-| `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
+| `pnpm page:test` | What the page works out by itself, without a browser and without a server (`page/test/`) | Node |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker, the compose files and the embedding service (`e2e/scripts/`) | Node, Python 3, Rust |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery, with its looks; the starters in a browser | Rust; for `gallery:test` Node and Playwright's Chromium too |
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), and small runs with hubs of their own | Node, Rust |
 | `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; `LOOKS=<file.json>` before it draws the look of one file; the pictures go to `e2e/looks/out/`. The README's pictures are its `<look>-<light or dark>-desk-board.png`, made smaller | `pnpm build` first, and `pnpm exec playwright install chromium` once |
-| `pnpm films` | Records short films of Tilee with made-up people, each as a GIF, an MP4 and a small MP4 in `e2e/films/out/`; the tests' stand-ins play the AI, the computer at home and Telegram, and nothing is installed in `home`. The README's clips are its `home.gif`, `build.gif`, `day.gif`, `notebook.gif`, `telegram.gif`, `together.gif`, `page.gif` and `contribute.gif`, copied to `docs/media/`. The documentation pages' (`/help/tiles`) are `file` and `start`, whose `.small` files are copied to `shell/src/clips/`. `minute.mp4` is a film of about a minute for posts, made of parts of the others, and its `.small` files are copied to `shell/src/clips/` too, for the page `/about`. What `contribute` says of Tilee stands in `e2e/films/cards.ts`: when one of the pieces it calls missing is there, change it and record the film again. `pnpm films -g build` records one, `pnpm films -g minute --no-deps` takes the others as they are, and with `DRAFT=1` before it only a sheet of pictures is drawn | `pnpm build` and `pnpm native` first, `pnpm exec playwright install chromium` once, ffmpeg and qrencode |
-| `pnpm link-picture` | Draws `shell/public/link-picture.png`, the picture that a link to tilee.app shows in a post or a chat, from `e2e/films/link-picture.ts` | `pnpm exec playwright install chromium` once |
-| `pnpm icons` | Draws the icons of the two apps in `shell/public/` from `favicon.svg` and `chat.svg` there, in the sizes that phones ask for | As above |
+| `pnpm films` | Records short films of Tilee with made-up people, each as a GIF, an MP4 and a small MP4 in `e2e/films/out/`; the tests' stand-ins play the AI, the computer at home and Telegram, and nothing is installed in `home`. The README's clips are its `home.gif`, `build.gif`, `day.gif`, `notebook.gif`, `telegram.gif`, `together.gif`, `page.gif` and `contribute.gif`, copied to `docs/media/`. The documentation pages' (`/help/tiles`) are `file` and `start`, whose `.small` files are copied to `page/src/clips/`. `minute.mp4` is a film of about a minute for posts, made of parts of the others, and its `.small` files are copied to `page/src/clips/` too, for the page `/about`. What `contribute` says of Tilee stands in `e2e/films/cards.ts`: when one of the pieces it calls missing is there, change it and record the film again. `pnpm films -g build` records one, `pnpm films -g minute --no-deps` takes the others as they are, and with `DRAFT=1` before it only a sheet of pictures is drawn | `pnpm build` and `pnpm native` first, `pnpm exec playwright install chromium` once, ffmpeg and qrencode |
+| `pnpm link-picture` | Draws `page/public/link-picture.png`, the picture that a link to tilee.app shows in a post or a chat, from `e2e/films/link-picture.ts` | `pnpm exec playwright install chromium` once |
+| `pnpm icons` | Draws the icons of the two apps in `page/public/` from `favicon.svg` and `chat.svg` there, in the sizes that phones ask for | As above |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `BOARD_CONTAINER_TEST=1 pnpm scripts:test container workspaces-docker embed-service` | The provisioner in its container, the scripts, and the embedding service's image, on a real Docker | Docker; about half an hour |

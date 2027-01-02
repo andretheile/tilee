@@ -204,7 +204,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   });
 
   it('the page asks for the programs for a computer at home that a release has', () => {
-    const page = read('shell/src/entry/admin/AddModel.tsx');
+    const page = read('page/src/entry/admin/AddModel.tsx');
     expect(page).toContain('/releases/download/v${version}/tilee-ai`');
     for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
     expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
@@ -212,7 +212,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   });
 
   it('the installers have the names that the page links, and the page the command of the guide', () => {
-    const page = read('shell/src/page/SelfHostPage.tsx');
+    const page = read('page/src/page/SelfHostPage.tsx');
     const linked = [...page.matchAll(/'(Tilee-Server-[\w.-]+)'/g)].map((m) => m[1]).sort();
     expect(linked).toEqual(['Tilee-Server-Linux-amd64.deb', 'Tilee-Server-Linux-arm64.deb', 'Tilee-Server-Mac.dmg', 'Tilee-Server-Windows.exe']);
     expect(read('crates/installer/package/mac.sh')).toContain('$to/Tilee-Server-Mac.dmg');

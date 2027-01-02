@@ -19,8 +19,8 @@ afterEach(closeWorlds);
 
 /** An open server that is to be found, with the page's own document, so that a change to its lines is noticed here. */
 async function start(env: Record<string, string> = {}): Promise<void> {
-  const page = await builtPage({ 'index.html': file('shell/index.html') });
-  world = await createMailWorld({ env: { SHELL_DIST_DIR: page, REGISTRATION: 'open', WORKSPACE_MODE: 'byo', SEARCH_ENGINES: 'on', ...env } });
+  const page = await builtPage({ 'index.html': file('page/index.html') });
+  world = await createMailWorld({ env: { PAGE_DIST_DIR: page, REGISTRATION: 'open', WORKSPACE_MODE: 'byo', SEARCH_ENGINES: 'on', ...env } });
 }
 
 async function load(at: string, as?: string): Promise<{ robots: string | null; html: string }> {
@@ -77,9 +77,9 @@ it('gives them a title, a description and words that need no script', async () =
 });
 
 it('shows a large picture beside a link, and the icon where the server has a name of its own', async () => {
-  const picture = fs.readFileSync(new URL('../../../shell/public/link-picture.png', import.meta.url));
-  const page = await builtPage({ 'index.html': file('shell/index.html'), 'link-picture.png': picture });
-  await start({ SHELL_DIST_DIR: page, APP_NAME: 'Tilee' });
+  const picture = fs.readFileSync(new URL('../../../page/public/link-picture.png', import.meta.url));
+  const page = await builtPage({ 'index.html': file('page/index.html'), 'link-picture.png': picture });
+  await start({ PAGE_DIST_DIR: page, APP_NAME: 'Tilee' });
   const { html } = await load('/');
   const said = (name: string) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)" />`).exec(html)?.[1];
   expect([said('og:image'), said('twitter:card')]).toEqual([`${world.origin}/link-picture.png`, 'summary_large_image']);

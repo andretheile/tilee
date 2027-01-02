@@ -1,7 +1,7 @@
 // Arrange mode and edits from the page, end to end: by pointer and by keyboard, one step back after the other,
 // the layout reaching the fake runner, which writes and commits it like the real one; tiles are taken off the
 // board from their own menu (add-tile.spec.ts), while the page's own arrangement takes its tiles off and
-// puts them back from its tray; and an edit that fails going back. Where the others go is in shell/test/arranging.test.ts.
+// puts them back from its tray; and an edit that fails going back. Where the others go is in page/test/arranging.test.ts.
 
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
