@@ -33,6 +33,10 @@ pub enum Back {
     Settings,
     /// The container that makes copies of the backups at night.
     Nights,
+    /// The names of the images from before an update. The server itself was not touched yet.
+    Images,
+    /// The version from before an update, with its data: the server was stopped for the new one.
+    Version,
 }
 
 /// Where the settings are kept for that.
@@ -61,6 +65,12 @@ impl Keeper {
                 "Tilee isn't set up on this computer yet. Start this without a command.",
                 "Tilee ist auf diesem Rechner noch nicht eingerichtet. Starte das hier ohne Befehl."
             ));
+        }
+        // What was broken off on its way back to the version from before an update gets there first: until then this is no whole
+        // server.
+        if self.is_going_back() && !matches!(command, "watch" | "shell" | "remove") {
+            self.alone()?;
+            self.goes_back().await?;
         }
         let name = more.first().copied();
         match command {
@@ -156,6 +166,12 @@ impl Keeper {
         match self.back.take() {
             None => Ok(()),
             Some(Back::Nights) => Ok(self.starts_nights().await?),
+            Some(Back::Images) => {
+                self.names_images_back().await;
+                self.forgets_version().await;
+                Ok(())
+            }
+            Some(Back::Version) => self.goes_back().await,
             Some(Back::Settings) => {
                 self.talk.gap();
                 self.takes_settings_back()?;

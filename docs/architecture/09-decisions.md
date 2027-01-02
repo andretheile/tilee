@@ -375,6 +375,24 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Not for everybody yet.** Until it has run long enough on more than one Windows, it is there only with `TILEE_OWN_LINUX=on`, and without that Tilee Server takes Docker Desktop as before.
 
+## 31. An update that fails goes back, with the data
+
+**Question.** Somebody at home presses "Update", and the new version does not start. A new version takes the databases forward when it opens them, and the one before refuses them then. What does a person do who knows nothing of any of this?
+
+**Decided.** Nothing. Just before the switch, the new release's program keeps what the version before starts from: the names of its images, its files with `.env`, and the server's own data. When the new version does not start, all of that comes back at once and the version before runs again.
+
+**The data always goes back too**, and not only after a step of the database. Each account has a file of its own, which is taken forward when somebody first opens it, so the version of one file says nothing of the others.
+
+**The copy lies in the volumes themselves.** To put it back is to rename files. That takes no time, needs no room on a disk that is perhaps full, and can be taken up again after a power cut. The backup before the update stays what it was, for everything else.
+
+**The server stands still while it is copied**, after both containers have stopped, so nothing that somebody does falls between the copy and the switch.
+
+**Only while nobody can have used the new version.** Once it runs, the copy goes. After an update that was broken off, nobody knows how long the new version ran, and going back could lose days; so it does not go back then.
+
+**The workspaces come last.** They are not touched before the new server runs, and an older workspace gets along with a newer server.
+
+**It costs** the room for the server's data a second time during an update, and about a second more in which nobody reaches it.
+
 ## Put off
 
 | What | Why not now | Look again when |

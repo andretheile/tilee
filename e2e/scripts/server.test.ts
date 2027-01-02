@@ -1224,14 +1224,15 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
   });
 
   describe('an update', () => {
+    const steps = (machine: Machine) => lines(machine).filter((call) => /^(backup|official-build|server-data|up|update-workspaces|docker compose)\b/.test(call));
+
     it('backs up, checks the signature, and only then changes the server\'s files', () => {
       const machine = setUp();
       machine.release('0.8.0');
       fs.writeFileSync(path.join(machine.folder, 'smtp-password'), 'made up');
       const { code, out } = machine.run(['update']);
       expect(code, out).toBe(0);
-      const steps = lines(machine).filter((call) => /^(backup|official-build|up|update-workspaces)\b/.test(call));
-      expect(steps).toEqual([`backup ${machine.folder}/before-update.new`, 'official-build get hub provisioner workspace', 'up --no-build', 'update-workspaces']);
+      expect(steps(machine)).toEqual([`backup ${machine.folder}/before-update.new`, 'server-data forget', 'official-build get hub provisioner workspace', 'server-data keep', 'up --no-build', 'server-data forget', 'update-workspaces']);
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
       expect(machine.read('smtp-password')).toBe('made up');
       expect(fs.existsSync(path.join(machine.folder, 'before-update'))).toBe(true);
@@ -1243,19 +1244,80 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       machine.change({ faults: ['signature'] });
       expect(machine.run(['update']).code).toBe(1);
       expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
-      expect(lines(machine)).not.toContain('up --no-build');
+      // The server was not touched.
+      expect(steps(machine)).toEqual([expect.stringMatching(/^backup /), 'server-data forget', 'official-build get hub provisioner workspace', 'server-data forget']);
+    });
+
+    it('goes back when the new version does not start: to the files, the settings, the images and the data from before', () => {
+      const machine = setUp();
+      const settings = machine.read('.env');
+      machine.calls();
+      machine.release('0.8.0');
+      fs.writeFileSync(path.join(machine.folder, 'smtp-password'), 'made up');
+      machine.change({ faults: ['up of 0.8.0'], log: 'the hub: no such table' });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toMatch(/the hub does not start.* The update to version 0\.8\.0 failed\. Please report what is shown above: .* Going back to version 0\.7\.0 … done Version 0\.7\.0 runs again\. Everything is as it was before the update\. $/);
+      const calls = lines(machine);
+      const [kept, back] = [`docker tag sha256:${'5'.repeat(64)} board-hub:previous`, 'docker tag board-hub:previous board-hub:latest'];
+      expect(calls.filter((call) => [kept, back].includes(call) || /^(official-build|server-data|up|update-workspaces|docker compose|docker tag board-workspace)/.test(call))).toEqual([
+        'server-data forget', kept, 'docker tag board-workspace:latest board-workspace:previous', 'official-build get hub provisioner workspace', 'server-data keep', 'up --no-build',
+        back, 'docker tag board-workspace:previous board-workspace:latest', 'docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget',
+      ]);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
+      expect(machine.read('.env')).toBe(settings);
+      expect(machine.read('smtp-password')).toBe('made up');
+      expect(fs.readdirSync(machine.folder)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\.(updating|going-back|version-before)/)]));
+
+      machine.change({ faults: [] });
+      expect(machine.run(['update']).code).toBe(0);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
+    });
+
+    it('goes back when there is no room for the copy of the data, and says so when the version before does not start either', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['server-data keep'] });
+      const full = machine.run(['update'], [], { TILEE_LANGUAGE: 'de' });
+      expect(full.code).toBe(1);
+      expect(full.out).toContain('No space left on device');
+      expect(flowing(full.out)).toContain('Version 0.7.0 läuft wieder. Alles ist wie vor der Aktualisierung.');
+      machine.change({ faults: ['up'] });
+      const { code, out } = machine.run(['update']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('Version 0.7.0 doesn\'t start either, so nobody can open Tilee now.');
+      machine.change({ faults: [] });
+      expect(machine.run(['start']).code).toBe(0);
+    });
+
+    it('gets back before anything else when the power went on the way', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['up of 0.8.0', 'power cut at server-data back'] });
+      expect(machine.run(['update']).code).toBeNull();
+      machine.change({ faults: ['up of 0.8.0'] });
+      machine.calls();
+      const { code, out } = machine.run(['start']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toMatch(/Going back to version 0\.7\.0 … done .* Starting Tilee … done/);
+      expect(steps(machine)).toEqual(['docker compose down --remove-orphans', 'server-data back', 'up --no-build', 'server-data forget', 'up --no-build']);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
     });
 
     it('has nothing to do on the newest version, but finishes one that was broken off', () => {
       const machine = setUp();
       expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.7.0.');
       machine.release('0.8.0');
-      machine.change({ faults: ['up'] });
-      expect(machine.run(['update']).code).toBe(1);
-      machine.change({ faults: [] });
+      machine.change({ faults: ['power cut at up --no-build'] });
+      expect(machine.run(['update']).code).toBeNull();
+      // Nobody knows what the new version did with the data before it stopped, so it does not go back.
+      machine.change({ faults: ['up', 'unhealthy'] });
       machine.calls();
+      expect(machine.run(['update']).code).toBe(1);
+      expect(steps(machine)).toEqual([expect.stringMatching(/^backup /), 'official-build get hub provisioner workspace', 'up --no-build']);
+      machine.change({ faults: [] });
       expect(machine.run(['update']).code).toBe(0);
-      expect(lines(machine)).toContain('up --no-build');
+      expect(steps(machine)).toContain('up --no-build');
       expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.8.0.');
     });
 

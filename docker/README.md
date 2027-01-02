@@ -106,7 +106,7 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
 | `set <NAME>=<value> …` | Changes settings and starts the server with them: `BOARDS` ([Just the chat](#just-the-chat)), `APP_NAME`, `ADMINS`, `MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and some more, which it names when you give none |
 | `stop`, `start`, `restart` | Stops all of it until you start it again, also over a restart of the machine; workspaces that were awake are so again afterwards |
-| `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
+| `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A new version that does not start makes room for the one before, with all its data. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
 | `copies [now]` | Every night an encrypted copy of a backup in another place: a disk, a Nextcloud, storage with an access key, or anything else that rclone knows. It asks for the place the first time; later it makes one now, shows the key, brings one back, or ends it ([Copies in another place](#copies-in-another-place)) |
 | `setup` | The questions again |
@@ -116,6 +116,8 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 **The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Server AI. It is then [the server's own AI](#the-servers-own-ai) for whom you choose, on their boards and in a chat of its own at `/chat`. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
 
 **What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name. Once you have chosen a place for copies, a second container stays, `board-copies`: it makes them at night, and has the Docker socket too, but no network.
+
+**When an update fails.** Just before it starts the new version, the server stops for a few seconds and keeps the images, the files, `.env` and its own data as they are then (`scripts/server-data`). When the new version does not start, all of these come back and the version before runs again, by itself. What the new version said is shown and in `server.log`. Lost is only what somebody did in the seconds that the new version answered already, if it did. The workspaces are not touched before it runs. An update that the power broke off is done again with `update`. If the new version then does not start, the server does not go back by itself, as nobody knows what was done with it meanwhile; the backup in `before-update` beside `.env` is what is left ([Restoring](#restoring)).
 
 **Not in it.** [Finding widgets by meaning](#finding-widgets-by-meaning), [Speaking to Tilee](#speaking-to-tilee) and [Workspaces on other machines](#workspaces-on-other-machines) need images that are not published, so they need a copy of this repository. The same goes for a server where another web server has ports 80 and 443 already ([Behind an existing Traefik](#behind-an-existing-traefik)). Mail, Telegram and the other optional parts work from its `shell`: their files go beside `.env`.
 
@@ -1453,7 +1455,7 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 
 ## Updating
 
-Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup.
+Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup. Where nobody has used the newer hub yet, there is a quicker one: `scripts/server-data keep` before the update, and `scripts/server-data back` before you start the older hub again, with its images and files. Once the new one runs, `scripts/server-data forget` deletes that copy. The [ready server](#looking-after-it) does all of this by itself.
 
 ```sh
 git pull

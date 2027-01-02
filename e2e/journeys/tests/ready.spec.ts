@@ -20,6 +20,11 @@ test('one command and a few answers: a Tilee of one’s own, which the family us
   expect(await tilee.ready('update')).toContain('✓');
   expect(await tilee.machine.run('ls /var/lib/docker/volumes/tilee/_data/before-update/*/board-hub-data.tar.gz')).toContain('before-update');
   expect(await tilee.ready('check')).toMatch(/✓ The server runs.*✓ New accounts get their workspace automatically.*✓ https:\/\/\S+ has its certificate/s);
+
+  // A later version spoils the data and does not start: the one before is there again, and the data with it.
+  await tilee.machine.write('/srv/broken/Dockerfile', 'FROM board-hub:latest\nCMD ["sh", "-c", "for file in /data/*.sqlite /data/users/*/data.sqlite; do echo spoilt > $file; done; exit 1"]\n');
+  await tilee.machine.run('docker build --quiet --tag board-hub:latest /srv/broken');
+  await expect(tilee.ready('update')).rejects.toThrow('Everything is as it was before the update.');
   await mira.live();
   await mira.ask('assistant', 'We are out of milk', 'adds-milk.sh');
   await expect(theo.inside('todo', mira).getByRole('checkbox', { name: 'Milk' })).toBeVisible();

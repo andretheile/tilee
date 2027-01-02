@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Keeps a copy of what the server itself has stored, and puts it back: the hub's data, and the
+# provisioner's state and token. A new version takes these files forward at its start, and the one before
+# then refuses them, so this is the way back from an update whose new version does not start.
+#
+#   scripts/server-data keep      makes the copy, in place of an earlier one
+#   scripts/server-data back      puts the copy in place of what is there, and there is no copy any more;
+#                                 without a copy it changes nothing
+#   scripts/server-data forget    deletes the copy
+#
+# "keep" and "back" stop the hub and the provisioner first and leave them so: scripts/up starts them.
+# The workspaces run on, and their data is not in the copy.
+#
+# The copy is in the volumes themselves, in the folder .before-update, which scripts/backup leaves out. So
+# putting it back only renames files, needs no room on a full disk and cannot end half done: broken off,
+# "back" goes on where it was. The hub's records of retired handles and of takedowns stay the newer ones,
+# as in every restore (docker/README.md, "Restoring").
+#
+# Settings (environment): BOARD_HUB_VOLUME, BOARD_PROVISIONER_STATE_VOLUME, BOARD_PROVISIONER_TOKEN_VOLUME
+# and BOARD_BACKUP_IMAGE, as for scripts/backup and scripts/start-provisioner.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+IMAGE="$(backup_image)"
+WORKER=board-server-data
+VOLUMES=("${BOARD_HUB_VOLUME:-board-hub-data}" "${BOARD_PROVISIONER_STATE_VOLUME:-board-provisioner-state}" "${BOARD_PROVISIONER_TOKEN_VOLUME:-board-provisioner-token}")
+
+# What is done in each volume, its folder being the current one. A copy counts once it has its name, and
+# what is there goes only while the copy is whole.
+KEEP='rm -rf .before-update .before-update.new
+mkdir -m 700 .before-update.new
+find . -mindepth 1 -maxdepth 1 ! -name ".before-update*" -exec cp -a -t .before-update.new {} +
+mv .before-update.new .before-update'
+BACK='rm -rf .before-update.new
+[ -d .before-update ] || exit 0
+if [ ! -e .before-update/.cleared ]; then
+  find . -mindepth 1 -maxdepth 1 ! -name .before-update ! -name retired-handles ! -name takedowns -exec rm -rf {} +
+  : >.before-update/.cleared
+fi
+for kept in .before-update/* .before-update/.[!.]*; do
+  name="${kept#*/}"
+  if [ "$name" != .cleared ] && [ -e "$kept" ] && [ ! -e "$name" ]; then mv "$kept" .; fi
+done
+rm -rf .before-update'
+FORGET='rm -rf .before-update .before-update.new'
+
+in_each_volume() {
+  local volume
+  # One that was broken off may still be at it.
+  docker rm --force "$WORKER" >/dev/null 2>&1 || true
+  for volume in "${VOLUMES[@]}"; do
+    volume_exists "$volume" || continue
+    docker run --rm --name "$WORKER" --pull never --network none --user 0 --mount "type=volume,source=$volume,target=/volume" \
+      --workdir /volume --entrypoint sh "$IMAGE" -euc "$1" </dev/null || die "$2 $volume failed (above is why)"
+  done
+}
+stop_server() {
+  local container
+  for container in "$PROVISIONER_CONTAINER" "$HUB_CONTAINER"; do
+    container_exists "$container" || continue
+    docker stop "$container" >/dev/null || die "$container could not be stopped"
+  done
+}
+
+case "${1:-}" in
+  keep)
+    stop_server
+    in_each_volume "$KEEP" "copying the data in"
+    ;;
+  back)
+    stop_server
+    in_each_volume "$BACK" "putting back the data in"
+    ;;
+  forget) in_each_volume "$FORGET" "deleting the copy in" ;;
+  *)
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

@@ -27,6 +27,9 @@ module.exports = (name, dir) => {
   };
   fs.appendFileSync(path.join(dir, 'calls.jsonl'), `${JSON.stringify({ name, args, env: { ...process.env } })}\n`);
 
+  // The power goes while this runs, so the program ends with no chance to do anything more.
+  if (s.faults.includes(`power cut at ${name} ${line}`)) process.kill(process.ppid, 'SIGKILL');
+
   if (name === 'ip') {
     if (line === '-4 route get 1.1.1.1') answer(`1.1.1.1 via 192.0.2.1 dev eth0 src ${s.address} uid 0 \n    cache`);
     if (line === '-4 route show') answer(s.routes.map((to) => `${to} dev eth0 scope link`).join('\n'));
@@ -46,7 +49,8 @@ module.exports = (name, dir) => {
 
   // The release's own scripts.
   if (name === 'up') {
-    if (s.faults.includes('up')) refuse('the hub does not start');
+    const { version } = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(process.argv[1])), 'package.json'), 'utf8'));
+    if (s.faults.includes('up') || s.faults.includes(`up of ${version}`)) refuse('the hub does not start');
     s.stopped = false;
     s.hub = path.dirname(path.dirname(process.argv[1]));
     save();
@@ -81,6 +85,7 @@ module.exports = (name, dir) => {
     if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
     answer('done');
   }
+  if (name === 'server-data') s.faults.includes(`server-data ${line}`) ? refuse('No space left on device') : answer();
   if (name === 'add-workspace') answer('', s.faults.includes('add-workspace') ? 1 : 0);
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
@@ -155,6 +160,7 @@ module.exports = (name, dir) => {
       answer('');
     }
     if (a === 'logs') answer(s.log);
+    if (a === 'tag') answer();
     if (a === 'restart' || a === 'pause' || a === 'unpause') answer(args[1]);
     if (a === 'stop' || a === 'start') {
       const names = args.slice(1);
