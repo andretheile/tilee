@@ -16,7 +16,7 @@ use crate::remove::OWN_VOLUMES;
 use crate::running::STOPPED;
 use crate::server::VOLUME;
 use crate::talk::{Done, Ended, stop, words};
-use crate::way::{url, way};
+use crate::way::way;
 
 /// What each workspace was made with, a line each: its container is made anew where it goes.
 const WORKSPACES: &str = ".workspaces";
@@ -107,11 +107,11 @@ impl Keeper {
         if let Ok(before) = read_to_string(&copies) {
             write(copies, before.replace(&format!("FOLDER={DRIVES_OF_DESKTOP}/"), &format!("FOLDER={DRIVES}/")))?;
         }
-        // As `takes_way` has it, and maybe of a release from before that file.
-        if way(&settings) == Way::Home && !url(&settings).starts_with("http://localhost:") {
+        // Maybe it is of a release from before that file.
+        if way(&settings) == Way::Home {
             create_dir_all(folder.join("compose"))?;
             std::fs::copy(self.server.release.join("compose/ipv6.yaml"), folder.join(self.server.compose_file("ipv6")))?;
-            self.server.set([("COMPOSE_FILE", self.server.compose_files(&["ipv6"]))])?;
+            self.listens_over_ipv6()?;
         }
         _ = remove_file(folder.join(STOPPED));
         if !self.opens_ports().await {

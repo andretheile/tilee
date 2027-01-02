@@ -124,6 +124,8 @@ impl Keeper {
         }
         File::create(self.server.folder.join(BEGUN))?;
         self.places_files().await?;
+        // One from before 0.8 did so for the home network only.
+        self.listens_over_ipv6()?;
         let up = log.runs(self.server.script("up", &["--no-build"])).await;
         if up.is_err() && self.server.runs_now().await != Runs::Yes {
             // Why, before the container goes.
