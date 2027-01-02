@@ -22,7 +22,7 @@ export const administratorNotices: WordsOf<Kind> = {
   }),
   'admin-workspace-failed': (notice) => ({
     title: t('The workspace of @{handle} couldn’t be set up', { handle: notice.handle }),
-    sentence: null,
+    sentence: notice.isUnreached ? t('It can’t reach the server. A firewall there may be blocking Docker.') : null,
     action: { label: t('Try again'), stays: true, run: () => retryWorkspace(notice.handle) },
   }),
   'admin-removal': (notice, { now }) => ({

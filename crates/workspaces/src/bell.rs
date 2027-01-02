@@ -33,6 +33,8 @@ pub enum Facts<'a> {
     },
     AdminWorkspaceFailed {
         handle: &'a str,
+        /// It was made and does not reach the hub.
+        is_unreached: bool,
     },
     AdminRemoval {
         handle: &'a str,
@@ -104,7 +106,10 @@ impl Workspaces {
     /// The accounts whose workspaces the machines could not make. Without machines nobody tried.
     fn not_made(&self, everyone: &Everyone<'_>) -> Answer<Vec<Entry>> {
         let failed = if self.machines.is_some() { Job::that_failed(everyone, MOST)? } else { Vec::new() };
-        let notice = |Job { handle, since, .. }| Notice::for_admins(format!("admin-workspace-failed:{handle}"), &Facts::AdminWorkspaceFailed { handle: &handle }).at(since);
+        let notice = |job: Job| {
+            let facts = Facts::AdminWorkspaceFailed { handle: &job.handle, is_unreached: job.did_not_connect() };
+            Notice::for_admins(format!("admin-workspace-failed:{}", job.handle), &facts).at(job.since)
+        };
         Ok(failed.into_iter().map(notice).collect())
     }
 }

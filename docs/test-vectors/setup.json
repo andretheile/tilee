@@ -1,5 +1,5 @@
 {
-  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of the ready server's program with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
+  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of the ready server's program with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints on its last line, and `looking` what it prints before that. A form that was released stays here as it is.",
   "events": [
     {"type":"say","text":"Tilee runs."},
     {"type":"stop","text":"Tilee needs Docker 26 or later."},
@@ -34,5 +34,9 @@
     {"card":"NVIDIA GeForce RTX 4090","slow":false,"models":[{"name":"Glimmer-30B","bytes":16312345678}],"serves":"https://tilee.example.org"},
     {"card":"NVIDIA GeForce RTX 4090","slow":false,"models":[{"name":"Glimmer-30B","bytes":16312345678},{"name":"Qwen-4B","bytes":2712345678,"here":true}],"serves":"https://tilee.example.org","offline":true},
     {"card":null,"slow":false,"models":[],"serves":null}
+  ],
+  "looking": [
+    {"does":"fetches","bytes":12000000,"of":29542080},
+    {"does":"asks"}
   ]
 }

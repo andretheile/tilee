@@ -37,7 +37,7 @@ use crate::machines::{self, Machines, Open, Placed};
 use crate::tokens::Tokens;
 use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, bell, holds, leaving};
 
-pub(crate) use job::{Job, LEFT_SOMETHING, State};
+pub(crate) use job::{Job, LEFT_SOMETHING, NO_CONNECT, State};
 
 /// How often it is looked whether something is due.
 const LOOKS: Duration = Duration::from_secs(5);
@@ -137,7 +137,7 @@ impl Why {
             Self::Said(code) => code.as_str(),
             Self::NotNeeded => "not_needed",
             Self::Timeout => "timeout",
-            Self::NoConnect => "no_connect",
+            Self::NoConnect => NO_CONNECT,
         }
     }
 }
@@ -158,6 +158,10 @@ pub struct Setup {
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_said: Option<tilee_rules::said::Said>,
+    /// It was made, and its runner did not reach the hub: something on the server stands between them, most often a firewall.
+    /// Until the runner comes, also while it is made once more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_unreached: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -176,7 +180,7 @@ pub enum SetupState {
 
 impl SetupState {
     pub(crate) const fn since(self, since: Option<Time>) -> Setup {
-        Setup { state: self, step: None, requested_at: None, since, message: None, message_said: None }
+        Setup { state: self, step: None, requested_at: None, since, message: None, message_said: None, is_unreached: false }
     }
 }
 
@@ -243,7 +247,8 @@ impl Jobs {
             State::Done => SetupState::Starting,
             State::Failed => SetupState::Failed,
         };
-        let mut setup = Setup { requested_at: Some(first.created_at), ..state.since(last.ready_at.or(Some(last.since))) };
+        let since = state.since(last.ready_at.or(Some(last.since)));
+        let mut setup = Setup { requested_at: Some(first.created_at), is_unreached: state != SetupState::Ready && last.did_not_connect(), ..since };
         if state == SetupState::Making {
             setup.step.clone_from(&last.step);
         }
@@ -540,7 +545,9 @@ impl Now<'_> {
             Report::Step(step) => job.step = Some(step.to_string()),
             Report::Ended(End { code: None, message, image, .. }) => {
                 job.becomes(State::Done, now);
-                (job.code, job.message, job.image) = (None, Some(message), image);
+                // Whether its runner comes this time, nobody knows yet.
+                let code = if job.did_not_connect() { job.code.take() } else { None };
+                (job.code, job.message, job.image) = (code, Some(message), image);
                 // A provisioner makes no others than those with separate users.
                 if job.kind == Kind::Create
                     && let Some(account) = self.everyone.called(&job.handle)?
@@ -622,6 +629,9 @@ impl Now<'_> {
     fn ready(&self, mut job: Job) -> Answer<()> {
         let now = self.everyone.now();
         job.ready_at = Some(now);
+        if job.state == State::Done {
+            job.code = None;
+        }
         self.keep(&job)?;
         let Some(account) = self.everyone.called(&job.handle)? else { return Ok(()) };
         self.everyone.end_request(&account.id)?;
