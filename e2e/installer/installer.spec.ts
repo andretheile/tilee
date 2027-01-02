@@ -548,6 +548,7 @@ async function getsANewLinux(page: Page, board: Page, home: string): Promise<voi
   // The old one is gone.
   expect(asks(IN_OWN_LINUX, 'ls', '/tilee').split('\n').filter((name) => /^[ab]$/.test(name))).toHaveLength(1);
   // It still starts with the computer. Another Docker beside it is left alone.
+  await press(page, 'Overview');
   await comesBackWithTheComputer(page, board, home, ['--terminate', 'Tilee']);
 }
 
