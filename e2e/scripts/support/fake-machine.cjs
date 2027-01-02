@@ -59,8 +59,15 @@ module.exports = (name, dir) => {
   }
   if (name === 'official-build') answer(s.faults.includes('signature') ? '' : 'signed', s.faults.includes('signature') ? 1 : 0);
   if (name === 'backup') {
+    if (s.faults.includes('backup')) refuse('No space left on device');
     fs.mkdirSync(args[0], { recursive: true });
     answer('backed up');
+  }
+  if (name === 'restore') {
+    const code = { 'not restored': 1, 'not all restored': 4, 'restore broken off': 5 }[s.faults.find((fault) => fault.includes('restore'))] ?? 0;
+    if (code !== 1 && s.backedUp !== null) s.accounts = s.backedUp;
+    save();
+    answer('', code);
   }
   if (name === 'copies') {
     const folder = path.join(path.dirname(path.dirname(process.argv[1])), 'copies');
@@ -221,6 +228,7 @@ module.exports = (name, dir) => {
       if (command === 'invite' && more[0] === '--handle') {
         const [, handle, anew] = more;
         if (anew && s.faults.includes('anew')) refuse('it is given as: invite [--handle <handle>]', 2);
+        if (`board-ws-${handle}` in s.objects.container && !more.includes('--take-listed')) refuse(`Failed: the handle "${handle}" is taken by a workspace`);
         if (s.accounts.includes(handle) || (s.invited.includes(handle) && !anew)) refuse(`Failed: the handle "${handle}" is already taken`);
         s.invited.push(handle);
         save();

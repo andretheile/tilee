@@ -8,7 +8,7 @@ import { ROOT, tmpDir } from './docker.ts';
 
 const READY = path.join(ROOT, 'target/release/tilee-ready');
 const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'ss'];
-const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'server-data', 'up', 'update-workspaces', 'ws'];
+const SCRIPTS = ['add-workspace', 'backup', 'copies', 'official-build', 'restore', 'server-data', 'up', 'update-workspaces', 'ws'];
 
 const FRESH = {
   docker: '28.5.2',
@@ -61,8 +61,10 @@ const FRESH = {
   /** What scripts/copies was given on its standard input, and the copies that are at the place. */
   given: '',
   copies: [] as string[],
+  /** Who has an account in the backup that is brought back; null for the same people. */
+  backedUp: null as string[] | null,
   /**
-   * What goes wrong: no-place, up, signature, in-use, compose, pull, unhealthy, --json; `up of 0.8.0`, a version that does not start;
+   * What goes wrong: no-place, backup, not restored, not all restored, restore broken off, up, signature, in-use, compose, pull, unhealthy, --json; `up of 0.8.0`, a version that does not start;
    * `server-data keep`; and `power cut at up --no-build`, or at any other call.
    */
   faults: [] as string[],

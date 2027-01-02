@@ -395,6 +395,80 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(lines(machine).filter((call) => call.startsWith('backup'))).toEqual([`backup ${target} --files`, `backup ${machine.folder}/backups --files`]);
     });
 
+    describe('bringing a backup back', () => {
+      /** With a backup that somebody made, the one before an update, and a part of one. */
+      const backedUp = (state = {}) => {
+        const machine = setUp();
+        machine.change(state);
+        for (const [folder, file] of [['backups/2026-12-30T020000Z', 'SHA256SUMS'], ['before-update/2026-12-31T101500Z', 'SHA256SUMS'], ['backups/2027-01-01T020000Z', 'board-hub-data.tar.gz']] as const) {
+          fs.mkdirSync(path.join(machine.folder, folder), { recursive: true });
+          fs.writeFileSync(path.join(machine.folder, folder, file), '');
+        }
+        lines(machine);
+        return machine;
+      };
+      const steps = (machine: Machine) => lines(machine).filter((call) => /^(backup|copies|restore)\b/.test(call)).map((call) => call.replaceAll(`${machine.folder}/`, ''));
+
+      it('asks which one, the newest first, and makes a backup of what is there before', () => {
+        const machine = backedUp({ accounts: ['ann', 'dora'], backedUp: ['ann'] });
+        const { code, out } = machine.run(['restore'], ['2', 'y']);
+        expect(code, out).toBe(0);
+        expect(flowing(out)).toContain('1 2026-12-31 10:15 UTC, before the last update 2 2026-12-30 02:00 UTC Number');
+        expect(steps(machine)).toEqual(['backup before-restore.new --files', 'restore backups/2026-12-30T020000Z --yes']);
+        expect(fs.existsSync(path.join(machine.folder, 'before-restore'))).toBe(true);
+        expect(flowing(out)).toContain('These joined after the backup and have no account now: dora.');
+        expect(flowing(out)).toContain('You can bring it back in the same way.');
+      });
+
+      it('changes nothing for who says no, and says so when it did not work', () => {
+        const machine = backedUp();
+        expect(machine.run(['restore'], ['1', '']).code).toBe(0);
+        expect(steps(machine)).toEqual([]);
+        machine.change({ faults: ['not restored'] });
+        const { code, out } = machine.run(['restore'], ['1', 'y']);
+        expect(code).toBe(1);
+        expect(flowing(out)).toContain('Everything is as it was before.');
+        expect(fs.readdirSync(machine.folder).filter((file) => file.startsWith('before-'))).toEqual(['before-update']);
+        machine.change({ faults: ['restore broken off'] });
+        expect(flowing(machine.run(['restore'], ['1', 'y']).out)).toContain('Bring it back again to finish.');
+        machine.change({ faults: ['not all restored'] });
+        expect(flowing(machine.run(['restore'], ['1', 'y']).out)).toContain('The backup is back, but not for everybody.');
+      });
+
+      it('goes on without a backup of what is there only for who says so', () => {
+        const machine = backedUp({ faults: ['backup'] });
+        expect(machine.run(['restore'], ['1', 'y', 'n']).code).toBe(0);
+        expect(steps(machine)).toEqual([expect.stringMatching(/^backup /)]);
+        const { code, out } = machine.run(['restore', '/mnt/usb/2026-12-30T020000Z'], ['y', 'y']);
+        expect(code, out).toBe(0);
+        expect(steps(machine).at(-1)).toBe('restore /mnt/usb/2026-12-30T020000Z --yes');
+        expect(flowing(out)).not.toContain('What was there before is a backup now too');
+      });
+
+      it('takes a copy from another place as well', () => {
+        const machine = setUp();
+        expect(flowing(machine.run(['restore']).out)).toContain('There is no backup here yet.');
+        machine.run(['copies'], ['1', '/mnt/usb/tilee', '', '']);
+        machine.change({ copies: ['tilee-bbbbbb-2026-12-30T020000Z.tar.age'] });
+        lines(machine);
+        const { code, out } = machine.run(['restore'], ['1', 'its-key', 'y']);
+        expect(code, out).toBe(0);
+        expect(flowing(out)).toContain('1 2026-12-30 02:00 UTC, 5 MB, of another server, at /mnt/usb/tilee');
+        expect(steps(machine)).toEqual(['copies list', 'copies fetch tilee-bbbbbb-2026-12-30T020000Z.tar.age copy-to-restore', 'backup before-restore.new --files', 'restore copy-to-restore/backup --yes']);
+        expect(machine.state.given).toBe('its-key\n');
+        expect(fs.existsSync(path.join(machine.folder, 'copy-to-restore'))).toBe(false);
+      });
+
+      it('gives somebody who came after the backup their workspace again, when it is the same person', () => {
+        const machine = setUp();
+        machine.change({ objects: { container: { 'board-ws-dora': { 'board.workspace': 'dora' } }, volume: {}, network: {}, image: {} } });
+        expect(machine.run(['invite', 'dora'], ['n']).code).toBe(1);
+        const { code, out } = machine.run(['invite', 'dora'], ['y']);
+        expect(code, out).toBe(0);
+        expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin invite --handle dora --take-listed');
+      });
+    });
+
     describe('copies in another place', () => {
       const nights = (machine: Machine) => lines(machine).filter((call) => call.startsWith('docker run --detach') && call.includes('--name board-copies '));
 
@@ -517,7 +591,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     it('knows no other commands, and names its own', () => {
       const { code, out } = setUp().run(['uninstall']);
       expect(code).toBe(1);
-      expect(flowing(out)).toContain('The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell.');
+      expect(flowing(out)).toContain('The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell.');
     });
   });
 
@@ -778,7 +852,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     const talking = { TILEE_TALK: '1', TILEE_BRINGS_AI: '1', TILEE_LANGUAGE: 'de' };
     it('in a window: backs up first, has the model deleted, and leaves the last image to the installer', () => {
       const { machine, others } = full({ computers: ["Ann's PC", ''] });
-      const { code, out } = machine.run([], ['10', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
+      const { code, out } = machine.run([], ['11', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
       expect(code, out).toBe(0);
       const events = out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(events.filter((event) => event.type === 'question').map((event) => event.kind)).toEqual(['choose', 'choose', 'take', 'text', 'ai']);
@@ -789,8 +863,8 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
     });
 
     it.each([
-      ['a backup that nobody took', ['10', '1', '']],
-      ['a model that would stay', ['10', '2', 'löschen', '', 'n']],
+      ['a backup that nobody took', ['11', '1', '']],
+      ['a model that would stay', ['11', '2', 'löschen', '', 'n']],
     ])('in a window: deletes nothing after %s', (_, typed) => {
       const { machine } = full({ computers: ["Ann's PC"] });
       const before = machine.state.objects;
@@ -804,7 +878,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       ['there are more than this one', 'y', ["Ann's PC\nStudio\nLoft", 'Studio\nLoft'], 'Die KI lief auf: Studio, Loft.'],
     ])('in a window: names the computers that still have a model when %s', (_, answers, computers, says) => {
       const { machine, others } = full({ computers });
-      const { code, out } = machine.run([], ['10', '2', 'löschen', answers], talking);
+      const { code, out } = machine.run([], ['11', '2', 'löschen', answers], talking);
       expect(code, out).toBe(0);
       expect(out).toContain(says);
       expect(machine.state.objects).toEqual(others);
@@ -948,7 +1022,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
       expect(code).toBe(1);
       const [menu] = said(out);
       expect(menu).toMatchObject({ kind: 'choose', text: 'Your Tilee 0.7.0 is at http://192.168.1.20:4400. What next?' });
-      expect(menu?.answers).toHaveLength(9);
+      expect(menu?.answers).toHaveLength(10);
       const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
       expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
       expect(machine.state.typed).toMatch(/^groq /);
@@ -1045,7 +1119,7 @@ describe.skipIf(process.platform !== 'linux')('the ready server', () => {
         const machine = setUp();
         const comes = machine.run([], ['4', '1', 'Qwen3.5-4B', 'y'], brings);
         expect(comes.code, comes.out).toBe(0);
-        expect(said(comes.out)[0]?.answers).toHaveLength(10);
+        expect(said(comes.out)[0]?.answers).toHaveLength(11);
         expect(asked(comes.out).map(([what]) => what)).toEqual(['choose', 'connect']);
         const goes = machine.run([], ['4', '2', 'y'], brings);
         expect(goes.code, goes.out).toBe(0);

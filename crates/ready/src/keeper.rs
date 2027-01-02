@@ -87,6 +87,7 @@ impl Keeper {
             "restart" => self.restarts().await,
             "update" => self.updates().await,
             "backup" => self.backs_up(name).await,
+            "restore" => self.brings_back(name).await,
             "copies" => self.copies(name).await,
             "remove" => self.removes().await,
             "shell" => self.opens_a_shell(more),
@@ -242,6 +243,7 @@ impl Keeper {
             (!has_boards, ("boards", words!("Add boards", "Boards dazunehmen"))),
             (true, ("setup", words!("Change how people get to it", "Ändern, wie alle hierher kommen"))),
             (true, ("backup", words!("Back up now", "Jetzt sichern"))),
+            (!is_newer, ("restore", words!("Bring a backup back", "Eine Sicherung zurückholen"))),
             (!is_newer, ("copies", words!("Copies of the backups in another place", "Kopien der Sicherungen an einem anderen Ort"))),
             (!is_newer, update),
             (true, ("remove", words!("Remove Tilee completely", "Tilee ganz entfernen"))),
@@ -267,4 +269,4 @@ impl Keeper {
 }
 
 /// What somebody can type.
-const COMMANDS: &str = "setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, copies, remove, shell";
+const COMMANDS: &str = "setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, restore, copies, remove, shell";

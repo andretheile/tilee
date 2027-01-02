@@ -128,7 +128,7 @@ archive() {
     --mount "type=volume,source=$volume,target=/source,readonly" \
     --mount "type=bind,source=$dir,target=/backup" \
     "$BACKUP_IMAGE" -c 'umask 077
-timeout -k 10 "$3" tar --sparse -czf "/backup/$1.tar.gz" --exclude=./.board/venvs --exclude="./.before-update*" -C /source .
+timeout -k 10 "$3" tar --sparse -czf "/backup/$1.tar.gz" --exclude=./.board/venvs --exclude="./.before-*" --exclude=./.restoring -C /source .
 code=$?
 if [ "$code" -gt 1 ]; then rm -f "/backup/$1.tar.gz"; exit "$code"; fi
 chown "$2" "/backup/$1.tar.gz" && chmod 600 "/backup/$1.tar.gz"' sh "$volume" "$owner" "$limit" </dev/null || code=$?

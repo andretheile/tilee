@@ -395,6 +395,22 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** the room for the server's data a second time during an update, and about a second more in which nobody reaches it.
 
+## 32. A backup comes back with one command, whole or not at all
+
+**Question.** Every server makes backups, but bringing one back took a list of commands that changes with what is broken. Somebody at home whose computer has died cannot do that, and then the backup is worth nothing to them.
+
+**Decided.** One command brings all of it back (`scripts/restore`, and `restore` in the ready server): the server's data and every workspace, on the same computer or on one that was just set up. It asks only which backup.
+
+**What is there is moved aside, not deleted,** in its own volume, and the archive is unpacked beside it first. So the two change places by renaming, and it does not matter at which moment the power goes: what is there is either whole or can be put back. The server then tries itself, as after an update ([31](#31-an-update-that-fails-goes-back-with-the-data)), and only then the old data goes.
+
+**What was there becomes a backup too.** People bring back the wrong one, or find that they need something from yesterday after all. The ready server backs up first, and offers that one at the top the next time.
+
+**What was forbidden stays forbidden.** Who was suspended or deleted since the backup stays so, by the records that lie beside the database, and every session of that day is ended.
+
+**The workspaces are not all or nothing.** Each comes back by itself. One that cannot keeps what it had and is named, as it would help nobody if one person's broken database kept the others from their boards.
+
+**Left out:** choosing single people or tiles out of a backup. A tile has its own history for that, and one workspace can be brought back by hand.
+
 ## Put off
 
 | What | Why not now | Look again when |

@@ -402,7 +402,7 @@ fetch() {
     die "it does not open: the key is another one, or the copy is damaged"
   fi
   if ! (cd "$target/backup" && sha256sum --check --strict --quiet SHA256SUMS); then die "what is in $target does not match its SHA256SUMS"; fi
-  echo "$target holds it, open and whole: keep it readable by you alone. How it goes back: docker/README.md, \"Restoring\", with $target/backup"
+  echo "$target holds it, open and whole: keep it readable by you alone. To bring it back: scripts/restore $target/backup"
 }
 
 case "${1:-}" in
