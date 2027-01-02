@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose/proxy.yaml', 'compose/one-name.yaml', 'compose/address.yaml', 'compose/tailscale.yaml', 'compose/ipv6.yaml', 'compose/traefik.yaml', 'compose/traefik.acme.yaml', 'compose/embed.yaml', 'compose/speech.yaml', 'compose/mail.yaml', 'compose/privacy.yaml', 'compose/imprint.yaml', 'compose/terms.yaml', 'compose/telegram.yaml', 'compose/metrics.yaml', 'compose/events.yaml', 'compose/gallery.yaml', 'compose/oidc.yaml', 'compose/model.yaml', 'compose/model.nvidia.yaml', 'compose/model.vulkan.yaml', 'compose/model-key.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose/proxy.yaml', 'compose/one-name.yaml', 'compose/address.yaml', 'compose/own-authority.yaml', 'compose/tailscale.yaml', 'compose/ipv6.yaml', 'compose/traefik.yaml', 'compose/traefik.acme.yaml', 'compose/embed.yaml', 'compose/speech.yaml', 'compose/mail.yaml', 'compose/privacy.yaml', 'compose/imprint.yaml', 'compose/terms.yaml', 'compose/telegram.yaml', 'compose/metrics.yaml', 'compose/events.yaml', 'compose/gallery.yaml', 'compose/oidc.yaml', 'compose/model.yaml', 'compose/model.nvidia.yaml', 'compose/model.vulkan.yaml', 'compose/model-key.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -21,6 +21,8 @@ const COMPOSE_FILES = ['compose.yaml', 'compose/proxy.yaml', 'compose/one-name.y
 const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   EMBED_URL: { file: 'compose/embed.yaml', value: 'http://board-embed:8080' },
   SPEECH_URL: { file: 'compose/speech.yaml', value: 'http://board-speech:8080' },
+  // Where the certificate of a home server's own authority is mounted.
+  OWN_AUTHORITY_FILE: { file: 'compose/own-authority.yaml', value: '/run/own-authority/root.crt' },
   // Where the relay's password file and the privacy notice are mounted.
   SMTP_PASSWORD_FILE: { file: 'compose/mail.yaml', value: '/run/secrets/smtp-password' },
   PRIVACY_FILE: { file: 'compose/privacy.yaml', value: '/run/board/privacy.md' },
@@ -218,7 +220,7 @@ describe('the settings the hub reads, and the compose files', () => {
   });
 
   // What the operator writes themselves: secrets, and the server's texts.
-  const mounted = Object.entries(SET_BY_FILE).filter(([, { value }]) => value.startsWith('/run/'));
+  const mounted = Object.entries(SET_BY_FILE).filter(([, { value }]) => /^\/run\/(board|secrets)\//.test(value));
   it.each(mounted)('the file of %s is mounted read-only where the setting names it, never made by Docker, and in neither git nor an image', (name, { file, value }) => {
     const own = path.basename(value);
     expect(read(file)).toContain(`
@@ -232,6 +234,22 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(composeEnvironment(file).get(name)).toBe(value);
     expect(read('.gitignore').split('\n')).toContain(`/${own}`);
     expect(read('.dockerignore').split('\n')).toContain(own);
+  });
+
+  it('a home server’s own authority is mounted read-only and never made by Docker: the hub gets its certificate alone, and only Caddy its key', () => {
+    const [hub, caddy] = read('compose/own-authority.yaml').split('\n  caddy:\n') as [string, string];
+    const mounts = (source: string, target: string) => `
+      - type: bind
+        source: ${source}
+        target: ${target}
+        read_only: true
+        bind:
+          create_host_path: false
+`;
+    expect(hub).toContain(mounts('./own-authority/root.crt', SET_BY_FILE.OWN_AUTHORITY_FILE!.value));
+    expect(caddy).toContain(mounts('./own-authority', '/own-authority'));
+    expect(read('.gitignore').split('\n')).toContain('/own-authority/');
+    expect(read('.dockerignore').split('\n')).toContain('own-authority');
   });
 
   it('the relay’s password is in a file of its own, never in a setting', () => {

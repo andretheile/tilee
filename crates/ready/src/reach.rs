@@ -11,7 +11,7 @@ use crate::machine::addresses_of;
 use crate::program::Program;
 use crate::server::{CADDY, PAUSE, Server, TooLong};
 use crate::talk::{Talk, Words, words};
-use crate::way::{tiles_url, url, way};
+use crate::way::{origin, tiles_url, url, way};
 
 /// What curl is to do: say nothing of what it gets, and not wait for long.
 const CURL: [&str; 6] = ["--silent", "--show-error", "--max-time", "10", "--output", "/dev/null"];
@@ -39,8 +39,9 @@ impl Server {
     /// outside can that be told of a tunnel.
     async fn answers_here(&self, talk: Option<&Talk>) -> bool {
         let settings = self.settings();
-        let (url, tiles) = (url(&settings), tiles_url(&settings));
-        let (container, page, other) = match way(&settings) {
+        let (origin, tiles) = (origin(&settings), tiles_url(&settings));
+        let way = way(&settings);
+        let (container, page, other) = match way {
             Way::Tailscale => return self.entrances(talk).await.open > 0,
             Way::Home => (&*self.hub, 4400, 4401),
             _ => (CADDY, 443, if tiles.ends_with(":8443") { 8443 } else { 443 }),
@@ -48,15 +49,17 @@ impl Server {
         // In the container's own network these are its own ports, whatever of this machine can call itself.
         let network = format!("container:{container}");
         let alone = ["run", "--rm", "--pull", "never", "--log-driver", "none", "--network", &network, "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true"];
+        let authority = format!("{}:/authority.crt:ro", self.folder.join("own-authority/root.crt").display());
+        let (mounts, trusts): (&[&str], &[&str]) = if way == Way::HomeEncrypted { (&["--volume", &authority], &["--cacert", "/authority.crt"]) } else { (&[], &[]) };
         let asks = async |port: u16, more: &[&str]| {
             let here = format!("::127.0.0.1:{port}");
-            let asks = Program::docker(&[&alone, &["--entrypoint", "curl", &*self.image][..], &CURL, &["--connect-to", &*here], more].concat());
+            let asks = Program::docker(&[&alone, mounts, &["--entrypoint", "curl", &*self.image], &CURL, trusts, &["--connect-to", &*here], more].concat());
             match talk {
                 Some(talk) => talk.log.runs(asks).await.is_ok(),
                 None => asks.ends().await.is_ok(),
             }
         };
-        asks(page, &["--fail", &format!("{url}/api/health")]).await && asks(other, &[&format!("{tiles}/")]).await
+        asks(page, &["--fail", &format!("{origin}/api/health")]).await && asks(other, &[&format!("{tiles}/")]).await
     }
 
     /// Tries them by the way that anybody takes. From a machine behind a router this can fail and yet work for others.
@@ -87,9 +90,12 @@ pub async fn says_whether(server: &Server, talk: &Talk, within: Duration) -> boo
     let settings = server.settings();
     let url = url(&settings);
     match way(&settings) {
-        Way::Home => {
+        way @ (Way::Home | Way::HomeEncrypted) => {
             let answers = server.waits_until(Duration::from_secs(20), async || server.answers_here(Some(talk)).await).await.is_ok();
-            talk.say(&if answers {
+            talk.say(&if answers && way == Way::HomeEncrypted {
+                let encrypted = origin(&settings);
+                words!("✓ Tilee answers at {encrypted}, and its certificate is good", "✓ Tilee antwortet unter {encrypted}, und sein Zertifikat ist gültig")
+            } else if answers {
                 words!("✓ Tilee answers at {url}", "✓ Tilee antwortet unter {url}")
             } else {
                 words!("✗ Tilee doesn't answer at {url}.", "✗ Tilee antwortet nicht unter {url}.")

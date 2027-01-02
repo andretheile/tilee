@@ -296,6 +296,7 @@ async fn it_sees_that_this_computer_has_another_address_at_home() {
     assert_eq!(page.begin("address", &[]).await, 204);
     page.until(|event| event["type"] == "end").await;
     assert!(page.args().ends_with(" tilee-server:checked address\n"), "{}", page.args());
+    assert_eq!(at(Way::HomeEncrypted, "http://10.255.254.251").await, json!(tilee_installer::computer::address_at_home()));
     assert_eq!(at(Way::Tailscale, "http://10.255.254.252:4400").await, Value::Null);
 }
 

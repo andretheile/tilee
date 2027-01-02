@@ -32,6 +32,9 @@ pub struct Kept {
 pub struct Server {
     pub origin: String,
     pub token: ComputerToken,
+    /// The file with the authority that signs its certificate, where that is its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority: Option<String>,
 }
 
 /// The program's own folder. Nothing else on the computer is touched, but for the entry by which it starts by itself.
@@ -270,7 +273,7 @@ mod tests {
         let folder = Folder::at(data.path().join("Tilee AI")).unwrap();
         assert!(folder.kept().unwrap().server.is_none());
         let token = ComputerToken::try_from(format!("bh_{}", "a".repeat(43))).unwrap();
-        let server = Some(Server { origin: "https://tilee.example".into(), token: token.clone() });
+        let server = Some(Server { origin: "https://tilee.example".into(), token: token.clone(), authority: None });
         folder.keep(&Kept { server, model: Some("Qwen3.5-4B".into()), ..Kept::default() }).unwrap();
         let kept = folder.kept().unwrap();
         assert!(kept.server.is_some_and(|server| server.token == token) && kept.model.as_deref() == Some("Qwen3.5-4B"));

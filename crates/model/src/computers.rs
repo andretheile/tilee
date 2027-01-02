@@ -469,7 +469,8 @@ pub(crate) fn expects(kit: &Kit, everyone: &Everyone<'_>, by: Option<&str>) -> A
     let (secret, until) = (random_secret(), Time(everyone.now().0 + CODE.as_millis() as i64));
     store::expects(everyone, &hash(&secret), by, until)?;
     let origin = kit.settings.origin.as_str().to_owned();
-    Ok(Expected { code: Code { origin, secret }.to_string(), until })
+    let authority = kit.settings.own_authority.clone();
+    Ok(Expected { code: Code { origin, secret, authority }.to_string(), until })
 }
 
 async fn connects(State(computers): State<Computers>, sent: Sent) -> Answer<Json<Connected>> {

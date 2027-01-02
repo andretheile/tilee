@@ -20,7 +20,7 @@ use crate::way::{cannot, clean_name, is_name, part, tiles_url, url, way};
 const TIGHT: u64 = 3500;
 
 /// The optional compose files of every way to the server. What the operator added beside them stays.
-const OF_WAYS: [&str; 7] = ["proxy", "one-name", "address", "ipv6", "tailscale", "traefik", "traefik.acme"];
+const OF_WAYS: [&str; 8] = ["proxy", "one-name", "address", "own-authority", "ipv6", "tailscale", "traefik", "traefik.acme"];
 
 /// How people are to get to it, and by which name or address.
 pub struct Wanted {
@@ -43,8 +43,8 @@ impl Wanted {
 
     fn ports(&self) -> &'static [u16] {
         match self.way {
-            Way::Name | Way::Address if self.tiles.ends_with(":8443") => &[80, 443, 8443],
-            Way::Name | Way::Address => &[80, 443],
+            Way::Name | Way::Address | Way::HomeEncrypted if self.tiles.ends_with(":8443") => &[80, 443, 8443],
+            Way::Name | Way::Address | Way::HomeEncrypted => &[80, 443],
             Way::Home => &[4400, 4401],
             Way::Tailscale | Way::Untold => &[],
         }
@@ -159,6 +159,7 @@ impl Keeper {
                     words!("Tilee opens at http://localhost:4400, on this computer only.", "Tilee geht unter http://localhost:4400 auf, nur auf diesem Rechner.")
                 }
                 Way::Home => words!("Tilee opens at http://{name}:4400, in your home network only.", "Tilee geht unter http://{name}:4400 auf, nur in deinem Heimnetz."),
+                Way::HomeEncrypted => words!("Tilee opens at http://{name}, in your home network only.", "Tilee geht unter http://{name} auf, nur in deinem Heimnetz."),
                 _ if has_boards => {
                     words!("Tilee opens at https://{name}, with the tiles at https://{tiles}.", "Tilee geht unter https://{name} auf, mit den Tiles unter https://{tiles}.")
                 }
@@ -240,8 +241,12 @@ impl Keeper {
                 "Von überall, durch deinen eigenen Router. Keine andere Firma ist dazwischen. Du gibst dort drei Ports frei und brauchst einen Namen für deinen Anschluss, etwa von MyFRITZ! oder DynDNS."
             ),
             words!(
-                "Only in your home network, to try it out. It isn't encrypted, so browsers refuse some things: signing in to your own AI on the page, the microphone and notifications.",
-                "Nur in deinem Heimnetz, zum Ausprobieren. Es ist nicht verschlüsselt, deshalb sperren Browser manches: die Anmeldung bei der eigenen KI auf der Seite, das Mikrofon und Mitteilungen."
+                "Only in your home network, encrypted. This also works without internet. Each device needs Tilee's certificate once, and a page shows how to install it.",
+                "Nur in deinem Heimnetz, verschlüsselt. Das geht auch ohne Internet. Jedes Gerät braucht einmal das Zertifikat von Tilee, und eine Seite zeigt, wie man es installiert."
+            ),
+            words!(
+                "Only in your home network, not encrypted, to try it out. Browsers then refuse some things: signing in to your own AI on the page, the microphone and notifications.",
+                "Nur in deinem Heimnetz, unverschlüsselt, zum Ausprobieren. Browser sperren dann manches: die Anmeldung bei der eigenen KI auf der Seite, das Mikrofon und Mitteilungen."
             ),
             words!(
                 "Only on this computer, to try it out. You need no account and no router, and everything works. Nobody can open it from another device.",
@@ -260,18 +265,20 @@ impl Keeper {
                 let name = self.asks_name(&words!("The name of your connection", "Der Name deines Anschlusses"), before, None).await?;
                 Ok(Wanted::one_name(Way::Name, name))
             }
-            2 => {
+            way @ (2 | 3) => {
                 let known = address.map(|address| address.to_string()).unwrap_or_default();
                 // A window's program knows it, and the person seldom does.
                 let mut name = if self.talk.is_program { self.asks_name_at_home(&known).await? } else { String::new() };
                 while name.is_empty() {
                     name = self.talk.asks(&words!("This computer's address in your home network", "Die Adresse dieses Rechners in deinem Heimnetz"), &known).await?.to_lowercase();
-                    if name != "localhost" && !is_name(&name) && name.parse::<Ipv4Addr>().is_err() {
+                    // Its own authority signs for no address on the internet.
+                    let is_address = name.parse().is_ok_and(|address: Ipv4Addr| way == 3 || address.is_private());
+                    if !is_address && !is_name(&name) && !(way == 3 && name == "localhost") {
                         self.talk.say(&words!("This isn't an address. It looks like 192.168.1.20.", "Das ist keine Adresse. Sie sieht aus wie 192.168.1.20."));
                         name.clear();
                     }
                 }
-                Ok(Wanted { way: Way::Home, name, tiles: String::new() })
+                Ok(if way == 2 { Wanted::one_name(Way::HomeEncrypted, name) } else { Wanted { way: Way::Home, name, tiles: String::new() } })
             }
             _ => Ok(Wanted { way: Way::Home, name: "localhost".to_owned(), tiles: String::new() }),
         }
@@ -295,7 +302,8 @@ impl Keeper {
     pub async fn takes_new_address(&mut self) -> Done {
         let settings = self.server.settings();
         let before = url(&settings);
-        if way(&settings) != Way::Home || !before.split(['/', ':']).any(|part| part.parse::<Ipv4Addr>().is_ok()) {
+        let way = way(&settings);
+        if !matches!(way, Way::Home | Way::HomeEncrypted) || !before.split(['/', ':']).any(|part| part.parse::<Ipv4Addr>().is_ok()) {
             return stop(words!(
                 "Tilee doesn't open at an address of your home network. Nothing was changed.",
                 "Tilee geht nicht unter einer Adresse deines Heimnetzes auf. Es wurde nichts geändert."
@@ -308,7 +316,9 @@ impl Keeper {
             ));
         };
         self.alone()?;
-        self.changes_way(&Wanted { way: Way::Home, name: address.to_string(), tiles: String::new() }, None, false).await?;
+        let name = address.to_string();
+        let wanted = if way == Way::HomeEncrypted { Wanted::one_name(way, name) } else { Wanted { way, name, tiles: String::new() } };
+        self.changes_way(&wanted, None, false).await?;
         let up = self.talk.log.runs(self.server.script("up", &["--no-build"]));
         self.talk.step(&words!("Starting Tilee", "Starte Tilee"), up).await?;
         self.forgets_settings()?;
@@ -427,8 +437,8 @@ impl Keeper {
         let settings = self.server.settings();
         let ports = match way(&settings) {
             Way::Home if !url(&settings).starts_with("http://localhost:") => "4400 4401",
-            Way::Name | Way::Address if tiles_url(&settings).ends_with(":8443") => "80 443 8443",
-            Way::Name | Way::Address => "80 443",
+            Way::Name | Way::Address | Way::HomeEncrypted if tiles_url(&settings).ends_with(":8443") => "80 443 8443",
+            Way::Name | Way::Address | Way::HomeEncrypted => "80 443",
             _ => "",
         };
         self.has_done(Question::Open { ports: ports.to_owned() }).await.is_ok_and(|answer| answer == "y")
@@ -465,6 +475,7 @@ impl Keeper {
             Way::Name if tiles.ends_with(":8443") => &["proxy", "one-name"],
             Way::Name => &["proxy"],
             Way::Address => &["proxy", "one-name", "address"],
+            Way::HomeEncrypted => &["proxy", "one-name", "own-authority"],
             // Windows leads to its Linux over IPv6.
             Way::Home | Way::Untold if self.computer.has_own_linux && !wanted.is_this_machine_alone() => &["ipv6"],
             Way::Home | Way::Untold => &[],
@@ -489,6 +500,9 @@ impl Keeper {
             "Tilee is now at {now} (before: {before}). Old links no longer work, and everybody signs in there once more. If a computer is the AI here, connect it again.",
             "Tilee ist jetzt unter {now} (vorher: {before}). Alte Links gehen nicht mehr, und alle melden sich dort einmal neu an. Ist ein Rechner hier die KI, dann verbinde ihn neu."
         ));
+        if way(&self.server.settings()) == Way::HomeEncrypted {
+            self.talk.tell(&of_the_certificate());
+        }
         self.makes_own_account_if_missing().await?;
         self.says_when_the_way_ends().await;
         Ok(())
@@ -516,6 +530,9 @@ impl Keeper {
             return stop(words!("Your invitation couldn't be made. Try it with {invite}.", "Deine Einladung ließ sich nicht erstellen. Versuche es mit {invite}."; invite));
         };
         self.talk.tell(&own_way_in(wanted, gets_in, self.talk.is_program));
+        if wanted.way == Way::HomeEncrypted {
+            self.talk.tell(&of_the_certificate());
+        }
         self.talk.shows_link(&last_line(&said)).await;
         self.talk.tell(&match (self.server.has_boards(), has_own_ai) {
             (false, true) => words!("This computer's AI answers in the chat as soon as its model is downloaded.", "Die KI dieses Rechners antwortet im Chat, sobald ihr Modell geladen ist."),
@@ -554,6 +571,14 @@ impl Keeper {
     }
 }
 
+/// What every device at home meets first.
+fn of_the_certificate() -> Words {
+    words!(
+        "On a new device, a page opens first that shows how to install Tilee's certificate. Then Tilee opens by itself.",
+        "Auf einem neuen Gerät geht zuerst eine Seite auf, die zeigt, wie man das Zertifikat von Tilee installiert. Danach geht Tilee von selbst auf."
+    )
+}
+
 /// What the person does with the link to their own account.
 fn own_way_in(wanted: &Wanted, gets_in: bool, is_program: bool) -> Words {
     if !gets_in {
@@ -562,7 +587,7 @@ fn own_way_in(wanted: &Wanted, gets_in: bool, is_program: bool) -> Words {
             "Heb diesen Link auf, mit ihm legst du dein Konto an. Er geht, sobald die Adresse funktioniert."
         );
     }
-    let (is_at_home, is_here) = (wanted.way == Way::Home, wanted.is_this_machine_alone());
+    let (is_at_home, is_here) = (matches!(wanted.way, Way::Home | Way::HomeEncrypted), wanted.is_this_machine_alone());
     if is_program {
         let where_ = match (is_at_home, is_here) {
             (_, true) => words!(", once other devices get here too", ", sobald auch andere Geräte hierher kommen"),

@@ -15,6 +15,7 @@ use url::Url;
 
 use crate::agents::ServedName;
 use crate::checked::{Not, checked_text, words};
+use crate::hash::Sha256;
 
 /// Where a computer shows its [`Code`] once, and gets its token.
 pub const CONNECTS: &str = "/api/model/computer";
@@ -53,15 +54,22 @@ pub struct Code {
     pub origin: String,
     /// 32 random bytes in base64url.
     pub secret: String,
+    /// Of a server whose certificate comes from an authority of its own ([`AUTHORITY`]): that authority's file. A program from
+    /// before 0.8 passes it over.
+    pub authority: Option<Sha256>,
 }
 
 impl Code {
     const PATH: &str = "/computer/";
 }
 
+/// Where a server at home gives out the certificate of its own authority, at http (docker/own-authority/page.caddy).
+pub const AUTHORITY: &str = "/tilee.crt";
+
 impl fmt::Display for Code {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}{}{}", self.origin, Self::PATH, self.secret)
+        write!(f, "{}{}{}", self.origin, Self::PATH, self.secret)?;
+        self.authority.as_deref().map_or(Ok(()), |authority| write!(f, "#{authority}"))
     }
 }
 
@@ -74,7 +82,8 @@ impl FromStr for Code {
         let text: String = pasted.split_whitespace().collect();
         let url = Url::parse(&text).ok().filter(|url| matches!(url.scheme(), "https" | "http") && url.username().is_empty()).ok_or(WHAT)?;
         let secret = url.path().strip_prefix(Self::PATH).filter(|secret| is_random(secret)).ok_or(WHAT)?;
-        Ok(Self { origin: url.origin().ascii_serialization(), secret: secret.to_owned() })
+        let authority = url.fragment().map(Sha256::try_from).transpose().map_err(|_| WHAT)?;
+        Ok(Self { origin: url.origin().ascii_serialization(), secret: secret.to_owned(), authority })
     }
 }
 
@@ -190,8 +199,8 @@ mod tests {
 
     #[test]
     fn a_code_is_read_as_it_was_written_also_with_the_breaks_of_a_message() {
-        for origin in ["https://tilee.example", "http://192.168.1.20:4400"] {
-            let code = Code { origin: origin.to_owned(), secret: "a_-9".repeat(10) + "abc" };
+        for (origin, authority) in [("https://tilee.example", None), ("http://192.168.1.20:4400", None), ("https://pc.fritz.box", Some(Sha256::of("its file")))] {
+            let code = Code { origin: origin.to_owned(), secret: "a_-9".repeat(10) + "abc", authority };
             let text = code.to_string();
             for pasted in [text.clone(), format!(" {}\r\n{} ", &text[..30], &text[30..])] {
                 assert!(pasted.parse::<Code>() == Ok(code.clone()), "{pasted}");
@@ -205,7 +214,12 @@ mod tests {
         for wrong in ["", "tilee.example", "https://tilee.example/computer/", "https://tilee.example/computer/short"] {
             assert!(wrong.parse::<Code>().is_err(), "{wrong}");
         }
-        for wrong in [format!("https://tilee.example/invite/{secret}"), format!("ftp://tilee.example/computer/{secret}"), format!("https://me@tilee.example/computer/{secret}")] {
+        for wrong in [
+            format!("https://tilee.example/computer/{secret}#top"),
+            format!("https://tilee.example/invite/{secret}"),
+            format!("ftp://tilee.example/computer/{secret}"),
+            format!("https://me@tilee.example/computer/{secret}"),
+        ] {
             assert!(wrong.parse::<Code>().is_err(), "{wrong}");
         }
     }

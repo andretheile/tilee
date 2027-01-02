@@ -1,0 +1,23 @@
+# What answers without TLS where the server's certificate comes from an authority of its own
+# (compose/own-authority.yaml): that authority's certificate, and the page that shows a device how to trust it.
+# Once the device does, the page leads on to Tilee. Nothing of the hub is served here.
+http:// {
+	header {
+		Cache-Control no-store
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://{$BOARD_HOST}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+	}
+	handle /tilee.crt {
+		rewrite * /root.crt
+		root * /own-authority
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		rewrite * /page.html
+		root * /etc/caddy/own-authority
+		templates
+		file_server
+	}
+}
