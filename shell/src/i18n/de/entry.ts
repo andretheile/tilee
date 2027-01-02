@@ -45,7 +45,6 @@ export const entry = {
     'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
   // The way to /selfhost, on the front page.
   'Or run it on a computer at home': 'Oder betreibe es auf einem Rechner bei dir zu Hause',
-  'Try the tiles': 'Tiles ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
     'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet ein Tile, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt es Oma.',
   'Kim’s shifts': 'Kims Dienstplan',
@@ -54,12 +53,10 @@ export const entry = {
   Late: 'Spät',
   'Off#shift': 'Frei',
   'Who takes Emil to daycare, and when do we need Grandma?': 'Wer bringt Emil in die Kita, und wann brauchen wir Oma?',
-  Daycare: 'Kita',
   'Thursday needs Grandma.': 'Am Donnerstag muss Oma einspringen.',
   'Kim works late, and Alex has a call.': 'Kim hat Spätdienst, und Alex hat einen Call.',
   Brings: 'Bringt',
   Collects: 'Holt',
-  Grandma: 'Oma',
   'On Grandma’s phone': 'Auf Omas Handy',
   'Can you collect Emil on Thursday at 16:00?': 'Kannst du Emil am Donnerstag um 16:00 holen?',
   'Gallery on GitHub': 'Galerie auf GitHub',
@@ -634,7 +631,6 @@ export const entry = {
     '{name} kann die Push-Adressen von {widgets} gesehen haben. Leg sie im Menü jedes Tiles neu an.',
   Owner: 'Inhaber',
   // --- Open registration & Workspace settings ---
-  'Create a board': 'Board erstellen',
   'You need an invitation here. Only an admin of {app} can send you one.': 'Hier brauchst du eine Einladung. Die bekommst du nur von einem Admin von {app}.',
   '{n} account left.|{n} accounts left.': 'Noch {n} Konto frei.|Noch {n} Konten frei.',
   'No accounts left right now.': 'Gerade ist kein Konto frei.',

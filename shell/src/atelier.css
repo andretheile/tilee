@@ -808,13 +808,14 @@
 
 .front-link {
   padding: 8px 10px;
+  white-space: nowrap;
   border-radius: var(--radius-s);
   color: var(--board-fg);
   font-size: var(--fs-l);
   text-decoration: none;
 }
 
-.front-link:hover {
+.front-link:is(:hover, [aria-current]) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1024,11 +1025,38 @@
   }
 }
 
-@media (max-width: 350px) {
+/* What a phone has no room for in the bar: the source is at the end of /about too, and the help on the sign-in page. */
+@media (max-width: 480px) {
+  .front-bar {
+    gap: 8px;
+  }
+
+  .front-links {
+    min-width: 0;
+  }
+
+  .front-link {
+    padding: 8px 6px;
+  }
+
+  /* A server may have a long name. */
+  .front-link-about {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .front-link-source {
     display: none;
   }
+}
 
+@media (max-width: 380px) {
+  .front-link-help {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
   .front-hero .week {
     font-size: var(--fs-s);
   }

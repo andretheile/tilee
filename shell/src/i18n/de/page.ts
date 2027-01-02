@@ -1,6 +1,51 @@
 // Die deutschen Sätze, die nur page/ zeigt. Wie wir schreiben, steht in ../de.ts.
 
 export const page = {
+  // --- What Tilee is (AboutPage.tsx) ---------------------------------------------------------------
+  'A board of personal apps, called tiles. You describe what you need, and an AI builds it. {app} runs it, keeps its data and shares it with the people you choose.':
+    'Ein Board mit deinen eigenen Apps, den Tiles. Du beschreibst, was du brauchst, und eine KI baut es. {app} speichert die Daten, und du teilst die App, mit wem du willst.',
+  'A film about {app}: Kim sets it up on a PC with its own AI, which builds a tile and goes on without internet. Then Kim writes to it in Telegram, shares the shopping list and shows a running streak on a page for everyone.':
+    'Ein Film über {app}: Kim richtet es auf einem PC mit eigener KI ein. Sie baut ein Tile, auch ohne Internet. Dann schreibt Kim ihr in Telegram, teilt die Einkaufsliste und zeigt allen auf einer Seite die eigene Laufserie.',
+  'One minute, without sound. The people are made up, and prepared answers stand in for the AI.':
+    'Eine Minute auf Englisch, ohne Ton. Die Leute sind ausgedacht, und die Antworten der KI sind vorbereitet.',
+  'On your own PC, with its own AI': 'Auf deinem PC, mit eigener KI',
+  'With a good graphics card, an open model builds your tiles and chats with the whole family. You need no subscription, and no AI company reads along.':
+    'Mit einer guten Grafikkarte baut ein offenes Modell deine Tiles und chattet mit der ganzen Familie. Du brauchst kein Abo, und keine KI-Firma liest mit.',
+  'Tilee Server installs everything on Windows, Mac or Linux, without a terminal. If you choose “Only in your home network”, it also works without internet.':
+    'Tilee Server installiert alles unter Windows, macOS oder Linux, ganz ohne Terminal. Wählst du „Nur in deinem Heimnetz“, läuft es auch ohne Internet.',
+  'Get Tilee Server': 'Tilee Server holen',
+  'PC at home': 'PC zu Hause',
+  'Its own AI': 'Eigene KI',
+  Laptop: 'Laptop',
+  Phone: 'Handy',
+  'Or with the AI you already have': 'Oder mit der KI, die du schon hast',
+  'You can switch at any time, and your tiles stay as they are.': 'Du kannst jederzeit wechseln. Deine Tiles bleiben, wie sie sind.',
+  'Share single tiles': 'Einzelne Tiles teilen',
+  'Choose one person, a list, everyone on the server or a public link. They need no AI, and they see nothing else of your board.':
+    'Wähle eine Person, eine Liste, alle auf dem Server oder einen öffentlichen Link. Die anderen brauchen keine KI und sehen sonst nichts von deinem Board.',
+  'Shopping list': 'Einkaufsliste',
+  'The family': 'Familie',
+  'A page of your own': 'Eine eigene Seite',
+  'Show everyone the tiles you choose, such as a running streak or a photo album. They’re always up to date.':
+    'Zeig allen die Tiles, die du aussuchst, etwa deine Laufserie oder ein Fotoalbum. Sie sind immer aktuell.',
+  'days in a row': 'Tage in Folge',
+  'In Telegram too': 'Auch in Telegram',
+  'Write to your assistant from anywhere. It answers there and changes your tiles.':
+    'Schreib deinem Assistenten von unterwegs. Er antwortet dort und ändert deine Tiles.',
+  'We need milk and eggs.': 'Wir brauchen Milch und Eier.',
+  'Both are on the shopping list.': 'Beides steht auf der Einkaufsliste.',
+  'Changes can be undone': 'Änderungen zurücknehmen',
+  'You can bring back what was in a tile for up to 30 days. Earlier versions of the tile itself are kept too.':
+    'Was in einem Tile stand, kannst du bis zu 30 Tage lang zurückholen. Auch frühere Versionen des Tiles selbst bleiben erhalten.',
+  'Tiles are kept apart': 'Tiles sind getrennt',
+  'A tile’s page can’t read your other tiles or your sign-in. If somebody else’s tile brings a script, you see it before you add the tile.':
+    'Die Seite eines Tiles kann deine anderen Tiles und deine Anmeldung nicht lesen. Bringt ein fremdes Tile ein Skript mit, siehst du es vorher.',
+  'Download your data': 'Daten herunterladen',
+  'You get your tiles and their data in one file at any time. {app} is still in beta, so keep a copy of what matters to you.':
+    'Du bekommst deine Tiles und ihre Daten jederzeit in einer Datei. {app} ist noch eine Beta, heb also von Wichtigem eine Kopie auf.',
+  'Free and open source': 'Kostenlos und quelloffen',
+  'Tilee itself costs nothing. Everyone may read its code, change it and run it.':
+    'Tilee selbst kostet nichts. Alle dürfen den Code lesen, ändern und selbst betreiben.',
   // --- A Tilee of one's own (SelfHostPage.tsx) ----------------------------------------------------
   'A Tilee of your own': 'Dein eigenes Tilee',
   'It runs on a computer at your home. Your family opens it in the browser, on the phone too. Everything they put there stays on that computer.':

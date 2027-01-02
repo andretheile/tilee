@@ -82,7 +82,8 @@ repository others made, under which licence, and what a copy has to carry.
 
 ### The photos of the film of a person's page
 
-- **Where:** `e2e/films/photos/`, three JPEG files, cut and made smaller. `docs/media/page.gif` shows them.
+- **Where:** `e2e/films/photos/`, three JPEG files, cut and made smaller. `docs/media/page.gif` and
+  `shell/src/clips/minute.mp4` show them, and `shell/src/page/lake.jpg` is a smaller copy of the first.
 - **Origin:** Wikimedia Commons: `lake.jpg` is
   [Loch Cameron on a foggy autumn morning](https://commons.wikimedia.org/wiki/File:Loch_Cameron_on_a_foggy_autumn_morning.jpg)
   by Pseudopanax, `trail.jpg` is

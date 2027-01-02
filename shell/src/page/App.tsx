@@ -13,9 +13,11 @@ import { useApplyTheme, usePath, useThemeTokens } from '../parts/hooks.ts';
 import { BOARD_WAITING } from './waiting.ts';
 import { useLanguage } from '../i18n/index.ts';
 import { wall } from '../parts/wall.ts';
+import { FrontBar } from '../parts/FrontBar.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { ExploreView, PageView, PublicPage } from '../visitors/index.ts';
 
+const aboutPart = chunk(() => import('./AboutPage.tsx'));
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('../help/index.ts'));
 const noticePart = chunk(() => import('./NoticePage.tsx'));
@@ -28,6 +30,8 @@ const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
 /** The plain chat, and one conversation of it. */
 const TALK_ROUTE = /^\/chat(?:\/|$)/;
+/** What Tilee is. */
+const ABOUT_ROUTE = /^\/about\/?$/;
 /** How to have a Tilee of one's own. */
 const SELF_HOST_ROUTE = /^\/selfhost\/?$/;
 /** The help and the page of one part of it; which parts there are, the help knows (help/address.ts). */
@@ -86,9 +90,16 @@ function Routes() {
       </Part>
     );
   }
+  if (ABOUT_ROUTE.test(path)) {
+    return (
+      <Part of={aboutPart} waiting={(failed) => <UnderBar here="about" failed={failed} />}>
+        {({ AboutPage }) => <AboutPage />}
+      </Part>
+    );
+  }
   if (SELF_HOST_ROUTE.test(path)) {
     return (
-      <Part of={selfHostPart} waiting={(failed) => <TextComing failed={failed} />}>
+      <Part of={selfHostPart} waiting={(failed) => <UnderBar here="selfhost" failed={failed} />}>
         {({ SelfHostPage }) => <SelfHostPage />}
       </Part>
     );
@@ -122,6 +133,17 @@ function TextComing({ failed }: { failed: boolean }) {
     <div className="public-page">
       <StandardLookUnlessBoard />
       <main className="public-status">{failed ? <PartFailed /> : <LoadingRows />}</main>
+    </div>
+  );
+}
+
+/** The same before a page that the front page's bar leads to, which stays where it is meanwhile. */
+function UnderBar({ here, failed }: { here: 'about' | 'selfhost'; failed: boolean }) {
+  return (
+    <div className="front-page">
+      <StandardLookUnlessBoard />
+      <FrontBar here={here} />
+      <main>{failed ? <PartFailed /> : <LoadingRows />}</main>
     </div>
   );
 }

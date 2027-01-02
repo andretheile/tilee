@@ -187,6 +187,8 @@ describe('the parts', () => {
         }
       }
     }
+    // The one at /about (page/AboutPage.tsx).
+    shown.add('minute');
     // Every clip that ships is shown, and each is a film of under 1 MB with a small picture.
     expect(fs.readdirSync(clips).sort()).toEqual([...shown].flatMap((name) => [`${name}.jpg`, `${name}.mp4`]).sort());
     for (const name of shown) {
