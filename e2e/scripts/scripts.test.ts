@@ -198,6 +198,18 @@ describe('scripts/add-workspace for the provisioner', () => {
   });
 });
 
+describe('scripts/add-workspace on a computer with few processors', () => {
+  it.each([[1, '2', '1'], [2, '2', '2'], [1, '0.5', '0.5'], [1, '1.5', '1']])('with %i, %s become %s, as Docker refuses more than there are', (processors, wants, gets) => {
+    const d = new FakeDocker();
+    d.addHub();
+    d.update((s) => (s.processors = processors));
+    const r = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_CPUS: wants } });
+    expect(r.code, r.stderr).toBe(0);
+    const { args } = d.read().containers['board-ws-ann']!;
+    expect(args[args.indexOf('--cpus') + 1]).toBe(gets);
+  });
+});
+
 describe('scripts/add-workspace where Docker cannot limit memory', () => {
   function machine(): FakeDocker {
     const d = new FakeDocker();
@@ -222,7 +234,7 @@ describe('scripts/add-workspace where Docker cannot limit memory', () => {
     const r = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_MEMORY: '0' } });
     expect(r.code, r.stderr).toBe(0);
     expect(d.read().containers['board-ws-ann']!.memory).toBe(0);
-    expect(d.calls().some((c) => c.args[0] === 'info')).toBe(false);
+    expect(d.calls().some((c) => c.args.includes('{{.MemoryLimit}}'))).toBe(false);
   });
 
   it('for the provisioner: refused, with no way around it named', () => {

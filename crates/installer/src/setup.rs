@@ -1,13 +1,14 @@
 //! One round: Docker is there or gets there, then the ready server's program says and asks what it has to.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::json;
-use tilee_setup::{Event, Question};
+use tilee_setup::{Event, GIVEN, Question};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
@@ -569,6 +570,7 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
         }
         let answer = match question {
             Question::Take { folder } => Some(take_backup(installer, docker, image, &folder, said).await),
+            Question::Give { file } => Some(yes(gives_backup(installer, docker, image, &file, said).await)),
             Question::Ai(wanted) => {
                 said.leads_back.store(asked_before, Ordering::Relaxed);
                 let answer = ai.answer(wanted, said).await;
@@ -861,6 +863,41 @@ async fn take_backup(installer: &Installer, docker: &Docker, image: &str, folder
         Ok(())
     });
     if copied.await.is_some() { file.display().to_string() } else { String::new() }
+}
+
+/// Copies such a file back to where the server finds it.
+async fn gives_backup(installer: &Installer, docker: &Docker, image: &str, file: &str, said: &Said<'_>) -> bool {
+    let copied = said.step("Copying the backup to the server", "Kopiere die Sicherung auf den Server", async {
+        // One of the folder's own, whatever the page or the server says.
+        ensure!(Path::new(file).file_name() == Some(OsStr::new(file)), "{file} is no file of that folder");
+        let whole = std::fs::File::open(installer.backups().join(file))?;
+        let mount = format!("type=volume,source={VOLUME},target=/tilee");
+        let unpacks = format!("rm -rf {GIVEN} && mkdir -m 700 {GIVEN} && exec tar -x --no-same-owner -C {GIVEN} -f -");
+        let args = [
+            "run",
+            "--rm",
+            "--interactive",
+            "--network",
+            "none",
+            "--log-driver",
+            "none",
+            "--pull",
+            "never",
+            "--mount",
+            &mount,
+            "--workdir",
+            "/tilee",
+            "--entrypoint",
+            "sh",
+            image,
+            "-c",
+            &unpacks,
+        ];
+        let ended = docker.command(&args).stdin(Stdio::from(whole)).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?.wait_with_output().await?;
+        ensure!(ended.status.success(), "{}", computer::last_lines(&ended.stderr));
+        Ok(())
+    });
+    copied.await.is_some()
 }
 
 #[cfg(test)]

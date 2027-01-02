@@ -283,6 +283,12 @@ pub enum Question {
         #[serde(rename = "text")]
         folder: String,
     },
+    /// The other way round: the installer puts this backup of the person's into the folder [`GIVEN`] of the volume. Is answered
+    /// with `y`, or with nothing when it did not work.
+    Give {
+        #[serde(rename = "text")]
+        file: String,
+    },
     /// Not for them either: the installer does this with `tilee-ai`.
     Ai(ForAi),
     /// Nor this, where the server is in the small Linux that the installer made on a Windows (`TILEE_OWN_LINUX`): Windows lets
@@ -331,6 +337,9 @@ pub enum ForAi {
     #[serde(other)]
     Unknown,
 }
+
+/// Where a backup lies in the volume that is brought back.
+pub const GIVEN: &str = "backup-to-restore";
 
 /// Another computer is the AI of that server, or none.
 pub const ELSEWHERE: &str = "elsewhere";

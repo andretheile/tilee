@@ -221,7 +221,7 @@ struct Begin {
 }
 
 /// What the page can have done, and how many words may stand behind it. A shell is not among them.
-const TASKS: [(&str, std::ops::RangeInclusive<usize>); 21] = [
+const TASKS: [(&str, std::ops::RangeInclusive<usize>); 22] = [
     ("", 0..=1),
     ("move", 0..=0),
     ("left", 0..=0),
@@ -241,6 +241,7 @@ const TASKS: [(&str, std::ops::RangeInclusive<usize>); 21] = [
     ("restart", 0..=0),
     ("update", 0..=0),
     ("backup", 0..=0),
+    ("restore", 0..=1),
     ("copies", 0..=1),
     ("remove", 0..=0),
 ];
